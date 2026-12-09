@@ -3,6 +3,7 @@ import js from '@eslint/js';
 import nx from '@nx/eslint-plugin';
 import prettier from 'eslint-config-prettier';
 import jsdoc from 'eslint-plugin-jsdoc';
+import ts from 'typescript';
 import tseslint from 'typescript-eslint';
 import { builtinModules } from 'node:module';
 
@@ -12,13 +13,15 @@ import { builtinModules } from 'node:module';
  * `module.check`) count only at a library's `src/` root; any other library file with no suffix is
  * domain: pure code that imports no other kind and no runtime. Tests and the testing library are
  * free of the kind blocks; no other file imports a test, and every file is barred from another
- * library's files, from dynamic imports and from `process.exit`. Library code reads no clock but
- * in a repository, and writes no console; tests do not use `.toThrow`.
+ * library's files, from dynamic imports and from `process.exit`. Library code reads no clock, sets
+ * no timer and draws no randomness but in a repository, and writes no console; tests do not use
+ * `.toThrow`.
  */
 const kinds = ['command', 'feature', 'rule', 'resource', 'repository', 'port'];
 const tests = ['**/*.test.ts', '**/*.test-host.ts'];
 const testingLibrary = 'libs/puni/shared/testing/**';
 const exempt = [...tests, testingLibrary];
+const sharedFailures = 'libs/puni/shared/failures/**';
 
 /** Each kind and the kinds its files may not import. */
 const forbiddenKinds = {
@@ -101,12 +104,16 @@ function restrictImports(...patterns) {
 }
 
 const runtimeMessage = 'only .repository.ts files and the app reach the runtime';
-const runtimeGlobals = {
-  'no-restricted-globals': [
-    'error',
-    ...['Bun', 'process', 'fetch', 'require'].map((name) => ({ name, message: runtimeMessage })),
-  ],
-};
+/** The runtime's globals, with `more` that a file of its kind may not use either. */
+function runtimeGlobals(more) {
+  return {
+    'no-restricted-globals': [
+      'error',
+      ...['Bun', 'process', 'fetch', 'require'].map((name) => ({ name, message: runtimeMessage })),
+      ...more,
+    ],
+  };
+}
 
 const processExit = {
   object: 'process',
@@ -187,6 +194,32 @@ const clock = {
   ].map((selector) => ({ selector, message: clockMessage })),
 };
 
+const timerMessage =
+  'library code waits through PuniTimers (a feature declares timers: PuniTimers); only repositories set a timer';
+const randomMessage =
+  'library code takes ids through PuniIds (a feature declares ids: PuniIds); only repositories draw randomness';
+/** Timers and randomness, which make library code as untestable as reading the clock does. */
+const timersAndRandomness = {
+  globals: ['setTimeout', 'setInterval', 'setImmediate'].map((name) => ({
+    name,
+    message: timerMessage,
+  })),
+  properties: [
+    ...['setTimeout', 'setInterval', 'setImmediate'].map((property) => ({
+      object: 'globalThis',
+      property,
+      message: timerMessage,
+    })),
+    { object: 'AbortSignal', property: 'timeout', message: timerMessage },
+    ...[
+      ['crypto', 'randomUUID'],
+      ['crypto', 'getRandomValues'],
+      ['globalThis', 'crypto'],
+      ['Math', 'random'],
+    ].map(([object, property]) => ({ object, property, message: randomMessage })),
+  ],
+};
+
 /**
  * A bare `true` or `false` among other arguments: wiki/concepts/naming.md names it instead. Optique's
  * `withDefault` and TypeScript's `createSourceFile` fix their own parameters.
@@ -222,12 +255,12 @@ function libraryRuntime(kind) {
   const reachesRuntime = kind === 'repository';
   const readsNoClock = kind !== 'repository' && kind !== 'port';
   return {
-    ...(reachesRuntime ? {} : runtimeGlobals),
+    ...(reachesRuntime ? {} : runtimeGlobals(readsNoClock ? timersAndRandomness.globals : [])),
     'no-restricted-properties': [
       'error',
       processExit,
       ...(reachesRuntime ? [] : globalRuntime),
-      ...(readsNoClock ? clock.properties : []),
+      ...(readsNoClock ? [...clock.properties, ...timersAndRandomness.properties] : []),
     ],
     'no-restricted-syntax': [
       'error',
@@ -237,6 +270,7 @@ function libraryRuntime(kind) {
       ...(reachesRuntime ? [] : [metaRequire]),
       ...(readsNoClock ? clock.syntax : []),
     ],
+    'puni/host-through-ports': readsNoClock ? 'error' : 'off',
   };
 }
 
@@ -428,6 +462,342 @@ export const testPriorityRule = {
   },
 };
 
+const functionTypes = new Set([
+  'ArrowFunctionExpression',
+  'FunctionExpression',
+  'FunctionDeclaration',
+]);
+
+/** The type checker of a typed lint run, or `undefined` in an untyped one. */
+function readTypes(context) {
+  const services = context.sourceCode.parserServices;
+  const program = services?.program;
+  // A program that holds no file, or another text, at the path (a virtual file linted by text)
+  // cannot type it.
+  if (program === null || program === undefined) return undefined;
+  const file = program.getSourceFile(context.filename);
+  return file?.text === context.sourceCode.text ? services : undefined;
+}
+
+/** Whether `node` is a call that never returns, which only a typed lint run can tell. */
+function isNeverCall(types, node) {
+  if (types === undefined || node.type !== 'CallExpression') return false;
+  return (types.getTypeAtLocation(node).flags & ts.TypeFlags.Never) !== 0;
+}
+
+/** Whether `body` throws: a `throw`, or a call that never returns, outside the functions inside it. */
+function throwsIn(body, keys, types) {
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (node.type === 'ThrowStatement' || isNeverCall(types, node)) {
+      found = true;
+      return;
+    }
+    if (node !== body && functionTypes.has(node.type)) return;
+    for (const key of keys[node.type] ?? []) {
+      for (const child of [node[key]].flat()) if (child?.type !== undefined) visit(child);
+    }
+  };
+  visit(body);
+  return found;
+}
+
+/** `catch` or `then` when `callee` names it, as `p.catch`, `p['catch']` or `p?.catch`. */
+function readHandlerMethod(callee) {
+  if (callee.type !== 'MemberExpression') return undefined;
+  const { property } = callee;
+  const name =
+    !callee.computed && property.type === 'Identifier'
+      ? property.name
+      : property.type === 'Literal'
+        ? property.value
+        : undefined;
+  return name === 'catch' || name === 'then' ? name : undefined;
+}
+
+/**
+ * A handler that neither throws nor reads its error (`catch { return undefined; }`, an empty
+ * catch with a comment, `.catch(() => [])`, `.catch(noop)`) hides the failure from everyone after
+ * it, whatever it returns. A handler that throws, or that reads its error to narrow on it,
+ * describe it, keep it or pass it on, is judged by its reader, not here; a wait that only needs
+ * the order, whatever the outcome, is `settled(promise)` of `@puni-monorepo/shared-failures`.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const noSwallowedFailureRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      swallowed:
+        'fail loudly: the handler drops its error: throw a named failure, read the error to narrow on it (`if (isMissing(cause)) return undefined; throw cause;`) or pass it on, or wait with settled(promise) when only the order matters',
+    },
+  },
+  create(context) {
+    const keys = context.sourceCode.visitorKeys;
+    const types = readTypes(context);
+    const readsError = (scopeNode, parameter) =>
+      parameter !== null &&
+      parameter !== undefined &&
+      context.sourceCode
+        .getDeclaredVariables(scopeNode)
+        .some((variable) => variable.references.length > 0);
+    const judgeFunction = (node, handler) => {
+      if (throwsIn(handler.body, keys, types) || readsError(handler, handler.params[0])) return;
+      context.report({ node, messageId: 'swallowed' });
+    };
+    /** A handler given by name: its declaration in the file, or with types its signature. */
+    const judgeNamed = (node, handler) => {
+      if (handler.type === 'Identifier') {
+        const variable = context.sourceCode
+          .getScope(handler)
+          .references.find((reference) => reference.identifier === handler)?.resolved;
+        const definition = variable?.defs[0]?.node;
+        const declared = definition?.type === 'VariableDeclarator' ? definition.init : definition;
+        if (declared !== null && declared !== undefined && functionTypes.has(declared.type)) {
+          judgeFunction(node, declared);
+          return;
+        }
+      }
+      if (types === undefined) return;
+      const signatures = types.getTypeAtLocation(handler).getCallSignatures();
+      if (
+        signatures.length > 0 &&
+        signatures.every((signature) => signature.parameters.length === 0)
+      ) {
+        context.report({ node, messageId: 'swallowed' });
+      }
+    };
+    return {
+      CatchClause(node) {
+        if (throwsIn(node.body, keys, types) || readsError(node, node.param)) return;
+        context.report({ node, messageId: 'swallowed' });
+      },
+      CallExpression(node) {
+        const method = readHandlerMethod(node.callee);
+        const handler = node.arguments[method === 'catch' ? 0 : 1];
+        if (method === undefined || handler === undefined) return;
+        if (functionTypes.has(handler.type)) judgeFunction(handler, handler);
+        else judgeNamed(handler, handler);
+      },
+    };
+  },
+};
+
+/** The constructors of JavaScript's own errors, which name no failure a caller can tell apart. */
+const builtinErrors = new Set([
+  'Error',
+  'AggregateError',
+  'EvalError',
+  'RangeError',
+  'ReferenceError',
+  'SyntaxError',
+  'TypeError',
+  'URIError',
+  'DOMException',
+]);
+
+/** The built-in error `node` names, as `Error` or `globalThis.Error`, unless a local name shadows it. */
+function readBuiltinErrorName(context, node, at) {
+  const name =
+    node?.type === 'Identifier'
+      ? node.name
+      : node?.type === 'MemberExpression' &&
+          node.object.type === 'Identifier' &&
+          node.object.name === 'globalThis'
+        ? node.computed
+          ? node.property.value
+          : node.property.name
+        : undefined;
+  if (typeof name !== 'string' || !builtinErrors.has(name)) return undefined;
+  const variable = context.sourceCode
+    .getScope(at)
+    .references.find((reference) => reference.identifier === node)?.resolved;
+  return variable !== null && variable !== undefined && variable.defs.length > 0 ? undefined : name;
+}
+
+/** The built-in error a value of `node` constructs, by its type: aliases and `globalThis['Error']` too. */
+function readBuiltinErrorType(types, node) {
+  if (types === undefined || node === null || node === undefined) return undefined;
+  const made = types
+    .getTypeAtLocation(node)
+    .getConstructSignatures()
+    .map((signature) => signature.getReturnType().getSymbol())
+    .find(
+      (symbol) =>
+        symbol !== undefined &&
+        builtinErrors.has(symbol.getName()) &&
+        symbol.declarations?.some(
+          (declaration) => declaration.getSourceFile().isDeclarationFile,
+        ) === true,
+    );
+  return made?.getName();
+}
+
+const namedFailureRemedy =
+  "define one in the library's src/failures.ts with defineException of application-exception and throw that";
+
+/** Whether `node` is `x.abort(reason)` with a string reason, which names no failure either. */
+function isTextAbort(types, node) {
+  const { callee } = node;
+  if (callee.type !== 'MemberExpression' || callee.computed || callee.property.name !== 'abort') {
+    return false;
+  }
+  const [reason] = node.arguments;
+  if (reason === undefined) return false;
+  const text =
+    reason.type === 'TemplateLiteral' ||
+    (reason.type === 'Literal' && typeof reason.value === 'string');
+  if (types === undefined || text) return text;
+  const owner = types.getTypeAtLocation(callee.object).getSymbol()?.getName();
+  return (
+    owner === 'AbortController' &&
+    (types.getTypeAtLocation(reason).flags & ts.TypeFlags.StringLike) !== 0
+  );
+}
+
+/**
+ * A failure is named where its library declares its failures: `failures.ts` at its `src/` root
+ * defines it with `defineException`, and code throws that. No class extends a built-in error, and
+ * no code but the failures library and tests constructs one, by its name, an alias or
+ * `Reflect.construct`, nor aborts with a bare string; `{ constructors: false }` judges only the
+ * classes.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const namedFailureRule = {
+  meta: {
+    type: 'problem',
+    schema: [
+      {
+        type: 'object',
+        properties: { constructors: { type: 'boolean' } },
+        additionalProperties: false,
+      },
+    ],
+  },
+  create(context) {
+    const constructors = context.options[0]?.constructors ?? true;
+    const types = readTypes(context);
+    const builtin = (node, at) =>
+      readBuiltinErrorName(context, node, at) ?? readBuiltinErrorType(types, node);
+    const judgeConstruction = (node) => {
+      if (node.type === 'CallExpression' && isTextAbort(types, node)) {
+        context.report({
+          node,
+          message: `fail loudly: an abort reason that is text names no failure: ${namedFailureRemedy}`,
+        });
+        return;
+      }
+      const reflected =
+        node.type === 'CallExpression' &&
+        node.callee.type === 'MemberExpression' &&
+        node.callee.object.type === 'Identifier' &&
+        node.callee.object.name === 'Reflect' &&
+        node.callee.property.name === 'construct';
+      // With types, only a `new`, a bare call or Reflect.construct can make a built-in error:
+      // a method call never does, and asking the checker of every call is the cost of the lint.
+      const target = reflected ? node.arguments[0] : node.callee;
+      // An imported name is no built-in error, so the checker is not asked of it.
+      const imported =
+        target?.type === 'Identifier' &&
+        context.sourceCode
+          .getScope(node)
+          .references.find((reference) => reference.identifier === target)
+          ?.resolved?.defs.some((definition) => definition.type === 'ImportBinding') === true;
+      const asked =
+        !imported && (node.type === 'NewExpression' || reflected || target?.type === 'Identifier');
+      const name = asked ? builtin(target, node) : readBuiltinErrorName(context, target, node);
+      if (name === undefined) return;
+      context.report({
+        node,
+        message: `fail loudly: ${name} names no failure: ${namedFailureRemedy}`,
+      });
+    };
+    const judgeClass = (node) => {
+      const name = builtin(node.superClass, node);
+      if (name === undefined) return;
+      context.report({
+        node,
+        message: `fail loudly: a class that extends ${name} is a failure kind of its own: ${namedFailureRemedy}`,
+      });
+    };
+    return {
+      ...(constructors
+        ? { NewExpression: judgeConstruction, CallExpression: judgeConstruction }
+        : {}),
+      ClassDeclaration: judgeClass,
+      ClassExpression: judgeClass,
+    };
+  },
+};
+
+/** What library code takes from the host through a port, by the name TypeScript gives it. */
+const hostThroughPorts = new Map([
+  ['setTimeout', 'timers'],
+  ['setInterval', 'timers'],
+  ['setImmediate', 'timers'],
+  ['Crypto.randomUUID', 'ids'],
+  ['Crypto.getRandomValues', 'ids'],
+  ['Math.random', 'ids'],
+  ['DateConstructor.now', 'clock'],
+  ['"node:perf_hooks".Performance.now', 'clock'],
+]);
+
+/** The last names of what `hostThroughPorts` and AbortSignal.timeout hold, asked of the checker. */
+const hostNames = new Set([
+  ...[...hostThroughPorts.keys()].map((name) => name.split('.').at(-1)),
+  'timeout',
+]);
+
+/**
+ * With types, the timers, randomness and clock that the restricted globals and properties refuse
+ * by name are refused however they are reached: `const g = globalThis; g.setTimeout(…)`,
+ * `const c = crypto; c.randomUUID()`, and `AbortSignal.timeout`.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const hostThroughPortsRule = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const types = readTypes(context);
+    if (types === undefined) return {};
+    const checker = types.program.getTypeChecker();
+    return {
+      CallExpression(node) {
+        const target = node.callee.type === 'MemberExpression' ? node.callee.property : node.callee;
+        if (target.type !== 'Identifier' || !hostNames.has(target.name)) return;
+        let symbol = types.getSymbolAtLocation(target);
+        if (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0) {
+          symbol = checker.getAliasedSymbol(symbol);
+        }
+        const declaration = symbol?.declarations?.[0]?.getSourceFile();
+        if (symbol === undefined || declaration?.isDeclarationFile !== true) return;
+        const name = checker.getFullyQualifiedName(symbol);
+        const timeout =
+          symbol.getName() === 'timeout' &&
+          types.getTypeAtLocation(node).getSymbol()?.getName() === 'AbortSignal';
+        const port = timeout ? 'timers' : hostThroughPorts.get(name);
+        if (port === undefined) return;
+        context.report({
+          node,
+          message: `library code takes ${port} through its port (Puni${port === 'ids' ? 'Ids' : port === 'clock' ? 'Clock' : 'Timers'}); only repositories reach the host's`,
+        });
+      },
+    };
+  },
+};
+
+const puniPlugin = {
+  rules: {
+    'test-priority': testPriorityRule,
+    'no-swallowed-failure': noSwallowedFailureRule,
+    'named-failure': namedFailureRule,
+    'host-through-ports': hostThroughPortsRule,
+  },
+};
+
 export default tseslint.config(
   { ignores: ['dist/', '.nx/', 'node_modules/', '.worktrees/', '.claude/worktrees/'] },
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
@@ -436,6 +806,17 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+  },
+  {
+    // A switch over a union names every member, so a member added later is a type error at each
+    // switch that would otherwise fall through to a default it was never meant for.
+    files: ['**/*.ts'],
+    rules: {
+      '@typescript-eslint/switch-exhaustiveness-check': [
+        'error',
+        { considerDefaultExhaustiveForUnions: false, requireDefaultForNonUnion: true },
+      ],
     },
   },
   { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
@@ -541,8 +922,28 @@ export default tseslint.config(
   },
   { files: ['libs/**/*.ts'], ignores: tests, rules: { 'no-console': 'error' } },
   {
+    files: ['libs/**/*.ts', 'apps/**/*.ts'],
+    ignores: exempt,
+    plugins: { puni: puniPlugin },
+    rules: { 'puni/no-swallowed-failure': 'error' },
+  },
+  {
+    // Tests and the testing library may construct a plain Error, though no class of theirs
+    // extends one; only the failures library does both.
+    files: ['**/*.ts'],
+    ignores: [sharedFailures],
+    plugins: { puni: puniPlugin },
+    rules: { 'puni/named-failure': ['error', { constructors: false }] },
+  },
+  {
+    files: ['libs/**/*.ts', 'apps/**/*.ts'],
+    ignores: [...exempt, sharedFailures],
+    plugins: { puni: puniPlugin },
+    rules: { 'puni/named-failure': ['error', { constructors: true }] },
+  },
+  {
     files: ['**/*.test.ts'],
-    plugins: { puni: { rules: { 'test-priority': testPriorityRule } } },
+    plugins: { puni: puniPlugin },
     rules: { 'puni/test-priority': 'error' },
   },
   {

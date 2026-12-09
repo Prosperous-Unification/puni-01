@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   latestRulesVersion,
+  lintRuleBacking,
   principles,
   ruleBacking,
   type PuniCheckBacking,
@@ -90,6 +91,7 @@ describe('[p20] where code may live', () => {
       'composition.check.ts',
       'composition.ts',
       'entrypoint.ts',
+      'failures.ts',
       'main.ts',
       'package-sdk.ts',
       'package-workflow.ts',
@@ -326,8 +328,12 @@ describe('[p20] how the rules and the checks fit', () => {
     expect(titles).toEqual(Object.values(principles));
   });
 
-  test('every principle is backed by a repository rule or a layout test', () => {
-    const backed = new Set([...Object.values(ruleBacking), ...guardBacking.values()]);
+  test('every principle is backed by a repository rule, a lint rule or a layout test', () => {
+    const backed = new Set([
+      ...Object.values(ruleBacking),
+      ...Object.values(lintRuleBacking),
+      ...guardBacking.values(),
+    ]);
     expect(Object.keys(principles).filter((id) => !backed.has(id as PuniCheckBacking))).toEqual([]);
   });
 });

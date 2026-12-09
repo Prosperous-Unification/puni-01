@@ -9,6 +9,7 @@ import {
   type PuniConvergeTarget,
   refusalToApply,
 } from '@puni-monorepo/shared-converge';
+import { settled, describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   createAgentTask,
@@ -22,6 +23,7 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import { lastValueChannel } from './closing';
+import { PuniWorkflowInputInvalid, PuniConvergeFailed, PuniRunStateMissing } from './failures';
 
 export interface PuniConvergeSdk {
   readonly converge: PuniConvergeHost;
@@ -62,10 +64,15 @@ function convergeTargetOf(
   env: PuniServiceCallEnv,
 ): PuniConvergeTarget {
   const node = (inputs['node'] ?? '').trim();
-  if (node === '') throw new Error('the input node is missing');
+  if (node === '')
+    throw new PuniWorkflowInputInvalid({ details: { reason: 'the input node is missing' } });
   const inventory = inputs['inventory'] ?? 'records';
   if (inventory !== 'records' && inventory !== 'test-vms') {
-    throw new Error(`the input inventory is ${inventory}, which is neither records nor test-vms`);
+    throw new PuniWorkflowInputInvalid({
+      details: {
+        reason: `the input inventory is ${inventory}, which is neither records nor test-vms`,
+      },
+    });
   }
   const cwd = env.workspace.root;
   const given = inputs['vars'];
@@ -82,14 +89,18 @@ function runOf(env: PuniServiceCallEnv): { readonly runId: string; readonly exec
   const runId = env.run?.runId;
   const executionKey = env.run?.executionKey;
   if (runId === undefined || executionKey === undefined) {
-    throw new Error('converge runs only as a task of a workflow run, which has an id and a key');
+    throw new PuniConvergeFailed({
+      details: {
+        reason: 'converge runs only as a task of a workflow run, which has an id and a key',
+      },
+    });
   }
   return { runId, executionKey };
 }
 
 const convergeService = 'puni-converge';
 
-/** Once `work` has succeeded, a span that cannot be sent never undoes it: the step is named in `untraced` instead. */
+/** Once `work` has succeeded, a span that cannot be sent never undoes it: the step is named in `untraced` instead, with why. */
 async function traced(
   puni: PuniConvergeSdk,
   state: Shape,
@@ -131,14 +142,16 @@ async function traced(
     update = await work({ endpoint, traceparent: ids.traceparent }, node, target);
   } catch (caught) {
     const reason = caught instanceof Error ? caught.message : String(caught);
-    await puni.converge.send(endpoint, body(reason)).catch(() => undefined);
+    // The work's own failure is the one to report; a span the collector does not take changes nothing.
+    await settled(puni.converge.send(endpoint, body(reason)));
     throw caught;
   }
   try {
     await puni.converge.send(endpoint, body(undefined));
     return update;
-  } catch {
-    return { ...update, untraced: [step] };
+  } catch (cause) {
+    // The step is applied; a span the collector did not take is named, not thrown.
+    return { ...update, untraced: [`${step}: ${describeCause(cause)}`] };
   }
 }
 
@@ -148,7 +161,7 @@ function applicable(
   given = false,
 ): PuniConvergeNode {
   const refusal = refusalToApply(node, { actor: env.actor.kind, given });
-  if (refusal !== undefined) throw new Error(refusal);
+  if (refusal !== undefined) throw new PuniConvergeFailed({ details: { reason: refusal } });
   return node;
 }
 
@@ -164,7 +177,9 @@ function approvalOf(state: Shape, env: PuniServiceCallEnv, node: string): PuniCo
     commit === undefined ||
     runId === undefined
   ) {
-    throw new Error('the run holds no approved preview of a pinned machine to apply');
+    throw new PuniRunStateMissing({
+      details: { reason: 'the run holds no approved preview of a pinned machine to apply' },
+    });
   }
   return {
     ...{ runId, node, digest: approved, commit, varsSha256: previewed.varsSha256 },
@@ -179,12 +194,15 @@ async function pinned(
   target: PuniConvergeTarget,
   env: PuniServiceCallEnv,
 ) {
-  if (state.commit === undefined) throw new Error('the run pinned no commit in prepare');
+  if (state.commit === undefined)
+    throw new PuniRunStateMissing({ details: { reason: 'the run pinned no commit in prepare' } });
   const now = await puni.converge.pin(target, env);
   if (now !== state.commit) {
-    throw new Error(
-      `the puni repository moved from ${state.commit.slice(0, 12)} to ${now.slice(0, 12)} since the run was prepared; start a new run`,
-    );
+    throw new PuniConvergeFailed({
+      details: {
+        reason: `the puni repository moved from ${state.commit.slice(0, 12)} to ${now.slice(0, 12)} since the run was prepared; start a new run`,
+      },
+    });
   }
   return state.commit;
 }
@@ -230,7 +248,10 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
                 { mode: 'preview', commit, telemetry, signal },
                 env,
               );
-              if (play.failed !== undefined) throw new Error(`the preview failed: ${play.failed}`);
+              if (play.failed !== undefined)
+                throw new PuniConvergeFailed({
+                  details: { reason: `the preview failed: ${play.failed}` },
+                });
               return {
                 previewed: {
                   ...{ changed: play.changed, digest: play.digest, varsSha256: play.varsSha256 },
@@ -299,9 +320,14 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
                 { mode: 'apply', commit, telemetry, approval, signal },
                 env,
               );
-              if (play.failed !== undefined) throw new Error(`the apply failed: ${play.failed}`);
+              if (play.failed !== undefined)
+                throw new PuniConvergeFailed({
+                  details: { reason: `the apply failed: ${play.failed}` },
+                });
               if (play.applied === undefined) {
-                throw new Error('the host did not say which machine the apply changed');
+                throw new PuniConvergeFailed({
+                  details: { reason: 'the host did not say which machine the apply changed' },
+                });
               }
               return { applied: { changed: play.changed, target: play.applied } };
             });
@@ -314,7 +340,10 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
             if (state.verified !== undefined) return {};
             return traced(puni, state, env, 'verify', async (telemetry, read, target) => {
               applicable(read, env, state.approvedInAdvance === true);
-              if (state.applied === undefined) throw new Error('nothing was applied to verify');
+              if (state.applied === undefined)
+                throw new PuniRunStateMissing({
+                  details: { reason: 'nothing was applied to verify' },
+                });
               const approval = approvalOf(state, env, read.name);
               const commit = await pinned(puni, state, target, env);
               const play = await puni.converge.play(
@@ -338,15 +367,22 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
           run: async (state, env) =>
             traced(puni, state, env, 'check', () => {
               const { verified } = state;
-              if (verified === undefined) throw new Error('the second apply never ran');
+              if (verified === undefined)
+                throw new PuniRunStateMissing({
+                  details: { reason: 'the second apply never ran' },
+                });
               if (verified.failed !== undefined) {
-                throw new Error(`the second apply failed: ${verified.failed}`);
+                throw new PuniConvergeFailed({
+                  details: { reason: `the second apply failed: ${verified.failed}` },
+                });
               }
               const count = Math.max(verified.changed.length, verified.recapChanged);
               if (count > 0) {
-                throw new Error(
-                  `the second apply changed ${String(count)} tasks, where it must change none: ${verified.changed.join('; ')}`,
-                );
+                throw new PuniConvergeFailed({
+                  details: {
+                    reason: `the second apply changed ${String(count)} tasks, where it must change none: ${verified.changed.join('; ')}`,
+                  },
+                });
               }
               return Promise.resolve({});
             }),

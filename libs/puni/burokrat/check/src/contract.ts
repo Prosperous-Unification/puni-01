@@ -38,6 +38,7 @@ export interface PuniBackedPrinciple {
   readonly id: PuniCheckBacking;
   readonly title: string;
   readonly rules: readonly string[];
+  readonly lintRules: readonly string[];
 }
 
 interface PuniPrioritiesRequest {

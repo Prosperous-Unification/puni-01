@@ -74,6 +74,7 @@ import { planSizes } from './plan-size';
 import { performPoints } from './point-tasks';
 import { hostRoots, refusedReply } from './reply-round';
 import { stepText } from './step-text';
+import { refuseInput, refusePlan } from './failures';
 
 export type { PuniPlanSdk } from './plan-run';
 
@@ -284,7 +285,7 @@ function contextTask(puni: PuniPlanSdk) {
     run: async ({ puniInputs }, env) => {
       const { size } = puniInputs;
       if (size !== undefined && size !== 'small' && size !== 'normal' && size !== 'risky') {
-        throw new Error(`the input size is ${size}, which is not small, normal or risky`);
+        refuseInput(`the input size is ${size}, which is not small, normal or risky`);
       }
       const run = runLinkOf(env);
       const runId = run.id;
@@ -296,11 +297,11 @@ function contextTask(puni: PuniPlanSdk) {
         env,
       });
       const read = readDraftedSettings(planSettings, output.settings);
-      if ('problem' in read) throw new Error(`the settings of the run: ${read.problem}`);
+      if ('problem' in read) refusePlan(`the settings of the run: ${read.problem}`);
       const unused = unusedSettingProblem(read.settings.values);
-      if (unused !== undefined) throw new Error(unused);
+      if (unused !== undefined) refusePlan(unused);
       const leak = leakIn({ goal: puniInputs['goal'] }, hostRoots(output.repositories, env));
-      if (leak !== undefined) throw new Error(`the goal cannot be kept: ${leak.problem}`);
+      if (leak !== undefined) refusePlan(`the goal cannot be kept: ${leak.problem}`);
       const found = puni.checkoutRegistry.locate(env.workspace.root);
       const { root } = puni.checkoutRegistry.resolve(found, 'system-state');
       const { criteria } = puni.reviewTemplates.load(root, stressTemplateId);
@@ -338,7 +339,7 @@ const waiveTask = createTask<PuniPlanRunState, PuniPlanRunUpdate>('waive', {
       riskReasonOf(point) === undefined ? [] : [point.id],
     );
     const acceptance = waivedAcceptanceOf(requireKept(state.settings, 'settings'), irreversible);
-    if (acceptance === undefined) throw new Error('the settings of the run waive nothing');
+    if (acceptance === undefined) refusePlan('the settings of the run waive nothing');
     const document = documentOf(state, at, { outcome: 'accepted', acceptance }, []);
     return Promise.resolve({ filing: filingOf(state, document, at) });
   },

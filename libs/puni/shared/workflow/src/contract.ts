@@ -6,6 +6,7 @@ import type {
   PuniAmbientEnvironment,
   PuniClock,
   PuniHostConfiguration,
+  PuniIds,
   PuniPerformedRoundLog,
   PuniProcessStopper,
   PuniRoundSlots,
@@ -70,6 +71,8 @@ export type {
   PuniRoundJournal,
   PuniRunRecords,
   PuniRunStore,
+  PuniIds,
+  PuniScheduledCall,
   PuniTimers,
   PuniTraceSender,
   PuniWbsCommand,
@@ -415,6 +418,7 @@ export interface PuniGraphEngineRequirements {
   readonly runStores: PuniRunStores;
   readonly clock: PuniClock;
   readonly timers: PuniTimers;
+  readonly ids: PuniIds;
   readonly hostConfiguration: PuniHostConfiguration;
   readonly ambientEnvironment: PuniAmbientEnvironment;
   readonly secretProviders: readonly PuniSecretProvider[];

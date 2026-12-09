@@ -1,5 +1,5 @@
 import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { describeCause, errnoOf } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
 import type { PuniReviewJournalResource } from './contract';
 import { refuseReview, PuniReviewInputFailed } from './failures';
@@ -46,7 +46,7 @@ export function createReviewJournal({
     try {
       fileSystem.writeNew(path, text);
     } catch (cause) {
-      if (cause instanceof Error && 'code' in cause && cause.code === 'EEXIST') {
+      if (errnoOf(cause) === 'EEXIST') {
         refuseReview(`${path} already exists; read the current task before retrying`);
       }
       throw new PuniReviewInputFailed({

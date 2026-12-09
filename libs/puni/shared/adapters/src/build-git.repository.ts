@@ -14,6 +14,7 @@ import { gitTimeLimit, runGitAwaited } from './bun-git-run.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { type PuniPullRequestChecks, type PuniPullRequestEnd } from './git-leaf-builds.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
+import { PuniToolFailed, PuniDeliveryRefused } from './failures';
 
 export interface PuniBuildHostOperations {
   baseBranch(root: string): Promise<string>;
@@ -46,7 +47,12 @@ export interface PuniBuildHostOperations {
 async function git(directory: string, args: readonly string[]): Promise<string> {
   const run = await runGitAwaited(directory, args);
   if (run.code !== 0) {
-    throw new Error(`git ${args.join(' ')} failed in ${directory}: ${run.stderr}`);
+    throw new PuniToolFailed({
+      details: {
+        tool: 'git',
+        reason: `git ${args.join(' ')} failed in ${directory}: ${run.stderr}`,
+      },
+    });
   }
   return run.stdout;
 }
@@ -58,9 +64,17 @@ async function ghRun(directory: string, args: readonly string[]) {
     env: { ...process.env, GH_PROMPT_DISABLED: '1' },
     timeoutMs: gitTimeLimit,
   });
-  if (run === 'unstarted') throw new Error('gh could not be started; is it on the PATH?');
+  if (run === 'unstarted')
+    throw new PuniToolFailed({
+      details: { tool: 'gh', reason: 'gh could not be started; is it on the PATH?' },
+    });
   if (run.code === 137 && performance.now() - started >= gitTimeLimit) {
-    throw new Error(`gh ${args.join(' ')} was killed after ${String(gitTimeLimit / 1000)} s`);
+    throw new PuniToolFailed({
+      details: {
+        tool: 'gh',
+        reason: `gh ${args.join(' ')} was killed after ${String(gitTimeLimit / 1000)} s`,
+      },
+    });
   }
   return run;
 }
@@ -68,7 +82,12 @@ async function ghRun(directory: string, args: readonly string[]) {
 async function gh(directory: string, args: readonly string[]): Promise<string> {
   const run = await ghRun(directory, args);
   if (run.code !== 0) {
-    throw new Error(`gh ${args[0] ?? ''} ${args[1] ?? ''} failed: ${run.stderr.trim()}`);
+    throw new PuniToolFailed({
+      details: {
+        tool: 'gh',
+        reason: `gh ${args[0] ?? ''} ${args[1] ?? ''} failed: ${run.stderr.trim()}`,
+      },
+    });
   }
   return run.stdout.trim();
 }
@@ -77,7 +96,10 @@ async function pullRequestEnd(directory: string, head: string): Promise<PuniPull
   const viewed: unknown = JSON.parse(
     await gh(directory, ['pr', 'view', head, '--json', 'state,mergeCommit,url']),
   );
-  if (!isRecord(viewed)) throw new Error(`gh says nothing readable of the pull request of ${head}`);
+  if (!isRecord(viewed))
+    throw new PuniToolFailed({
+      details: { tool: 'gh', reason: `gh says nothing readable of the pull request of ${head}` },
+    });
   if (viewed['state'] === 'CLOSED') {
     const url = typeof viewed['url'] === 'string' ? `${viewed['url']} ` : '';
     return { closed: `the pull request ${url}of ${head} was closed without being merged` };
@@ -86,7 +108,12 @@ async function pullRequestEnd(directory: string, head: string): Promise<PuniPull
   const merge = viewed['mergeCommit'];
   const oid = isRecord(merge) ? merge['oid'] : undefined;
   if (typeof oid !== 'string') {
-    throw new Error(`gh says the pull request of ${head} is merged, but names no merge commit`);
+    throw new PuniToolFailed({
+      details: {
+        tool: 'gh',
+        reason: `gh says the pull request of ${head} is merged, but names no merge commit`,
+      },
+    });
   }
   return { merged: oid };
 }
@@ -97,9 +124,11 @@ export function createBuildGit(): PuniBuildHostOperations {
       const listed = await git(root, ['ls-remote', '--symref', 'origin', 'HEAD']);
       const [, branch] = /^ref: refs\/heads\/(\S+)\tHEAD$/mu.exec(listed) ?? [];
       if (branch === undefined) {
-        throw new Error(
-          `origin of ${root} names no branch as its HEAD, the base a build delivers to`,
-        );
+        throw new PuniDeliveryRefused({
+          details: {
+            reason: `origin of ${root} names no branch as its HEAD, the base a build delivers to`,
+          },
+        });
       }
       return branch;
     },
@@ -120,7 +149,9 @@ export function createBuildGit(): PuniBuildHostOperations {
       ]);
       const [remote, ...branch] = upstream.stdout.split('/');
       if (upstream.code !== 0 || remote === undefined || branch.length === 0) {
-        throw new Error(`the checkout ${root} has no upstream to push to`);
+        throw new PuniDeliveryRefused({
+          details: { reason: `the checkout ${root} has no upstream to push to` },
+        });
       }
       const target = `refs/heads/${branch.join('/')}`;
       await git(root, ['fetch', '--quiet', remote, target]);
@@ -129,9 +160,11 @@ export function createBuildGit(): PuniBuildHostOperations {
       const parent = (await runGitAwaited(root, ['rev-parse', '--verify', '--quiet', 'HEAD^']))
         .stdout;
       if (parent !== tip) {
-        throw new Error(
-          `the last commit of ${root} is not made on ${remote}/${branch.join('/')}, so it is not pushed alone: other commits wait unpushed beneath it, or the branch moved`,
-        );
+        throw new PuniDeliveryRefused({
+          details: {
+            reason: `the last commit of ${root} is not made on ${remote}/${branch.join('/')}, so it is not pushed alone: other commits wait unpushed beneath it, or the branch moved`,
+          },
+        });
       }
       await git(root, [
         'push',
@@ -186,9 +219,14 @@ export function createBuildGit(): PuniBuildHostOperations {
         listed = JSON.parse(run.stdout);
       } catch {
         if (/no (required )?checks reported/u.test(run.stderr)) return undefined;
-        throw new Error(`gh pr checks failed for ${head}: ${run.stderr.trim()}`);
+        throw new PuniToolFailed({
+          details: { tool: 'gh', reason: `gh pr checks failed for ${head}: ${run.stderr.trim()}` },
+        });
       }
-      if (!Array.isArray(listed)) throw new Error(`gh pr checks gave no list for ${head}`);
+      if (!Array.isArray(listed))
+        throw new PuniToolFailed({
+          details: { tool: 'gh', reason: `gh pr checks gave no list for ${head}` },
+        });
       const checks = listed.filter(isRecord);
       const failed = checks.filter(
         (check) => check['bucket'] === 'fail' || check['bucket'] === 'cancel',
@@ -217,7 +255,12 @@ export function createBuildGit(): PuniBuildHostOperations {
         return { refused: run.stderr.trim() || `gh pr merge exited ${String(run.code)}` };
       const ended = await pullRequestEnd(directory, head);
       if (ended === undefined || !('merged' in ended)) {
-        throw new Error(`gh merged the pull request of ${head}, but does not say it is merged`);
+        throw new PuniToolFailed({
+          details: {
+            tool: 'gh',
+            reason: `gh merged the pull request of ${head}, but does not say it is merged`,
+          },
+        });
       }
       return ended;
     },

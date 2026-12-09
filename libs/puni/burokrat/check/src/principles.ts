@@ -65,6 +65,13 @@ export const ruleBacking: Readonly<Record<string, PuniCheckBacking>> = {
   'workflows.valid': 'fail-loudly',
 };
 
+/** By ESLint rule id; the lint test holds each to eslint.config.js. */
+export const lintRuleBacking: Readonly<Record<string, PuniCheckBacking>> = {
+  '@typescript-eslint/switch-exhaustiveness-check': 'fail-loudly',
+  'puni/named-failure': 'fail-loudly',
+  'puni/no-swallowed-failure': 'fail-loudly',
+};
+
 const backingTitles: Readonly<Record<Exclude<PuniCheckBacking, PuniPrincipleId>, string>> = {
   public: 'Every commit, commit message and pull request here is public',
   shape: 'The layout and entry files puni requires',
@@ -82,6 +89,9 @@ export function listBackedPrinciples(): readonly PuniBackedPrinciple[] {
       rules: Object.keys(ruleBacking)
         .filter((rule) => ruleBacking[rule] === id)
         .sort(),
+      lintRules: Object.keys(lintRuleBacking)
+        .filter((rule) => lintRuleBacking[rule] === id)
+        .sort(),
     }));
 }
 
@@ -93,7 +103,11 @@ export function listBackedPrinciples(): readonly PuniBackedPrinciple[] {
 function listBrokenPrinciples(broken: Iterable<string>): readonly PuniBackedPrinciple[] {
   const ids = new Set(broken);
   return listBackedPrinciples()
-    .map((backed) => ({ ...backed, rules: backed.rules.filter((rule) => ids.has(rule)) }))
+    .map((backed) => ({
+      ...backed,
+      rules: backed.rules.filter((rule) => ids.has(rule)),
+      lintRules: [],
+    }))
     .filter(({ rules }) => rules.length > 0);
 }
 

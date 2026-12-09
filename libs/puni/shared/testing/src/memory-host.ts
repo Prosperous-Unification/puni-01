@@ -1,6 +1,6 @@
 import { dirname, posix } from 'node:path';
 import { DiBag } from 'di-bag';
-import { createManualTimers } from './timers';
+import { createCountingIds, createManualTimers } from './timers';
 import type {
   PuniAttachedProcessOutcome,
   PuniClock,
@@ -18,11 +18,13 @@ import type {
   PuniGitMergesResult,
   PuniGitText,
   PuniGitWorktree,
+  PuniIds,
   PuniPathKind,
   PuniTimers,
   PuniProcessOutcome,
   PuniProcessRunner,
 } from '@puni-monorepo/shared-ports';
+import { PuniMemoryFileFailed } from './failures';
 
 export type PuniMemoryNode = string | { readonly symlink: string } | { readonly directory: true };
 
@@ -50,16 +52,6 @@ export const fixedInstant = new Date('2031-04-05T23:30:00Z');
 
 export const memoryHome = '/home/puni';
 
-class MemoryFileError extends Error {
-  override readonly name = 'MemoryFileError';
-  readonly code: string;
-
-  constructor(code: string, path: string) {
-    super(`${code}: ${path}`);
-    this.code = code;
-  }
-}
-
 function requireAbsolute(path: string): string {
   if (!posix.isAbsolute(path)) {
     throw new Error(`${path} is not an absolute path; the file system changes only absolute paths`);
@@ -83,7 +75,7 @@ export function createMemoryFileSystem(
   const follow = (path: string, depth = 0): string => {
     const node = nodes.get(path);
     if (typeof node !== 'object' || !('symlink' in node)) return path;
-    if (depth > 8) throw new MemoryFileError('ELOOP', path);
+    if (depth > 8) throw new PuniMemoryFileFailed({ details: { code: 'ELOOP', path } });
     return follow(posix.resolve(dirname(path), node.symlink), depth + 1);
   };
   const kindAt = (path: string): PuniPathKind => {
@@ -96,7 +88,9 @@ export function createMemoryFileSystem(
     const target = follow(path);
     const node = nodes.get(target);
     if (typeof node === 'string') return node;
-    throw new MemoryFileError(isDirectory(target) ? 'EISDIR' : 'ENOENT', path);
+    throw new PuniMemoryFileFailed({
+      details: { code: isDirectory(target) ? 'EISDIR' : 'ENOENT', path },
+    });
   };
   return {
     nodes,
@@ -108,7 +102,8 @@ export function createMemoryFileSystem(
     },
     readModifiedTime(path) {
       const target = follow(path);
-      if (kindAt(target) === 'absent') throw new MemoryFileError('ENOENT', path);
+      if (kindAt(target) === 'absent')
+        throw new PuniMemoryFileFailed({ details: { code: 'ENOENT', path } });
       return new Date(options.modified?.[target] ?? fixedInstant);
     },
     homeDirectory: () => options.home ?? memoryHome,
@@ -123,17 +118,22 @@ export function createMemoryFileSystem(
     readLink(path) {
       const node = nodes.get(path);
       if (typeof node === 'object' && 'symlink' in node) return node.symlink;
-      throw new MemoryFileError(kindAt(path) === 'absent' ? 'ENOENT' : 'EINVAL', path);
+      throw new PuniMemoryFileFailed({
+        details: { code: kindAt(path) === 'absent' ? 'ENOENT' : 'EINVAL', path },
+      });
     },
     list(path): PuniDirectoryEntry[] {
-      if (!isDirectory(path)) throw new MemoryFileError('ENOENT', path);
+      if (!isDirectory(path)) throw new PuniMemoryFileFailed({ details: { code: 'ENOENT', path } });
       const names = new Set<string>();
       for (const key of nodes.keys()) {
         if (key.startsWith(`${path}/`)) names.add(key.slice(path.length + 1).split('/')[0] ?? '');
       }
       return [...names].sort().map((name) => {
         const kind = kindAt(posix.join(path, name));
-        if (kind === 'absent') throw new MemoryFileError('ENOENT', posix.join(path, name));
+        if (kind === 'absent')
+          throw new PuniMemoryFileFailed({
+            details: { code: 'ENOENT', path: posix.join(path, name) },
+          });
         return { name, kind };
       });
     },
@@ -142,7 +142,7 @@ export function createMemoryFileSystem(
     },
     append(path, text) {
       if (kindAt(follow(dirname(requireAbsolute(path)))) !== 'directory') {
-        throw new MemoryFileError('ENOENT', path);
+        throw new PuniMemoryFileFailed({ details: { code: 'ENOENT', path } });
       }
       const target = follow(path);
       nodes.set(target, kindAt(target) === 'absent' ? text : `${readText(target)}${text}`);
@@ -152,13 +152,17 @@ export function createMemoryFileSystem(
       return work();
     },
     remove(path) {
-      if (kindAt(requireAbsolute(path)) === 'absent') throw new MemoryFileError('ENOENT', path);
-      if (kindAt(path) === 'directory') throw new MemoryFileError('EISDIR', path);
+      if (kindAt(requireAbsolute(path)) === 'absent')
+        throw new PuniMemoryFileFailed({ details: { code: 'ENOENT', path } });
+      if (kindAt(path) === 'directory')
+        throw new PuniMemoryFileFailed({ details: { code: 'EISDIR', path } });
       nodes.delete(path);
     },
     writeNew(path, text) {
-      if (kindAt(requireAbsolute(path)) !== 'absent') throw new MemoryFileError('EEXIST', path);
-      if (kindAt(follow(dirname(path))) !== 'directory') throw new MemoryFileError('ENOENT', path);
+      if (kindAt(requireAbsolute(path)) !== 'absent')
+        throw new PuniMemoryFileFailed({ details: { code: 'EEXIST', path } });
+      if (kindAt(follow(dirname(path))) !== 'directory')
+        throw new PuniMemoryFileFailed({ details: { code: 'ENOENT', path } });
       nodes.set(path, text);
     },
     removeTree(path) {
@@ -171,7 +175,8 @@ export function createMemoryFileSystem(
       if (!isDirectory(requireAbsolute(path))) nodes.set(path, { directory: true });
     },
     makeLink(path, target) {
-      if (kindAt(requireAbsolute(path)) !== 'absent') throw new MemoryFileError('EEXIST', path);
+      if (kindAt(requireAbsolute(path)) !== 'absent')
+        throw new PuniMemoryFileFailed({ details: { code: 'EEXIST', path } });
       nodes.set(path, { symlink: target });
     },
   };
@@ -352,12 +357,14 @@ export function createMemoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOp
   const now = options.now ?? fixedInstant;
   const clock: PuniClock = { now: () => new Date(now) };
   const timers = createManualTimers();
+  const ids = createCountingIds();
   const services = {
     fileSystem: (): PuniFileSystem => fileSystem,
     git: (): PuniGit => git,
     processRunner: (): PuniProcessRunner => processRunner,
     clock: (): PuniClock => clock,
     timers: (): PuniTimers => timers.timers,
+    ids: (): PuniIds => ids,
   };
   return {
     nodes: fileSystem.nodes,
@@ -373,6 +380,7 @@ export function createMemoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOp
       }),
       clock: DiBag.providerWithLifetime({ provider: services.clock, lifetime: shared }),
       timers: DiBag.providerWithLifetime({ provider: services.timers, lifetime: shared }),
+      ids: DiBag.providerWithLifetime({ provider: services.ids, lifetime: shared }),
     },
   };
 }

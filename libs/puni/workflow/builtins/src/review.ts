@@ -37,6 +37,7 @@ import {
   recordValuesOf,
 } from './record-task';
 import { lastValueChannel } from './closing';
+import { PuniWorkflowInputInvalid, PuniReviewRefused } from './failures';
 
 /** `check` runs each time the node runs: before each paid agent round, each judged reply and each settling. */
 function checkedFirst<State, Update>(
@@ -61,7 +62,9 @@ function readRuns(inputs: Readonly<Record<string, string>>): number | undefined 
   if (text === undefined) return undefined;
   const runs = Number(text);
   if (text.trim() === '' || !Number.isInteger(runs) || runs < 1) {
-    throw new Error(`the input runs is ${text}, which is not a whole number of at least 1`);
+    throw new PuniWorkflowInputInvalid({
+      details: { reason: `the input runs is ${text}, which is not a whole number of at least 1` },
+    });
   }
   return runs;
 }
@@ -189,13 +192,15 @@ function stressSubject(
   const exists = (path: string) => puni.fileSystem.exists(path);
   const code = codeIn(subject, places, exists);
   if (code !== undefined) {
-    throw new Error(
-      `the stress template is not for code, and the subject is code: ${code}; review code with another template, such as code-quality`,
-    );
+    throw new PuniReviewRefused({
+      details: {
+        reason: `the stress template is not for code, and the subject is code: ${code}; review code with another template, such as code-quality`,
+      },
+    });
   }
   if (!save) return subject;
   const recorded = recordedSubject(subject, places, exists);
-  if ('problem' in recorded) throw new Error(recorded.problem);
+  if ('problem' in recorded) throw new PuniReviewRefused({ details: { reason: recorded.problem } });
   return recorded.text;
 }
 
@@ -255,7 +260,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
         ...createTask<Shape, Update>('start', {
           run: async ({ puniInputs }, env) => {
             const problem = reviewInputProblem(puniInputs);
-            if (problem !== undefined) throw new Error(problem);
+            if (problem !== undefined)
+              throw new PuniReviewRefused({ details: { reason: problem } });
             const { id, version } = templateOf(puniInputs);
             if (isStress(puniInputs)) {
               const subject = stressSubject(puni, puniInputs['subject'] ?? '', env, {

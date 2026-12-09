@@ -15,6 +15,7 @@ import { createNodeFileSystem } from '@puni-monorepo/shared-adapters';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
 import { createMemoryFileSystem, type PuniMemoryTree } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
+import { errnoOf } from '@puni-monorepo/shared-failures';
 
 const scratchDirectories = removeScratchDirectoriesAfterAll();
 
@@ -102,7 +103,10 @@ describe.each(subjects)('[p10] the FileSystem contract: %s', (_name, open) => {
   );
 
   test('stat through a symlink loop throws ELOOP', () => {
-    throws(() => fileSystem.stat(at('loop'), 'follow'), { code: 'ELOOP' });
+    throws(
+      () => fileSystem.stat(at('loop'), 'follow'),
+      (caught: unknown) => errnoOf(caught) === 'ELOOP',
+    );
     expect(fileSystem.stat(at('loop'), 'no-follow')).toBe('symlink');
   });
 
@@ -120,13 +124,22 @@ describe.each(subjects)('[p10] the FileSystem contract: %s', (_name, open) => {
 
   test('reads text through a symlink; a missing file is ENOENT, a directory EISDIR', () => {
     expect(fileSystem.readText(at('link'))).toBe('a');
-    throws(() => fileSystem.readText(at('nothing')), { code: 'ENOENT' });
-    throws(() => fileSystem.readText(at('empty')), { code: 'EISDIR' });
+    throws(
+      () => fileSystem.readText(at('nothing')),
+      (caught: unknown) => errnoOf(caught) === 'ENOENT',
+    );
+    throws(
+      () => fileSystem.readText(at('empty')),
+      (caught: unknown) => errnoOf(caught) === 'EISDIR',
+    );
   });
 
   test('reads a link target; a path that is no link throws', () => {
     expect(fileSystem.readLink(at('dangling'))).toBe('gone.md');
-    throws(() => fileSystem.readLink(at('a.md')), { code: 'EINVAL' });
+    throws(
+      () => fileSystem.readLink(at('a.md')),
+      (caught: unknown) => errnoOf(caught) === 'EINVAL',
+    );
   });
 
   test('lists a directory by name and kind', () => {
@@ -155,13 +168,19 @@ describe.each(subjects)('[p10] the FileSystem contract: %s', (_name, open) => {
 
   test('reading the lines of a missing file throws ENOENT on the first line taken', () => {
     const lines = fileSystem.readLines(at('nothing'));
-    throws(() => [...lines], { code: 'ENOENT' });
+    throws(
+      () => [...lines],
+      (caught: unknown) => errnoOf(caught) === 'ENOENT',
+    );
   });
 
   test('reads when a file was last modified, through a symlink; a missing one is ENOENT', () => {
     expect(fileSystem.readModifiedTime(at('a.md'))).toEqual(modifiedAt);
     expect(fileSystem.readModifiedTime(at('link'))).toEqual(modifiedAt);
-    throws(() => fileSystem.readModifiedTime(at('nothing')), { code: 'ENOENT' });
+    throws(
+      () => fileSystem.readModifiedTime(at('nothing')),
+      (caught: unknown) => errnoOf(caught) === 'ENOENT',
+    );
   });
 
   test('names an absolute home directory', () => {
@@ -187,7 +206,7 @@ describe.each(subjects)('[p10] the FileSystem contract: %s', (_name, open) => {
       () => {
         fileSystem.remove(path);
       },
-      { code: 'ENOENT' },
+      (caught: unknown) => errnoOf(caught) === 'ENOENT',
     );
   });
 
@@ -200,7 +219,7 @@ describe.each(subjects)('[p10] the FileSystem contract: %s', (_name, open) => {
       () => {
         fileSystem.append(at('missing/appended.txt'), 'x');
       },
-      { code: 'ENOENT' },
+      (caught: unknown) => errnoOf(caught) === 'ENOENT',
     );
   });
 
@@ -222,7 +241,7 @@ describe.each(subjects)('[p10] the FileSystem contract: %s', (_name, open) => {
         () => {
           fileSystem.writeNew(taken, 'second');
         },
-        { code: 'EEXIST' },
+        (caught: unknown) => errnoOf(caught) === 'EEXIST',
       );
     }
     expect(fileSystem.readText(path)).toBe('first');
@@ -240,7 +259,7 @@ describe.each(subjects)('[p10] the FileSystem contract: %s', (_name, open) => {
         () => {
           fileSystem.makeLink(at(taken), 'other');
         },
-        { code: 'EEXIST' },
+        (caught: unknown) => errnoOf(caught) === 'EEXIST',
       );
     }
     expect(fileSystem.readText(at('a.md'))).toBe('a');
@@ -308,7 +327,10 @@ describe('[p30] the node adapter on failures the memory fake cannot hold', () =>
 
   test('a name too long throws ENAMETOOLONG from stat and does not exist', () => {
     const long = join(root, 'n'.repeat(300));
-    throws(() => fileSystem.stat(long, 'follow'), { code: 'ENAMETOOLONG' });
+    throws(
+      () => fileSystem.stat(long, 'follow'),
+      (caught: unknown) => errnoOf(caught) === 'ENAMETOOLONG',
+    );
     expect(fileSystem.exists(long)).toBe(false);
   });
 
@@ -318,7 +340,10 @@ describe('[p30] the node adapter on failures the memory fake cannot hold', () =>
     writeFileSync(join(locked, 'inside.md'), 'x');
     chmodSync(locked, 0o000);
     try {
-      throws(() => fileSystem.stat(join(locked, 'inside.md'), 'follow'), { code: 'EACCES' });
+      throws(
+        () => fileSystem.stat(join(locked, 'inside.md'), 'follow'),
+        (caught: unknown) => errnoOf(caught) === 'EACCES',
+      );
       expect(fileSystem.exists(join(locked, 'inside.md'))).toBe(false);
     } finally {
       chmodSync(locked, 0o700);

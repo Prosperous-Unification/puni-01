@@ -2,6 +2,7 @@ import { parseFrontMatter, parseJson, type PuniRecordKind } from '@puni-monorepo
 import type { PuniRunLink } from './document-parts';
 import { percentOfTenths, percentText, roundedPercent } from '@puni-monorepo/shared-points';
 import { parseReviewRecord, type PuniReviewRecord, type PuniReviewScale } from './review-record';
+import { PuniReviewRecordInvalid } from './failures';
 
 function bullet(label: string, value: string): string {
   return `- ${label}: ${JSON.stringify(value).slice(1, -1)}`;
@@ -100,10 +101,13 @@ export function formatReviewBody(review: PuniReviewRecord): string {
 
 function value(line: string, label: string): string {
   const prefix = `- ${label}: `;
-  if (!line.startsWith(prefix)) throw new Error(`must have a ${label} field`);
+  if (!line.startsWith(prefix))
+    throw new PuniReviewRecordInvalid({ details: { reason: `must have a ${label} field` } });
   const decoded = parseJson(`"${line.slice(prefix.length)}"`);
   if ('problem' in decoded || typeof decoded.value !== 'string') {
-    throw new Error(`${label} must be text with any control characters escaped`);
+    throw new PuniReviewRecordInvalid({
+      details: { reason: `${label} must be text with any control characters escaped` },
+    });
   }
   return decoded.value;
 }
@@ -121,7 +125,10 @@ function readBlock(lines: readonly string[]) {
       return values;
     },
     finish(section: string) {
-      if (next < lines.length) throw new Error(`${section} has an unexpected field`);
+      if (next < lines.length)
+        throw new PuniReviewRecordInvalid({
+          details: { reason: `${section} has an unexpected field` },
+        });
     },
   };
 }
@@ -129,7 +136,9 @@ function readBlock(lines: readonly string[]) {
 function readFinding(block: string) {
   const [heading = '', ...lines] = block.split('\n');
   if (!heading.startsWith('### '))
-    throw new Error('each Findings entry must have a ### ID heading');
+    throw new PuniReviewRecordInvalid({
+      details: { reason: 'each Findings entry must have a ### ID heading' },
+    });
   const fields = readBlock(lines);
   const id = heading.slice(4);
   const title = fields.take('Title');
@@ -169,7 +178,9 @@ function reviewInPercent(review: PuniReviewRecord): PuniReviewRecord {
 function readCriterion(block: string) {
   const [heading = '', ...lines] = block.split('\n');
   if (!heading.startsWith('### '))
-    throw new Error('each Criteria entry must have a ### ID heading');
+    throw new PuniReviewRecordInvalid({
+      details: { reason: 'each Criteria entry must have a ### ID heading' },
+    });
   const fields = readBlock(lines);
   const criterion = {
     id: heading.slice(4),
@@ -182,7 +193,8 @@ function readCriterion(block: string) {
 
 function readHeader(block: string) {
   const [heading, ...lines] = block.split('\n');
-  if (heading !== '# Review') throw new Error('must have a # Review section');
+  if (heading !== '# Review')
+    throw new PuniReviewRecordInvalid({ details: { reason: 'must have a # Review section' } });
   const fields = readBlock(lines);
   const subject = fields.take('Subject');
   const instruction = fields.take('Instruction');
@@ -245,14 +257,19 @@ function readRuns(block: string) {
 function parseBody(body: string): PuniReviewRecord {
   const [header = '', criteriaHeader, ...blocks] = body.split('\n\n');
   const fields = readHeader(header);
-  if (criteriaHeader !== '## Criteria') throw new Error('must have a ## Criteria section');
+  if (criteriaHeader !== '## Criteria')
+    throw new PuniReviewRecordInvalid({ details: { reason: 'must have a ## Criteria section' } });
   const runs = blocks.findIndex((block) => block.startsWith('## Runs\n') || block === '## Runs');
   const runsBlock = blocks[runs];
-  if (runsBlock === undefined) throw new Error('must have a ## Runs section');
-  if (blocks[runs + 1] !== '## Findings') throw new Error('must have a ## Findings section');
+  if (runsBlock === undefined)
+    throw new PuniReviewRecordInvalid({ details: { reason: 'must have a ## Runs section' } });
+  if (blocks[runs + 1] !== '## Findings')
+    throw new PuniReviewRecordInvalid({ details: { reason: 'must have a ## Findings section' } });
   const findingBlocks = blocks.slice(runs + 2);
   if (findingBlocks.length === 0 || findingBlocks[0] === '') {
-    throw new Error('the Findings section must have finding entries or say No findings.');
+    throw new PuniReviewRecordInvalid({
+      details: { reason: 'the Findings section must have finding entries or say No findings.' },
+    });
   }
   const read =
     findingBlocks.length === 1 && findingBlocks[0] === 'No findings.'
@@ -269,7 +286,9 @@ function parseBody(body: string): PuniReviewRecord {
     scale,
   );
   if (renderBody(review, scale) !== body) {
-    throw new Error('must use the generated review Markdown format');
+    throw new PuniReviewRecordInvalid({
+      details: { reason: 'must use the generated review Markdown format' },
+    });
   }
   return scale === 'percent' ? review : reviewInPercent(review);
 }
@@ -293,7 +312,10 @@ export interface PuniFiledReviewRecord {
 
 export function readFiledReview(text: string): PuniFiledReviewRecord {
   const front = parseFrontMatter(text);
-  if ('problem' in front) throw new Error(`its front matter is ${front.problem}`);
+  if ('problem' in front)
+    throw new PuniReviewRecordInvalid({
+      details: { reason: `its front matter is ${front.problem}` },
+    });
   const commit = front.fields.find(({ key }) => key === 'commit')?.value;
   const lines = text.split(/\r?\n/u);
   const start = lines.indexOf('---', 1) + 1;

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { createProcessStopper } from './round-slots.repository';
+import { throws } from 'node:assert/strict';
+import { createProcessStopper, readProcStart } from './round-slots.repository';
 
 /**
  * A process in a group of its own that ignores SIGTERM, as a stubborn agent does, answered once it
@@ -41,5 +42,22 @@ describe('[p20] createProcessStopper', () => {
       process.kill(-child.pid, 'SIGKILL');
       await child.exited;
     }
+  });
+});
+
+describe('[p20] readProcStart', () => {
+  const failing = (code: string) => (): string => {
+    throw Object.assign(new Error(code), { code });
+  };
+
+  test.each(['ENOENT', 'ESRCH'])(
+    'a stat read that fails %s is a process that has ended',
+    (code) => {
+      expect(readProcStart(1, failing(code))).toBeUndefined();
+    },
+  );
+
+  test('any other read failure is thrown', () => {
+    throws(() => readProcStart(1, failing('EACCES')), /^Error: EACCES$/u);
   });
 });

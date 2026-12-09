@@ -1,5 +1,5 @@
 import { run } from '@optique/run';
-import { PuniHelpNotPrinted, PuniUsageRefused } from './failures';
+import { PuniHelpNotPrinted, PuniInvocationPrinted, PuniUsageRefused } from './failures';
 import type { PuniCliProgram } from './program';
 
 export type PuniCliInvocation<Value> =
@@ -14,10 +14,6 @@ function readReason(errorText: string): string {
     .join(' ')
     .replace(/ (?=[.,]$)/u, '')
     .trim();
-}
-
-class Printed extends Error {
-  override readonly name = 'Printed';
 }
 
 export function readInvocation<Value>(
@@ -36,7 +32,7 @@ export function readInvocation<Value>(
       },
       onExit: (code) => {
         throw code === 0
-          ? new Printed()
+          ? new PuniInvocationPrinted()
           : new PuniUsageRefused({ details: { reason: readReason(errorText) } });
       },
       colors: false,
@@ -48,7 +44,7 @@ export function readInvocation<Value>(
     });
     return { kind: 'command', command: parsed };
   } catch (cause) {
-    if (cause instanceof Printed) return { kind: 'printed' };
+    if (cause instanceof PuniInvocationPrinted) return { kind: 'printed' };
     throw cause;
   }
 }

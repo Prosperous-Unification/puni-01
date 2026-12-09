@@ -1,5 +1,6 @@
 import type { PuniConvergePlayReport } from '@puni-monorepo/shared-converge';
 import { sha256 } from '@puni-monorepo/shared-workflow';
+import { isSyntaxError } from '@puni-monorepo/shared-failures';
 
 /** A reason never holds what a module printed, which can hold secrets. */
 export type PuniPlayReport = Pick<
@@ -70,7 +71,9 @@ export function readPlayReport(
   let parsed: unknown;
   try {
     parsed = JSON.parse(run.stdout);
-  } catch {
+  } catch (cause) {
+    // A play that printed no JSON report fails below, naming what it printed.
+    if (!isSyntaxError(cause)) throw cause;
     parsed = undefined;
   }
   const failed = (reason: string, changed: readonly string[] = [], recapChanged = 0) => ({

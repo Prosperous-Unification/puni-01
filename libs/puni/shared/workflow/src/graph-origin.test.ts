@@ -7,11 +7,13 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   fixtureRemotes,
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createPerformingHost,
   testEnv,
   createWorkspaceSandboxes,
 } from '@puni-monorepo/shared-testing';
+import { PuniCheckoutMissing } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 import type { PuniProfileName } from './agent-port';
 import type { PuniRunSandbox } from './contract';
@@ -80,6 +82,7 @@ async function openRun(sandbox = 'one/run', withHead = true) {
     runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
     timers: createManualTimers().timers,
+    ids: createCountingIds(),
     ...createPerformingHost({
       runSandboxes: {
         ...createWorkspaceSandboxes(),
@@ -106,7 +109,17 @@ async function openRun(sandbox = 'one/run', withHead = true) {
       resolve: (found) => {
         if (found.type === 'system-records') return found;
         const records = join(dirname(found.root), 'records');
-        if (!existsSync(records)) throw new Error('no records here');
+        if (!existsSync(records)) {
+          throw new PuniCheckoutMissing({
+            details: {
+              rule: 'repository.checkout',
+              path: '.',
+              type: 'system-records',
+              root: records,
+              url: 'https://example.com/records.git',
+            },
+          });
+        }
         return { ...found, root: records };
       },
     },

@@ -18,7 +18,7 @@ export {
   type PuniScratchDirectoryOwner,
 } from './scratch-directories';
 export { createHostFileSystem, createHostRunStores } from './run-stores';
-export { createManualTimers } from './timers';
+export { createCountingIds, createManualTimers } from './timers';
 export {
   createMemoryPerformanceLog,
   createMemorySlots,

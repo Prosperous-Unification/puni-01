@@ -20,12 +20,8 @@ export function readTelemetryFile(value: unknown): PuniValueOrProblem<PuniTeleme
   if (unknown.length > 0) return { problem: `it has keys it does not know: ${unknown.join(', ')}` };
   const endpoint = value['endpoint'];
   if (typeof endpoint !== 'string') return { problem: 'its endpoint is not a string' };
-  let address: URL;
-  try {
-    address = new URL(endpoint);
-  } catch {
-    return { problem: `its endpoint ${endpoint} is not an address` };
-  }
+  if (!URL.canParse(endpoint)) return { problem: `its endpoint ${endpoint} is not an address` };
+  const address = new URL(endpoint);
   if (address.protocol !== 'http:' && address.protocol !== 'https:') {
     return { problem: `its endpoint ${endpoint} is not an http or https address` };
   }

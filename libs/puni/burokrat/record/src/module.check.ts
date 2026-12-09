@@ -17,5 +17,6 @@ DiBag.createBuilder()
     recordsCheck: () => requirements.recordsCheck,
     git: () => requirements.git,
     clock: () => requirements.clock,
+    ids: () => requirements.ids,
   })
   .verifyGraphAtCompileTime() satisfies void;

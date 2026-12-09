@@ -4,7 +4,7 @@ export { prioritiesParser } from './priorities.command';
 export type { PuniCheckExports, PuniCheckCommandSignatures } from './contract';
 export { checkCommandBindings } from './group';
 export { burokratCheckModule, latestRulesVersion } from './module';
-export { principles, ruleBacking } from './principles';
+export { lintRuleBacking, principles, ruleBacking } from './principles';
 export type { PuniCheckBacking } from './principles';
 export { smokeTests, testPriorities } from './test-priorities';
 export {

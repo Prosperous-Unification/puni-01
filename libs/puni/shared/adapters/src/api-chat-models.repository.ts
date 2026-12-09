@@ -6,6 +6,7 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { ChatVertexAI } from '@langchain/google-vertexai';
 import { ChatOpenAI } from '@langchain/openai';
 import type { PuniAgentProfile, PuniRoundImpediment } from '@puni-monorepo/shared-ports';
+import { PuniProfileUnusable } from './failures';
 
 export const apiAgentNames = [
   'anthropic',
@@ -105,7 +106,9 @@ export interface PuniChatModelSettings {
 /** Its absence is the caller's fault: the caller resolves the profile's secret first. */
 function secretOf(settings: PuniChatModelSettings): string {
   if (settings.secret === undefined)
-    throw new Error('the round resolved no secret for its profile');
+    throw new PuniProfileUnusable({
+      details: { reason: 'the round resolved no secret for its profile' },
+    });
   return settings.secret;
 }
 
@@ -113,7 +116,9 @@ function baseUrlOf(settings: PuniChatModelSettings, vendor: string | undefined):
   const { endpoint } = settings.profile;
   if (endpoint.kind === 'gateway') return endpoint.baseUrl;
   if (vendor === undefined)
-    throw new Error('an openaiCompatible profile names no gateway endpoint');
+    throw new PuniProfileUnusable({
+      details: { reason: 'an openaiCompatible profile names no gateway endpoint' },
+    });
   return vendor;
 }
 

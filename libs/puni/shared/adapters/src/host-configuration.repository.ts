@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PuniAmbientEnvironment, PuniHostConfiguration } from '@puni-monorepo/shared-ports';
+import { PuniHostConfigurationUnreadable } from './failures';
 
 export function hostConfigurationDirectory(
   variables: Readonly<Record<string, string | undefined>>,
@@ -20,7 +21,7 @@ export function createHostConfiguration(): PuniHostConfiguration {
       try {
         return Promise.resolve(JSON.parse(readFileSync(path, 'utf8')) as unknown);
       } catch (cause) {
-        return Promise.reject(new Error(`the host configuration ${path} is not JSON`, { cause }));
+        return Promise.reject(new PuniHostConfigurationUnreadable({ details: { path }, cause }));
       }
     },
   };

@@ -9,6 +9,7 @@ import type {
   PuniProfileName,
   PuniRoundLimits,
 } from './contract';
+import { PuniKeyEmpty } from './failures';
 
 export type {
   PuniAgentAdapter,
@@ -81,7 +82,7 @@ function isConversationId(value: unknown): value is PuniConversationId {
 
 export function conversationOpenedBy(key: PuniExecutionKey): PuniConversationId {
   const id: string = key;
-  if (!isConversationId(id)) throw new Error('an execution key is never empty');
+  if (!isConversationId(id)) throw new PuniKeyEmpty({ details: { kind: 'an execution key' } });
   return id;
 }
 

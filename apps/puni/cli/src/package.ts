@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { PuniPackageUnbuildable } from './failures';
 
 const checkout = join(import.meta.dir, '../../../..');
 
@@ -8,7 +9,9 @@ const out = join(checkout, 'dist/package');
 function readJson(path: string): Record<string, unknown> {
   const value: unknown = JSON.parse(readFileSync(join(checkout, path), 'utf8'));
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error(`${path} does not hold a JSON object`);
+    throw new PuniPackageUnbuildable({
+      details: { reason: `${path} does not hold a JSON object` },
+    });
   }
   return Object.fromEntries(Object.entries(value));
 }
@@ -20,7 +23,9 @@ function readAliases(): ReadonlyMap<string, string> {
       ? compilerOptions.paths
       : undefined;
   if (typeof paths !== 'object' || paths === null) {
-    throw new Error('tsconfig.base.json declares no compilerOptions.paths');
+    throw new PuniPackageUnbuildable({
+      details: { reason: 'tsconfig.base.json declares no compilerOptions.paths' },
+    });
   }
   return new Map(
     Object.entries(paths).flatMap(([alias, targets]: [string, unknown]) =>
@@ -43,7 +48,10 @@ function rewriteAliases(types: string): void {
       /(['"])(@puni-monorepo\/[\w-]+)\1/gu,
       (_whole, quote: string, alias: string) => {
         const target = aliases.get(alias);
-        if (target === undefined) throw new Error(`${file} imports ${alias}, which no path names`);
+        if (target === undefined)
+          throw new PuniPackageUnbuildable({
+            details: { reason: `${file} imports ${alias}, which no path names` },
+          });
         const emitted = join(types, target).replace(/\.ts$/u, '.js');
         const path = relative(dirname(file), emitted);
         return `${quote}${path.startsWith('.') ? path : `./${path}`}${quote}`;
@@ -69,7 +77,11 @@ async function layOutPackage(): Promise<void> {
     outdir: out,
     naming: '[name].js',
   });
-  if (!built.success) throw new AggregateError(built.logs, 'the package did not build');
+  if (!built.success)
+    throw new PuniPackageUnbuildable({
+      details: { reason: 'the package did not build' },
+      causes: built.logs,
+    });
   const cli = readJson('apps/puni/cli/package.json');
   const workspace = readJson('package.json');
   const entry = (name: string) => ({

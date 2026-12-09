@@ -79,6 +79,7 @@ import type { PuniWorkflowGroupExports } from '@puni-monorepo/workflow-run';
 
 import { puniProgram } from './root-parser';
 import { createPuniSdk, type PuniSdk, type PuniServices } from './sdk';
+import { PuniShippedRegistryInvalid } from './failures';
 
 /** One ACP client serves every agent; the name says which agent a profile's command starts. */
 const acpAgents = ['claude', 'codex', 'gemini'];
@@ -236,7 +237,7 @@ function shippedOwner(): string {
   const remote = shippedRegistry['all-repos'].find((repo) => repo.type === 'system-state')?.remote;
   const owner = remote?.url.split('/').at(-2);
   if (owner === undefined || owner === '') {
-    throw new Error('the puni.json puni ships names no system-state remote with an owner');
+    throw new PuniShippedRegistryInvalid();
   }
   return owner;
 }

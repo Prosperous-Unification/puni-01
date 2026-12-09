@@ -1,3 +1,4 @@
+import { isSyntaxError } from '@puni-monorepo/shared-failures';
 interface PuniFrontMatterField {
   readonly key: string;
   readonly value: string;
@@ -13,7 +14,8 @@ function readScalar(written: string): string {
     try {
       const value: unknown = JSON.parse(written);
       if (typeof value === 'string') return value;
-    } catch {
+    } catch (cause) {
+      if (!isSyntaxError(cause)) throw cause;
       return written;
     }
   }

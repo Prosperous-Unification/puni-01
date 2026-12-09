@@ -1,4 +1,6 @@
 import { isAlias, isNode, isScalar, LineCounter, parseAllDocuments, visit } from 'yaml';
+import { isSyntaxError } from '@puni-monorepo/shared-failures';
+import { PuniRoleConstantsNotMapping } from './failures';
 
 /** Each runs something even in a preview, or off the node's checked SSH connection. */
 const forbidden: readonly (readonly [RegExp, string])[] = [
@@ -86,7 +88,7 @@ export function roleConstantNames(
     const parsed: unknown = (Array.isArray(documents) ? documents : [])
       .map((document) => document.toJS() as unknown)
       .find((value) => value !== null);
-    if (!isObject(parsed)) throw new Error(`${path} does not define its constants as a mapping`);
+    if (!isObject(parsed)) throw new PuniRoleConstantsNotMapping({ details: { path } });
     for (const name of Object.keys(parsed)) names.add(name);
   }
   return names;
@@ -118,7 +120,8 @@ export function readVars(
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
+  } catch (cause) {
+    if (!isSyntaxError(cause)) throw cause;
     return { refused: `the vars file ${file} is not JSON` };
   }
   if (!isObject(parsed)) return { refused: `the vars file ${file} is not a JSON object` };

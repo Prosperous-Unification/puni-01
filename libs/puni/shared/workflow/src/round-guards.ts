@@ -1,17 +1,18 @@
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { describeCause, settled } from '@puni-monorepo/shared-failures';
 import type {
   PuniAgentAdapter,
   PuniAgentProfile,
   PuniAdapterRoundRequest,
   PuniExecutionKey,
-  PuniRoundImpediment,
   PuniObservedLogin,
   PuniAdapterRoundOutcome,
   PuniSessionAttributes,
 } from './agent-port';
 import type { PuniRoundContext } from './agent-rounds';
 import type { PuniRoundJournalEntry } from './round-entry';
-import type { PuniOpenedPullRequest, PuniPushedRef } from './contract';
+import type { PuniOpenedPullRequest, PuniPushedRef, PuniScheduledCall } from './contract';
+import { PuniRoundTimedOut } from './failures';
+import { PuniRoundBlocked } from './failures';
 
 /** A worktree observes pushes rather than preventing them, so a breach is found after the round and fails it. */
 export function breachOf(
@@ -52,31 +53,31 @@ export const slotMs = 60 * 1000;
 
 /** A profile on a secret or a cloud identity is bounded by its provider, not by slots. `undefined` when the step stopped first. */
 export async function takeSlot(
-  context: Pick<PuniRoundContext, 'profiles' | 'slots' | 'now'>,
+  context: Pick<PuniRoundContext, 'profiles' | 'slots' | 'now' | 'timers' | 'ids'>,
   profile: PuniAgentProfile,
   signal: AbortSignal,
 ): Promise<(() => Promise<void>) | undefined> {
   if (profile.credential.source !== 'hostLogin') return () => Promise.resolve();
   const login = profile.credential.login ?? `${profile.agent.strategy}/${profile.agent.agent}`;
   const limit = context.profiles.logins[login]?.roundsAtOnce ?? 1;
-  const holder = crypto.randomUUID();
+  const holder = context.ids.unique();
   for (;;) {
     if (signal.aborted) return undefined;
     const now = Date.parse(context.now());
     if (await context.slots.acquire(login, { limit, holder, now, until: now + slotMs })) {
-      const heartbeat = setInterval(() => {
+      const heartbeat = context.timers.every(slotMs / 3, () => {
         // A renewal that fails or finds the slot lapsed lets one more round run at once on the
         // login; the round goes on, since stopping a working agent costs more than that.
-        void context.slots
-          .renew(login, { holder, until: Date.parse(context.now()) + slotMs })
-          .catch(() => undefined);
-      }, slotMs / 3);
+        void settled(
+          context.slots.renew(login, { holder, until: Date.parse(context.now()) + slotMs }),
+        );
+      });
       return () => {
-        clearInterval(heartbeat);
+        heartbeat.stop();
         return context.slots.release(login, holder);
       };
     }
-    await new Promise((resolve) => setTimeout(resolve, slotPollMs));
+    await new Promise<void>((resolve) => context.timers.after(slotPollMs, resolve));
   }
 }
 
@@ -168,18 +169,18 @@ export async function runAdapter(
 ): Promise<PuniAdapterRoundOutcome> {
   let secret: { readonly value: string; release(): Promise<void> } | undefined;
   const timeout = new AbortController();
-  const timer = setTimeout(() => {
-    timeout.abort(new Error('the round ran out of time'));
-  }, profile.limits.roundTimeoutMs);
+  const timer = context.timers.after(profile.limits.roundTimeoutMs, () => {
+    timeout.abort(new PuniRoundTimedOut({ details: { afterMs: profile.limits.roundTimeoutMs } }));
+  });
   const stopping = AbortSignal.any([signal, timeout.signal]);
-  let abandon: ReturnType<typeof setTimeout> | undefined;
+  let abandon: PuniScheduledCall | undefined;
   const abandoned = new Promise<PuniAdapterRoundOutcome>((resolve) => {
     stopping.addEventListener(
       'abort',
       () => {
-        abandon = setTimeout(() => {
+        abandon = context.timers.after(graceMs, () => {
           resolve({ kind: 'cancelled' });
-        }, graceMs);
+        });
       },
       { once: true },
     );
@@ -200,10 +201,11 @@ export async function runAdapter(
           try {
             secret ??= await context.resolveSecret(profile.credential.ref);
           } catch (cause) {
-            throw new RoundBlocked({
-              kind: 'secret',
-              ref: profile.credential.ref,
-              problem: describeCause(cause),
+            throw new PuniRoundBlocked({
+              details: {
+                by: { kind: 'secret', ref: profile.credential.ref, problem: describeCause(cause) },
+              },
+              cause,
             });
           }
           return secret.value;
@@ -221,23 +223,14 @@ export async function runAdapter(
     }
     return outcome;
   } catch (cause) {
-    if (cause instanceof RoundBlocked) return { kind: 'blocked', by: cause.by };
+    if (cause instanceof PuniRoundBlocked) return { kind: 'blocked', by: cause.details.by };
     if (signal.aborted) return { kind: 'cancelled' };
     if (timeout.signal.aborted) return { kind: 'timedOut', afterMs: profile.limits.roundTimeoutMs };
     return { kind: 'failed', reason: describeCause(cause) };
   } finally {
-    clearTimeout(timer);
-    clearTimeout(abandon);
+    timer.stop();
+    abandon?.stop();
     await secret?.release();
-  }
-}
-
-class RoundBlocked extends Error {
-  readonly by: PuniRoundImpediment;
-
-  constructor(by: PuniRoundImpediment) {
-    super(`the round is blocked by ${by.kind}`);
-    this.by = by;
   }
 }
 

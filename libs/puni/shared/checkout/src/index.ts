@@ -21,6 +21,7 @@ export type {
   PuniSourceRegistry,
 } from './contract';
 export {
+  PuniCheckoutMissing,
   PuniCheckoutPathRefused,
   PuniCheckoutRootRefused,
   PuniCheckoutUnlistable,
