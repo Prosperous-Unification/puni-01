@@ -1,3 +1,4 @@
+import { corj } from '@puni-monorepo/shared-failures';
 import { join, relative } from 'node:path';
 import type {
   PuniCheckoutFilesResource,
@@ -124,7 +125,7 @@ export function createConvergeController({
     const path = join(directory, `${node}-${stamp()}-${what}.log`);
     fileSystem.write(
       path,
-      done.kind === 'unstarted' ? done.reason : `${done.stdout}\n${done.stderr}`,
+      done.kind === 'unstarted' ? done.reason : corj.scrubText(`${done.stdout}\n${done.stderr}`),
     );
     return path;
   };
@@ -165,7 +166,7 @@ export function createConvergeController({
     const fetched = processRunner.run(['git', '-C', root, 'fetch', '--quiet'], { cwd: '/' });
     if (fetched.kind !== 'exited' || fetched.exitCode !== 0) {
       refuse(
-        `git fetch in ${root} failed, so whether a release was withdrawn upstream is unknown: ${fetched.kind === 'exited' ? fetched.stderr.trim() : fetched.reason}`,
+        `git fetch in ${root} failed, so whether a release was withdrawn upstream is unknown: ${fetched.kind === 'exited' ? corj.scrubText(fetched.stderr.trim()) : fetched.reason}`,
       );
     }
     if (run(['git', '-C', root, 'status', '--porcelain', '--', nodeInventoryPath]).trim() !== '') {

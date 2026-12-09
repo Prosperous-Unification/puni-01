@@ -1,3 +1,4 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
 import { explainDefect, type PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
   PuniWorktreesResource,
@@ -34,7 +35,7 @@ export function createResources({
         return { kind: 'refused', reason: caught.message };
       }
       if (caught instanceof PuniResourceGitFailed)
-        return { kind: 'defective', reason: caught.message };
+        return { kind: 'defective', reason: describeCause(caught) };
       const reason = explainDefect(caught);
       if (reason === undefined) throw caught;
       return { kind: 'defective', reason, cause: caught };

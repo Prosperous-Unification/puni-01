@@ -1,4 +1,4 @@
-import { errnoOf } from '@puni-monorepo/shared-failures';
+import { corj, errnoOf } from '@puni-monorepo/shared-failures';
 /** In milliseconds. */
 export const commandTimeLimit = 1_800_000;
 
@@ -37,7 +37,7 @@ export async function runCommand(
         output: `${command.join(' ')} was killed after ${String(timeLimit / 1000)} s`,
       };
     }
-    const output = `${stdout}\n${stderr}`.trim().split('\n').slice(-3).join(' / ');
+    const output = corj.scrubText(`${stdout}\n${stderr}`.trim().split('\n').slice(-3).join(' / '));
     return { passed: code === 0, output };
   } finally {
     clearTimeout(timer);

@@ -1,3 +1,4 @@
+import { corj } from '@puni-monorepo/shared-failures';
 import { join } from 'node:path';
 import type { PuniAppliedMachine } from '@puni-monorepo/shared-converge';
 
@@ -133,7 +134,7 @@ export function changeIdOf(node: string, stamp: string): string {
 export function unconfirmedReason(done: ConfirmOutcome): string | undefined {
   if (done.kind === 'unstarted') return `the confirmation could not start: ${done.reason}`;
   if (done.exitCode === 0) return undefined;
-  const last = done.stdout.trim().split('\n').at(-1) ?? '';
+  const last = corj.scrubText(done.stdout.trim().split('\n').at(-1) ?? '');
   return last === ''
     ? `the confirmation exited ${String(done.exitCode)} without saying why; the node's timer reverts the change`
     : last;

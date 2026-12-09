@@ -1,3 +1,4 @@
+import { corj } from '@puni-monorepo/shared-failures';
 import type { PuniAdapterRoundRequest } from '@puni-monorepo/shared-ports';
 import { agentEnvironment, agentVariableNames } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
@@ -23,7 +24,7 @@ export async function commitRound(round: PuniAdapterRoundRequest): Promise<strin
       timeoutMs: commitTimeoutMs,
     });
     if (run === 'unstarted') return { code: -1, said: 'git could not be started' };
-    return { code: run.code, said: `${run.stderr}${run.stdout}`.trim() };
+    return { code: run.code, said: corj.scrubText(`${run.stderr}${run.stdout}`.trim()) };
   };
   const status = await git(['status', '--porcelain']);
   if (status.code !== 0) return `git status failed: ${status.said.slice(0, 500)}`;

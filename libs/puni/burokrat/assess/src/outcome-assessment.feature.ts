@@ -1,3 +1,4 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
 import { posix } from 'node:path';
 import { explainDefect, type PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
@@ -66,7 +67,7 @@ export function createOutcomeAssessment({
           caught instanceof PuniHarnessLogUnreadable ||
           caught instanceof PuniHarnessLogInvalid
         ) {
-          return { kind: 'defective', reason: caught.message };
+          return { kind: 'defective', reason: describeCause(caught) };
         }
         const reason = explainDefect(caught);
         if (reason === undefined) throw caught;

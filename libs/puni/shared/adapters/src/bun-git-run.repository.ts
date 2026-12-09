@@ -2,7 +2,7 @@ import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import type { PuniProcessOutcome, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import type { PuniProcessExit } from './bun-process-runner.repository';
 import { PuniToolFailed } from './failures';
-import { errnoOf } from '@puni-monorepo/shared-failures';
+import { corj, errnoOf } from '@puni-monorepo/shared-failures';
 
 export type PuniGitRunResult = PuniOrFailure<{ readonly stdout: string }>;
 
@@ -127,7 +127,7 @@ export const hideCredentials = (text: string): string =>
 export function readRun(args: readonly string[], outcome: PuniProcessOutcome): PuniGitRunResult {
   if (outcome.kind === 'unstarted') return { failure: `git could not run: ${outcome.reason}` };
   if (outcome.exitCode !== 0) {
-    const reason = hideCredentials(outcome.stderr.trim().split('\n')[0] ?? '');
+    const reason = corj.scrubText(hideCredentials(outcome.stderr.trim().split('\n')[0] ?? ''));
     return { failure: `git ${args[0] ?? ''} exited ${String(outcome.exitCode)}: ${reason}` };
   }
   return { stdout: outcome.stdout };
