@@ -90,6 +90,11 @@ jobs:
             budget: 72
             whole: bun run gate:test:cli:2
             affected: bun run gate:test:cli:2
+          # infra/ansible is linted at every converge too; here a breach shows at its pull request.
+          - part: infra-lint
+            budget: 72
+            whole: bun run infra:lint
+            affected: bun run infra:lint
     env:
       GATE_PART: ${{ matrix.part }}
       GATE_MINUTES: 2
@@ -102,6 +107,16 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      # The linters of the Ansible controller image, from its Python, lock and collections.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.part == 'infra-lint'
+        with:
+          python-version: '3.13'
+      - name: the Ansible controller's linters
+        if: matrix.part == 'infra-lint'
+        run: |
+          python -m pip install --require-hashes --requirement infra/ansible/controller/requirements.txt
+          ansible-galaxy collection install --requirements-file infra/ansible/controller/collections.yml
       - name: secrets in the merge group
         if: github.event_name == 'merge_group' && matrix.part == 'checks'
         env:
