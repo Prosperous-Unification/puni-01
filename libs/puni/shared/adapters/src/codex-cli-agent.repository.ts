@@ -303,7 +303,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
       });
       const scratch = mkdtempSync(join(tmpdir(), 'puni-codex-'));
       const schemaFile = join(scratch, 'schema.json');
-      // eslint-disable-next-line no-restricted-syntax -- the reply schema the workflow wrote, which holds no failure text
+      // eslint-disable-next-line puni/scrubbed-writes -- the reply schema the workflow wrote, which holds no failure text
       writeFileSync(schemaFile, JSON.stringify(strict.schema));
       const { tools } = profile.permissions;
       // Codex reads the AGENTS.md of its working directory itself, so the prompt leaves it out.

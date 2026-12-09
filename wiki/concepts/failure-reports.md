@@ -36,13 +36,15 @@ is one JSON line whose `occurrence_id` is the reference.
 ## Sinks scrub
 
 Failure text is scrubbed where it is written, not only where it entered: every sink that persists
-or sends it (the run records, the round journal, the performed-round log, the leaf journal, the
-WBS commands, the trace sender) puts it through
+or sends it (the run stores, the journals, a workflow's progress, the WBS tool calls, the trace
+sender) puts it through
 [`scrubbedFields`](../../libs/puni/shared/failures/src/scrubbed-fields.ts#scrubbedFields), which
 scrubs each field named in
 [`failureTextFields`](../../libs/puni/shared/failures/src/scrubbed-fields.ts#failureTextFields)
-and leaves a `report` as the maker made it. A converge log, plain text, is scrubbed whole. A `.repository.ts` file that writes JSON without it is
-refused by the `no-restricted-syntax` rule of `eslint.config.js`.
+and leaves a `report` as the maker made it. A converge log, plain text, is scrubbed whole. The
+`puni/scrubbed-writes` lint rule refuses a write of any library or app file that skips this; its
+JSDoc in `eslint.config.js` says what it judges. The gate's `postgres` part runs the run stores
+contract against a PostgreSQL service.
 
 ## Run records and checkpoints
 

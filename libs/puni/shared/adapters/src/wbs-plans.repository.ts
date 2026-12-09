@@ -109,6 +109,7 @@ function forwarding(transport: StreamableHTTPClientTransport): Transport {
   };
 }
 
+/** Calls the tool `name` of mcp-01 with `input`, its failure text scrubbed as it is sent. */
 async function callTool(
   server: PuniWbsServer,
   request: string,
@@ -124,7 +125,7 @@ async function callTool(
   let outcome: unknown;
   try {
     await client.connect(forwarding(transport));
-    outcome = await client.callTool({ name, arguments: { ...input } });
+    outcome = await client.callTool({ name, arguments: scrubbedFields(input) });
   } catch (cause) {
     throw new PuniWbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
   } finally {
@@ -160,7 +161,7 @@ export function createWbsPlans(): PuniWbsPlans {
         server,
         `applying ${String(commands.length)} commands to work package ${workPackageId}`,
         'postApiWorkPackagesByIdCommands',
-        { id: workPackageId, commands: scrubbedFields(commands) },
+        { id: workPackageId, commands },
       );
     },
   };

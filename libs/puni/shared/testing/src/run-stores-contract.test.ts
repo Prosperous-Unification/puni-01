@@ -13,7 +13,7 @@ import { removeScratchDirectoriesAfterEach } from './scratch-directories';
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 const closing = closeAfterEach();
 
-/** A PostgreSQL database the contract may empty, given only where one runs; the gate has none. */
+/** A PostgreSQL database the contract may empty, given where one runs: the gate's postgres part. */
 const postgresUrl = process.env['PUNI_TEST_POSTGRES_URL'];
 
 /** A store with no run in it, and where it is, so a test can open it again. */
@@ -61,7 +61,7 @@ const term = (holder: string, milliseconds = 60_000) => {
 
 /**
  * Over each store this host can open: SQLite always, PostgreSQL only where
- * `PUNI_TEST_POSTGRES_URL` names a database it may empty, since the gate starts no server. A
+ * `PUNI_TEST_POSTGRES_URL` names a database it may empty, as the gate's postgres part does. A
  * checkpointer fenced by a lease is SQLite's alone, so the contract leaves fencing out.
  */
 describe.each(subjects)('[p10] the run stores contract: %s', (_name, openSubject) => {

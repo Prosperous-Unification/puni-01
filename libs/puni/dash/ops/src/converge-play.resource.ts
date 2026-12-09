@@ -225,6 +225,7 @@ export function createConvergePlay(
               jumpKnownHosts: '/home/controller/.ssh/known_hosts',
             };
       if (vars.vars !== undefined) {
+        // eslint-disable-next-line puni/scrubbed-writes -- the owner's Ansible variables, which hold no failure text and are written as given
         fileSystem.write(join(files, 'vars.json'), JSON.stringify(vars.vars));
       }
       const { telemetry } = request;
@@ -237,6 +238,7 @@ export function createConvergePlay(
             : '';
         fileSystem.write(
           join(files, 'connection.json'),
+          // eslint-disable-next-line puni/scrubbed-writes -- how the controller reaches the node, which holds no failure text
           JSON.stringify({
             ...connection,
             ...(changeId === '' ? {} : { guard_change_id: changeId }),

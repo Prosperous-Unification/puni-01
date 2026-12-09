@@ -27,6 +27,7 @@
     "gate:test:rest:affected": "nx affected -t test --exclude=puni-cli",
     "gate:test:cli:1": "nx run puni-cli:test-1",
     "gate:test:cli:2": "nx run puni-cli:test-2",
+    "gate:test:postgres": "test -n \"${PUNI_TEST_POSTGRES_URL:?set PUNI_TEST_POSTGRES_URL to a PostgreSQL database the run stores contract may empty}\" && bun test --timeout=20000 libs/puni/shared/testing/src/run-stores-contract.test.ts",
     "gate:smoke": "nx affected -t test --configuration=smoke --excludeTaskDependencies --args=\"--test-name-pattern='\\[smoke\\] ' --pass-with-no-tests\"",
     "fix": "bun fmt",
     "records:versions": "bun run puni burokrat record versions > libs/puni/shared/records/src/filed-versions.json && bun fmt libs/puni/shared/records/src/filed-versions.json",

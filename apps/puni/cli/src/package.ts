@@ -90,6 +90,7 @@ async function layOutPackage(): Promise<void> {
   });
   writeFileSync(
     join(out, 'package.json'),
+    // eslint-disable-next-line puni/scrubbed-writes -- the published package's manifest, which holds no failure text
     `${JSON.stringify(
       {
         name: '@puni-01/puni',
