@@ -58,7 +58,7 @@ case $case_name in
     check "the change $id waits, with the tunnel up" \
       root "test \"\$(head -n 1 /var/lib/puni/guard/marker)\" = $id && systemctl is-active --quiet wg-quick@wg0.service"
     check 'there were no WireGuard settings before it' \
-      root "grep -qx /etc/wireguard/wg0.conf /var/lib/puni/guard/saves/$id/absent"
+      root "grep -qx /etc/wireguard/wg0.conf /var/lib/puni/guard/saved/$id/absent"
     wait_for_revert
     check 'the tunnel is down' root '! systemctl is-active --quiet wg-quick@wg0.service && ! ip link show wg0 >/dev/null 2>&1'
     check 'the tunnel no longer starts at boot' root '! systemctl is-enabled --quiet wg-quick@wg0.service'

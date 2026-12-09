@@ -241,7 +241,7 @@ case_operator_lost() {
   echo "A change that keeps root's login but loses the play user's is reverted at once"
   stage_ssh "operator1-$run" 'DenyUsers ops'
   change "operator1-$run" 120 >/dev/null
-  check 'confirm fails, naming the login' confirm_fails "operator1-$run" 'login as ops failed'
+  check 'confirm fails, naming the login' confirm_fails "operator1-$run" 'login as ops by their key failed'
   check 'the drop-in is gone' root "test ! -e $drop_in"
   check 'ops logs in again' ssh "${fresh[@]}" -l ops "$vm" true
   check 'its outcome is reverted' outcome "operator1-$run" reverted
@@ -413,7 +413,7 @@ case_unfinished() {
   sleep 8
   root "pkill -KILL -f 'puni-guard change unfinished1-$run'" || true
   wait "$client" 2>/dev/null || true
-  check 'the change is left applying' root "grep -qx applying $guard/phase"
+  check 'the change is left applying' root "grep -qx 'applying unfinished1-$run' $guard/phase"
   check 'confirm fails: the change was not whole' confirm_fails "unfinished1-$run" 'was not whole'
   check 'the change is undone' reverted_live
   check 'the marker is gone' no_marker

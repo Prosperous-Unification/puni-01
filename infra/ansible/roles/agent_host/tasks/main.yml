@@ -133,6 +133,8 @@
   loop: >-
     {{ (['/etc/sudoers.d'] if agent_host_removed_operators else [])
        + agent_host_removed_homes | map('regex_replace', '$', '/.ssh') | list }}
+  # A preview stages nothing: these would be the live directories.
+  when: not ansible_check_mode
 
 - name: Stage taking away sudo, and the keys, from operators no longer listed
   ansible.builtin.file:
