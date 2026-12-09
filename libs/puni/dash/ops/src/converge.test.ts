@@ -197,17 +197,25 @@ describe("[p20] a play's report", () => {
 });
 
 describe("[p20] the controller's inventory and container", () => {
-  test('writes the inventory as JSON, every value a string Ansible reads as it is', () => {
-    const text = inventoryText({ name: 't1bast1', type: 'bast', host: '127.0.0.1' });
+  test('writes the inventory as JSON, every value a string or boolean Ansible reads as it is', () => {
+    const text = inventoryText({ name: 't1bast1', type: 'bast', host: '127.0.0.1', test: true });
     expect(JSON.parse(text)).toEqual({
       all: {
         children: {
           bast: {
-            hosts: { t1bast1: { puni_node_type: 'bast', ansible_host: '127.0.0.1' } },
+            hosts: {
+              t1bast1: {
+                puni_node_type: 'bast',
+                puni_test_machine: true,
+                ansible_host: '127.0.0.1',
+              },
+            },
           },
         },
       },
     });
+    const real = inventoryText({ name: 'm2bast1', type: 'bast', host: 'm2', test: false });
+    expect(real).toContain('"puni_test_machine":false');
   });
 
   test('runs in a container named for the node, on the host network, with its files read-only', () => {

@@ -1,27 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isMap, isScalar, LineCounter, parse, parseDocument, visit } from 'yaml';
 import { nodeTypes } from './nodes';
-
-/** The lines of the task a line is in: from its `- name:` to the next task's. */
-function taskAround(lines: readonly string[], index: number): readonly string[] {
-  const starts = (line: string): boolean => /^\s*- name:/u.test(line);
-  let first = index;
-  while (first > 0 && !starts(lines[first] ?? '')) first -= 1;
-  let end = index + 1;
-  while (end < lines.length && !starts(lines[end] ?? '')) end += 1;
-  return lines.slice(first, end);
-}
-
-/** A `systemd_service` task that only reads a service's state: it sets none of it. */
-function readsServiceOnly(task: readonly string[]): boolean {
-  return (
-    task.some((line) => /^\s*ansible\.builtin\.systemd_service:\s*$/u.test(line)) &&
-    !task.some((line) =>
-      /^\s*(?:state|enabled|masked|daemon_reload|daemon_reexec|force):/u.test(line),
-    )
-  );
-}
 
 /** The playbooks of `infra/ansible`, one for each node type, named for it. */
 const playbooks = join(
@@ -35,6 +16,50 @@ const playbooks = join(
   'ansible',
   'playbooks',
 );
+
+/**
+ * The lines of a role file that write SSH, firewall, tunnel or SSH key settings, or set the
+ * services that carry them, as `PATH:LINE: text`. Ansible merges a task's `args` under its module's
+ * arguments, so a name or setting may come from either; one that names such a service only to read
+ * it (no state, enabled or masked) sets nothing.
+ */
+function outsideGuard(path: string, text: string): string[] {
+  const lines = text.split('\n');
+  const counter = new LineCounter();
+  const document = parseDocument(text, { lineCounter: counter });
+  const setters = new Set<number>();
+  const service = /^(?:ssh|sshd|nftables|wg-quick@\S*)$/u;
+  visit(document, {
+    Map(_, task) {
+      const args = task.get('args');
+      const extra = isMap(args) ? args : undefined;
+      for (const pair of task.items) {
+        if (isScalar(pair.key) && pair.key.value === 'args') continue;
+        // A module with nothing under it, its arguments all in `args`, is an empty mapping.
+        const empty = pair.value === null || (isScalar(pair.value) && pair.value.value === null);
+        const module = isMap(pair.value) ? pair.value : undefined;
+        if (module === undefined && !empty) continue;
+        const name =
+          module?.has('name') === true ? module.get('name', true) : extra?.get('name', true);
+        if (!isScalar(name) || !service.test(String(name.value))) continue;
+        const sets = ['state', 'enabled', 'masked'].some(
+          (key) => module?.has(key) === true || extra?.has(key) === true,
+        );
+        if (sets && name.range !== undefined && name.range !== null) {
+          setters.add(counter.linePos(name.range[0]).line - 1);
+        }
+      }
+    },
+  });
+  return lines.flatMap((line, index) =>
+    setters.has(index) ||
+    /^\s*dest:\s*['"]?\/(?:etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/|wireguard\/|systemd\/system\/wg-quick)|.*authorized_keys)|authorized_key:/u.test(
+      line,
+    )
+      ? [`${path}:${String(index + 1)}: ${line.trim()}`]
+      : [],
+  );
+}
 
 describe('[p20] the playbooks', () => {
   test('every node type has a playbook for its hosts, and every playbook is a type', () => {
@@ -153,45 +178,54 @@ describe('[p20] the playbooks', () => {
     }
   });
 
-  test('a systemd_service task that reads a service alone is told from one that sets it', () => {
-    const task = (...extra: string[]): string[] => [
-      '- name: The tunnel',
-      '  ansible.builtin.systemd_service:',
-      '    name: wg-quick@wg0',
-      ...extra,
-    ];
-    expect(readsServiceOnly(task('  register: x'))).toBe(true);
-    for (const key of ['state: stopped', 'enabled: false', 'masked: true', 'daemon_reload: true']) {
-      expect([key, readsServiceOnly(task(`    ${key}`))]).toEqual([key, false]);
-    }
-    expect(readsServiceOnly(['- name: x', '  ansible.builtin.command: systemctl stop ssh'])).toBe(
-      false,
-    );
-    expect(taskAround(['- name: a', '  x: 1', '- name: b', '  y: 2'], 3)).toEqual([
-      '- name: b',
-      '  y: 2',
-    ]);
-  });
-
   test('no role writes SSH, firewall, tunnel or SSH key settings, or reloads them, except through guard', () => {
     const roles = join(playbooks, '..', 'roles');
     const found = readdirSync(roles, { recursive: true, encoding: 'utf8' })
       .filter((path) => path.endsWith('.yml') && !path.startsWith('guard/'))
-      .flatMap((path) => {
-        const lines = readFileSync(join(roles, path), 'utf8').split('\n');
-        return lines.map((line, index) => ({
-          where: `${path}:${String(index + 1)}`,
-          line,
-          task: taskAround(lines, index),
-        }));
-      })
-      .filter(
-        ({ line, task }) =>
-          /^\s*(?:dest|path):\s*['"]?\/(?:etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/|wireguard\/|systemd\/system\/wg-quick)|.*authorized_keys)|authorized_key:|^\s*name:\s*(?:ssh|sshd|nftables|wg-quick@\S*)\s*$/u.test(
-            line,
-          ) && !readsServiceOnly(task),
-      );
-    expect(found.map(({ where, line }) => `${where}: ${line.trim()}`)).toEqual([]);
+      .flatMap((path) => outsideGuard(path, readFileSync(join(roles, path), 'utf8')));
+    expect(found).toEqual([]);
+  });
+
+  test('a task naming such a service counts only when it sets the service', () => {
+    const task = (setting: string) =>
+      `- name: A task\n  ansible.builtin.systemd_service:\n    name: wg-quick@wg0\n${setting}  register: seen\n`;
+    expect(outsideGuard('r.yml', task(''))).toEqual([]);
+    expect(outsideGuard('r.yml', task('    state: started\n'))).toEqual([
+      'r.yml:3: name: wg-quick@wg0',
+    ]);
+    expect(outsideGuard('r.yml', task('    enabled: true\n'))).toEqual([
+      'r.yml:3: name: wg-quick@wg0',
+    ]);
+    expect(
+      outsideGuard('r.yml', '- ansible.builtin.service:\n    state: reloaded\n    name: sshd\n'),
+    ).toEqual(['r.yml:3: name: sshd']);
+    // Ansible merges a task's `args` into its module's arguments.
+    expect(
+      outsideGuard(
+        'r.yml',
+        '- name: A task\n  ansible.builtin.systemd_service:\n    name: sshd\n  args:\n    state: restarted\n',
+      ),
+    ).toEqual(['r.yml:3: name: sshd']);
+    // The name may come from `args` too; the module's own arguments win over them.
+    expect(
+      outsideGuard(
+        'r.yml',
+        '- name: A task\n  ansible.builtin.systemd_service:\n    state: restarted\n  args:\n    name: sshd\n',
+      ),
+    ).toEqual(['r.yml:5: name: sshd']);
+    expect(
+      outsideGuard(
+        'r.yml',
+        '- name: A task\n  ansible.builtin.systemd_service:\n    name: chrony\n    state: restarted\n  args:\n    name: sshd\n',
+      ),
+    ).toEqual([]);
+    // A module with nothing under it takes all its arguments from `args`.
+    expect(
+      outsideGuard(
+        'r.yml',
+        '- name: A task\n  ansible.builtin.systemd_service:\n  args:\n    name: sshd\n    state: restarted\n',
+      ),
+    ).toEqual(['r.yml:4: name: sshd']);
   });
 
   test('no apt task refreshes its package lists in a preview, which would change the node', () => {
@@ -204,5 +238,153 @@ describe('[p20] the playbooks', () => {
     for (const line of lines) {
       expect(line.trim()).toBe("update_cache: '{{ not ansible_check_mode }}'");
     }
+  });
+
+  // agentgateway refuses a configuration that names $OPENROUTER_API_KEY when its environment lacks
+  // it, as the check does, which runs without the service's environment file.
+  test("agentgateway's configuration check runs with the OpenRouter key's variable set", () => {
+    const tasks: unknown = parse(
+      readFileSync(join(playbooks, '..', 'roles', 'agentgateway', 'tasks', 'main.yml'), 'utf8'),
+    );
+    const written = (Array.isArray(tasks) ? tasks : []).find(
+      (task: { 'ansible.builtin.template'?: { dest?: string } }) =>
+        task['ansible.builtin.template']?.dest === '/etc/agentgateway/config.yaml',
+    ) as { 'ansible.builtin.template': { validate: string } } | undefined;
+    expect(written?.['ansible.builtin.template'].validate).toMatch(
+      /^env OPENROUTER_API_KEY=stand-in \/usr\/local\/bin\/agentgateway -f %s --validate-only$/u,
+    );
+  });
+
+  // agentgateway refuses `keys:` with nothing under it; with no profile it must read `keys: []`.
+  test("agentgateway's keys are a list when no profile is given", () => {
+    const template = readFileSync(
+      join(playbooks, '..', 'roles', 'agentgateway', 'templates', 'config.yaml.j2'),
+      'utf8',
+    );
+    const apiKey = /^ {4}apiKey:\n[\s\S]*?(?=^ {2}models:)/mu.exec(template)?.[0] ?? '';
+    // The profiles' loop as Jinja renders it over no profiles: only its else branch, if any.
+    const rendered = apiKey.replace(
+      /^\{% for profile in agentgateway_profiles %\}\n[\s\S]*?(?:^\{% else %\}\n([\s\S]*?))?^\{% endfor %\}\n/mu,
+      (_, otherwise: string | undefined) => otherwise ?? '',
+    );
+    expect(rendered).not.toContain('{%');
+    expect(parse(rendered)).toEqual({ apiKey: { mode: 'strict', keys: [] } });
+  });
+
+  // Handlers run even after a play failed (force_handlers), so a forced restart of a held service
+  // could start it again behind the firewall a revert put back.
+  test("each handler that restarts a held service runs guard's check first", () => {
+    interface Handler {
+      readonly name?: string;
+      readonly listen?: string;
+      readonly 'ansible.builtin.include_tasks'?: string;
+    }
+    for (const role of [
+      'otel_collector',
+      'gateway_collectors',
+      'agentgateway',
+      'caddy',
+      'k3s_server',
+    ]) {
+      const handlers = parse(
+        readFileSync(join(playbooks, '..', 'roles', role, 'handlers', 'main.yml'), 'utf8'),
+      ) as Handler[];
+      const restart = handlers.findIndex((handler) => handler.name?.startsWith('Restart') === true);
+      const check = handlers.findIndex(
+        (handler) =>
+          handler['ansible.builtin.include_tasks'] ===
+            '{{ role_path }}/../guard/tasks/applying.yml' &&
+          handler.listen === handlers[restart]?.name,
+      );
+      expect([role, restart >= 0 && check >= 0 && check < restart]).toEqual([role, true]);
+    }
+  });
+
+  describe('the agentproxy play', () => {
+    interface Task {
+      readonly loop?: readonly string[];
+      readonly 'ansible.builtin.include_role'?: {
+        readonly name: string;
+        readonly tasks_from?: string;
+      };
+    }
+    interface Play {
+      readonly vars: Record<string, unknown>;
+      readonly roles?: readonly string[];
+      readonly tasks?: readonly Task[];
+    }
+    const play = (): Play => {
+      const plays = parse(readFileSync(join(playbooks, 'agentproxy.yml'), 'utf8')) as Play[];
+      const first = plays[0];
+      if (first === undefined) throw new Error('agentproxy.yml holds no play');
+      return first;
+    };
+    // Each included role, as ROLE or ROLE/TASKS_FROM, in the order the play runs them.
+    const included = (tasks: readonly Task[]): string[] =>
+      tasks.flatMap((task) => {
+        const include = task['ansible.builtin.include_role'];
+        if (include === undefined) return [];
+        const names = include.name === '{{ item }}' ? (task.loop ?? []) : [include.name];
+        return names.map((name) =>
+          include.tasks_from === undefined ? name : `${name}/${include.tasks_from}`,
+        );
+      });
+
+    test('changes the firewall before any role that starts a service, and holds each of them', () => {
+      const { roles = [], tasks = [], vars } = play();
+      expect(roles).toEqual(['guard', 'base']);
+      const order = included(tasks);
+      const change = order.indexOf('guard/change');
+      expect(change).toBeGreaterThan(-1);
+      expect(order.slice(0, change).toSorted()).toEqual([
+        'agent_proxy/firewall',
+        'agentgateway/user',
+        'caddy/user',
+        'clawpatrol/user',
+        'gateway_collectors/firewall',
+      ]);
+      // Each start comes after a check that the change still waits, the handlers' too.
+      expect(order.slice(change + 1)).toEqual([
+        'guard/applying',
+        'otel_collector',
+        'clawpatrol',
+        'gateway_collectors',
+        'agentgateway',
+        'caddy',
+        'agent_proxy',
+        'guard/applying',
+      ]);
+      expect(tasks.at(-1)).toHaveProperty(['ansible.builtin.meta'], 'flush_handlers');
+      expect(vars['agentproxy_guard_held']).toEqual([
+        'otelcol-contrib.service',
+        'otelcol-first.service',
+        'otelcol-platform.service',
+        'agentgateway.service',
+        'caddy.service',
+        'clawpatrol.service',
+      ]);
+      // The time service's allow is staged, so guard restarts it, and a revert from the old one.
+      expect(vars['agentproxy_guard_units']).toEqual([
+        'chrony.service started enabled /etc/chrony/conf.d/puni-agent-host.conf',
+      ]);
+    });
+
+    test('serves no HTTP/3, whose UDP port 443 the TCP limit would miss', () => {
+      expect(play().vars['caddy_http3']).toBe(false);
+    });
+
+    test('admits SSH from the bastion only, and each collector from its senders only', () => {
+      const { vars } = play();
+      expect(vars['base_ssh_from']).toEqual(['{{ agent_proxy_bastion_address }}']);
+      expect(vars['base_open_tcp_ports']).toBeUndefined();
+      const from =
+        "{{ gateway_collectors_senders | default([]) | map(attribute='address') | list }}";
+      expect(vars['base_open_ports_from']).toEqual(
+        expect.arrayContaining([
+          { protocol: 'tcp', port: 4328, from },
+          { protocol: 'tcp', port: 4338, from },
+        ]),
+      );
+    });
   });
 });
