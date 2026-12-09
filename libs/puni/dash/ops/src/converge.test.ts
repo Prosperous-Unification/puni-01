@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -10,13 +11,18 @@ import type {
 } from '@puni-monorepo/shared-converge';
 import { opsCommandBindings } from './group';
 import { createOpsServices } from './ops-services.feature';
-import { controllerArguments, pinnedKnownHostsText, playSshConfigText } from './controller-run';
+import {
+  controllerArguments,
+  pinnedKnownHostsText,
+  playSshArguments,
+  playSshConfigText,
+} from './controller-run';
 import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
 import { createNodeInventory } from './node-inventory.resource';
 import type { PuniOpsNode } from './contract';
 import { testInventoryText } from './nodes';
-import { readVars, scanPlaybooks } from './play-guards';
+import { readVars, refusedRoleConstant, roleConstantNames, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
 import { isLoopbackAddress, readKnownHost, readKnownHostLines, readSshTarget } from './ssh-target';
 import { createTestVms, sshConfigText } from './test-vms.resource';
@@ -105,6 +111,15 @@ describe("[p20] a play's report", () => {
     expect(digestOf({ cmd: 'systemctl restart a' }, {}, { ...inputs, varsSha256: 'v2' })).not.toBe(
       one,
     );
+  });
+
+  test("its digest holds what a preview's ping stand-in says the apply would do", () => {
+    const standIn = (said: string) =>
+      reportOf(
+        ansibleJson([['base : Show the packages the node lacks', { changed: true, ping: said }]]),
+      ).digest;
+    expect(standIn('install vim')).toMatch(/^[0-9a-f]{64}$/u);
+    expect(standIn('install vim')).not.toBe(standIn('install lnav'));
   });
 
   test('a no_log task counts by its censored result', () => {
@@ -242,6 +257,17 @@ describe("[p20] the controller's inventory and container", () => {
     expect(real(false).endsWith('Host *\n  Include /home/controller/.ssh/config\n')).toBe(true);
     expect(real(true)).toContain('  IdentityAgent /run/puni/ssh-agent.sock\nHost m1plat1\n');
     expect(real(true).startsWith('Host *\n  ForwardAgent no\n  ControlMaster no\n')).toBe(true);
+  });
+
+  // The bastion admits 20 new SSH connections from one address, then one a second: a play that
+  // opened one per task would be cut off. Ansible adds its own ControlPath when ControlPersist is
+  // set, and options on the command line outrank the configuration's ControlMaster no.
+  test('shares one SSH connection per play, unless it uses the owner agent alone', () => {
+    expect(playSshArguments(true)).toBe(
+      '-F /puni/ssh_config -C -o ControlMaster=auto -o ControlPersist=60s',
+    );
+    expect(playSshArguments(true)).not.toContain('ControlPath');
+    expect(playSshArguments(false)).toContain('-o ControlMaster=no -o ControlPath=none');
   });
 });
 
@@ -464,6 +490,37 @@ describe('[p30] a vars file', () => {
   ])('%s is refused, naming the key', (text, why) => {
     expect(readVars('/v.json', text)).toEqual({
       refused: `the vars file /v.json may not be used: ${why}`,
+    });
+  });
+
+  test("setting a role's constant is refused, and the SSH settings and removed files are constants", () => {
+    const roles = join(import.meta.dir, '..', '..', '..', '..', '..', 'infra', 'ansible', 'roles');
+    const constants = roleConstantNames(
+      readdirSync(roles)
+        .map((role) => `roles/${role}/vars/main.yml`)
+        .filter(
+          (path) => statSync(join(roles, '..', path), { throwIfNoEntry: false }) !== undefined,
+        )
+        .map((path) => ({ path, text: readFileSync(join(roles, '..', path), 'utf8') })),
+    );
+    for (const name of [
+      'base_sshd_settings',
+      'base_replaced_sshd_drop_ins',
+      'bastion_jump_sshd_settings',
+      'bastion_replaced_sshd_drop_ins',
+      'bastion_jump_key_options',
+    ]) {
+      expect(constants.has(name)).toBe(true);
+    }
+    expect(constants.has('bastion_jump_keys')).toBe(false);
+    expect(
+      refusedRoleConstant('/v.json', { base_sshd_settings: { AllowUsers: 'root' } }, constants),
+    ).toBe(
+      "the vars file /v.json may not be used: base_sshd_settings is a role's constant, fixed in its vars/main.yml",
+    );
+    expect(refusedRoleConstant('/v.json', { bastion_jump_keys: [] }, constants)).toBeUndefined();
+    assert.throws(() => roleConstantNames([{ path: 'roles/x/vars/main.yml', text: '- a\n' }]), {
+      message: 'roles/x/vars/main.yml does not define its constants as a mapping',
     });
   });
 

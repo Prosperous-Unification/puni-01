@@ -73,6 +73,41 @@ export function scanPlaybooks(
   return undefined;
 }
 
+/** A role's `vars/main.yml`, whose names are its constants. */
+export const roleConstantsFile = /^roles\/[^/]+\/vars\/main\.ya?ml$/u;
+
+/**
+ * The names the roles' `vars/main.yml` files define: what a role enforces, such as the SSH
+ * settings base writes and reads back. An extra var would outrank them, so no vars file may set one.
+ */
+export function roleConstantNames(
+  files: readonly { readonly path: string; readonly text: string }[],
+): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const { path, text } of files) {
+    if (!roleConstantsFile.test(path)) continue;
+    const documents = parseAllDocuments(text, { version: '1.1' });
+    const parsed: unknown = (Array.isArray(documents) ? documents : [])
+      .map((document) => document.toJS() as unknown)
+      .find((value) => value !== null);
+    if (!isObject(parsed)) throw new Error(`${path} does not define its constants as a mapping`);
+    for (const name of Object.keys(parsed)) names.add(name);
+  }
+  return names;
+}
+
+/** The first role constant a vars file sets, which it may not. */
+export function refusedRoleConstant(
+  file: string,
+  vars: Readonly<Record<string, unknown>>,
+  constants: ReadonlySet<string>,
+): string | undefined {
+  const set = Object.keys(vars).find((name) => constants.has(name));
+  return set === undefined
+    ? undefined
+    : `the vars file ${file} may not be used: ${set} is a role's constant, fixed in its vars/main.yml`;
+}
+
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
