@@ -472,9 +472,11 @@ const functionTypes = new Set([
 function readTypes(context) {
   const services = context.sourceCode.parserServices;
   const program = services?.program;
-  // A program that does not hold the file (a virtual one linted by text) cannot type it.
+  // A program that holds no file, or another text, at the path (a virtual file linted by text)
+  // cannot type it.
   if (program === null || program === undefined) return undefined;
-  return program.getSourceFile(context.filename) === undefined ? undefined : services;
+  const file = program.getSourceFile(context.filename);
+  return file?.text === context.sourceCode.text ? services : undefined;
 }
 
 /** Whether `node` is a call that never returns, which only a typed lint run can tell. */
