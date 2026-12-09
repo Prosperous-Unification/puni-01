@@ -82,7 +82,7 @@ describe.each([
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 20 rules, no findings.\n',
+      stdout: 'ok: system-records, 21 rules, no findings.\n',
       stderr: '',
     });
     expect(await runPuni(add, state)).toEqual({
@@ -144,25 +144,31 @@ describe('[p20] navigator idea add in process, demo beside demo-records', () => 
     const today = new Date().toISOString().slice(0, 10);
     const path = `nav/ideas/${firstStatuses.idea}/${today}-first-note.md`;
 
-    expect(await runPuni(['navigator', 'idea', 'add', ...options], state)).toEqual({
+    const due = ['--due', '2031-07-01', '--condition', 'Nodes are rebuilt weekly.'];
+    expect(await runPuni(['navigator', 'idea', 'add', ...options, ...due], state)).toEqual({
       code: 2,
       stdout: '',
       stderr:
-        'error: body has an empty "## Idea" section; has an empty "## Why not now" section; has an empty "## When it is a go" section; write each section and pass the body with --body-file\n',
+        'error: body has an empty "## Idea" section; has an empty "## Why not now" section; write each section, pass the body with --body-file, and name --due and --condition\n',
     });
     expect(existsSync(join(records, path))).toBe(false);
 
     const body = join(state, 'idea.md');
     writeFileSync(
       body,
-      '# First note\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\nThree.\n',
+      '# First note\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n',
     );
     expect(
-      await runPuni(['navigator', 'idea', 'add', ...options, '--body-file', body], state),
+      await runPuni(['navigator', 'idea', 'add', ...options, ...due, '--body-file', body], state),
     ).toEqual({ code: 0, stdout: `${path}\n`, stderr: '' });
+    expect(await runPuni(['navigator', 'idea', 'due', '--on', '2031-07-01'], state)).toEqual({
+      code: 0,
+      stdout: `2031-07-01 ${path} First note\n  c1: Nodes are rebuilt weekly.\n`,
+      stderr: '',
+    });
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 20 rules, no findings.\n',
+      stdout: 'ok: system-records, 21 rules, no findings.\n',
       stderr: '',
     });
   });
@@ -211,7 +217,7 @@ describe('[p20] navigator plan add --supersedes in process, demo beside demo-rec
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
       stdout:
-        'ok: system-records, 19 rules, no findings.\nnewer: puni.json pins rules version 14; later rules versions add or change: records.plan, records.points; run puni burokrat repo upgrade\n',
+        'ok: system-records, 19 rules, no findings.\nnewer: puni.json pins rules version 14; later rules versions add or change: records.idea-due, records.plan, records.points; run puni burokrat repo upgrade\n',
       stderr: '',
     });
     const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];

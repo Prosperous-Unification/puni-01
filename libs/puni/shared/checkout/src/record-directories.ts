@@ -17,6 +17,9 @@ export type PuniRecordKind = keyof typeof recordDirectories;
 /** From this rules version the records repository holds `nav/ideas`: what is kept for later. */
 export const ideaRulesVersion = 14;
 
+/** From this rules version a current idea holds a data block: the day it is due and its go conditions. */
+export const ideaDataRulesVersion = 16;
+
 /**
  * The sections every idea holds, in this order: what it is, why it waits, and the conditions under
  * which it is a go. `puni navigator idea add` starts a body with them and `records.idea` requires

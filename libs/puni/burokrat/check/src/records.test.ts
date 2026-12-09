@@ -1,5 +1,5 @@
 import { judgeSettingsLayout } from './rules/records-layout.rule';
-import { judgeIdeaRecords, requireAgentsKinds } from './rules/ideas.rule';
+import { judgeIdeaRecords, requireAgentsKinds, requireIdeaData } from './rules/ideas.rule';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
@@ -82,7 +82,7 @@ const latestRules = recordsRules
   .filter((rule) => appliesAt(rule, latestRulesVersion));
 
 const newerRecords =
-  'newer: puni.json pins rules version 1; later rules versions add or change: docs.type, records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.layout, records.plan, records.points, records.supersession; run puni burokrat repo upgrade\n';
+  'newer: puni.json pins rules version 1; later rules versions add or change: docs.type, records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.idea-due, records.layout, records.plan, records.points, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
 let host: PuniTestCheckHost;
@@ -117,7 +117,7 @@ function judge(rule: PuniRepositoryRule): PuniTestFindingWithoutRemedy[] {
 const record = 'bur/adr/2031-04-07-a-decision.md';
 const idea = 'nav/ideas/010-draft/2031-04-07-an-idea.md';
 const ideaBody =
-  '# An idea\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\nThree.\n';
+  '# An idea\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\n```json puni-data\n{"schema":"puni.idea/1","due":"2031-07-01","conditions":[{"id":"c1","text":"Three."}]}\n```\n';
 
 describe('[p20] records.idea', () => {
   beforeEach(() => {
@@ -127,6 +127,27 @@ describe('[p20] records.idea', () => {
   test('an idea with every section written passes', () => {
     writeRecord(root, idea, describeRecord(idea), ideaBody);
     expect(judge(judgeIdeaRecords)).toEqual([]);
+    expect(judge(requireIdeaData)).toEqual([]);
+  });
+
+  test('a current idea without a due day is a records.idea-due finding; one superseded is not', () => {
+    const bare =
+      '# An idea\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\nThree.\n';
+    writeRecord(root, idea, describeRecord(idea), bare);
+    expect(judge(requireIdeaData)).toEqual([
+      {
+        rule: 'records.idea-due',
+        path: idea,
+        message: 'holds no puni-data block naming the day it is due and its go conditions',
+      },
+    ]);
+    writeRecord(
+      root,
+      idea,
+      { ...describeRecord(idea), 'superseded-by': 'nav/ideas/2031-04-08-later.md' },
+      bare,
+    );
+    expect(judge(requireIdeaData)).toEqual([]);
   });
 
   test('a records AGENTS.md that does not name ideas/ is a finding from the rules version ideas arrive at', () => {
@@ -654,6 +675,12 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
     judgeIdeaRecords,
     () => {
       pinFixtureRulesVersion(stateRoot(), ideaRulesVersion);
+      writeRecord(root, idea, describeRecord(idea), '# An idea\n\n## Idea\n\nOne.\n');
+    },
+  ],
+  [
+    requireIdeaData,
+    () => {
       writeRecord(root, idea, describeRecord(idea), '# An idea\n\n## Idea\n\nOne.\n');
     },
   ],

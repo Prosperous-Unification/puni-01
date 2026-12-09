@@ -148,5 +148,7 @@ describe('[p20] the puni-plan skill on ideas', () => {
     for (const section of ideaSections) expect(planSkill).toContain(`\`## ${section}\``);
     expect(planSkill).toContain(`\`${recordDirectories.idea}/${firstStatuses.idea}/\``);
     expect(planSkill).toContain('`puni navigator idea add ');
+    expect(planSkill).toContain('`puni navigator idea due`');
+    expect(planSkill).toContain('--due DATE --condition TEXT');
   });
 });

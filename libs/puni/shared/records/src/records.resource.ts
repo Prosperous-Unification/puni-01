@@ -1,7 +1,6 @@
 import { join, posix } from 'node:path';
 import {
   type PuniCheckoutFiles,
-  PuniFileUnreadable,
   leavesRoot,
   recordNameOf,
   parseFrontMatter,
@@ -11,7 +10,6 @@ import {
   recordPlaces,
   repositoryScope,
 } from '@puni-monorepo/shared-checkout';
-import { describeCause } from '@puni-monorepo/shared-failures';
 import type {
   PuniRecordDraft,
   PuniRecordFile,
@@ -19,7 +17,6 @@ import type {
   PuniRecordsRequirements,
 } from './contract';
 import {
-  PuniBodyFileMissing,
   PuniRecordStatusRefused,
   PuniRecordStatusMoveRefused,
   PuniRecordBodyRefused,
@@ -52,35 +49,7 @@ import {
   requireKindAt,
 } from './records-schema';
 import { formatInstant, isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
-import { isStructuredPlanDraft, judgeRecordBody } from './record-body';
-
-function readBody(
-  draft: PuniRecordDraft,
-  title: string,
-  fileSystem: PuniRecordsRequirements['fileSystem'],
-): string {
-  const { body, bodyFile, sections = [] } = draft;
-  if (body !== undefined) {
-    if (bodyFile !== undefined) {
-      throw new PuniRecordBodyRefused({ details: { problem: 'must have only one source' } });
-    }
-    return body;
-  }
-  if (bodyFile === undefined) {
-    return [`# ${title}`, ...sections.map((heading) => `## ${heading}`)].join('\n\n');
-  }
-  if (fileSystem.stat(bodyFile, 'follow') === 'absent') {
-    throw new PuniBodyFileMissing({ details: { path: bodyFile } });
-  }
-  try {
-    return fileSystem.readText(bodyFile);
-  } catch (cause) {
-    throw new PuniFileUnreadable({
-      details: { path: bodyFile, reason: describeCause(cause) },
-      cause,
-    });
-  }
-}
+import { isStructuredPlanDraft, judgeRecordBody, readBody } from './record-body';
 
 function locate(files: PuniCheckoutFiles, path: string): PuniRecordFile | undefined {
   return locateAll(files, path)[0];

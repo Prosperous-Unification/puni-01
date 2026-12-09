@@ -16,14 +16,14 @@ To export a plan, save what `puni navigator plan export --format wbs-plan PATH` 
 
 ## Ideas kept for later
 
-An idea set aside for later is a record in the records repository's `nav/ideas/`. Write a body with
-the sections `## Idea`, `## Why not now` and `## When it is a go`, then run
-`puni navigator idea add --title TITLE --topics TOPICS --summary SUMMARY --body-file FILE`; it
-refuses a body that leaves a section empty or out of order. Make each condition one a reader can
-check, such as a count, a date or an event.
+An idea set aside for later is a record in `nav/ideas/`. Write a body with the sections `## Idea`,
+`## Why not now` and `## When it is a go`, then run `puni navigator idea add --title TITLE --topics
+TOPICS --summary SUMMARY --body-file FILE --due DATE --condition TEXT`, one `--condition` each. The
+due day is when the idea is relevant again, or is checked and maybe dropped; make each condition one
+a reader can check.
 
-Before planning, and when asked which ideas are a go, read `## When it is a go` in each idea in
-`nav/ideas/010-draft/` and say which conditions hold. Once the user takes one up, run
-`puni burokrat record status PATH 020-confirmed` and plan it, naming the idea's path in the plan;
-move the idea to `040-completed` once that plan is filed. An idea the user drops goes from
-`010-draft` to `040-completed` with no plan naming it.
+`puni navigator idea due` lists the ideas in `nav/ideas/010-draft/` whose day has come. For each,
+say which conditions hold and ask the user: take it up (`puni burokrat record status PATH
+020-confirmed`, then plan it naming the idea's path, and move it to `040-completed` once the plan
+is filed), drop it (move it to `040-completed`), or file it again with a later `--due` and
+`--supersedes PATH`.

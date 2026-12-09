@@ -2,6 +2,7 @@ import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
 import { buildReportSchema, buildReportV3Schema } from './build-report';
+import { ideaDataSchema } from './idea-data';
 import { planForm2DataSchema, planForm2V6DataSchema } from './plan-form-2';
 
 /** The data schemas of one record kind. */
@@ -20,6 +21,7 @@ export type PuniRecordDataSchemas = Readonly<
 /**
  * The data schemas of the records this `puni` knows. Plan rules judge whether the record's
  * status allows an absent block. An assessment holds one when it is a build report.
+ * An idea holds one from the rules version `records.idea-due` requires it at.
  */
 export const recordDataSchemas: PuniRecordDataSchemas = {
   assessment: {
@@ -30,6 +32,7 @@ export const recordDataSchemas: PuniRecordDataSchemas = {
     presence: 'optional',
     versions: { 6: planForm2V6DataSchema, 7: planForm2DataSchema },
   },
+  idea: { presence: 'optional', versions: { 1: ideaDataSchema } },
 };
 
 /** A change to a version no filed record holds is made in place, so no kind keeps another such version. */

@@ -1,0 +1,11 @@
+{
+  "schema": "puni.idea/1",
+  "due": "2027-03-09",
+  "conditions": [
+    { "id": "c1", "text": "Nodes are converged or rebuilt more than about once a week." },
+    {
+      "id": "c2",
+      "text": "A converge breaks a node in a way an atomic rollback would have prevented."
+    }
+  ]
+}

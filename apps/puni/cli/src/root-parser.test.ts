@@ -138,7 +138,7 @@ describe('readInvocation', () => {
     ['d ops vm', ['up', 'down']],
     ['n plan', ['add', 'export', 'impact']],
     ['n research', ['add']],
-    ['n idea', ['add']],
+    ['n idea', ['add', 'due']],
     ['b repo', ['init', 'upgrade']],
     ['b adr', ['add']],
     ['b assess', ['outcomes', 'templates']],
@@ -270,6 +270,10 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni navigator idea add',
         brief: 'File an idea kept for later in the records repository.',
+      },
+      {
+        path: 'puni navigator idea due',
+        brief: 'List the waiting ideas whose due day has come, with their go conditions.',
       },
       {
         path: 'puni navigator progress',

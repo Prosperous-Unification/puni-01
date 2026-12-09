@@ -25,6 +25,7 @@ import {
   PuniRecordValueRefused,
   PuniSupersededRecordRefused,
 } from './failures';
+import { formatIdeaData } from './idea-data';
 import { judgeRecordValue } from './record-values';
 import { recordKeyForms } from './record-values';
 import {
@@ -600,6 +601,7 @@ describe('records from rules version 7', () => {
         ...(kind === 'idea'
           ? {
               body: '# First note\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\nThree.\n',
+              appendix: formatIdeaData('2031-07-01', ['Three.']),
             }
           : {}),
       };

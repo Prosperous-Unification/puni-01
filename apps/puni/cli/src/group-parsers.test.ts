@@ -288,7 +288,7 @@ describe('[p20] navigatorParser', () => {
       },
     ],
     [
-      'idea add --title T --topics a --summary S --status 020-confirmed',
+      'idea add --title T --topics a --summary S --status 020-confirmed --due 2031-07-01 --condition A --condition B',
       {
         kind: 'navigator idea add',
         title: 'T',
@@ -297,8 +297,15 @@ describe('[p20] navigatorParser', () => {
         bodyFile: undefined,
         supersedes: undefined,
         status: '020-confirmed',
+        due: '2031-07-01',
+        conditions: ['A', 'B'],
       },
     ],
+    [
+      'idea due --on 2031-07-01 --json',
+      { kind: 'navigator idea due', on: '2031-07-01', json: true },
+    ],
+    ['idea due', { kind: 'navigator idea due', on: undefined, json: false }],
   ] as const)('%j parses to %j', (line, value) => {
     expect(parse(navigatorParser, line.split(' ').filter(Boolean))).toEqual({
       success: true,
@@ -317,6 +324,8 @@ describe('[p20] navigatorParser', () => {
     'research add --title T --topics a',
     'research stray',
     'idea add --title T --topics a',
+    'idea add --title T --topics a --summary S --due 2031-07-01',
+    'idea due --on',
     'idea stray',
     'progress admit',
     'plan add',
