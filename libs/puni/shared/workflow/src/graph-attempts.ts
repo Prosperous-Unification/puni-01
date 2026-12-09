@@ -3,7 +3,12 @@ import type { PuniServiceCallActor } from '@puni-monorepo/shared-service';
 import type { PuniRoundImpediment } from './agent-port';
 import { impedimentReason } from './impediments';
 import type { PuniGraphRunRecord, PuniRoundTryPointer, PuniTaskAttempt } from './contract';
-import { refuseWorkflow, PuniRoundTimedOut, PuniTaskBlocked } from './failures';
+import {
+  refuseWorkflow,
+  PuniRoundTimedOut,
+  PuniTaskBlocked,
+  PuniTaskVisitsSpent,
+} from './failures';
 import type { PuniGraphBlockage } from './graph-tasks';
 import type { PuniEndedAttempt } from './run-spans';
 
@@ -95,7 +100,8 @@ export function recordTaskEvents(
       const update = event['result'];
       if (isRecord(error)) {
         paused.delete(task);
-        const blocked = error['name'] === PuniTaskBlocked.tag;
+        const blocked =
+          error['name'] === PuniTaskBlocked.tag || error['name'] === PuniTaskVisitsSpent.tag;
         const timedOut = error['name'] === PuniRoundTimedOut.tag;
         const reason = typeof error['message'] === 'string' ? error['message'] : 'the task failed';
         const outcome = blocked ? 'blocked' : timedOut ? 'timed_out' : 'failed';

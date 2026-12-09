@@ -12,7 +12,7 @@ import {
   createTask,
 } from './graph-tasks';
 import { createSubgraphTask } from './graph-subgraph-task';
-import { PuniTaskVisitsSpent } from './failures';
+import { PuniTaskRouteUndeclared, PuniTaskVisitsSpent } from './failures';
 
 const State = Annotation.Root({
   ...puniChannels,
@@ -100,7 +100,51 @@ describe('[p20] puni tasks on LangGraph', () => {
     expect(seen?.aborted).toBe(true);
   });
 
-  test('a task finished as many times as its visits fails the run, naming its bound', async () => {
+  test('a task that routes itself where it declared no route is refused, so the described routes hold', async () => {
+    const config = { configurable: { thread_id: 'run-1', [envKey]: testEnv('/w') } };
+    const isUndeclared = (message: string) => (caught: unknown) =>
+      caught instanceof PuniTaskRouteUndeclared && caught.message === message;
+    const sneaky = new StateGraph(State)
+      .addNode(
+        ...createTask<Shape, Update>('loop', {
+          run: () => Promise.resolve(new Command({ goto: 'loop' }) as unknown as Update),
+        }),
+      )
+      .addEdge(START, 'loop')
+      .compile({ checkpointer: new MemorySaver() });
+    await rejects(
+      sneaky.invoke({}, config),
+      isUndeclared(
+        'the task loop routed itself to loop; only an agent task routes itself, to a target its then names',
+      ),
+    );
+    const astray = new StateGraph(State)
+      .addNode(
+        ...createAgentTask<Shape, Update>('qa', {
+          instructions: 'Test it.',
+          input: () => null,
+          reply: {
+            schema: type('object'),
+            judge: () => Promise.resolve({ kind: 'accepted', update: {} }),
+          },
+          then: { targets: ['done'], route: () => 'elsewhere' },
+        }),
+      )
+      .addNode(...createTask<Shape, Update>('done', { run: () => Promise.resolve({}) }))
+      .addNode(...createTask<Shape, Update>('elsewhere', { run: () => Promise.resolve({}) }))
+      .addEdge(START, 'qa')
+      .addEdge('done', 'elsewhere')
+      .compile({ checkpointer: new MemorySaver() });
+    await astray.invoke({}, config);
+    await rejects(
+      astray.invoke(new Command({ resume: {} }), config),
+      isUndeclared(
+        'the task qa routed itself to elsewhere, which its then does not name; it names done',
+      ),
+    );
+  });
+
+  test('a task finished as many times as its visits stops the run there, naming its bound', async () => {
     let runs = 0;
     const graph = new StateGraph(State)
       .addNode(
@@ -119,7 +163,7 @@ describe('[p20] puni tasks on LangGraph', () => {
     await rejects(graph.invoke({}, config), (caught) => {
       expect(caught).toBeInstanceOf(PuniTaskVisitsSpent);
       expect(String(caught)).toContain(
-        'the task spin was finished 3 times, the most its visits allow in one run',
+        'the task spin was finished 3 times, the most its visits allow until the next step, which lets it finish 3 more',
       );
       return true;
     });

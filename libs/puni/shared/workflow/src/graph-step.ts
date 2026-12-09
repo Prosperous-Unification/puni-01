@@ -24,6 +24,7 @@ import { isTicket } from './graph-run-record';
 import { envKey, puniChannels } from './graph-tasks';
 import { refuseWorkflow } from './failures';
 import { impedimentReason } from './impediments';
+import { visitGrantsKey, visitGrantsOf } from './task-visits';
 
 /** A performed task's rounds run in one LangGraph step, whose default limit of 25 would stop an honest task with many rounds. */
 const stepRoundLimit = 1000;
@@ -280,7 +281,7 @@ export async function advanceStep(
   let stopped: { readonly cause: unknown } | undefined;
   try {
     const events = await graph.stream(input, {
-      ...config,
+      configurable: { ...config.configurable, [visitGrantsKey]: visitGrantsOf(record.attempts) },
       streamMode: ['tasks', 'custom'],
       signal: lost,
       recursionLimit: stepRoundLimit,

@@ -7,7 +7,7 @@ export type {
 } from './contract';
 export { PuniPlanningSettingsRefused, PuniPlanningSettingsUnreadable } from './failures';
 export { planningModule } from './module';
-export { type PuniPlanSettings, planSettings } from './plan-settings';
+export { type PuniPlanSettings, planSettings, publishRetriesLimit } from './plan-settings';
 export type {
   PuniPlanningSettingsDefinition,
   PuniPlanningSettingsOverlay,

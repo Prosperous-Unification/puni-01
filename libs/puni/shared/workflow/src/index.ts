@@ -92,6 +92,7 @@ export {
   blockTask,
   PuniRoundTimedOut,
   PuniTaskBlocked,
+  PuniTaskRouteUndeclared,
   PuniTaskVisitsSpent,
   PuniWorkflowGraphUnsound,
   PuniWbsSyncFailed,

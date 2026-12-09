@@ -21,6 +21,7 @@ import type { PuniDescribedSubgraph, PuniTaskPerformer, PuniTaskWbsStep } from '
 
 import { PuniRoundTimedOut } from './failures';
 import { type PuniTaskVisits, visitsMade, visitsMetadata } from './task-visits';
+import { checkedRoutes, refuseUndeclaredRoute } from './task-routes';
 
 type RefusalCode =
   | { readonly code: 'unreadable' | 'schema' }
@@ -137,12 +138,9 @@ export function createTask<State extends PuniGraphChannelsState, Update>(
   return [
     id,
     async (state, config) => {
-      const made = visitsMade(state, id, visits);
-      const update = await spec.run(
-        state,
-        taskEnvOf(config, id),
-        config.signal ?? new AbortController().signal,
-      );
+      const made = visitsMade(state, config, id, visits);
+      const signal = config.signal ?? new AbortController().signal;
+      const update = checkedRoutes(id, await spec.run(state, taskEnvOf(config, id), signal), []);
       return visits === undefined ? update : { ...update, puniVisits: { [id]: made + 1 } };
     },
     {
@@ -239,7 +237,7 @@ export function createAgentTask<
   return [
     id,
     async (state, config) => {
-      const finished = visitsMade(state, id, visits);
+      const finished = visitsMade(state, config, id, visits);
       const turn = state.puniTurns[id] ?? {};
       const input = turn.nextInput === undefined ? spec.input(state) : turn.nextInput.value;
       const context = roundContextOf(config);
@@ -374,6 +372,7 @@ export function createAgentTask<
       }
       const goto =
         typeof spec.then === 'string' ? spec.then : spec.then.route(verdict.update, state);
+      refuseUndeclaredRoute(id, goto, thenTargets);
       return new Command({
         goto,
         update: {

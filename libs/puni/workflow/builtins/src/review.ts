@@ -20,6 +20,7 @@ import {
 } from './stress';
 import {
   createFindingTasks,
+  findVisits,
   pointChannels,
   readResolve,
   cutInputs,
@@ -56,6 +57,15 @@ function checkedFirst<State, Update>(
 
 const stressRuns = 3;
 
+function boundedRuns(maxRuns: number): number {
+  if (maxRuns > findVisits) {
+    throw new Error(
+      `the review asks for ${String(maxRuns)} discovery runs; a review run makes at most ${String(findVisits)}`,
+    );
+  }
+  return maxRuns;
+}
+
 function readRuns(inputs: Readonly<Record<string, string>>): number | undefined {
   const text = inputs['runs'];
   if (text === undefined) return undefined;
@@ -63,7 +73,7 @@ function readRuns(inputs: Readonly<Record<string, string>>): number | undefined 
   if (text.trim() === '' || !Number.isInteger(runs) || runs < 1) {
     throw new Error(`the input runs is ${text}, which is not a whole number of at least 1`);
   }
-  return runs;
+  return boundedRuns(runs);
 }
 
 export type PuniReviewSdk = PuniFindingsSdk &
@@ -264,7 +274,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
               const found = puni.checkoutRegistry.locate(env.workspace.root);
               const root = puni.checkoutRegistry.resolve(found, 'system-state').root;
               const { criteria } = puni.reviewTemplates.load(root, id, version);
-              return { subject, review: { criteria, maxRuns: readRuns(puniInputs) ?? stressRuns } };
+              const maxRuns = readRuns(puniInputs) ?? stressRuns;
+              return { subject, review: { criteria, maxRuns } };
             }
             const runs = readRuns(puniInputs);
             const request =
@@ -282,6 +293,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
               input: { ...request, state: puniInputs['journal'] ?? '' },
               env,
             });
+            boundedRuns(output.maxRuns ?? 1);
             return { review: output };
           },
         }),

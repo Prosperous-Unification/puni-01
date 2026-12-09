@@ -403,6 +403,16 @@ describe('[p20] build', () => {
     expect(completed()?.review).toEqual({ record: 'bur/r2.md' });
   });
 
+  test('a base that moves under a dozen final reviews in a row still reaches the report', async () => {
+    const moves = Array.from({ length: 12 }, (_, index) => `abcde${String(index + 10)}`);
+    const { puni, calls } = fakeSdk({
+      reviews: moves.map((revision, index) => ({ revision, record: `bur/r${String(index)}.md` })),
+      revisions: [...moves.slice(1), moves.at(-1) ?? ''],
+    });
+    expect(await run(puni)).toMatchObject({ status: 'done' });
+    expect(calls.filter((call) => call === 'review')).toHaveLength(12);
+  });
+
   test('a whole gate that fails blocks before the report', async () => {
     const { puni, calls } = fakeSdk({ gate: 'lint found 1' });
     expect(await run(puni)).toMatchObject({

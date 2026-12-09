@@ -10,6 +10,9 @@ import {
   type PuniPlanningSettingsDefinition,
 } from './settings-definition';
 
+/** The most moves of the remote one publish step retries, as `publish.retries` allows; the closing publish task bounds its loop by it. */
+export const publishRetriesLimit = 50;
+
 /** Every impact and confidence is a percentage, a whole number from 0 to 100. */
 const schema = arktype({
   '+': 'reject',
@@ -45,7 +48,7 @@ const schema = arktype({
       'risky?': countFromOneSchemaText,
     },
   },
-  publish: { '+': 'reject', retries: 'number.integer >= 0' },
+  publish: { '+': 'reject', retries: '0 <= number.integer <= 50' },
   /** How long the owner's reviews may go on; what is left out keeps `planReviewLimits` of the plan workflow. */
   'review?': {
     '+': 'reject',

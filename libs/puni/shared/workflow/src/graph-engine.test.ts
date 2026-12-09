@@ -439,6 +439,42 @@ describe('the LangGraph engine', () => {
     expect(done).toMatchObject({ status: 'done', outputs: { log: ['clean'] } });
   });
 
+  test('[p10] a task whose visits are spent blocks the run, and each next step lets it finish as many more', async () => {
+    const { engine, env, sdk } = open();
+    const spinning: PuniGraphWorkflow<Sdk> = {
+      name: 'spinning',
+      description: 'A loop that ends after five turns.',
+      inputs: {},
+      build: () =>
+        new StateGraph(State)
+          .addNode(
+            ...createTask<Shape, Update>('spin', {
+              visits: 2,
+              run: () => Promise.resolve({ log: ['spin'] }),
+            }),
+          )
+          .addEdge(START, 'spin')
+          .addConditionalEdges('spin', ({ log }) => (log.length < 5 ? 'spin' : END), ['spin', END]),
+    };
+
+    const first = await engine.start(spinning, sdk, { inputs: {}, env, state: 'run.sqlite' });
+    const second = await engine.next(spinning, sdk, env, 'run.sqlite');
+    const done = await engine.next(spinning, sdk, env, 'run.sqlite');
+
+    expect(first).toMatchObject({
+      status: 'blocked',
+      task: 'spin',
+      reason:
+        'the task spin was finished 2 times, the most its visits allow until the next step, which lets it finish 2 more',
+    });
+    expect(second).toMatchObject({
+      status: 'blocked',
+      reason:
+        'the task spin was finished 4 times, the most its visits allow until the next step, which lets it finish 2 more',
+    });
+    expect(done).toMatchObject({ status: 'done', outputs: { log: Array(5).fill('spin') } });
+  });
+
   test('[p20] keeps the run identity, subject and starter, and syncs its steps to the WBS once', async () => {
     const { engine, env, sdk } = open();
     const subject = { projectId: 'p', projectRevision: 1, workPackageId: 'wp', workItemId: 'wi' };

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { envKey } from '@puni-monorepo/shared-workflow';
+import { findVisits } from './point-tasks';
 import { reviewWorkflow, type PuniReviewSdk } from './review';
 
 const env = {
@@ -32,4 +33,34 @@ test('[p20] a code review checks its working tree before it settles the points i
 
   await rejects(settled, /the working tree changed since the review started/u);
   expect(checked).toEqual(['/repo/review.json']);
+});
+
+test('[p20] a review asks for no more discovery runs than the visits of find, from its input or its request', async () => {
+  const started: unknown[] = [];
+  const puni = {
+    burokrat: {
+      review: {
+        start: ({ input }: { readonly input: unknown }) => {
+          started.push(input);
+          return Promise.resolve({ output: { criteria: [], maxRuns: findVisits + 1 } });
+        },
+      },
+    },
+  } as unknown as PuniReviewSdk;
+  /** The start node as LangGraph holds it, which the workflow's own type does not show. */
+  const start = reviewWorkflow.build(puni).nodes['start'] as unknown as {
+    readonly runnable: { invoke(state: unknown, config: object): Promise<unknown> };
+  };
+  const begin = (inputs: Readonly<Record<string, string>>) =>
+    start.runnable.invoke({ puniInputs: inputs }, { configurable: { [envKey]: env } });
+  const tooMany = `the review asks for ${String(findVisits + 1)} discovery runs; a review run makes at most ${String(findVisits)}`;
+
+  await rejects(begin({ template: 'code-quality', runs: String(findVisits + 1), save: 'off' }), {
+    message: tooMany,
+  });
+  expect(started).toEqual([]);
+  await rejects(begin({ request: 'request.json', journal: '/repo/review.json', save: 'off' }), {
+    message: tooMany,
+  });
+  expect(started).toHaveLength(1);
 });
