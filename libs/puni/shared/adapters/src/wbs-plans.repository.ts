@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { corj, describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniWbsPlans, PuniWbsServer, PuniWbsStep } from '@puni-monorepo/shared-ports';
 import { PuniWbsRequestFailed } from './failures';
 
@@ -55,7 +55,7 @@ async function tokenFor(resource: string, apiKey: string, request: string): Prom
   const token = isObject(body) ? body['access_token'] : undefined;
   if (response.status !== 200 || typeof token !== 'string') {
     const error = isObject(body) ? body['error'] : undefined;
-    const reason = `the token endpoint answered ${String(response.status)}${typeof error === 'string' ? ` ${error}` : ''}`;
+    const reason = `the token endpoint answered ${String(response.status)}${typeof error === 'string' ? ` ${corj.scrubText(error)}` : ''}`;
     throw new PuniWbsRequestFailed({ details: { request, reason } });
   }
   return token;
