@@ -246,6 +246,18 @@ describe.each([
     expect('failure' in git.fetchDefaultBranch(root, 'none')).toBe(true);
   });
 
+  test('a commit holds itself and its ancestors, and fails for an unknown revision', () => {
+    const { git, root, write } = open();
+    const base = fieldOf(git.readFullHead(root), 'text');
+    write('a.md', 'changed\n');
+    const tip = fieldOf(git.commitPaths(root, ['a.md'], 'change\n'), 'commit');
+    expect(git.containsCommit(root, 'HEAD', base)).toEqual({ holds: true });
+    expect(git.containsCommit(root, tip, tip)).toEqual({ holds: true });
+    expect(git.containsCommit(root, base, tip)).toEqual({ holds: false });
+    expect(git.containsCommit(root, tip, 'none')).toHaveProperty('failure');
+    expect(git.containsCommit(root, 'none', tip)).toHaveProperty('failure');
+  });
+
   test('a commit is pushed only in place of the base the remote holds', () => {
     const { git, root, write } = open();
     const base = fieldOf(git.readFullHead(root), 'text');

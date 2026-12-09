@@ -38,6 +38,7 @@ type GitPublishing = Pick<
   | 'fetchDefaultBranch'
   | 'readRemoteDestinations'
   | 'listAltered'
+  | 'containsCommit'
   | 'commitPaths'
   | 'pushCommit'
   | 'fastForward'
@@ -142,6 +143,7 @@ export function createGitPublishing({
         };
   };
   return {
+    containsCommit: reaches,
     addDetachedWorktree(root, path, commit) {
       const at = resolve(root, commit);
       if ('failure' in at) return at;

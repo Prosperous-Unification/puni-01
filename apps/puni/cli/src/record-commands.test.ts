@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatScalar } from '@puni-monorepo/shared-checkout';
@@ -28,6 +29,21 @@ function runPuni(args: readonly string[], cwd: string) {
 
 const options = ['--title', 'First note', '--topics', 'ops,k3s', '--summary', 'Start small.'];
 
+function makeFilingPair() {
+  const state = makeStateRepository(scratchDirectories);
+  runGit(state, ['add', '-A']);
+  runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
+  const records = join(dirname(state), 'demo-records');
+  mkdirSync(records);
+  writeFileSync(
+    join(records, 'AGENTS.md'),
+    '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
+  );
+  symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
+  runGit(records, ['init', '-q']);
+  return { state, records };
+}
+
 describe.each([
   ['navigator research add', 'nav/research', 'research', '# First note\n'],
   [
@@ -47,17 +63,7 @@ describe.each([
   let records = '';
 
   beforeEach(() => {
-    state = makeStateRepository(scratchDirectories);
-    runGit(state, ['add', '-A']);
-    runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
-    records = join(dirname(state), 'demo-records');
-    mkdirSync(records);
-    writeFileSync(
-      join(records, 'AGENTS.md'),
-      '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
-    );
-    symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
-    runGit(records, ['init', '-q']);
+    ({ state, records } = makeFilingPair());
   });
 
   test(`files a record of kind ${kind} that check --repo system-records passes, and refuses to overwrite it`, async () => {
@@ -100,19 +106,41 @@ describe.each([
   });
 });
 
+test('[p20] research can be filed from either a Markdown file or database data', async () => {
+  const { state, records } = makeFilingPair();
+  const sdk = openPuniSdk();
+  const notes = new Database(':memory:');
+  try {
+    notes.run('CREATE TABLE notes (body TEXT NOT NULL)');
+    const fromDatabase = '# Database note\n\nEvidence from a database row.\n';
+    notes.run('INSERT INTO notes (body) VALUES (?)', [fromDatabase]);
+    const note = notes.query<{ body: string }, []>('SELECT body FROM notes').get();
+    if (note === null) throw new Error('the database fixture lacks its note');
+
+    const fromFile = '# File note\n\nEvidence from a Markdown file.\n';
+    writeFileSync(join(state, 'note.md'), fromFile);
+    const env = testEnv(state);
+    const metadata = { topics: 'research', summary: 'Evidence from a source.' };
+    const file = await sdk.puni.navigator.research.add({
+      input: { ...metadata, title: 'File note', bodyFile: 'note.md' },
+      env,
+    });
+    const database = await sdk.puni.navigator.research.add({
+      input: { ...metadata, title: 'Database note', body: note.body },
+      env,
+    });
+    expect(readFileSync(join(records, file.output.path), 'utf8')).toEndWith(fromFile);
+    expect(readFileSync(join(records, database.output.path), 'utf8')).toEndWith(fromDatabase);
+    expect((await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).code).toBe(0);
+  } finally {
+    notes.close();
+    await sdk.close();
+  }
+});
+
 describe('[p20] navigator idea add in process, demo beside demo-records', () => {
   test('an idea is refused until it says what it is, why not now and when it is a go', async () => {
-    const state = makeStateRepository(scratchDirectories);
-    runGit(state, ['add', '-A']);
-    runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
-    const records = join(dirname(state), 'demo-records');
-    mkdirSync(records);
-    writeFileSync(
-      join(records, 'AGENTS.md'),
-      '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
-    );
-    symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
-    runGit(records, ['init', '-q']);
+    const { state, records } = makeFilingPair();
     const today = new Date().toISOString().slice(0, 10);
     const path = `nav/ideas/${firstStatuses.idea}/${today}-first-note.md`;
 

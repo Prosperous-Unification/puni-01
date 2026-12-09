@@ -315,7 +315,13 @@ describe('[p30] a candidate that is not one file made', () => {
         ...['commit-tree', '-m', 'x', ...parents.flatMap((parent) => ['-p', parent])],
         `${candidate.commit}^{tree}`,
       );
-    for (const commit of [make(candidate.commit), make(), candidate.commit]) {
+    const besideBase = make(candidate.base);
+    for (const commit of [
+      make(candidate.commit),
+      make(),
+      make(candidate.base, besideBase),
+      candidate.commit,
+    ]) {
       const base = commit === candidate.commit ? make(candidate.base) : candidate.base;
       await rejects(
         host.publish({ ...candidate, base, commit }),
@@ -324,6 +330,25 @@ describe('[p30] a candidate that is not one file made', () => {
       );
     }
     expect(host.tip()).toBe(candidate.base);
+  });
+
+  test('can publish a merge whose other parent is already in the base history', async () => {
+    const ancestor = host.tip();
+    const base = host.pushOther({ 'dash/a.txt': 'a' });
+    const candidate = await host.file(request());
+    const commit = plain(
+      host.root,
+      'commit-tree',
+      '-m',
+      'merge',
+      '-p',
+      ancestor,
+      '-p',
+      base,
+      `${candidate.commit}^{tree}`,
+    );
+    expect(await host.publish({ ...candidate, commit })).toMatchObject({ ...published, commit });
+    expect(host.tip()).toBe(commit);
   });
 });
 

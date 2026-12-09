@@ -16,6 +16,15 @@ a draft and a completed one back to in progress. `puni burokrat record status PA
 record and commits nothing, and refuses any other move; the records check names a record whose
 `prev-status` and `status` are no such move.
 
+## Filing from a source repository
+
+The source checkout's `puni.json` selects the `system-records` repository.
+Independent source checkouts can select the same records repository. The filing
+commands read a body from `--body-file`, or an SDK caller can supply the body it
+obtained from another data source. The record still names the source checkout's
+commit. A workflow publishing to the records repository keeps its pinned
+destination and checks commit ancestry before updating the remote branch.
+
 ## Owner points
 
 A current research draft carries one `json puni-points` block. Use an empty
