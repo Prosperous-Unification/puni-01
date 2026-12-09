@@ -458,7 +458,8 @@ case_ssh_untouched() {
   echo 'A change of the firewall alone neither reloads nor restarts SSH'
   local before since
   before=$(root 'systemctl show -p InvocationID --value ssh.service')
-  since=$(root 'date +%s')
+  # The next whole second: --since takes whole seconds, and clean's reload may share this one.
+  since=$(root 'sleep 1; date +%s')
   stage "fwonly1-$run"
   root "printf 'table inet puni-guard-test {\n}\n' >$guard/stage/fwonly1-$run$table"
   change "fwonly1-$run" 60 >/dev/null
