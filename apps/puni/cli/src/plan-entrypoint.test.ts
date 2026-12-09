@@ -52,7 +52,16 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
     'Start the cluster on one node.',
   ];
 
-  test('files a plan that check --repo system-records passes, and refuses to overwrite it', () => {
+  function expectMissingPlanData(path: string): void {
+    const checked = runPuni(['burokrat', 'check', '--repo', 'system-records'], state);
+    expect([checked.code, checked.stderr]).toEqual([1, '']);
+    expect(checked.stdout).toStartWith(`records.plan ${path}: has no form-2 plan data;`);
+    expect(checked.stdout).toMatch(
+      /\nfail: system-records, \d+ rules, 1 finding\.\nbreaks fail-loudly [^\n]+: records\.plan\n$/u,
+    );
+  }
+
+  test('files a plan, refuses to overwrite it, and reports its missing form-2 data', () => {
     const today = new Date().toISOString().slice(0, 10);
     const path = `nav/plans/010-draft/${today}-first-plan.md`;
     const named = { PUNI_HOST_ID: 'box', PUNI_ACTOR: 'ann', PUNI_HARNESS: 'claude-code' };
@@ -97,11 +106,7 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
         '',
       ].join('\n'),
     );
-    expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
-      code: 0,
-      stdout: 'ok: system-records, 19 rules, no findings.\n',
-      stderr: '',
-    });
+    expectMissingPlanData(path);
     const again = runPuni(add, state);
     expect([again.code, again.stdout]).toEqual([2, '']);
     expect(again.stderr).toBe(
@@ -133,9 +138,7 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
     expect(moved).toContain('\nupdated-by: h_other/u_bob/w_none/h_none/m_none/e_none\n');
     expect(/^created-.*$/gmu.exec(moved)).toEqual(/^created-.*$/gmu.exec(draft));
     expect(moved.split('---\n').slice(2)).toEqual(draft.split('---\n').slice(2));
-    expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state).stdout).toBe(
-      'ok: system-records, 19 rules, no findings.\n',
-    );
+    expectMissingPlanData(`nav/plans/020-confirmed/${base}`);
     const again = move(`nav/plans/020-confirmed/${base}`, '020-confirmed');
     expect([again.code, again.stderr]).toEqual([
       2,
