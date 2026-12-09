@@ -12,6 +12,9 @@
   hosts: all
   become: true
   gather_facts: true
+  # Facts the node computes itself (facts.d executables, facter, ohai) would run its own programs
+  # as root, outside the sandbox below.
+  gather_subset: ['all', '!local', '!facter', '!ohai']
   vars:
     # The versions infra/ansible locks, for cases that name one.
     verify_versions: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../versions.json') | from_json }}"
@@ -33,6 +36,13 @@
       - --property=ProtectKernelModules=yes
       - --property=ProtectControlGroups=yes
       - --property=CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+      # No local socket: no container runtime, D-Bus or systemd's own, which could change state.
+      - --property=RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK
+      - --property=RestrictNamespaces=yes
+      - --property=RestrictSUIDSGID=yes
+      - --property=ProtectClock=yes
+      - --property=ProtectHostname=yes
+      - --property=ProtectKernelLogs=yes
   tasks:
     - name: 'verify: load the roles defaults'
       ansible.builtin.include_vars:
@@ -138,8 +148,12 @@
       ansible.builtin.command:
         argv: >-
           {{ __verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
-             + ['--', 'timeout', '5', 'bash', '-c', 'exec 3<>"/dev/tcp/$0/$1"',
-                item.probe.address | string, item.probe.port | string] }}
+             + ['--', 'bash', '-c', __verify_try, item.probe.address | string, item.probe.port | string] }}
+      vars:
+        # Says reached or refused, and nothing when the probe itself cannot run.
+        __verify_try: >-
+          if timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$0" "$1" 2>/dev/null;
+          then echo reached; else echo refused; fi
       loop: "{{ __verify_cases | selectattr('probe.kind', 'equalto', 'port') | list }}"
       loop_control:
         label: '{{ item.id }}'

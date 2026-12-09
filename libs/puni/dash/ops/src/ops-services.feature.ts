@@ -1,3 +1,4 @@
+import { driftOf } from './verify-upkeep';
 import { isAbsolute, resolve } from 'node:path';
 import {
   type PuniCheckoutFilesResource,
@@ -203,9 +204,10 @@ export function createOpsServices({
     const preview = await convergeHost.play(target, { mode: 'preview', commit, telemetry }, env);
     const checked = await convergeController.verify(target, { commit, telemetry }, env);
     const { readout } = checked;
+    const { drift, upkeep } = driftOf(preview.changed);
     const justRight =
       preview.failed === undefined &&
-      preview.changed.length === 0 &&
+      drift.length === 0 &&
       readout.failed === undefined &&
       readout.cases.every((one) => one.passed) &&
       readout.inventory.every((one) => one.passed);
@@ -213,7 +215,8 @@ export function createOpsServices({
       node: node.name,
       justRight,
       preview: {
-        changed: preview.changed,
+        changed: drift,
+        upkeep,
         ...(preview.failed === undefined ? {} : { failed: preview.failed }),
         log: preview.log,
       },

@@ -6,7 +6,13 @@ import type { PuniConvergePlayTools } from './converge-play.resource';
 import { nodeTypes } from './nodes';
 import { refuseRoleConstants, setUpReach } from './play-reach.resource';
 import { caseFilePath, joinCaseFiles, type PuniCaseScope, readCaseFile } from './verify-cases';
-import { playbookRoles, playbookVars, verifyExtraVars } from './verify-inputs';
+import {
+  playbookRoles,
+  playbookVars,
+  verifyExtraVars,
+  verifyPlayProblem,
+  verifyVarsProblem,
+} from './verify-inputs';
 import { baselinePath, readBaseline, readVerifyRun } from './verify-report';
 
 /**
@@ -34,6 +40,13 @@ export function createNodeVerify(tools: PuniConvergePlayTools): PuniNodeVerify {
         return readCaseFile(path, fileSystem.readText(path), scope);
       };
       const file = joinCaseFiles(readScope('common'), readScope(type));
+      // The play runs in normal mode, so a commit's play that could change the node never runs.
+      const play = join(ansible, 'tests', 'verify.yml');
+      if (!fileSystem.exists(play)) refuse('tests/verify.yml is missing from infra/ansible');
+      const playProblem = verifyPlayProblem(fileSystem.readText(play));
+      if (playProblem !== undefined) refuse(`tests/verify.yml may not run: ${playProblem}`);
+      const varsProblem = vars.vars === undefined ? undefined : verifyVarsProblem(vars.vars);
+      if (varsProblem !== undefined) refuse(varsProblem);
       const baselineFile = join(ansible, baselinePath);
       if (!fileSystem.exists(baselineFile)) refuse(`${baselinePath} is missing from infra/ansible`);
       const baseline = readBaseline(baselineFile, fileSystem.readText(baselineFile));

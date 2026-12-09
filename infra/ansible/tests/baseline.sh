@@ -21,7 +21,7 @@ packages=$(on_vm apt-mark showmanual)
 units=$({
   on_vm systemctl list-unit-files --state=enabled --no-legend --plain
   on_vm systemctl list-units --type=service --state=running --no-legend --plain
-} | awk '{ print $1 }' | sed -E 's/@[^.]+(\.[a-z]+)$/@\1/' | sort -u)
+} | awk '{ print $1 }' | sed -E 's/@.*(\.[a-z]+)$/@\1/' | sort -u)
 # Accounts with a login shell, one /etc/shells lists, or a uid of 1000 or more, as verify counts them.
 users=$(on_vm getent passwd | python3 -c '
 import sys

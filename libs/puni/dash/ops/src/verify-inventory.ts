@@ -3,6 +3,7 @@ import {
   decoded,
   fingerprintOf,
   isJson,
+  kindOf,
   type PuniJson,
   linesOf,
   namesOf,
@@ -20,8 +21,11 @@ function listenersOf(text: unknown) {
     const [protocol = '', , , , local = ''] = fields;
     const at = local.lastIndexOf(':');
     if (at < 0) return [];
+    // ss prints an address bound to an interface as [2001:db8::1]%eth0, fe80::1%eth0 or
+    // 127.0.0.53%lo: the interface goes, then the brackets.
     const address = local
       .slice(0, at)
+      .replace(/%[^\]]*$/u, '')
       .replace(/^\[(.*)\]$/u, '$1')
       .replace(/%.*$/u, '');
     const processes = [...line.matchAll(/\("([^"]+)",pid=/gu)].map((match) => match[1] ?? '');
@@ -29,19 +33,29 @@ function listenersOf(text: unknown) {
   });
 }
 
+/**
+ * Whether the lists allow a socket: every process that holds it must be allowed it by an entry of
+ * its protocol, port and address. systemd, which holds a socket it activates a service by, may
+ * hold any socket beside that service; a socket it holds alone needs its own entry, and one no
+ * process holds, the kernel's, an entry whose process is '' or '*'.
+ */
 function allowedListener(
   allowed: readonly PuniJson[],
   found: ReturnType<typeof listenersOf>[number],
 ): boolean {
-  return allowed.some(
+  const entries = allowed.filter(
     (entry) =>
       textOf(entry['protocol']) === found.protocol &&
       textOf(entry['port']) === found.port &&
-      (found.processes.length === 0
-        ? ['', '*'].includes(textOf(entry['process']))
-        : found.processes.some((name) => allows([textOf(entry['process'])], name))) &&
       (entry['address'] === undefined ||
         allows([textOf(entry['address']).replace(/^\[(.*)\]$/u, '$1')], found.address)),
+  );
+  if (found.processes.length === 0) {
+    return entries.some((entry) => ['', '*'].includes(textOf(entry['process'])));
+  }
+  const held = found.processes.filter((name) => name !== 'systemd');
+  return (held.length === 0 ? found.processes : held).every((name) =>
+    entries.some((entry) => allows([textOf(entry['process'])], name)),
   );
 }
 
@@ -64,7 +78,10 @@ export function starKeysProblem(allowed: unknown): string | undefined {
         (keys) => Array.isArray(keys) && keys.every((key) => typeof key === 'string'),
       );
     if (!keysListed) {
-      return `authorized_keys.* resolves to ${textOf(mapping)}, not a mapping of user to a list of keys`;
+      const kind = isJson(mapping)
+        ? 'a mapping whose values are not all lists of keys'
+        : kindOf(mapping);
+      return `authorized_keys.* resolves to ${kind}, not a mapping of user to a list of keys`;
     }
   }
   return undefined;
@@ -180,7 +197,11 @@ export const inventorySources: Readonly<Record<PuniInventoryListName, readonly s
   listening: [verifyTasks.listSockets],
   services: [verifyTasks.listEnabledUnits, verifyTasks.listRunningServices],
   users: [verifyTasks.listAccounts, verifyTasks.readShells],
-  authorized_keys: [verifyTasks.listAccounts],
+  authorized_keys: [
+    verifyTasks.listAccounts,
+    verifyTasks.statAuthorizedKeys,
+    verifyTasks.readAuthorizedKeys,
+  ],
   nft_tables: [verifyTasks.listNftTables],
   packages: [verifyTasks.listManualPackages],
 };

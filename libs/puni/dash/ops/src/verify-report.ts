@@ -8,6 +8,7 @@ import {
   decoded,
   inventoryLists,
   isJson,
+  kindOf,
   type PuniInventoryListName,
   type PuniJson,
   linesOf,
@@ -132,7 +133,12 @@ function observe(
       if (!isJson(outcome)) continue;
       tasks.set(name, outcome);
       if (failed !== undefined) continue;
-      if (outcome['unreachable'] === true) {
+      const changed =
+        outcome['changed'] === true ||
+        objectsOf(outcome['results']).some((looped) => looped['changed'] === true);
+      if (changed) {
+        failed = `the task "${name}" reports a change`;
+      } else if (outcome['unreachable'] === true) {
         failed = `the node could not be reached at the task "${name}"`;
       } else if (outcome['failed'] === true && !ignored.has(name)) {
         failed = `the task "${name}" failed`;
@@ -159,6 +165,9 @@ function byCase(
   return outcomes;
 }
 
+/** The first line of what a probe printed to stderr, or that it printed nothing. */
+const firstLine = (text: unknown): string => linesOf(text)[0] ?? 'it printed nothing';
+
 /** Whether a resolved probe is one of the kinds a case may name. */
 const isProbe = (value: unknown): value is PuniProbe =>
   isJson(value) && (probeKinds as readonly unknown[]).includes(value['kind']);
@@ -174,7 +183,7 @@ function judgeCase(
   for (const key of ['exists', 'present', 'reached', 'active', 'enabled']) {
     const value = expected[key];
     if (value !== undefined && typeof value !== 'boolean') {
-      return `its expect.${key} resolves to ${textOf(value)}, not true or false`;
+      return `its expect.${key} resolves to ${kindOf(value)}, not true or false`;
     }
   }
   const missing = 'the play reports no result for it';
@@ -218,7 +227,8 @@ function judgeCase(
       const active = state.get('ActiveState') ?? '';
       if (expected['active'] === true && active !== 'active') return `it is ${active}, not active`;
       if (expected['active'] === false && active === 'active') return 'it is active';
-      const enabled = (state.get('UnitFileState') ?? '').startsWith('enabled');
+      // enabled-runtime is gone at the next boot: it does not start the unit from boot.
+      const enabled = ['enabled', 'alias'].includes(state.get('UnitFileState') ?? '');
       if (expected['enabled'] === true && !enabled) {
         return `it is ${state.get('UnitFileState') ?? 'unknown'}, not enabled`;
       }
@@ -248,6 +258,10 @@ function judgeCase(
       if (read === undefined) return missing;
       const present = read['rc'] === 0;
       const table = `${probe.family} ${probe.table}`;
+      // Only nft's own answer that the table is not there says it is absent.
+      if (!present && !textOf(read['stderr']).includes('No such file or directory')) {
+        return `nft could not list it: ${firstLine(read['stderr'])}`;
+      }
       if (expected['present'] === false)
         return present ? `the table ${table} is loaded` : undefined;
       if (!present) return `the table ${table} is not loaded`;
@@ -278,7 +292,8 @@ function judgeCase(
       if (listed === undefined) return missing;
       const installed = linesOf(listed['stdout']).some((line) => {
         const [name, status = ''] = line.split('\t');
-        return name === probe.name && status.startsWith('ii');
+        // Its second letter is the state: i, installed, whether held (hi) or not (ii).
+        return name === probe.name && status.charAt(1) === 'i';
       });
       if (expected['present'] === false) return installed ? 'it is installed' : undefined;
       return installed ? undefined : 'it is not installed';
@@ -286,7 +301,12 @@ function judgeCase(
     case 'port': {
       const tried = byCase(tasks, verifyTasks.tryPorts).get(id);
       if (tried === undefined) return missing;
-      const reached = tried['rc'] === 0;
+      // The probe ends by printing reached or refused; anything else is a probe that did not run.
+      const said = linesOf(tried['stdout']).at(-1);
+      if (tried['rc'] !== 0 || (said !== 'reached' && said !== 'refused')) {
+        return `the port probe did not run: ${firstLine(tried['stderr'])}`;
+      }
+      const reached = said === 'reached';
       if (reached === expected['reached']) return undefined;
       return reached ? 'it is reached' : 'it is not reached';
     }
@@ -316,24 +336,29 @@ export function readVerifyRun(
     const index = Number(outcome['item']);
     resolved.set(index, isJson(outcome['msg']) ? outcome['msg'] : textOf(outcome['msg']));
   }
+  let misplaced: string | undefined;
   const cases = file.cases.map((stated, index): PuniCaseVerdict => {
     const { id, leaf, claim } = stated;
     const rendered = resolved.get(index);
+    const other = isJson(rendered) && rendered['id'] !== id ? textOf(rendered['id']) : undefined;
+    if (other !== undefined) misplaced ??= `the play resolved ${other} in the place of ${id}`;
     const reason =
-      rendered === undefined
-        ? 'the play reports no result for it'
-        : typeof rendered === 'string'
-          ? `its values do not resolve: ${rendered}`
-          : isProbe(rendered['probe'])
-            ? judgeCase(
-                {
-                  ...stated,
-                  probe: rendered['probe'],
-                  expect: isJson(rendered['expect']) ? rendered['expect'] : {},
-                },
-                tasks,
-              )
-            : `its probe resolves to ${textOf(rendered['probe'])}, not a probe`;
+      other !== undefined
+        ? `the play resolved ${other} in its place`
+        : rendered === undefined
+          ? 'the play reports no result for it'
+          : typeof rendered === 'string'
+            ? `its values do not resolve: ${rendered}`
+            : isProbe(rendered['probe'])
+              ? judgeCase(
+                  {
+                    ...stated,
+                    probe: rendered['probe'],
+                    expect: isJson(rendered['expect']) ? rendered['expect'] : {},
+                  },
+                  tasks,
+                )
+              : `its probe resolves to ${kindOf(rendered['probe'])}, not a probe`;
     return reason === undefined
       ? { id, leaf, claim, passed: true }
       : { id, leaf, claim, passed: false, reason };
@@ -360,7 +385,9 @@ export function readVerifyRun(
         : typeof value === 'string'
           ? `its values do not resolve: ${value}`
           : inventorySources[list].some((name) => !tasks.has(name))
-            ? 'the play reports nothing it reads'
+            ? list === 'authorized_keys'
+              ? 'the play reports no keys read'
+              : 'the play reports nothing it reads'
             : list === 'authorized_keys'
               ? starKeysProblem(value)
               : undefined;
@@ -375,5 +402,6 @@ export function readVerifyRun(
           reason: `the node has ${String(found.length)} the list does not allow`,
         };
   });
-  return failed === undefined ? { cases, inventory } : { cases, inventory, failed };
+  const failure = failed ?? misplaced;
+  return failure === undefined ? { cases, inventory } : { cases, inventory, failed: failure };
 }

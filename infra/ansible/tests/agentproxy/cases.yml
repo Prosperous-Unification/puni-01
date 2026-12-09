@@ -17,11 +17,13 @@ cases:
 
   - id: agentproxy.collectors.senders-only
     leaf: 'proxy:5.1'
-    claim: Each collector port takes only the listed senders, and neither is open to everyone.
+    claim: Each collector port takes exactly the listed senders, and neither is open to everyone.
     probe: { kind: nft, family: inet, table: puni }
     expect:
       present: true
-      matches: ['tcp dport 4328 ip saddr != ', 'tcp dport 4338 ip saddr != ']
+      matches:
+        - "tcp dport 4328 ip saddr != {% set __s = gateway_collectors_senders | map(attribute='address') | list %}{{ (__s[0] if __s | length == 1 else '{ ' ~ (__s | join(', ')) ~ ' }') | regex_escape }} drop$"
+        - "tcp dport 4338 ip saddr != {% set __s = gateway_collectors_senders | map(attribute='address') | list %}{{ (__s[0] if __s | length == 1 else '{ ' ~ (__s | join(', ')) ~ ' }') | regex_escape }} drop$"
       excludes: ['^\s*tcp dport (4328|4338) accept$']
     break: nft add rule inet puni input tcp dport 4328 accept
 
@@ -67,13 +69,19 @@ cases:
     claim: agentgateway's admin, stats and readiness ports are root's alone.
     probe:
       kind: command
+      as: nobody
       argv:
         - bash
         - -c
-        - for p in $1; do runuser -u nobody -- timeout 5 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0"' "$p" 2>/dev/null && echo "reached $p"; done; true
+        - >-
+          for p in $1; do if timeout 5 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0"' "$p" 2>/dev/null;
+          then echo "reached $p"; else echo "refused $p"; fi; done
         - ports
         - "{{ agent_proxy_model_gateway_admin_ports | join(' ') }}"
-    expect: { exit: 0, excludes: ['^reached'] }
+    expect:
+      exit: 0
+      stdout: ['^refused ']
+      excludes: ['^reached ']
 
   - id: agentproxy.caddy.no-http3
     leaf: 'proxy:5.1'
@@ -90,11 +98,12 @@ cases:
       matches: ['^allow {{ agent_proxy_agent_host_address | regex_escape }}$']
       excludes: ['^allow (?!{{ agent_proxy_agent_host_address | regex_escape }}$)']
 
+  # No build is approved yet; when one is, this case changes with the policy that starts it.
   - id: agentproxy.clawpatrol.off
     leaf: 'proxy:7.1'
-    claim: Clawpatrol stays off without a build the owner approved.
+    claim: Clawpatrol stays off, as no build of it is approved.
     probe: { kind: service, unit: clawpatrol.service }
-    expect: { active: '{{ clawpatrol_approved_sha256 | length > 0 }}' }
+    expect: { active: false }
 
   - id: agentproxy.mode-command
     leaf: 'proxy:5.2'
@@ -115,15 +124,18 @@ cases:
         - "{{ agent_proxy_servers | map(attribute='host_key') | join('\n') }}"
     expect: { exit: 0, excludes: ['^unpinned'] }
 
-  - id: agentproxy.collectors.run
+  - id: agentproxy.collectors.first-runs
     leaf: '070.4'
-    claim: Both gateway collectors run from boot.
-    probe:
-      {
-        kind: command,
-        argv: [systemctl, is-enabled, otelcol-first.service, otelcol-platform.service],
-      }
-    expect: { exit: 0, excludes: ['^(?!enabled$)'] }
+    claim: The first gateway collector runs from boot.
+    probe: { kind: service, unit: otelcol-first.service }
+    expect: { active: true, enabled: true }
+
+  - id: agentproxy.collectors.platform-runs
+    leaf: '070.4'
+    claim: The platform gateway collector runs from boot.
+    probe: { kind: service, unit: otelcol-platform.service }
+    expect: { active: true, enabled: true }
+    break: systemctl stop otelcol-platform.service
 
 scenarios:
   - path: tests/agentproxy/scenarios.sh
@@ -172,7 +184,6 @@ inventory:
     - otelcol-first.service
     - otelcol-platform.service
     - puni-agent-proxy-stop.service
-    - "{{ ['clawpatrol.service'] if clawpatrol_approved_sha256 else [] }}"
   users: []
   authorized_keys: {}
   nft_tables: [inet puni-agent-proxy, inet puni-gateway-collectors]

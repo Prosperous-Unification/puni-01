@@ -212,6 +212,29 @@ function keysOf(
   if (missing !== undefined) refuse(`${where === '' ? '' : `${where}.`}${missing} is missing`);
 }
 
+/** The nft families a table may be of. */
+const nftFamilies: readonly string[] = ['ip', 'ip6', 'inet', 'arp', 'bridge', 'netdev'];
+
+/**
+ * An nft probe's family and table, each a plain word and never a template: nft reads its
+ * arguments as its own command language, so the play hands it nothing else.
+ */
+function nftTable(probe: Readonly<Record<string, unknown>>, where: string, refuse: Refuse) {
+  const family = probe['family'];
+  if (typeof family !== 'string' || !nftFamilies.includes(family)) {
+    return refuse(
+      `${where}.family is ${describeValue(family)}; expected one of ${nftFamilies.join(', ')}`,
+    );
+  }
+  const table = probe['table'];
+  if (typeof table !== 'string' || !/^[A-Za-z0-9_-]+$/u.test(table)) {
+    return refuse(
+      `${where}.table is ${describeValue(table)}; expected a table name of letters, digits, _ and -`,
+    );
+  }
+  return { family, table };
+}
+
 function readProbe(value: unknown, where: string, refuse: Refuse): PuniProbe {
   const probe = record(value, where, refuse);
   const kind = probeKinds.find((known) => known === probe['kind']);
@@ -231,7 +254,7 @@ function readProbe(value: unknown, where: string, refuse: Refuse): PuniProbe {
     case 'sshd':
       return { kind, user: field('user') };
     case 'nft':
-      return { kind, family: field('family'), table: field('table') };
+      return { kind, ...nftTable(probe, where, refuse) };
     case 'user':
     case 'package':
       return { kind, name: field('name') };
@@ -387,6 +410,7 @@ export function readCaseFile(file: string, source: string, type: PuniCaseScope):
   keysOf(top, ['cases', 'inventory', 'scenarios?'], '', refuse);
   const listed = top['cases'];
   if (!Array.isArray(listed)) return refuse(`cases is ${describeValue(listed)}; expected a list`);
+  if (listed.length === 0) return refuse('cases is empty; a case file holds at least one case');
   const cases = listed.map((entry: unknown, index) =>
     readCase(entry, `cases[${String(index)}]`, type, refuse),
   );

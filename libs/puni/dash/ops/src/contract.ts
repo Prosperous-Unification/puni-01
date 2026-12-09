@@ -199,7 +199,10 @@ export interface PuniOpsVerifyOutcome {
   readonly node: string;
   readonly justRight: boolean;
   readonly preview: {
+    /** The changes that are drift: any fails verify. */
     readonly changed: readonly string[];
+    /** The changes that are upkeep, noted only: see `upkeepTasks`. */
+    readonly upkeep: readonly string[];
     readonly failed?: string | undefined;
     readonly log: string;
   };
@@ -207,7 +210,7 @@ export interface PuniOpsVerifyOutcome {
   readonly inventory: readonly PuniInventoryVerdict[];
   /** Why the verify play itself failed. */
   readonly failed?: string | undefined;
-  /** What proves the type beside the cases, run by the test command. */
+  /** What proves the type beside the cases: scripts run by hand on a test VM. */
   readonly scenarios: readonly PuniScenario[];
   readonly log: string;
 }

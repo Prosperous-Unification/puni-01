@@ -77,3 +77,90 @@ export function verifyExtraVars(
     verify_play_vars_file: playVarsFile,
   };
 }
+
+/** The only modules the verify play may run: each reads, and the command module only with changed_when: false. */
+const readOnlyModules: readonly string[] = [
+  'ansible.builtin.include_vars',
+  'ansible.builtin.setup',
+  'ansible.builtin.debug',
+  'ansible.builtin.set_fact',
+  'ansible.builtin.stat',
+  'ansible.builtin.slurp',
+  'ansible.builtin.getent',
+  'ansible.builtin.command',
+];
+
+/** The keywords a verify task may carry beside its one module. */
+const taskKeywords: ReadonlySet<string> = new Set([
+  'name',
+  'loop',
+  'loop_control',
+  'vars',
+  'register',
+  'when',
+  'become',
+  'changed_when',
+  'failed_when',
+  'ignore_errors',
+  'no_log',
+]);
+
+/** The keys a verify play may have: no roles, handlers or tasks outside `tasks`. */
+const playKeys: ReadonlySet<string> = new Set([
+  'name',
+  'hosts',
+  'become',
+  'gather_facts',
+  'gather_subset',
+  'vars',
+  'tasks',
+]);
+
+/**
+ * Why a commit's verify play could change a node, or undefined when it only reads: each play holds
+ * tasks alone, each task runs one module of {@link readOnlyModules}, and each command task says
+ * `changed_when: false`. Verify runs the play in normal mode, so it refuses any other.
+ */
+export function verifyPlayProblem(text: string): string | undefined {
+  const parsed: unknown = parse(text, { version: '1.1' });
+  if (!Array.isArray(parsed)) return 'it is not a list of plays';
+  for (const play of parsed) {
+    if (!isRecord(play)) return 'it holds a play that is not a mapping';
+    const name = typeof play['name'] === 'string' ? play['name'] : '(unnamed)';
+    const extra = Object.keys(play).find((key) => !playKeys.has(key));
+    if (extra !== undefined) return `its play "${name}" holds ${extra}, which verify does not run`;
+    const tasks = play['tasks'] ?? [];
+    if (!Array.isArray(tasks)) return `its play "${name}" holds tasks that are not a list`;
+    for (const task of tasks) {
+      if (!isRecord(task)) return `its play "${name}" holds a task that is not a mapping`;
+      const called = typeof task['name'] === 'string' ? task['name'] : '(unnamed)';
+      const modules = Object.keys(task).filter((key) => !taskKeywords.has(key));
+      const unread = modules.find((module) => !readOnlyModules.includes(module));
+      if (unread !== undefined) {
+        return `the task "${called}" runs ${unread}, which may change the node`;
+      }
+      if (modules.length !== 1) return `the task "${called}" names no one module`;
+      if (modules[0] === 'ansible.builtin.command' && task['changed_when'] !== false) {
+        return `the task "${called}" runs a command without changed_when: false`;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** The variables verify sets itself, which a vars file may not: its own, and its play's. */
+const verifyOwnVars: ReadonlySet<string> = new Set([
+  'verify_versions',
+  'verify_cases',
+  'verify_inventory',
+  'verify_role_files',
+  'verify_play_vars_file',
+]);
+
+/** Why a vars file may not be given to verify, or undefined: it may not set verify's own vars. */
+export function verifyVarsProblem(vars: Readonly<Record<string, unknown>>): string | undefined {
+  const taken = Object.keys(vars).find(
+    (name) => verifyOwnVars.has(name) || name.startsWith('__verify'),
+  );
+  return taken === undefined ? undefined : `the vars file sets ${taken}, which verify sets itself`;
+}

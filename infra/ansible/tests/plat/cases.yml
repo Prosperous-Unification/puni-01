@@ -10,7 +10,7 @@ cases:
     expect:
       present: true
       matches:
-        - '^\s*iifname "{{ platform_host_private_interface }}" ip saddr {{ platform_host_bastion_address | regex_escape }} ip daddr {{ platform_host_private_address | regex_escape }} tcp dport {{ base_ssh_port }} accept$'
+        - '^\s*iifname "{{ platform_host_private_interface | regex_escape }}" ip saddr {{ platform_host_bastion_address | regex_escape }} ip daddr {{ platform_host_private_address | regex_escape }} tcp dport {{ base_ssh_port }} accept$'
         - '^\s*tcp dport \{?\s*{{ base_ssh_port }}\b[^\n]* drop$'
     break: nft delete table inet puni-platform-host
 
@@ -23,7 +23,7 @@ cases:
       matches:
         - 'tcp dport \{ {{ platform_host_public_tcp_ports | join(", ") }} \} accept'
         - 'udp dport {{ platform_host_tailnet_port }} accept'
-        - 'iifname [^\n]*"{{ platform_host_public_interfaces[0] }}"[^\n]* ct state new drop$'
+        - 'iifname [^\n]*"{{ platform_host_public_interfaces[0] | regex_escape }}"[^\n]* ct state new drop$'
 
   - id: plat.firewall.private-and-tailnet-closed
     leaf: '040.9'
@@ -33,7 +33,7 @@ cases:
       present: true
       matches:
         [
-          'iifname \{ "{{ platform_host_private_interface }}", "{{ platform_host_tailnet_interface }}" \} ct state new drop$',
+          'iifname \{ "{{ platform_host_private_interface | regex_escape }}", "{{ platform_host_tailnet_interface | regex_escape }}" \} ct state new drop$',
         ]
 
   - id: plat.firewall.forward-from-inside

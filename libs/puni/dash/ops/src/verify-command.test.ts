@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { withoutAddresses } from './verify.command';
+import type { PuniOpsVerifyOutcome } from './contract';
+import { opsVerifyCommandBinding, withoutAddresses } from './verify.command';
 
 // Built at run time: a committed file holds documentation addresses alone.
 const privateV4 = ['10', '9', '8', '7'].join('.');
@@ -27,5 +28,64 @@ describe('[p10] what verify prints', () => {
     ]) {
       expect(withoutAddresses(`at ${kept} now`)).toBe(`at ${kept} now`);
     }
+  });
+});
+
+describe('[p10] what verify prints as JSON', () => {
+  test('holds no address a real node could have, escaped in a pattern or not', () => {
+    const escaped = privateV4.replaceAll('.', '\\.');
+    const outcome: PuniOpsVerifyOutcome = {
+      node: 'm9bast1',
+      justRight: false,
+      preview: { changed: [], upkeep: [], log: '/cache/preview.log' },
+      cases: [
+        {
+          id: 'bast.jump.keys',
+          leaf: '040.10',
+          claim: 'Each jump key may only forward.',
+          passed: false,
+          reason: `its content does not match ^permitopen="${escaped}:22"`,
+        },
+      ],
+      inventory: [
+        { list: 'listening', passed: false, found: [`tcp ${privateV4}:80 (nc)`], reason: 'x' },
+      ],
+      scenarios: [{ path: 'tests/bast/jump.sh', leaf: '040.10', claim: 'The jump key forwards.' }],
+      log: '/cache/verify.log',
+    };
+    let printed = '';
+    const io = { cwd: '/', stdout: (text: string) => (printed += text), stderr: () => undefined };
+    opsVerifyCommandBinding.print(outcome, io, {
+      kind: 'dash ops verify',
+      node: 'm9bast1',
+      inventory: 'records',
+      json: true,
+    });
+    const plain = JSON.stringify(JSON.parse(printed)).replaceAll('\\', '');
+    expect(plain).not.toContain(privateV4);
+    expect(plain).toContain('<address>:22');
+  });
+});
+
+describe('[p10] what verify says of a scenario', () => {
+  test('says how to run it', () => {
+    let printed = '';
+    const io = { cwd: '/', stdout: (text: string) => (printed += text), stderr: () => undefined };
+    opsVerifyCommandBinding.print(
+      {
+        node: 't1bast1',
+        justRight: true,
+        preview: { changed: [], upkeep: [], log: 'p' },
+        cases: [],
+        inventory: [],
+        scenarios: [{ path: 'tests/bast/jump.sh', leaf: '040.10', claim: 'c' }],
+        log: 'v',
+      },
+      io,
+      { kind: 'dash ops verify', node: 't1bast1', inventory: 'test-vms', json: false },
+    );
+    expect(printed).toContain(
+      'note  scenario tests/bast/jump.sh (040.10) is not a probe; run it by hand on a test VM, as its header says',
+    );
   });
 });

@@ -52,6 +52,21 @@ export function withoutAddresses(text: string): string {
   );
 }
 
+/**
+ * A value with every text in it, at any depth, {@link withoutAddresses}: scrubbed before it is
+ * written as JSON, whose escaping would otherwise hide an address from the scrub.
+ */
+function scrubbedDeep(value: unknown): unknown {
+  if (typeof value === 'string') return withoutAddresses(value);
+  if (Array.isArray(value)) return value.map(scrubbedDeep);
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, scrubbedDeep(entry)]),
+    );
+  }
+  return value;
+}
+
 function lines(outcome: PuniOpsVerifyOutcome): string[] {
   const { node, preview, cases, inventory } = outcome;
   const out = [
@@ -60,6 +75,7 @@ function lines(outcome: PuniOpsVerifyOutcome): string[] {
         ? 'ok    preview: the play would change nothing'
         : `FAIL  preview: the play would change ${String(preview.changed.length)} tasks: ${preview.changed.join('; ')}`
       : `FAIL  preview: ${preview.failed}`,
+    ...preview.upkeep.map((task) => `note  preview: upkeep, not drift: ${task}`),
     ...cases.map((one) =>
       one.passed
         ? `ok    ${one.id} (${one.leaf})`
@@ -76,7 +92,7 @@ function lines(outcome: PuniOpsVerifyOutcome): string[] {
     ...(outcome.failed === undefined ? [] : [`FAIL  the verify play: ${outcome.failed}`]),
     ...outcome.scenarios.map(
       (one) =>
-        `note  scenario ${one.path} (${one.leaf}) is not a probe; puni dash ops test runs it`,
+        `note  scenario ${one.path} (${one.leaf}) is not a probe; run it by hand on a test VM, as its header says`,
     ),
     `the preview's whole output: ${preview.log}`,
     `the verify play's whole output: ${outcome.log}`,
@@ -99,7 +115,7 @@ export const opsVerifyCommandBinding: PuniOpsCommandBindings['dash ops verify'] 
   }),
   print(outcome, io, request) {
     if (request.json) {
-      io.stdout(`${withoutAddresses(JSON.stringify(outcome, null, 2))}\n`);
+      io.stdout(`${JSON.stringify(scrubbedDeep(outcome), null, 2)}\n`);
     } else {
       io.stdout(
         lines(outcome)

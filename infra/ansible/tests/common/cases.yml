@@ -22,6 +22,25 @@ cases:
         kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
     break: printf 'PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/05-break.conf
 
+  - id: common.ssh.key-only-for-others
+    leaf: '040.2'
+    claim: No Match block gives another account a password login.
+    probe: { kind: sshd, user: nobody }
+    expect:
+      settings:
+        passwordauthentication: '{{ base_sshd_settings.PasswordAuthentication }}'
+        kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
+
+  # The allow-list reads these two files alone, so SSH must read no other.
+  - id: common.ssh.key-files
+    leaf: '040.2'
+    claim: SSH takes keys from each account's own two key files alone.
+    probe: { kind: sshd, user: root }
+    expect:
+      settings:
+        authorizedkeysfile: .ssh/authorized_keys .ssh/authorized_keys2
+        authorizedkeyscommand: none
+
   - id: common.ssh.root-by-key
     leaf: '040.2'
     claim: Root logs in by key alone.

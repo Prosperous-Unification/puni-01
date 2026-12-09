@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { joinCaseFiles, type PuniCaseFile } from './verify-cases';
-import { playbookRoles, playbookVars, verifyExtraVars } from './verify-inputs';
+import {
+  playbookRoles,
+  playbookVars,
+  verifyExtraVars,
+  verifyPlayProblem,
+  verifyVarsProblem,
+} from './verify-inputs';
 
 const playbook = `---
 - name: Converge an agentproxy node
@@ -124,5 +130,81 @@ describe('[p10] the common case file joined to a type', () => {
     });
     expect(joined.inventory.packages).toEqual(['one', 'two']);
     expect(joined.scenarios.map((one) => one.path)).toEqual(['tests/one.sh', 'tests/two.sh']);
+  });
+});
+
+const readingPlay = `---
+- name: Verify
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    sandbox: [systemd-run]
+  tasks:
+    - name: 'verify: stat files'
+      ansible.builtin.stat:
+        path: /etc/hostname
+      register: stats
+    - name: 'verify: run commands'
+      ansible.builtin.command:
+        argv: [id]
+      changed_when: false
+      failed_when: false
+`;
+
+describe('[p10] the verify play a commit holds', () => {
+  test('passes when it reads alone', () => {
+    expect(verifyPlayProblem(readingPlay)).toBeUndefined();
+  });
+
+  test.each([
+    [
+      'a module that writes',
+      readingPlay.replace(
+        'ansible.builtin.stat:\n        path: /etc/hostname',
+        'ansible.builtin.copy:\n        dest: /etc/hostname\n        content: x',
+      ),
+      'the task "verify: stat files" runs ansible.builtin.copy, which may change the node',
+    ],
+    [
+      'a command that may report a change',
+      readingPlay.replace('      changed_when: false\n', ''),
+      'the task "verify: run commands" runs a command without changed_when: false',
+    ],
+    [
+      'a block of tasks',
+      readingPlay.replace(
+        "    - name: 'verify: stat files'",
+        "    - name: 'verify: grouped'\n      block: []\n    - name: 'verify: stat files'",
+      ),
+      'the task "verify: grouped" runs block, which may change the node',
+    ],
+    [
+      'handlers',
+      `${readingPlay}  handlers: []\n`,
+      'its play "Verify" holds handlers, which verify does not run',
+    ],
+    ['no plays', 'not: a list', 'it is not a list of plays'],
+  ])('refuses %s, naming it', (_, text, problem) => {
+    expect(verifyPlayProblem(text)).toBe(problem);
+  });
+});
+
+describe('[p10] the vars file verify takes', () => {
+  test('may give any variable verify does not set itself', () => {
+    expect(verifyVarsProblem({ verify_root_keys: [], base_packages: [] })).toBeUndefined();
+  });
+
+  test.each([
+    'verify_versions',
+    'verify_cases',
+    'verify_inventory',
+    'verify_role_files',
+    'verify_play_vars_file',
+    '__verify_cases',
+  ])('refuses %s, which verify sets', (name) => {
+    expect(verifyVarsProblem({ [name]: {} })).toBe(
+      `the vars file sets ${name}, which verify sets itself`,
+    );
   });
 });

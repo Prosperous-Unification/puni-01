@@ -65,9 +65,9 @@ cases:
       present: true
       matches:
         - 'chain input \{\s+type filter hook input priority filter; policy drop;'
-        - '^\s*iifname "{{ bastion_private_interface }}" drop$'
-        - '^\s*iifname "{{ bastion_private_interface }}" meta nfproto ipv6 drop$'
-        - '^\s*iifname "{{ bastion_public_interface }}" tcp dport {{ bastion_ssh_port }} ct state new'
+        - '^\s*iifname "{{ bastion_private_interface | regex_escape }}" drop$'
+        - '^\s*iifname "{{ bastion_private_interface | regex_escape }}" meta nfproto ipv6 drop$'
+        - '^\s*iifname "{{ bastion_public_interface | regex_escape }}" tcp dport {{ bastion_ssh_port }} ct state new'
     break: nft delete table inet puni_bastion
 
   - id: bast.firewall.rate-limit

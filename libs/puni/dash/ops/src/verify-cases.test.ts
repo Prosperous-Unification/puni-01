@@ -174,4 +174,33 @@ describe('[p10] a case file', () => {
     );
     expect(file.cases[0]?.expect).toEqual({ active: '{{ agent_host_tunnel_up }}', enabled: false });
   });
+
+  test.each([
+    ["{ kind: nft, family: 'inet; flush ruleset', table: puni }", 'probe.family'],
+    ["{ kind: nft, family: '{{ family }}', table: puni }", 'probe.family'],
+    ["{ kind: nft, family: inet, table: '{{ table }}' }", 'probe.table'],
+    ["{ kind: nft, family: inet, table: 'puni; flush ruleset' }", 'probe.table'],
+  ])('refuses an nft probe %s, naming %s', (probe, field) => {
+    throwsSaying(
+      () => read(oneCase(`    probe: ${probe}\n    expect: { present: true }`)),
+      `cases[0].${field}`,
+    );
+  });
+
+  test('reads an nft probe of a named family and a plain table name', () => {
+    const file = read(
+      oneCase(
+        `    probe: { kind: nft, family: inet, table: puni-platform-host }\n    expect: { present: true }`,
+      ),
+    );
+    expect(file.cases[0]?.probe).toEqual({
+      kind: 'nft',
+      family: 'inet',
+      table: 'puni-platform-host',
+    });
+  });
+
+  test('refuses a file with no cases', () => {
+    throwsSaying(() => read(`cases: []\n${inventory}`), 'cases is empty');
+  });
 });

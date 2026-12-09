@@ -144,7 +144,7 @@ function goodTasks(): Record<string, unknown> {
       stdout:
         'table inet puni {\n  chain input {\n    type filter hook input priority filter; policy drop;\n  }\n}',
     })),
-    [verifyTasks.tryPorts]: looped('port', () => ({ rc: 124, stdout: '' })),
+    [verifyTasks.tryPorts]: looped('port', () => ({ rc: 0, stdout: 'refused' })),
     [verifyTasks.runCommands]: looped('command', () => ({ rc: 0, stdout: 'uid=0(root)' })),
     [verifyTasks.listAccounts]: {
       ansible_facts: {
@@ -178,6 +178,9 @@ function goodTasks(): Record<string, unknown> {
     [verifyTasks.listNftTables]: { rc: 0, stdout: 'table inet puni' },
     [verifyTasks.readShells]: {
       content: Buffer.from('# /etc/shells\n/bin/sh\n/bin/bash\n').toString('base64'),
+    },
+    [verifyTasks.statAuthorizedKeys]: {
+      results: [{ stat: { path: '/root/.ssh/authorized_keys', exists: true } }],
     },
     [verifyTasks.readAuthorizedKeys]: {
       results: [
@@ -274,7 +277,7 @@ describe('[p10] reading a verify run', () => {
           caseOf('bast.unit', { kind: 'service', unit: 'ssh.service' }, { active: 'yes' }),
         );
       },
-      'bast.unit: its expect.active resolves to yes, not true or false',
+      'bast.unit: its expect.active resolves to text, not true or false',
     ],
     [
       'a file of another mode',
@@ -333,7 +336,12 @@ describe('[p10] reading a verify run', () => {
     [
       'a missing nft table',
       (tasks: Fixture) => {
-        put(tasks, [verifyTasks.listNft, 'results', 0, 'rc'], 1);
+        put(tasks, [verifyTasks.listNft, 'results', 0], {
+          ['item']: cases[4],
+          rc: 1,
+          stdout: '',
+          stderr: 'Error: No such file or directory\nlist table inet puni',
+        });
       },
       'bast.nft: the table inet puni is not loaded',
     ],
@@ -358,7 +366,7 @@ describe('[p10] reading a verify run', () => {
     [
       'a port that answers',
       (tasks: Fixture) => {
-        put(tasks, [verifyTasks.tryPorts, 'results', 0, 'rc'], 0);
+        put(tasks, [verifyTasks.tryPorts, 'results', 0, 'stdout'], 'reached');
       },
       'bast.port: it is reached',
     ],
@@ -375,6 +383,48 @@ describe('[p10] reading a verify run', () => {
         put(tasks, [verifyTasks.runCommands, 'results', 0, 'rc'], 1);
       },
       'bast.cmd: it exits 1, not 0',
+    ],
+    [
+      'a port probe that printed nothing',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.tryPorts, 'results', 0, 'stdout'], '');
+      },
+      'bast.port: the port probe did not run: it printed nothing',
+    ],
+    [
+      'a port probe that could not switch user',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.tryPorts, 'results', 0], {
+          ['item']: cases[7],
+          rc: 1,
+          stdout: '',
+          stderr: 'runuser: user nobody does not exist\nmore',
+        });
+      },
+      'bast.port: the port probe did not run: runuser: user nobody does not exist',
+    ],
+    [
+      'an nft listing that failed otherwise',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.listNft, 'results', 0], {
+          ['item']: cases[4],
+          rc: 1,
+          stdout: '',
+          stderr: 'Error: syntax error, unexpected junk',
+        });
+      },
+      'bast.nft: nft could not list it: Error: syntax error, unexpected junk',
+    ],
+    [
+      'a service enabled only until reboot',
+      (tasks: Fixture) => {
+        put(
+          tasks,
+          [verifyTasks.showServices, 'results', 0, 'stdout'],
+          'LoadState=loaded\nActiveState=active\nUnitFileState=enabled-runtime',
+        );
+      },
+      'bast.unit: it is enabled-runtime, not enabled',
     ],
   ])('fails a case on %s, naming it', (_, change, reason) => {
     expect(failing(edit(change))).toContain(reason);
@@ -526,6 +576,134 @@ describe('[p10] reading a verify run', () => {
     expect(verdictOf(tasks, 4).failed).toBe(
       `the node could not be reached at the task "${verifyTasks.resolveCases}"`,
     );
+  });
+});
+
+describe('[p10] reading a verify run, guarding its verdict', () => {
+  const listeningWith = (line: string, allowed: unknown) =>
+    verdictOf(
+      edit((t: Fixture) => {
+        append(t, [verifyTasks.listSockets, 'stdout'], `\n${line}`);
+        put(t, [verifyTasks.resolveInventory, 'results', 0, 'msg'], allowed);
+      }),
+    ).inventory.find((one) => one.list === 'listening');
+  const keysWith = (content: string) =>
+    verdictOf(
+      edit((t: Fixture) => {
+        put(
+          t,
+          [verifyTasks.readAuthorizedKeys, 'results', 0, 'content'],
+          Buffer.from(content).toString('base64'),
+        );
+      }),
+    ).inventory.find((one) => one.list === 'authorized_keys');
+
+  test('fails the play when a task reports a change, itself or in its loop', () => {
+    const own = edit((t: Fixture) => {
+      put(t, [verifyTasks.listPackages, 'changed'], true);
+    });
+    expect(verdictOf(own).failed).toBe(`the task "${verifyTasks.listPackages}" reports a change`);
+    const looped = edit((t: Fixture) => {
+      put(t, [verifyTasks.runCommands, 'results', 0, 'changed'], true);
+    });
+    expect(verdictOf(looped).failed).toBe(`the task "${verifyTasks.runCommands}" reports a change`);
+  });
+
+  test('fails the play when a resolved case is another than the one at its place', () => {
+    const swapped = edit((t: Fixture) => {
+      put(t, [verifyTasks.resolveCases, 'results', 6, 'msg'], cases[7]);
+    });
+    const read = verdictOf(swapped);
+    expect(read.failed).toBe('the play resolved bast.port in the place of bast.pkg');
+    expect(read.cases.find((one) => one.id === 'bast.pkg')?.passed).toBe(false);
+  });
+
+  test('counts a held package as installed', () => {
+    const held = edit((t: Fixture) => {
+      put(t, [verifyTasks.listPackages, 'stdout'], 'nftables\thi ');
+    });
+    expect(failing(held)).not.toContain('bast.pkg: it is not installed');
+  });
+
+  test('allows an instance of a unit whose instance holds dots', () => {
+    const read = verdictOf(
+      edit((t: Fixture) => {
+        append(
+          t,
+          [verifyTasks.listRunningServices, 'stdout'],
+          '\nworker@node.example.service loaded active running Worker',
+        );
+        put(
+          t,
+          [verifyTasks.resolveInventory, 'results', 1, 'msg'],
+          ['otelcol-contrib.service', 'worker@.service'],
+        );
+      }),
+    ).inventory.find((one) => one.list === 'services');
+    expect(read?.found).toEqual([]);
+  });
+
+  test("names no value a '*' entry resolved to", () => {
+    const read = verdictOf(
+      edit((t: Fixture) => {
+        put(t, [verifyTasks.resolveInventory, 'results', 3, 'msg'], {
+          root: [],
+          '*': ['a-secret-value'],
+        });
+      }),
+    ).inventory.find((one) => one.list === 'authorized_keys');
+    expect(read?.reason).toBe(
+      'authorized_keys.* resolves to text, not a mapping of user to a list of keys',
+    );
+  });
+
+  test.each([verifyTasks.statAuthorizedKeys, verifyTasks.readAuthorizedKeys])(
+    'fails the authorized keys when the play reports no %s',
+    (name) => {
+      const tasks = goodTasks();
+      Reflect.deleteProperty(tasks, name);
+      const read = verdictOf(tasks).inventory.find((one) => one.list === 'authorized_keys');
+      expect(read).toMatchObject({ passed: false, reason: 'the play reports no keys read' });
+    },
+  );
+
+  test('fingerprints the key after its options, not a key-like word inside them', () => {
+    expect(keysWith(`command="echo ${otherBlob} \\" x" ssh-ed25519 ${blob} owner\n`)?.passed).toBe(
+      true,
+    );
+    expect(
+      keysWith(`command="echo ${blob} \\" x",no-pty ssh-ed25519 ${otherBlob} stranger\n`)?.found,
+    ).toHaveLength(1);
+    expect(
+      keysWith(`command="echo ${blob}" ssh-ed25519 ${otherBlob} stranger\n`)?.found[0],
+    ).not.toBe(`root: ${fingerprint}`);
+  });
+
+  test('fails a listener held by an allowed daemon and another process', () => {
+    const read = listeningWith(
+      'tcp LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("caddy",pid=5,fd=3),("nc",pid=6,fd=3))',
+      [{ protocol: 'tcp', port: 80, process: 'caddy' }],
+    );
+    expect(read?.found).toEqual(['tcp 0.0.0.0:80 (caddy, nc)']);
+  });
+
+  test.each([
+    [
+      'tcp LISTEN 0 4096 [2001:db8::1]%eth0:443 [::]:* users:(("caddy",pid=5,fd=3))',
+      443,
+      '2001:db8::1',
+    ],
+    [
+      'udp UNCONN 0 0 fe80::1%eth0:546 [::]:* users:(("systemd-network",pid=5,fd=3))',
+      546,
+      'fe80::1',
+    ],
+    ['tcp LISTEN 0 4096 *:2222 *:* users:(("sshd",pid=5,fd=3))', 2222, '*'],
+    ['udp UNCONN 0 0 0.0.0.0%lo:53 0.0.0.0:* users:(("dnsd",pid=5,fd=3))', 53, '0.0.0.0'],
+  ])('reads the address of %s without its brackets or interface', (line, port, address) => {
+    const process = /\("([^"]+)"/u.exec(line)?.[1] ?? '';
+    const protocol = line.slice(0, 3);
+    expect(listeningWith(line, [{ protocol, port, process, address }])?.found).toEqual([]);
   });
 });
 

@@ -126,5 +126,9 @@ inventory:
     '*':
       - "{{ dict(agent_host_operators | map(attribute='name') | zip(agent_host_operators | map(attribute='ssh_keys'))) }}"
   # The tunnel's table loads from boot, joined or not, so the tunnel never runs without it.
-  nft_tables: [inet puni-agent-host, inet puni-agent-tunnel]
+  nft_tables:
+    - inet puni-agent-host
+    - inet puni-agent-tunnel
+    # wg-quick's own tables for the tunnel's default routes, once joined.
+    - "{{ ['ip wg-quick-wg0', 'ip6 wg-quick-wg0'] if agent_host_tunnel_up else [] }}"
   packages: [wireguard-tools, xz-utils, libatomic1, chrony]

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { nodeTypes } from './nodes';
 import { caseFilePath, joinCaseFiles, readCaseFile, type PuniCaseScope } from './verify-cases';
-import { playbookRoles } from './verify-inputs';
+import { playbookRoles, verifyPlayProblem } from './verify-inputs';
 import { baselinePath, readBaseline, verifyTasks } from './verify-report';
 
 /** The tree verify reads: `infra/ansible`. */
@@ -58,42 +58,7 @@ describe('[p10] the verify play', () => {
   });
 
   test('runs only modules that read, and every command it runs changes nothing', () => {
-    const reading = new Set([
-      'ansible.builtin.include_vars',
-      'ansible.builtin.setup',
-      'ansible.builtin.debug',
-      'ansible.builtin.set_fact',
-      'ansible.builtin.stat',
-      'ansible.builtin.slurp',
-      'ansible.builtin.getent',
-      'ansible.builtin.command',
-    ]);
-    const keys = new Set([
-      'name',
-      'loop',
-      'loop_control',
-      'vars',
-      'register',
-      'when',
-      'become',
-      'changed_when',
-      'failed_when',
-      'ignore_errors',
-      'no_log',
-    ]);
-    for (const task of tasks) {
-      const modules = Object.keys(task).filter((key) => !keys.has(key));
-      expect({ task: task['name'], modules: modules.filter((one) => !reading.has(one)) }).toEqual({
-        task: task['name'],
-        modules: [],
-      });
-      if ('ansible.builtin.command' in task) {
-        expect({ task: task['name'], changed: task['changed_when'] }).toEqual({
-          task: task['name'],
-          changed: false,
-        });
-      }
-    }
+    expect(verifyPlayProblem(read('tests/verify.yml'))).toBeUndefined();
   });
 });
 

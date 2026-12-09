@@ -25,6 +25,7 @@ export const verifyTasks = {
   listRunningServices: 'verify: list running services',
   listNftTables: 'verify: list loaded nft tables',
   readShells: 'verify: read login shells',
+  statAuthorizedKeys: 'verify: stat authorized keys',
   readAuthorizedKeys: 'verify: read authorized keys',
 } as const;
 
@@ -66,6 +67,20 @@ export const textOf = (value: unknown): string =>
       ? ''
       : JSON.stringify(value);
 
+/** What kind of value a template resolved to, never the value: it may hold what is not printed. */
+export const kindOf = (value: unknown): string =>
+  typeof value === 'string'
+    ? 'text'
+    : typeof value === 'boolean'
+      ? 'true or false'
+      : typeof value === 'number'
+        ? 'a number'
+        : Array.isArray(value)
+          ? 'a list'
+          : isRecord(value)
+            ? 'a mapping'
+            : 'nothing';
+
 export const linesOf = (value: unknown): string[] =>
   textOf(value)
     .split('\n')
@@ -85,9 +100,12 @@ export const namesOf = (value: unknown): string[] =>
 
 const escaped = (text: string) => text.replaceAll(/[.+?^${}()|[\]\\]/gu, '\\$&');
 
-/** `*` matches any text; a unit's instance matches its template's `name@.service`. */
+/**
+ * `*` matches any text; a unit's instance matches its template's `name@.service`, whatever its
+ * instance holds, dots too.
+ */
 export function allows(patterns: readonly string[], name: string): boolean {
-  const unit = name.replace(/@[^.]+(\.[a-z]+)$/u, '@$1');
+  const unit = name.replace(/@[^@/]+(\.[a-z]+)$/u, '@$1');
   return patterns.some((pattern) => {
     const expression = new RegExp(`^${escaped(pattern).replaceAll('*', '.*')}$`, 'u');
     return expression.test(name) || expression.test(unit);
@@ -122,10 +140,37 @@ export function contentFails(
   return undefined;
 }
 
+/** A key type, as an authorized_keys line names it before the key's blob. */
+const keyType = /^(?:ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9@.-]+)(?:@openssh\.com)?$/u;
+
+/**
+ * Where a line's options end: past every character up to the first blank outside double quotes,
+ * a quote escaped by a backslash staying inside them, as sshd reads them.
+ */
+function afterOptions(line: string): string {
+  let quoted = false;
+  for (let at = 0; at < line.length; at += 1) {
+    const character = line[at];
+    if (character === '\\' && quoted) at += 1;
+    else if (character === '"') quoted = !quoted;
+    else if (!quoted && (character === ' ' || character === '\t')) return line.slice(at);
+  }
+  return '';
+}
+
+/** A key line's blob: after its options, if it has any, and its key type. */
+function blobOf(line: string): string | undefined {
+  const trimmed = line.trim();
+  const [first = ''] = trimmed.split(/\s+/u);
+  const rest = keyType.test(first) ? trimmed : afterOptions(trimmed).trim();
+  const [type = '', blob = ''] = rest.split(/\s+/u);
+  return keyType.test(type) && /^[0-9A-Za-z+/]+=*$/u.test(blob) ? blob : undefined;
+}
+
 /** The SHA256 fingerprint of a public key line's blob, as ssh-keygen -l prints it. */
 export function fingerprintOf(line: string): string | undefined {
   if (/^SHA256:/u.test(line.trim())) return line.trim();
-  const blob = line.split(/\s+/u).find((token) => /^AAAA[0-9A-Za-z+/]+=*$/u.test(token));
+  const blob = blobOf(line);
   if (blob === undefined) return undefined;
   const digest = Buffer.from(sha256OfBytes(Buffer.from(blob, 'base64')), 'hex').toString('base64');
   return `SHA256:${digest.replace(/=+$/u, '')}`;
