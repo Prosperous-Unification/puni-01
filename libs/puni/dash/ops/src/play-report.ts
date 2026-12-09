@@ -118,17 +118,24 @@ export function readPlayReport(
   };
 }
 
-/** Every value is a JSON string, so nothing in it is read as anything else. */
+/** Every value is a JSON string or boolean; a vars file can't set `puni_test_machine`. */
 export function inventoryText(node: {
   readonly name: string;
   readonly type: string;
   readonly host: string;
+  readonly test: boolean;
 }): string {
   return `${JSON.stringify({
     all: {
       children: {
         [node.type]: {
-          hosts: { [node.name]: { puni_node_type: node.type, ansible_host: node.host } },
+          hosts: {
+            [node.name]: {
+              puni_node_type: node.type,
+              puni_test_machine: node.test,
+              ansible_host: node.host,
+            },
+          },
         },
       },
     },

@@ -2,7 +2,7 @@
 # pass; terminals and every kind of forwarding are refused, as their contents would not be
 # logged. No rule reads ssh.stdin, which would refuse long or paused input.
 endpoint "ssh" "@NAME@" {
-  hosts = ["@HOST@"]
+  hosts = [@HOSTS@]
   @TUNNEL@
 }
 

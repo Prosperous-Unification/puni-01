@@ -33,7 +33,8 @@
 #     UNIT  "NAME.service started|stopped enabled|disabled [FILE...]": a service the change sets,
 #           restarted when one of its files changes; a revert puts it back as it was
 #   --hold=NAME.service: a service the play starts after the change, behind its firewall; a
-#     revert stops and disables it when it was not running before, and leaves it be otherwise
+#     revert stops and disables it when it was not running before, and keeps it from starting,
+#     at boot too, until the next change, and leaves it be otherwise
 #   --reload: the loaded firewall differs from its files, so the change is made even when no
 #     file and no service differs
 #   puni-guard confirm ID
@@ -54,8 +55,10 @@ lock=/run/puni-guard.lock
 boot_unit=puni-guard-boot.service
 timer_prefix=puni-guard-revert
 absent_suffix=.puni-guard-absent
-# A drop-in that keeps a service from starting during this boot, written by a revert at boot for a
-# service that was not enabled before the change; the next change removes it.
+# A drop-in that keeps a service from starting: in /run, for this boot, written by a revert at boot
+# for a service that was not enabled before the change; in /etc, across boots, written by a live
+# revert for a held service that was not running, which the play may still enable. The next change
+# removes both.
 held_drop_in=puni-guard-held.conf
 
 die() {
@@ -131,6 +134,13 @@ entry_pending() {
 }
 
 unit_active() { systemctl is-active --quiet "$1"; }
+# Running in any form: `is-active` fails for one still starting, as k3s is for minutes.
+unit_running() {
+  case $(systemctl show --property=ActiveState --value -- "$1") in
+    active | activating | reloading) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 unit_enabled() { systemctl is-enabled --quiet "$1" 2>/dev/null; }
 
 # ---- SSH ---------------------------------------------------------------------------------------
@@ -260,8 +270,13 @@ set_enabled() {
 # Stops a service and checks it stopped; a WireGuard tunnel's interface must be gone too.
 stop_unit() {
   local unit=$1
-  bounded systemctl stop "$unit" || return 1
-  ! unit_active "$unit" || return 1
+  # systemd refuses to stop a unit it has no file for and that does not run, as a held service the
+  # play never wrote; one whose file went while it ran it stops. So a refused stop is enough only
+  # when the service is inactive.
+  if ! bounded systemctl stop "$unit"; then
+    [ "$(systemctl show --property=ActiveState --value -- "$unit")" = inactive ] || return 1
+  fi
+  ! unit_running "$unit" || return 1
   if [[ $unit =~ ^wg-quick@(.+)\.service$ ]]; then
     ! ip link show "${BASH_REMATCH[1]}" >/dev/null 2>&1 || return 1
   fi
@@ -317,7 +332,7 @@ save_state() {
       unit=${unit#held:}
       held=' held'
     fi
-    echo "$unit $(unit_active "$unit" && echo active || echo inactive) $(unit_enabled "$unit" && echo enabled || echo disabled)$held"
+    echo "$unit $(unit_running "$unit" && echo active || echo inactive) $(unit_enabled "$unit" && echo enabled || echo disabled)$held"
   done >"$save.new/units"
   ssh_listeners >"$save.new/listeners"
   ssh_mode >"$save.new/ssh-mode"
@@ -349,10 +364,24 @@ restore_files() {
   return "$failed"
 }
 
+# Keeps a service from starting until the next change; with `/run`, only until the next boot.
+hold_off() {
+  local base=${2:-/etc}
+  mkdir -p "$base/systemd/system/$1.d" &&
+    printf '[Unit]\nConditionPathExists=/run/puni-guard-never\n' >"$base/systemd/system/$1.d/$held_drop_in"
+}
+
 # Stops each service that was not running before the change, while the change's files are still
-# there (a tunnel is taken down by its own configuration), and disables it if it was disabled.
+# there (a tunnel is taken down by its own configuration), and disables it if it was disabled. A
+# held one is held off first: the play that starts it may still run, and must not start it again
+# behind the firewall put back.
 stop_started_units() {
   local save=$1 unit was enabled held failed=0
+  while read -r unit was enabled held; do
+    [ "$was" = inactive ] && [ -n "$held" ] || continue
+    hold_off "$unit" || failed=1
+  done <"$save/units"
+  bounded systemctl daemon-reload || failed=1
   while read -r unit was enabled held; do
     [ "$unit" != nftables.service ] && [ "$was" = inactive ] || continue
     stop_unit "$unit" || failed=1
@@ -379,10 +408,7 @@ restart_running_units() {
 hold_boot_units() {
   local save=$1 unit was enabled held failed=0
   while read -r unit was enabled held; do
-    if [ "$enabled" = disabled ]; then
-      mkdir -p "/run/systemd/system/$unit.d" &&
-        printf '[Unit]\nConditionPathExists=/run/puni-guard-never\n' >"/run/systemd/system/$unit.d/$held_drop_in" || failed=1
-    fi
+    if [ "$enabled" = disabled ]; then hold_off "$unit" /run || failed=1; fi
     set_enabled "$unit" "$enabled" || failed=1
   done <"$save/units"
   return "$failed"
@@ -520,9 +546,10 @@ cmd_change() {
   [ -d "$stage" ] || die "nothing is staged for $id in $stage"
   # What earlier changes staged and saved goes after a month; their outcomes stay.
   find "$stages" "$saves" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} + 2>/dev/null || true
-  # Holds a revert at boot left on a service, which this boot no longer needs.
-  if compgen -G "/run/systemd/system/*.d/$held_drop_in" >/dev/null; then
-    rm -f /run/systemd/system/*.d/"$held_drop_in"
+  # Holds a revert left on a service, which this change no longer needs.
+  if compgen -G "/run/systemd/system/*.d/$held_drop_in" >/dev/null ||
+    compgen -G "/etc/systemd/system/*.d/$held_drop_in" >/dev/null; then
+    rm -f /run/systemd/system/*.d/"$held_drop_in" /etc/systemd/system/*.d/"$held_drop_in"
     bounded systemctl daemon-reload
   fi
 
