@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, object } from '@optique/core';
 import type { PuniCheckCommandBindings } from './contract';
 import { formatPriorityFilter } from './test-priorities';
@@ -14,6 +15,6 @@ export const prioritiesCommandBinding: PuniCheckCommandBindings['burokrat priori
     );
     const tail = `smoke: ${smoke.run}\n  runs ${smoke.runs}\n  ${smoke.when}\n  a file joins when ${smoke.choose}\n`;
     io.stdout([head, ...blocks, tail].join(''));
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

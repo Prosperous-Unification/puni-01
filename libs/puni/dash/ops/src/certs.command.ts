@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import {
   argument,
   choice,
@@ -41,7 +42,7 @@ function printMade(
   io: { stdout(text: string): void },
 ): number {
   io.stdout(`certificate: ${certificate}\nkey: ${key}\n`);
-  return 0;
+  return puniExitCodes.done.code;
 }
 
 export const opsCertsCaCommandBinding: PuniOpsCommandBindings['dash ops certs ca'] = {

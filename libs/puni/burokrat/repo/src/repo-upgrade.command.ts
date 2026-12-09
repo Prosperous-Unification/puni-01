@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, object } from '@optique/core';
 import { repositoryTypes, rulesVersionKey } from '@puni-monorepo/shared-checkout';
 import { formatFinding } from '@puni-monorepo/shared-failures';
@@ -11,12 +12,12 @@ export const repoUpgradeCommandBinding: PuniRepoCommandBindings['burokrat repo u
     switch (outcome.kind) {
       case 'upgraded':
         io.stdout(`upgraded: rules version ${String(outcome.from)} -> ${String(outcome.to)}\n`);
-        return 0;
+        return puniExitCodes.done.code;
       case 'current':
         io.stdout(
           `ok: rules version ${String(outcome.rulesVersion)} is already the latest this puni knows${outcome.rekeyedFrom === undefined ? '' : `; puni.json now pins it under ${rulesVersionKey}, not ${outcome.rekeyedFrom}`}\n`,
         );
-        return 0;
+        return puniExitCodes.done.code;
       case 'failing': {
         const { findings, from, to } = outcome;
         const blocks = repositoryTypes.flatMap((type) => {
@@ -29,7 +30,7 @@ export const repoUpgradeCommandBinding: PuniRepoCommandBindings['burokrat repo u
           ];
         });
         io.stdout(`${blocks.join('\n')}\npuni.json stays at rules version ${String(from)}.\n`);
-        return 1;
+        return puniExitCodes.failed.code;
       }
     }
   },

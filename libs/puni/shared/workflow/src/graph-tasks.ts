@@ -28,6 +28,7 @@ import {
 } from './failures';
 import { type PuniTaskVisits, visitsMade, visitsMetadata } from './task-visits';
 import { checkedRoutes, refuseUndeclaredRoute } from './task-routes';
+import { reportingFailures } from './task-failure';
 
 type RefusalCode =
   | { readonly code: 'unreadable' | 'schema' }
@@ -143,12 +144,12 @@ export function createTask<State extends PuniGraphChannelsState, Update>(
   const bound = visitsMetadata(visits);
   return [
     id,
-    async (state, config) => {
+    reportingFailures(id, async (state: State, config) => {
       const made = visitsMade(state, config, id, visits);
       const signal = config.signal ?? new AbortController().signal;
       const update = checkedRoutes(id, await spec.run(state, taskEnvOf(config, id), signal), []);
       return visits === undefined ? update : { ...update, puniVisits: { [id]: made + 1 } };
-    },
+    }),
     {
       metadata: {
         puni: { kind: 'run', ...(spec.step === undefined ? {} : { step: spec.step }), ...bound },
@@ -247,7 +248,7 @@ export function createAgentTask<
   };
   return [
     id,
-    async (state, config) => {
+    reportingFailures(id, async (state: State, config) => {
       const finished = visitsMade(state, config, id, visits);
       const turn = state.puniTurns[id] ?? {};
       const input = turn.nextInput === undefined ? spec.input(state) : turn.nextInput.value;
@@ -398,7 +399,7 @@ export function createAgentTask<
           ...(visits === undefined ? {} : { puniVisits: { [id]: finished + 1 } }),
         },
       });
-    },
+    }),
     {
       metadata: {
         puni: {

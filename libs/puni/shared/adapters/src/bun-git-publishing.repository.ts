@@ -1,3 +1,4 @@
+import { corj } from '@puni-monorepo/shared-failures';
 import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PuniGit, PuniGitRemoteTip, PuniProcessRunner } from '@puni-monorepo/shared-ports';
@@ -62,7 +63,7 @@ export function createGitPublishing({
     const printed = [outcome.stdout.trim(), outcome.stderr.trim()].filter((text) => text !== '');
     const named = args[0] === '-c' ? args[2] : args[0];
     return {
-      failure: `git ${named ?? ''} exited ${String(outcome.exitCode)}: ${hideCredentials(printed.join('\n'))}`,
+      failure: `git ${named ?? ''} exited ${String(outcome.exitCode)}: ${corj.scrubText(hideCredentials(printed.join('\n')))}`,
     };
   };
   const resolve = (root: string, revision: string): PuniGitRunResult => {

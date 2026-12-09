@@ -3,6 +3,7 @@ import type { PuniTaskWbsStep } from './contract';
 import { describeInside, type PuniWorkflowGraph } from './graph-description';
 import type { PuniGraphChannelsState, PuniGraphTask } from './graph-tasks';
 import { checkedRoutes } from './task-routes';
+import { reportingFailures } from './task-failure';
 
 /** Runs the subgraph inside a node rather than adding it as one, so the parent's appending channels are never appended twice. `input` must be pure. */
 export function createSubgraphTask<
@@ -26,8 +27,9 @@ export function createSubgraphTask<
   const compiled = spec.graph.compile();
   return [
     id,
-    async (state, config) =>
+    reportingFailures(id, async (state: State, config) =>
       checkedRoutes(id, spec.output(await compiled.invoke(spec.input(state), config), state), []),
+    ),
     {
       metadata: {
         puni: {

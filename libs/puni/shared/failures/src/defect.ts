@@ -1,3 +1,5 @@
+import { corj } from './corj';
+
 interface PuniDefectDetails {
   readonly rule: string;
   readonly path: string;
@@ -41,7 +43,7 @@ export function findDefect(
   return {
     rule: details.rule,
     path: details.path,
-    message: caught.message,
+    message: corj.scrubText(caught.message),
     remedy: known.remedy(details),
   };
 }

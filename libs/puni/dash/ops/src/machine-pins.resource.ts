@@ -1,3 +1,4 @@
+import { corj } from '@puni-monorepo/shared-failures';
 import { join } from 'node:path';
 import type { PuniFileSystem, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { sha256 } from '@puni-monorepo/shared-workflow';
@@ -39,7 +40,7 @@ export function createMachinePins({
       if (known.exitCode === 1) continue;
       if (known.exitCode !== 0) {
         return {
-          refused: `ssh-keygen -F ${host} -f ${file} exited ${String(known.exitCode)}: ${known.stderr.trim()}`,
+          refused: `ssh-keygen -F ${host} -f ${file} exited ${String(known.exitCode)}: ${corj.scrubText(known.stderr.trim())}`,
         };
       }
       const read = readKnownHostLines(known.stdout);

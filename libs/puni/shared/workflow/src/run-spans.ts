@@ -1,4 +1,8 @@
-import { describeCause } from '@puni-monorepo/shared-failures';
+import {
+  describeCause,
+  type PuniSpanException,
+  spanExceptionOfReport,
+} from '@puni-monorepo/shared-failures';
 import type { PuniSessionAttributes } from './agent-port';
 import type {
   PuniGraphRunRecord,
@@ -9,7 +13,10 @@ import type {
 import type { PuniTelemetrySettings } from './round-telemetry';
 import { sha256 } from './sha256';
 
-/** Holds no prompt, reply or secret. */
+/**
+ * Holds no prompt or secret. `exception`, the span's one `exception` event, is the redacted report
+ * of the failure that ended it in error, when a caught failure did.
+ */
 export interface PuniRunSpan {
   readonly name: string;
   readonly traceId: string;
@@ -18,6 +25,7 @@ export interface PuniRunSpan {
   readonly start: Date;
   readonly end: Date;
   readonly error?: string | undefined;
+  readonly exception?: PuniSpanException | undefined;
   readonly attributes: Readonly<Record<string, string>>;
 }
 
@@ -66,7 +74,7 @@ const failedOutcomes = new Set<PuniTaskAttempt['outcome']>([
   'cancelled',
 ]);
 
-/** The attempt's reason is left out, as it may quote a reply. */
+/** The attempt's reason is no attribute, as it may quote a reply; a failure's redacted report is its `exception`. */
 export function attemptSpan(
   runId: string,
   parentSpanId: string,
@@ -88,6 +96,10 @@ export function attemptSpan(
     start: new Date(attempt.startedAt),
     end: attempt.endedAt === undefined ? end : new Date(attempt.endedAt),
     error: failedOutcomes.has(attempt.outcome) ? outcome : undefined,
+    exception:
+      attempt.report === undefined
+        ? undefined
+        : spanExceptionOfReport(attempt.report, attempt.reason ?? ''),
     attributes: {
       ...session,
       'puni.task': task,
@@ -108,12 +120,14 @@ export function attemptSpan(
   };
 }
 
+/** In error when failed or stopped; `exception` is the redacted report of the failure that ended it so. */
 export function stepSpan(
   record: Pick<PuniGraphRunRecord, 'runId' | 'workflow'>,
   revision: number,
   session: PuniSessionAttributes,
   times: { readonly start: Date; readonly end: Date },
   status: string,
+  exception?: PuniSpanException,
 ): PuniRunSpan {
   const ids = stepSpanIds(record.runId, revision);
   return {
@@ -124,6 +138,7 @@ export function stepSpan(
     start: times.start,
     end: times.end,
     error: status === 'failed' || status === 'stopped' ? status : undefined,
+    exception,
     attributes: {
       ...session,
       'puni.step.revision': String(revision),
@@ -174,6 +189,8 @@ function nanosOf(date: Date): string {
   return `${String(date.getTime())}000000`;
 }
 
+const exceptionKeys = ['exception.type', 'exception.message', 'exception.corj'] as const;
+
 export function otlpTraceBody(service: string, spans: readonly PuniRunSpan[]): unknown {
   const text = (key: string, value: string) => ({ key, value: { stringValue: value } });
   return {
@@ -193,6 +210,19 @@ export function otlpTraceBody(service: string, spans: readonly PuniRunSpan[]): u
               endTimeUnixNano: nanosOf(span.end),
               attributes: Object.entries(span.attributes).map(([key, value]) => text(key, value)),
               status: span.error === undefined ? { code: 1 } : { code: 2, message: span.error },
+              ...(span.exception === undefined
+                ? {}
+                : {
+                    events: [
+                      {
+                        timeUnixNano: nanosOf(span.end),
+                        name: 'exception',
+                        attributes: exceptionKeys.map((key) =>
+                          text(key, span.exception?.[key] ?? ''),
+                        ),
+                      },
+                    ],
+                  }),
             })),
           },
         ],

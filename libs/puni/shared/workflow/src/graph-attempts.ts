@@ -11,7 +11,8 @@ import {
 } from './failures';
 import type { PuniGraphBlockage } from './graph-tasks';
 import type { PuniEndedAttempt } from './run-spans';
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { describeCause, type PuniFailureReport } from '@puni-monorepo/shared-failures';
+import type { PuniTaskFailureNote } from './task-failure';
 
 export function isBlockage(value: unknown): value is PuniGraphBlockage {
   return (
@@ -22,15 +23,21 @@ export function isBlockage(value: unknown): value is PuniGraphBlockage {
   );
 }
 
+/** The failure a step answers with; `report` is the full redacted report of a thrown one. */
 export interface PuniTaskFailureEvent {
   readonly task: string;
   readonly attempt: number;
   readonly reason: string;
   readonly blocked: boolean;
   readonly aborted: boolean;
+  readonly report?: PuniFailureReport | undefined;
 }
 
-/** A task LangGraph only replays from saved writes starts and never ends, so records nothing. Of several thrown failures, the first not caused by another's abort is kept. */
+/**
+ * A task LangGraph only replays from saved writes starts and never ends, so records nothing. Of
+ * several thrown failures, the first not caused by another's abort is kept. A failure's name,
+ * reason and report are its note's when the checkpointed message names the note's report.
+ */
 export function recordTaskEvents(
   record: PuniGraphRunRecord,
   actor: PuniServiceCallActor,
@@ -43,6 +50,7 @@ export function recordTaskEvents(
   const startedAt = new Map<string, string>();
   const rounds = new Map<string, PuniRoundTryPointer>();
   const endedNow: PuniEndedAttempt[] = [];
+  const notes = new Map<string, PuniTaskFailureNote>();
   let failure: PuniTaskFailureEvent | undefined;
   const listOf = (task: string) => {
     const existing = Object.hasOwn(attempts, task) ? attempts[task] : undefined;
@@ -55,9 +63,13 @@ export function recordTaskEvents(
     task: string,
     executionKey: string | undefined,
     outcome: PuniTaskAttempt['outcome'],
-    reason?: string,
-    impediment?: PuniRoundImpediment,
+    why: {
+      readonly reason?: string;
+      readonly impediment?: PuniRoundImpediment;
+      readonly report?: PuniFailureReport | undefined;
+    } = {},
   ) => {
+    const { reason, impediment, report } = why;
     const list = listOf(task);
     const open = list.at(-1);
     if (open === undefined || open.outcome !== undefined) return open;
@@ -69,6 +81,7 @@ export function recordTaskEvents(
       endedBy: actor,
       outcome,
       ...(reason === undefined ? {} : { reason }),
+      ...(report === undefined ? {} : { report }),
       ...(round === undefined ? {} : { round }),
       ...(impediment === undefined ? {} : { impediment }),
     };
@@ -83,6 +96,9 @@ export function recordTaskEvents(
   return {
     noteRound(task: string, round: PuniRoundTryPointer): void {
       rounds.set(task, round);
+    },
+    noteFailure(note: PuniTaskFailureNote): void {
+      notes.set(note.task, note);
     },
     take(event: unknown): void {
       if (!isRecord(event) || typeof event['name'] !== 'string') return;
@@ -101,15 +117,21 @@ export function recordTaskEvents(
       const update = event['result'];
       if (isRecord(error)) {
         paused.delete(task);
-        const blocked =
-          error['name'] === PuniTaskBlocked.tag || error['name'] === PuniTaskVisitsSpent.tag;
-        const timedOut = error['name'] === PuniRoundTimedOut.tag;
-        const reason = describeCause(error);
+        const checkpointed = describeCause(error);
+        const note = notes.get(task);
+        notes.delete(task);
+        const own = note !== undefined && checkpointed.includes(note.reference) ? note : undefined;
+        const reason = own?.reason ?? checkpointed;
+        const name = own?.name ?? error['name'];
+        const report = own?.report;
+        const blocked = name === PuniTaskBlocked.tag || name === PuniTaskVisitsSpent.tag;
+        const timedOut = name === PuniRoundTimedOut.tag;
         const outcome = blocked ? 'blocked' : timedOut ? 'timed_out' : 'failed';
-        const ended = end(task, key, outcome, reason);
-        const aborted = error['name'] === 'AbortError';
+        const ended = end(task, key, outcome, { reason, report });
+        const aborted = name === 'AbortError';
         if (failure === undefined || (failure.aborted && !aborted)) {
-          failure = { task, attempt: ended?.number ?? list.length, reason, blocked, aborted };
+          const attempt = ended?.number ?? list.length;
+          failure = { task, attempt, reason, blocked, aborted, report };
         }
         return;
       }
@@ -119,7 +141,8 @@ export function recordTaskEvents(
           .find(isBlockage);
         if (blockage !== undefined) {
           paused.delete(task);
-          end(task, key, 'blocked', impedimentReason(blockage.impediment), blockage.impediment);
+          const { impediment } = blockage;
+          end(task, key, 'blocked', { reason: impedimentReason(impediment), impediment });
           return;
         }
         paused.add(task);
@@ -129,7 +152,7 @@ export function recordTaskEvents(
       const turns = isRecord(update) && isRecord(update['puniTurns']) ? update['puniTurns'] : {};
       const turn = Object.hasOwn(turns, task) ? turns[task] : undefined;
       if (isRecord(turn) && typeof turn['refusal'] === 'string')
-        end(task, key, 'failed', turn['refusal']);
+        end(task, key, 'failed', { reason: turn['refusal'] });
       else if (isRecord(turn) && turn['nextInput'] !== undefined) end(task, key, 'continued');
       else end(task, key, 'succeeded');
     },

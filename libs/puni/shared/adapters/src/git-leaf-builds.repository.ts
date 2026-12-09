@@ -1,4 +1,9 @@
-import { type PuniFailure, type PuniOrFailure, settled } from '@puni-monorepo/shared-failures';
+import {
+  corj,
+  type PuniFailure,
+  type PuniOrFailure,
+  settled,
+} from '@puni-monorepo/shared-failures';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -324,7 +329,8 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
         remote,
         `${candidate.commit}:refs/heads/${branch}`,
       ]);
-      if (pushed.code !== 0) return { failure: `${remote} refused ${branch}: ${pushed.stderr}` };
+      if (pushed.code !== 0)
+        return { failure: `${remote} refused ${branch}: ${corj.scrubText(pushed.stderr)}` };
       return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
     }
     const head = leafBranch(leaf);
@@ -343,7 +349,9 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       ]);
       if (merged.code !== 0) {
         await git(directory, ['merge', '--abort']);
-        return { failure: `the leaf does not merge onto ${branch}: ${merged.stdout}` };
+        return {
+          failure: `the leaf does not merge onto ${branch}: ${corj.scrubText(merged.stdout)}`,
+        };
       }
       const commit = await gitText(directory, ['rev-parse', 'HEAD']);
       if (tip !== candidate.base) {
@@ -360,7 +368,9 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
         `${commit}:refs/heads/${head}`,
       ]);
       if (pushed.code !== 0) {
-        const said = hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim());
+        const said = corj.scrubText(
+          hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim()),
+        );
         return { owner: `${remote} refused ${head}: ${said}` };
       }
       opened ??= await options.openPullRequest(directory, head, `Leaf ${leaf.number}`);
@@ -370,12 +380,13 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
           failure: `the checks of ${opened} had not passed after ${String(checksLimit / 1000)} s`,
         };
       }
-      if ('failure' in checked) return { failure: `CI failed on ${opened}: ${checked.failure}` };
+      if ('failure' in checked)
+        return { failure: `CI failed on ${opened}: ${corj.scrubText(checked.failure)}` };
       if ((await fetchBase(directory)) !== tip) continue;
       const ended = await options.mergePullRequest(directory, head, commit);
       if ('merged' in ended) return { delivered: ended.merged };
       if ((await fetchBase(directory)) === tip) {
-        return { owner: `the forge refused to merge ${opened}: ${ended.refused}` };
+        return { owner: `the forge refused to merge ${opened}: ${corj.scrubText(ended.refused)}` };
       }
     }
     return {

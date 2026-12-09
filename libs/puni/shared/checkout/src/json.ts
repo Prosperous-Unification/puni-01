@@ -1,4 +1,4 @@
-import { isSyntaxError } from '@puni-monorepo/shared-failures';
+import { describeCause, isSyntaxError } from '@puni-monorepo/shared-failures';
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -15,7 +15,7 @@ export function parseJson(text: string): PuniParsedJson {
     return { value: JSON.parse(text) };
   } catch (cause) {
     if (!isSyntaxError(cause)) throw cause;
-    return { problem: `is not valid JSON: ${cause.message}`, cause };
+    return { problem: `is not valid JSON: ${describeCause(cause)}`, cause };
   }
 }
 

@@ -1,3 +1,4 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
 import {
   type PuniCheckoutFiles,
   explainDefect,
@@ -260,7 +261,7 @@ export function createCandidateServices({
         return true;
       } catch (caught) {
         if (!(caught instanceof PuniCandidateGitFailed)) throw caught;
-        notes.push(`${caught.message}; ${todo}`);
+        notes.push(`${describeCause(caught)}; ${todo}`);
         return false;
       }
     };

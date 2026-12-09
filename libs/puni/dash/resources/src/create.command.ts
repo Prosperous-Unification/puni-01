@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { map, message, object, option, string, withDefault } from '@optique/core';
 import type { PuniResourcesCreateRequest, PuniResourcesCommandBindings } from './contract';
 
@@ -18,6 +19,6 @@ export const resourcesCreateCommandBinding: PuniResourcesCommandBindings['dash r
     input: ({ name, from }) => ({ name, from }),
     print(made, io) {
       io.stdout(`${made.path}\n`);
-      return 0;
+      return puniExitCodes.done.code;
     },
   };

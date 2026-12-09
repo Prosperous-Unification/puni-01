@@ -393,7 +393,11 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
       if (ending === undefined) {
         if (isAborted(signal)) return { kind: 'cancelled' };
         if (/json-schema is not a valid json schema/iu.test(stderr)) {
-          return { kind: 'unsupported', what: 'replySchema', reason: stderr.trim() };
+          return {
+            kind: 'unsupported',
+            what: 'replySchema',
+            reason: corj.scrubText(stderr.trim().slice(0, 500)),
+          };
         }
         return erroredWith(stderr.trim() || `claude exited ${String(code)}`, profile);
       }

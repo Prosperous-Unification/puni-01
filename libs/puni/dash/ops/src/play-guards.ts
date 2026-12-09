@@ -1,5 +1,5 @@
 import { isAlias, isNode, isScalar, LineCounter, parseAllDocuments, visit } from 'yaml';
-import { isSyntaxError } from '@puni-monorepo/shared-failures';
+import { describeCause, isSyntaxError } from '@puni-monorepo/shared-failures';
 import { PuniRoleConstantsNotMapping } from './failures';
 
 /** Each runs something even in a preview, or off the node's checked SSH connection. */
@@ -28,7 +28,7 @@ function scanYaml(path: string, text: string): string | undefined {
   for (const document of Array.isArray(documents) ? documents : [documents]) {
     const [error] = document.errors;
     if (error !== undefined)
-      return `${path}: is not valid YAML: ${error.message.split('\n')[0] ?? ''}`;
+      return `${path}: is not valid YAML: ${describeCause(error).split('\n')[0] ?? ''}`;
     visit(document, {
       Alias(_, alias) {
         const at = `${path}:${String(lines.linePos(alias.range?.[0] ?? 0).line)}`;

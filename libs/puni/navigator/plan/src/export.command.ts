@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import {
   argument,
   choice,
@@ -39,6 +40,6 @@ export const planExportCommandBinding: PuniPlanCommandBindings['navigator plan e
   print: (file, io) => {
     io.stdout(`${JSON.stringify(file, null, 2)}\n`);
     io.stderr(`step codes: ${file.steps.map(({ code }) => code).join(', ')}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

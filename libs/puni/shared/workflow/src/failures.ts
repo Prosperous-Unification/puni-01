@@ -85,6 +85,16 @@ export const PuniRoundTimedOut = defineException({
     `the round ran out of time after ${String(afterMs)} ms`,
 });
 
+/**
+ * What a task's failure is to LangGraph, which checkpoints its name and message: the cause's
+ * redacted reason and `report`, the occurrence id of the full report its attempt keeps.
+ */
+export const PuniTaskFailed = defineException({
+  tag: 'puni/shared-workflow/TaskFailed',
+  message: ({ reason, report }: { readonly reason: string; readonly report: string }) =>
+    `${reason} (report ${report})`,
+});
+
 export function blockTask(reason: string): never {
   throw new PuniTaskBlocked({ details: { reason } });
 }

@@ -157,7 +157,7 @@ export function createTypescriptSourceReaders({
         if (isRangeError(caught)) {
           throw new PuniSourceUnreadable({
             details: {
-              reason: `the text nests deeper than the parser can follow: ${caught.message}`,
+              reason: `the text nests deeper than the parser can follow: ${describeCause(caught)}`,
             },
             cause: caught,
           });

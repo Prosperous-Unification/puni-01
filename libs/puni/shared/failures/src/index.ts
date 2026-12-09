@@ -18,7 +18,8 @@ export {
   formatFinding,
   remedyDefect,
 } from './defect';
-export { reportFailure } from './report-failure';
+export { isFailureReport, type PuniFailureReport, reportFailure } from './report-failure';
+export { type PuniSpanException, spanExceptionOf, spanExceptionOfReport } from './span-exception';
 export { type PuniWrittenReport, reportUnexpectedFailure } from './unexpected-failure';
 export type { PuniFailure, PuniOrFailure } from './or-failure';
 export type { PuniValueOrProblem } from './value-or-problem';

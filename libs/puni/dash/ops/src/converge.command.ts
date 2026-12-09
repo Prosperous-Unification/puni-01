@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { argument, constant, message, object, option, optional, string } from '@optique/core';
 import type { PuniOpsCommandBindings } from './contract';
 
@@ -45,14 +46,14 @@ export const opsConvergeCommandBinding: PuniOpsCommandBindings['dash ops converg
           : `${node} would change ${String(changed.length)} tasks:\n${changed.map((task) => `  ${task}\n`).join('')}`,
       );
       io.stdout(`digest: ${digest}\nAnsible's whole output: ${outcome.log}\n`);
-      return 0;
+      return puniExitCodes.done.code;
     }
     const { node, state, run } = outcome;
     io.stdout(`run state: ${state}\n`);
     switch (run.status) {
       case 'done':
         io.stdout(`${node}: applied, and a second apply changed nothing\n`);
-        return 0;
+        return puniExitCodes.done.code;
       case 'waiting':
         if (run.yesIgnored !== undefined)
           io.stdout(`--yes did not approve it: ${run.yesIgnored}\n`);
@@ -60,13 +61,13 @@ export const opsConvergeCommandBinding: PuniOpsCommandBindings['dash ops converg
           `${node}: the run waits for a person to approve the preview, digest ${run.digest}\n` +
             `approve it: puni workflow submit --state ${state} --task approve --pause ${run.pause} --result FILE, FILE holding {"digest": "${run.digest}"}\n`,
         );
-        return 0;
+        return puniExitCodes.done.code;
       case 'failed':
       case 'blocked':
         io.stderr(
           `error: the run ${run.status === 'failed' ? 'failed' : 'is blocked'} at ${run.task}: ${run.reason}\n`,
         );
-        return 1;
+        return puniExitCodes.failed.code;
     }
   },
 };

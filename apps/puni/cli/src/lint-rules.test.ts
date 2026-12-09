@@ -427,9 +427,32 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     'declare function f(a: boolean, b: number): void;\nf(false, 1);',
     'no-restricted-syntax',
   ],
+  [
+    "a number a command file's print returns",
+    `${check}/x.command.ts`,
+    'export const binding = {\n  print(): number {\n    return 1;\n  },\n};',
+    'puni/exit-code-from-table',
+  ],
+  [
+    'a number a function typed an exit code returns as a branch',
+    `${check}/x.ts`,
+    'type PuniCommandExitCode = number;\n/** Says. */\nexport const f = (ok: boolean): PuniCommandExitCode => (ok ? 0 : 2);',
+    'puni/exit-code-from-table',
+  ],
+  [
+    'a number an async function typed an exit code returns',
+    `${check}/x.ts`,
+    'type PuniCommandExitCode = number;\n/** Says. */\nexport async function f(): Promise<PuniCommandExitCode> {\n  await Promise.resolve();\n  return 3;\n}',
+    'puni/exit-code-from-table',
+  ],
 ];
 
 const allowed: readonly (readonly [string, string, string])[] = [
+  [
+    "a child's exit code passed through",
+    `${check}/x.ts`,
+    'type PuniCommandExitCode = number;\n/** Says. */\nexport const f = (child: { code: number }): PuniCommandExitCode => child.code;',
+  ],
   ['a test over 400 lines', `${check}/x.test.ts`, longFile.join('\n')],
   [
     'domain constructing a given date',

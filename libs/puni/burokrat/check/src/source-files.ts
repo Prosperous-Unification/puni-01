@@ -1,3 +1,4 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import {
   PuniSourceReaderFailed,
@@ -28,7 +29,7 @@ export function tryReadSourceFile(
       });
     }
     if (!(caught instanceof PuniSourceUnreadable)) throw caught;
-    return { failure: caught.message };
+    return { failure: describeCause(caught) };
   }
 }
 

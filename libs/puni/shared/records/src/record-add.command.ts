@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { choice, constant, object, option, optional, string, text } from '@optique/core';
 import type { PuniCommandBinding } from '@puni-monorepo/shared-command';
 import type {
@@ -76,6 +77,6 @@ export const recordAddCommandBinding: PuniCommandBinding<
   }),
   print({ path }, io) {
     io.stdout(`${path}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

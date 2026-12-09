@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, object } from '@optique/core';
 import type { PuniRecordCommandBindings } from './contract';
 
@@ -7,6 +8,6 @@ export const recordVersionsCommandBinding: PuniRecordCommandBindings['burokrat r
   input: () => ({}),
   print(versions, io) {
     io.stdout(`${JSON.stringify(versions)}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

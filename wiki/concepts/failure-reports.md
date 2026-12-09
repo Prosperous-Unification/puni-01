@@ -32,3 +32,22 @@ An unknown value is warned of and read as `auto`; a file that cannot be written 
 on stderr. In every case the last stderr line is
 `error: unexpected failure, reference <id>, report <where>`, stdout gets nothing, and the report
 is one JSON line whose `occurrence_id` is the reference.
+
+## Run records and checkpoints
+
+A workflow task's failure never reaches LangGraph as it was thrown:
+[`reportingFailures`](../../libs/puni/shared/workflow/src/task-failure.ts#reportingFailures)
+wraps every task, makes its report, and rethrows a
+[`PuniTaskFailed`](../../libs/puni/shared/workflow/src/failures.ts#PuniTaskFailed) whose message is
+the redacted reason and `(report <id>)`. So the checkpoint's `__error__` write, in SQLite or
+PostgreSQL, holds only that line. The failed attempt in the run record keeps the reason and,
+beside it as `report`, the full report whose `occurrence_id` is that id.
+
+## Spans
+
+A span that ends in error because of a caught failure (a failed attempt's, its step's, a stopped
+step's or a converge step's) carries one `exception` event:
+[`PuniSpanException`](../../libs/puni/shared/failures/src/span-exception.ts#PuniSpanException)
+sets `exception.type`, the redacted `exception.message`, and `exception.corj`, the JSON of the
+same redacted report. A span in error with no caught failure, such as a cancelled run's or an
+attempt blocked by an impediment, has none.

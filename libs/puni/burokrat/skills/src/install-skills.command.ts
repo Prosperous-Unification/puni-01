@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { choice, constant, message, object, option, optional } from '@optique/core';
 import { type PuniSkillsCommandBindings, skillsPlatforms } from './contract';
 
@@ -18,6 +19,6 @@ export const skillsInstallCommandBinding: PuniSkillsCommandBindings['burokrat sk
         ? 'PUNI skills are current.\n'
         : `${created.map((path) => `installed: ${path}`).join('\n')}\n`,
     );
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

@@ -17,6 +17,15 @@ const corjLimits: PublicReportCorjOptions = {
 /** {@link corj}'s redaction, as application-exception takes it; `null` is corj's "no policy". */
 const redact = makeRedactionPolicy(corj.options.redact ?? {});
 
+/** A failure's full redacted corj report, as {@link reportFailure} makes it; `occurrence_id` is its reference. */
+export type PuniFailureReport = ReportPair['diagnostic'];
+
+/** A stored value that reads as a {@link PuniFailureReport}: a JSON object naming its occurrence. */
+export function isFailureReport(value: unknown): value is PuniFailureReport {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  return 'occurrence_id' in value && typeof value.occurrence_id === 'string';
+}
+
 export type PuniFailureReporting =
   | { readonly reported: true; readonly reports: ReportPair }
   | { readonly reported: false; readonly occurrenceId: string; readonly reason: string };

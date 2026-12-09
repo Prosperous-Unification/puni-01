@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { choice, constant, message, object, option, optional, string } from '@optique/core';
 import { repositoryTypes, rulesUpgradeCommand } from '@puni-monorepo/shared-checkout';
 import type { PuniCheckCommandBindings, PuniNewerRules } from './contract';
@@ -50,13 +51,13 @@ export const checkCommandBinding: PuniCheckCommandBindings['burokrat check'] = {
     const newer = verdict.newer === undefined ? '' : formatNewer(verdict.newer);
     if (lines.length === 0) {
       io.stdout(`ok: ${verdict.summary}, no findings.\n${newer}`);
-      return 0;
+      return puniExitCodes.done.code;
     }
     const noun = lines.length === 1 ? 'finding' : 'findings';
     const broken = formatBrokenPrinciples(verdict.findings.map(({ rule }) => rule));
     io.stdout(
       `${lines.join('\n')}\nfail: ${verdict.summary}, ${String(lines.length)} ${noun}.\n${broken}${newer}`,
     );
-    return 1;
+    return puniExitCodes.failed.code;
   },
 };

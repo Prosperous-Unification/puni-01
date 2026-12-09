@@ -70,6 +70,7 @@ export const lintRuleBacking: Readonly<Record<string, PuniCheckBacking>> = {
   '@typescript-eslint/only-throw-error': 'fail-loudly',
   '@typescript-eslint/switch-exhaustiveness-check': 'fail-loudly',
   'puni/caught-through-failures': 'fail-loudly',
+  'puni/exit-code-from-table': 'one-home',
   'puni/failure-library-imports': 'fail-loudly',
   'puni/named-failure': 'fail-loudly',
   'puni/no-swallowed-failure': 'fail-loudly',

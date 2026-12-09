@@ -1,3 +1,4 @@
+import { corj, describeCause } from '@puni-monorepo/shared-failures';
 import {
   PuniServiceCallDefective,
   PuniServiceCallRefused,
@@ -25,12 +26,13 @@ export async function runCliCommand<Request, Input, Output>(
     ({ output } = await call(command.input(request)));
   } catch (cause) {
     if (cause instanceof PuniServiceCallRefused) {
-      io.stderr(`error: ${cause.message}\n`);
+      io.stderr(`error: ${describeCause(cause)}\n`);
       return puniExitCodes.refused.code;
     }
-    const reason = cause instanceof PuniServiceCallDefective ? cause.message : explain(cause);
+    const reason =
+      cause instanceof PuniServiceCallDefective ? describeCause(cause) : explain(cause);
     if (reason === undefined) throw cause;
-    io.stderr(`error: ${reason}\n`);
+    io.stderr(`error: ${corj.scrubText(reason)}\n`);
     return codeOf(cause);
   }
   return command.print(output, io, request);

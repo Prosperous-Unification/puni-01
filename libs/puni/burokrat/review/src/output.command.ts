@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import type { PuniCommandBinding } from '@puni-monorepo/shared-command';
 import type { PuniReviewStage } from './contract';
 
@@ -8,7 +9,7 @@ export function reviewTaskCommandBinding<Request, Input>(
     input: inputOf,
     print(task, io) {
       io.stdout(`${JSON.stringify(task)}\n`);
-      return 0;
+      return puniExitCodes.done.code;
     },
   };
 }
