@@ -50,6 +50,7 @@
     "arktype": "3.0.0",
     "bun-types": "1.4.5",
     "caught-object-report-json": "15.0.0",
+    "configurable-tree-traversal": "0.13.0",
     "di-bag": "0.5.2",
     "pg": "8.23.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",

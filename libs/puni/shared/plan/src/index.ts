@@ -25,6 +25,7 @@ export {
 } from './leaf-runner';
 export {
   type PuniBlockedLeaf,
+  type PuniWaitingLeaf,
   type PuniLeafLimits,
   type PuniLeafProgress,
   type PuniLeafSchedule,
@@ -32,6 +33,7 @@ export {
   scheduleLeaves,
   type PuniSchedulablePlan,
   triesPerLeaf,
+  waitingText,
 } from './leaf-schedule';
 export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './contract';
 export {

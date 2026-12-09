@@ -360,7 +360,7 @@ describe('[p20] build', () => {
     expect(await run(puni)).toMatchObject({
       status: 'blocked',
       task: 'leaves',
-      reason: 'not every leaf is delivered: 010 waits for the owner, 020 waits for those',
+      reason: 'not every leaf is delivered: 010 waits for the owner, 020 waits for 010',
     });
     expect(calls).not.toContain('review');
   });
@@ -418,7 +418,7 @@ describe('[p20] build', () => {
       status: 'blocked',
       task: 'leaves',
       reason:
-        'not every leaf is delivered: 010: pull request 010 waits for the owner to merge it, 020 waits for those',
+        'not every leaf is delivered: 010: pull request 010 waits for the owner to merge it, 020 waits for 010',
     });
   });
 });

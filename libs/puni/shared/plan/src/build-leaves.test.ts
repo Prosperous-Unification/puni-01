@@ -440,7 +440,11 @@ describe('[p20] buildLeaves', () => {
       { atOnce: 1, login: 1 },
       pending,
     );
-    expect(built.report).toMatchObject({ done: [], pending: ['010: pr/7'], waiting: ['020'] });
+    expect(built.report).toMatchObject({
+      done: [],
+      pending: ['010: pr/7'],
+      waiting: [{ number: '020', reason: 'needs', leaves: ['010'] }],
+    });
   });
 
   test('a merge whose record a crash lost is found again, with what was taken of it', async () => {

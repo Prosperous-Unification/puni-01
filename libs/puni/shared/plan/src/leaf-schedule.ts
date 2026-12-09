@@ -4,6 +4,10 @@ import {
   parentOf,
   type PuniPlanForm2Draft,
 } from '@puni-monorepo/shared-records';
+import {
+  discoverValidateAndCaptureDag,
+  materializeMultiEntryDagInputFromRecordCatalog,
+} from 'configurable-tree-traversal';
 import { posix } from 'node:path';
 import { PuniLeafScheduleRefused } from './failures';
 
@@ -31,10 +35,20 @@ export interface PuniBlockedLeaf {
   readonly reason: 'operation-end-unknown';
 }
 
+/** `needs` names the unfinished leaves at the root of what it waits for; `paths`, the held leaves overlapping it. */
+export type PuniWaitingLeaf =
+  | {
+      readonly number: string;
+      readonly reason: 'needs' | 'paths';
+      readonly leaves: readonly string[];
+    }
+  | { readonly number: string; readonly reason: 'room' };
+
 export interface PuniLeafSchedule {
   readonly start: readonly string[];
   readonly owner: readonly string[];
   readonly blocked: readonly PuniBlockedLeaf[];
+  readonly waiting: readonly PuniWaitingLeaf[];
 }
 
 const refuse = (reason: string): never => {
@@ -71,48 +85,101 @@ const confidenceOf = ({ estimates }: PuniPlannedLeaf): number =>
     ...(estimates.length === 0 ? [0] : []),
   );
 
-function needsOf(items: readonly PuniPlannedLeaf[], leaves: readonly PuniPlannedLeaf[]) {
+function inheritedOf(
+  byNumber: ReadonlyMap<string, PuniPlannedLeaf>,
+  number: string,
+): readonly string[] {
+  const dependencies: string[] = [];
+  for (let at: string | undefined = number; at !== undefined; at = parentOf(at)) {
+    const above = byNumber.get(at) ?? refuse(`${number} is under ${at}, which no item has`);
+    dependencies.push(...above.dependsOn);
+  }
+  return dependencies;
+}
+
+/** Each leaf waits for the subgraph completion of every item it or an ancestor depends on; composites are seeded done. */
+function sessionOf(
+  items: readonly PuniPlannedLeaf[],
+  leaves: ReadonlySet<string>,
+  done: ReadonlySet<string>,
+) {
   const byNumber = new Map(items.map((one) => [one.number, one]));
-  const under = (number: string): readonly string[] => {
-    if (!byNumber.has(number)) return refuse(`a dependency names ${number}, which no item has`);
-    return leaves
-      .map((leaf) => leaf.number)
-      .filter((leaf) => leaf === number || leaf.startsWith(`${number}.`));
-  };
-  return new Map(
-    leaves.map((leaf) => {
-      const needs = new Set<string>();
-      for (let at: string | undefined = leaf.number; at !== undefined; at = parentOf(at)) {
-        const above =
-          byNumber.get(at) ?? refuse(`${leaf.number} is under ${at}, which no item has`);
-        for (const dependency of above.dependsOn)
-          for (const one of under(dependency)) needs.add(one);
-      }
-      return [leaf.number, needs] as const;
+  const children = new Map<string, string[]>();
+  for (const { number } of items) {
+    const parent = parentOf(number);
+    if (parent !== undefined) children.set(parent, [...(children.get(parent) ?? []), number]);
+  }
+  const prepared = discoverValidateAndCaptureDag(
+    materializeMultiEntryDagInputFromRecordCatalog(items, {
+      selectVertexId: ({ number }) => number,
+      selectStructuralChildVertexIds: ({ number }) => children.get(number) ?? [],
+      selectSubgraphCompletionPrerequisiteVertexIds: ({ number }) =>
+        leaves.has(number) ? inheritedOf(byNumber, number) : [],
     }),
   );
+  if (prepared.kind === 'invalid') {
+    for (const issue of prepared.issues) {
+      if (issue.kind !== 'milestoneDependencyStall') continue;
+      const [missing] = issue.diagnostics.unresolvedPrerequisiteVertexIds;
+      if (missing !== undefined) refuse(`a dependency names ${missing}, which no item has`);
+      const [cycle] = issue.diagnostics.milestoneCycleVertexIdComponents;
+      if (cycle !== undefined) refuse(`the items ${cycle.join(', ')} wait for each other`);
+    }
+    return refuse(
+      `the plan is no valid graph: ${prepared.issues.map(({ kind }) => kind).join(', ')}`,
+    );
+  }
+  const seeds = items
+    .map(({ number }) => number)
+    .filter((number) => !leaves.has(number) || done.has(number));
+  return prepared.validatedTopology.createExternalWorkSession({
+    acceptedCompletedWorkVertexIds: new Set(seeds),
+  });
 }
+
+type PuniLeafSession = ReturnType<typeof sessionOf>;
 
 function chainsOf(
   { estimating }: PuniSchedulablePlan,
   leaves: readonly PuniPlannedLeaf[],
-  needs: ReadonlyMap<string, ReadonlySet<string>>,
+  snapshot: ReturnType<PuniLeafSession['captureMilestoneSnapshot']>,
 ): ReadonlyMap<string, number> {
+  const numbers = new Set(leaves.map(({ number }) => number));
+  const after = new Map(leaves.map(({ number }) => [number, [] as PuniPlannedLeaf[]]));
+  for (const leaf of leaves) {
+    const { reachedMilestones } = snapshot.queryOriginalPrerequisiteMilestonesOf(
+      { vertexId: leaf.number, milestone: 'workCompletion' },
+      { includeTransitiveMilestones: true },
+    );
+    for (const { vertexId, milestone } of reachedMilestones) {
+      if (milestone === 'workCompletion' && numbers.has(vertexId)) after.get(vertexId)?.push(leaf);
+    }
+  }
   const chains = new Map<string, number>();
-  const visiting = new Set<string>();
   const chainOf = (leaf: PuniPlannedLeaf): number => {
     const known = chains.get(leaf.number);
     if (known !== undefined) return known;
-    if (visiting.has(leaf.number)) return refuse(`${leaf.number} waits for itself`);
-    visiting.add(leaf.number);
-    const after = leaves.filter(({ number }) => needs.get(number)?.has(leaf.number) === true);
-    const chain = itemDays(leaf.estimates, estimating) + Math.max(0, ...after.map(chainOf));
-    visiting.delete(leaf.number);
+    const chain =
+      itemDays(leaf.estimates, estimating) +
+      Math.max(0, ...(after.get(leaf.number) ?? []).map(chainOf));
     chains.set(leaf.number, chain);
     return chain;
   };
   for (const leaf of leaves) chainOf(leaf);
   return chains;
+}
+
+function needsOf(
+  snapshot: ReturnType<PuniLeafSession['captureMilestoneSnapshot']>,
+  number: string,
+): readonly string[] {
+  const explained = snapshot.explainMilestone({ vertexId: number, milestone: 'workCompletion' });
+  if (explained.kind !== 'live') return [];
+  return explained.blockers.flatMap((blocker) =>
+    blocker.kind === 'workCompletionUncommitted' && blocker.targetMilestone.vertexId !== number
+      ? [blocker.targetMilestone.vertexId]
+      : [],
+  );
 }
 
 /** A leaf whose documentation home is no path it touches is refused: no change of it could change that home. */
@@ -125,18 +192,25 @@ export function scheduleLeaves(
   if (!Number.isInteger(room) || room < 1)
     refuse(`at most ${String(room)} may run at once, not a whole number from 1`);
   const leaves = leavesOf(plan.workItems);
-  const needs = needsOf(plan.workItems, leaves);
-  const chains = chainsOf(plan, leaves, needs);
   const { done, running, failures, unknownEnds, pending } = progress;
+  const session = sessionOf(plan.workItems, new Set(leaves.map(({ number }) => number)), done);
+  const boundary = session.runUntilWorkBoundary();
+  const frontier = new Set(
+    boundary.kind === 'awaitingSettlement'
+      ? boundary.workSettlementTickets.map(({ vertexId }) => vertexId)
+      : [],
+  );
+  const snapshot = session.captureMilestoneSnapshot();
+  const chains = chainsOf(plan, leaves, snapshot);
   const settled = leaves.filter(
     ({ number }) => done.has(number) || running.has(number) || pending.has(number),
   );
   const open = leaves.filter((leaf) => !settled.includes(leaf));
   const blocked = open.filter(({ number }) => unknownEnds.has(number));
   const owner = open.filter(({ number }) => (failures.get(number) ?? 0) >= triesPerLeaf);
-  const ready = open
-    .filter((leaf) => !blocked.includes(leaf) && !owner.includes(leaf))
-    .filter(({ number }) => [...(needs.get(number) ?? [])].every((need) => done.has(need)))
+  const free = open.filter((leaf) => !blocked.includes(leaf) && !owner.includes(leaf));
+  const ready = free
+    .filter(({ number }) => frontier.has(number))
     .sort(
       (one, other) =>
         (chains.get(other.number) ?? 0) - (chains.get(one.number) ?? 0) ||
@@ -155,17 +229,44 @@ export function scheduleLeaves(
   }
   const holding = (number: string) =>
     running.has(number) || pending.has(number) || unknownEnds.has(number);
-  const taken = leaves.filter(({ number }) => holding(number)).flatMap((leaf) => leaf.touches);
+  const taken = leaves.filter(({ number }) => holding(number));
   const start: string[] = [];
+  const waiting: PuniWaitingLeaf[] = free
+    .filter(({ number }) => !frontier.has(number))
+    .map(({ number }) => ({ number, reason: 'needs', leaves: needsOf(snapshot, number) }));
   for (const leaf of ready) {
-    if (running.size + start.length >= room) break;
-    if (leaf.touches.some((path) => taken.some((other) => pathsOverlap(path, other)))) continue;
+    if (running.size + start.length >= room) {
+      waiting.push({ number: leaf.number, reason: 'room' });
+      continue;
+    }
+    const holders = taken.filter((other) =>
+      leaf.touches.some((path) => other.touches.some((held) => pathsOverlap(path, held))),
+    );
+    if (holders.length > 0) {
+      waiting.push({
+        number: leaf.number,
+        reason: 'paths',
+        leaves: holders.map(({ number }) => number),
+      });
+      continue;
+    }
     start.push(leaf.number);
-    taken.push(...leaf.touches);
+    taken.push(leaf);
   }
   return {
     start,
     owner: owner.map(({ number }) => number),
     blocked: blocked.map(({ number }) => ({ number, reason: 'operation-end-unknown' })),
+    waiting: waiting.sort((one, other) =>
+      one.number.localeCompare(other.number, 'en', { numeric: true }),
+    ),
   };
+}
+
+export function waitingText(wait: PuniWaitingLeaf): string {
+  if (wait.reason === 'room') return `${wait.number} waits for room to run`;
+  const leaves = wait.leaves.join(', ');
+  return wait.reason === 'paths'
+    ? `${wait.number} waits for ${leaves} to free the paths it touches`
+    : `${wait.number} waits for ${leaves}`;
 }

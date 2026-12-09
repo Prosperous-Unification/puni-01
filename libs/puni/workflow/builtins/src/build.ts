@@ -7,6 +7,7 @@ import {
   claimOf,
   judgeBuildReport,
   type PuniTakenLeaf,
+  waitingText,
 } from '@puni-monorepo/shared-plan';
 import {
   type PuniBuildReport,
@@ -186,7 +187,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
               ...report.owner.map((number) => `${number} waits for the owner`),
               ...report.pending.map((pull) => `${pull} waits for the owner to merge it`),
               ...report.blocked.map(({ number }) => `${number} may have ended; look at it`),
-              ...report.waiting.map((number) => `${number} waits for those`),
+              ...report.waiting.map(waitingText),
             ];
             if (open.length > 0) blockTask(`not every leaf is delivered: ${open.join(', ')}`);
             const leaves = leavesOf(document.plan.workItems);
