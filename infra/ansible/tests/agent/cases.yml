@@ -38,7 +38,7 @@ cases:
     claim: OpenClaw has an account of its own.
     probe: { kind: user, name: '{{ agent_host_openclaw_user }}' }
     expect: { present: true, home: '{{ agent_host_openclaw_home }}' }
-    break: 'usermod --home /nonexistent openclaw'
+    no_break: OpenClaw runs as this account, and usermod refuses to change the home of an account with processes, so no apply could repair a break.
 
   - id: agent.openclaw.no-sudo
     leaf: '040.6'

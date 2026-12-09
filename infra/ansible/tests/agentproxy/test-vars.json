@@ -43,6 +43,7 @@
     {
       "name": "bast",
       "address": "192.0.2.70",
+      "hostname": "bast.example.test",
       "port": 22,
       "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKkq5sDIVWHgyGIRYVzy6/0QVKedJWePWqOdyN/gCIWG"
     }
