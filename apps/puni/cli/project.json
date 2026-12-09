@@ -13,6 +13,11 @@
       "dependsOn": ["build", "package"],
       "options": {
         "command": "bun test src --timeout=20000 --parallel=2"
+      },
+      "configurations": {
+        "smoke": {
+          "command": "bun test src --timeout=20000"
+        }
       }
     },
     "test-1": {

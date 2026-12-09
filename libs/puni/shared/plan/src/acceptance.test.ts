@@ -87,11 +87,11 @@ test('[p20] the plans it judges are valid plans of form 2', () => {
   expect(judgeForm2(following(), Infinity)).toEqual([]);
 });
 
-test('[p10] a plan its owner accepted as it is is accepted', () => {
+test('[p10] [smoke] a plan its owner accepted as it is is accepted', () => {
   expect(judgeForm2Acceptance(accepted())).toBeUndefined();
 });
 
-test('[p10] a plan an agent accepted as its owner is not accepted', () => {
+test('[p10] [smoke] a plan an agent accepted as its owner is not accepted', () => {
   const agent = { kind: 'agent', id: 'owner' } as const;
   const plan = accepted();
   const [round] = plan.rounds;

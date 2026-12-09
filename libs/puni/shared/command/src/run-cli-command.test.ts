@@ -26,7 +26,7 @@ async function failing(fail: () => never) {
   return { code, stderr: written.join('') };
 }
 
-describe('[p10] a command whose call fails', () => {
+describe('[p10] [smoke] a command whose call fails', () => {
   test.each([
     ['refused', () => refuseCall(`refused ${githubToken}`), puniExitCodes.refused.code],
     ['defective', () => defectCall(`broken ${githubToken}`), puniExitCodes.failed.code],

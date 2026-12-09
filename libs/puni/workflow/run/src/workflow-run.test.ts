@@ -197,7 +197,7 @@ const startAda = {
   inputs: ['name=Ada'],
 } as const;
 
-describe('[p10] workflowParser', () => {
+describe('[p10] [smoke] workflowParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
     ['list', { kind: 'workflow list', json: false }],
@@ -373,7 +373,7 @@ describe('puni workflow', () => {
     });
   });
 
-  test('[p10] run, next and submit carry a run from start to done, printing each answer as JSON', async () => {
+  test('[p10] [smoke] run, next and submit carry a run from start to done, printing each answer as JSON', async () => {
     const { leaf } = open({ 'wrong.json': '{"nice": true}\n', 'reply.json': '{"kind": true}\n' });
 
     const started = await leaf('workflow run', startAda);
@@ -641,7 +641,7 @@ describe('puni workflow', () => {
     expect(unreadable.stderr).toStartWith(`error: the reply ${root}/bad.json `);
   });
 
-  test('[p10] a task that fails prints the failed answer and exits 1', async () => {
+  test('[p10] [smoke] a task that fails prints the failed answer and exits 1', async () => {
     const { leaf } = open({}, () => Promise.reject(new Error('no greeting today')));
 
     const failed = await leaf('workflow run', startAda);

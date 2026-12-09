@@ -4,7 +4,7 @@ import { exitCodeOf, exitCodesHelp, puniExitCodes } from './exit-codes';
 
 const codes = Object.values(puniExitCodes).map(({ code }) => code);
 
-describe('[p10] the exit codes', () => {
+describe('[p10] [smoke] the exit codes', () => {
   test('are distinct, 0 to 3 for the generic outcomes, 10 up for the specific ones, none past 125', () => {
     expect(new Set(codes).size).toBe(codes.length);
     expect(codes.filter((code) => code < 10)).toEqual([0, 1, 2, 3]);

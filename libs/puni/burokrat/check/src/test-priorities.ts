@@ -52,13 +52,12 @@ export function formatPriorityFilter(id: string): string {
 }
 
 /**
- * The smoke tests: a few p10 tests that judge a push within a minute, before a pull request's
- * gate. The `gate:smoke` script of package.json names their files; the CI smoke job runs it.
+ * Smoke membership is marked in a test or enclosing suite title and selected within affected projects.
  */
 export const smokeTests = {
   run: 'bun run gate:smoke',
-  runs: 'the p10 tests of the files the gate:smoke script of package.json names',
+  runs: 'tests in Nx affected projects with `[smoke] ` in the test or enclosing suite title',
   when: 'by the CI smoke job, on every push to a branch other than main',
   choose:
-    'its p10 tests run in memory in well under a second (no process, network, build output or real repository), and it is the one file for its core area',
+    'mark fast p10 tests that run in memory without processes, network, build output or a real repository. Put `[smoke] ` at the start of the title, after its priority tag if present',
 } as const;

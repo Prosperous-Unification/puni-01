@@ -79,21 +79,10 @@ describe('[p10] the test-priority lint rule', () => {
 });
 
 describe('[p10] the smoke tests', () => {
-  test('gate:smoke runs only the p10 tests of the files it names', () => {
-    expect(readSmokeScript()).toStartWith(
-      "CLAUDECODE=0 AGENT=0 bun test --timeout=20000 -t '\\[p10\\] ' ",
+  test('one affected run filters by smoke membership and permits projects with zero matches', () => {
+    expect(readSmokeScript()).toBe(
+      'nx affected -t test --configuration=smoke --excludeTaskDependencies --args="--test-name-pattern=\'\\[smoke\\] \' --pass-with-no-tests"',
     );
-  });
-
-  test('every file gate:smoke names holds a p10 test', () => {
-    const files = readSmokeScript()
-      .split(' ')
-      .filter((word) => word.endsWith('.test.ts'));
-    expect(files.length).toBeGreaterThan(0);
-    const without = files.filter(
-      (path) => !/['"`]\[p10\] /u.test(readFileSync(join(root, path), 'utf8')),
-    );
-    expect(without).toEqual([]);
   });
 
   test('CI runs gate:smoke on every push to a branch other than main', () => {
@@ -109,10 +98,21 @@ describe('[p10] the smoke tests', () => {
     expect(job).toMatchObject({
       if: "github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'",
     });
-    const steps = typeof job === 'object' && job !== null && 'steps' in job ? job.steps : [];
-    const runs = (Array.isArray(steps) ? steps : []).flatMap((step: unknown) =>
-      typeof step === 'object' && step !== null && 'run' in step ? [step.run] : [],
+    const jobSteps = typeof job === 'object' && job !== null && 'steps' in job ? job.steps : [];
+    const steps: unknown[] = Array.isArray(jobSteps) ? jobSteps : [];
+    const runs = steps.filter(
+      (step: unknown) => typeof step === 'object' && step !== null && 'run' in step,
     );
-    expect(runs).toEqual(['bun install --frozen-lockfile', smokeTests.run]);
+    expect(runs).toMatchObject([
+      { run: 'bun install --frozen-lockfile' },
+      {
+        env: {
+          NX_BASE: '${{ github.event.before }}',
+          NX_HEAD: '${{ github.event.after }}',
+        },
+        shell: 'bash',
+      },
+    ]);
+    expect(runs[1]?.run).toContain(`${smokeTests.run} --stdin`);
   });
 });

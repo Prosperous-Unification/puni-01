@@ -243,7 +243,7 @@ function memoryJournal(entries = new Map<string, PuniLeafJournalEntry>()): PuniL
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
 
-describe('[p10] runLeaves', () => {
+describe('[p10] [smoke] runLeaves', () => {
   test('fake agents deliver every leaf, in order, never two that overlap at once', async () => {
     const plan = planOf(
       workItem('010', { days: 1, touches: ['libs/a'] }),

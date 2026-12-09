@@ -5,7 +5,7 @@ import { failureTextFields, scrubbedFields } from './scrubbed-fields';
 /** A credential-shaped sample, built when the test runs so that no file holds one. */
 const githubToken = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
 
-describe('[p10] scrubbedFields', () => {
+describe('[p10] [smoke] scrubbedFields', () => {
   test.each(failureTextFields)('scrubs %s at any depth, and leaves other fields', (key) => {
     const written = scrubbedFields({
       attempts: [{ [key]: `refused ${githubToken}`, reply: githubToken }],

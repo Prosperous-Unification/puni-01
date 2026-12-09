@@ -23,7 +23,7 @@ function collect(run: (stdout: (text: string) => void) => unknown): string {
   return printed;
 }
 
-describe('[p10] readInvocation', () => {
+describe('[p10] [smoke] readInvocation', () => {
   test('an action is a command', () => {
     expect(readInvocation(program, ['two'], () => undefined)).toEqual({
       kind: 'command',

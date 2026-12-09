@@ -56,7 +56,7 @@ describe('[p20] a rule over a memory file system', () => {
   });
 });
 
-describe('[p10] the repository check turns defect kinds into findings', () => {
+describe('[p10] [smoke] the repository check turns defect kinds into findings', () => {
   function createCheck(host: PuniTestCheckHost) {
     const { container } = host;
     return createRepositoryCheck({
