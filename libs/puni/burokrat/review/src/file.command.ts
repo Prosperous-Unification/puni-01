@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, message, object, option, string } from '@optique/core';
 import { percentText } from '@puni-monorepo/shared-points';
 import type { PuniReviewCommandBindings } from './contract';
@@ -25,6 +26,6 @@ export const reviewFileCommandBinding: PuniReviewCommandBindings['burokrat revie
       ({ id, impact, title }) => `${percentText(impact)} ${id} ${title.replace(/\s+/gu, ' ')}`,
     );
     io.stdout(`${[path, ...(lines.length === 0 ? ['No findings.'] : lines)].join('\n')}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

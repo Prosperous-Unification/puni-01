@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { argument, constant, message, object, option, optional, string } from '@optique/core';
 import type { PuniDecisionReach } from '@puni-monorepo/shared-plan';
 import type { PuniPlanCommandBindings } from './contract';
@@ -43,6 +44,6 @@ export const planImpactCommandBinding: PuniPlanCommandBindings['navigator plan i
   }),
   print: (reach, io, { json }) => {
     io.stdout(json ? `${JSON.stringify(reach, null, 2)}\n` : `${impactLines(reach).join('\n')}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

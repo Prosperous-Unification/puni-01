@@ -913,6 +913,64 @@ export const failureLibraryImportsRule = {
   },
 };
 
+/** The numeric literals `node` returns as it is, or as a branch of `?:`, `&&` or `||`. */
+function returnedNumbers(node) {
+  if (node === null || node === undefined) return [];
+  if (node.type === 'Literal' && typeof node.value === 'number') return [node];
+  if (node.type === 'ConditionalExpression') {
+    return [...returnedNumbers(node.consequent), ...returnedNumbers(node.alternate)];
+  }
+  if (node.type === 'LogicalExpression') {
+    return [...returnedNumbers(node.left), ...returnedNumbers(node.right)];
+  }
+  const wrappers = ['TSAsExpression', 'TSSatisfiesExpression', 'AwaitExpression'];
+  return wrappers.includes(node.type) ? returnedNumbers(node.expression ?? node.argument) : [];
+}
+
+/** `PuniCommandExitCode`, or a `Promise` of it. */
+function namesExitCode(type) {
+  if (type?.type !== 'TSTypeReference' || type.typeName.type !== 'Identifier') return false;
+  if (type.typeName.name === 'PuniCommandExitCode') return true;
+  const [argument] = type.typeArguments?.params ?? [];
+  return type.typeName.name === 'Promise' && namesExitCode(argument);
+}
+
+/**
+ * `puniExitCodes` is the one home of puni's exit codes, so no function of a `.command.ts` file,
+ * and no function typed `PuniCommandExitCode` elsewhere, returns a code as a number literal. A
+ * pass-through returns its child's code, which is no literal.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const exitCodeFromTableRule = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const commandFile = context.filename.endsWith('.command.ts');
+    const functions = [];
+    const judged = (fn) => commandFile || namesExitCode(fn.returnType?.typeAnnotation);
+    const refuse = (returned) => {
+      for (const literal of returnedNumbers(returned)) {
+        context.report({
+          node: literal,
+          message: `one home: exit code ${String(literal.value)} is a name of puniExitCodes; return puniExitCodes.<name>.code`,
+        });
+      }
+    };
+    const enter = (fn) => {
+      functions.push(fn);
+      if (fn.type === 'ArrowFunctionExpression' && fn.expression && judged(fn)) refuse(fn.body);
+    };
+    return {
+      ':function': enter,
+      ':function:exit': () => functions.pop(),
+      ReturnStatement(node) {
+        const fn = functions.at(-1);
+        if (fn !== undefined && judged(fn)) refuse(node.argument);
+      },
+    };
+  },
+};
+
 const puniPlugin = {
   rules: {
     'test-priority': testPriorityRule,
@@ -921,6 +979,7 @@ const puniPlugin = {
     'host-through-ports': hostThroughPortsRule,
     'caught-through-failures': caughtThroughFailuresRule,
     'failure-library-imports': failureLibraryImportsRule,
+    'exit-code-from-table': exitCodeFromTableRule,
   },
 };
 
@@ -1051,7 +1110,7 @@ export default tseslint.config(
     files: ['libs/**/*.ts', 'apps/**/*.ts'],
     ignores: exempt,
     plugins: { puni: puniPlugin },
-    rules: { 'puni/no-swallowed-failure': 'error' },
+    rules: { 'puni/no-swallowed-failure': 'error', 'puni/exit-code-from-table': 'error' },
   },
   {
     // Tests and the testing library may construct a plain Error, though no class of theirs

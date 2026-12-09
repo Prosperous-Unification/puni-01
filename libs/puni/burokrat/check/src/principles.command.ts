@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, object } from '@optique/core';
 import type { PuniCheckCommandBindings } from './contract';
 
@@ -13,6 +14,6 @@ export const principlesCommandBinding: PuniCheckCommandBindings['burokrat princi
         }`,
     );
     io.stdout(blocks.join(''));
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

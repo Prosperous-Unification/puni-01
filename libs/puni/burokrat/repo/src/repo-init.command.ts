@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, message, object, option, optional, string } from '@optique/core';
 import type { PuniCreatedRepository, PuniRepoCommandBindings } from './contract';
 
@@ -35,6 +36,6 @@ export const repoInitCommandBinding: PuniRepoCommandBindings['burokrat repo init
         '',
       ].join('\n'),
     );
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

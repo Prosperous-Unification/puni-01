@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, object } from '@optique/core';
 import type { PuniResourcesCommandBindings } from './contract';
 
@@ -9,6 +10,6 @@ export const resourcesListCommandBinding: PuniResourcesCommandBindings['dash res
     for (const { name, branch, clean } of listed) {
       io.stdout(`${name} ${branch} ${clean ? 'clean' : 'dirty'}\n`);
     }
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

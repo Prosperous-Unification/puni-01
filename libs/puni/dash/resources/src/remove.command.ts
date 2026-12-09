@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { argument, map, message, object, option, string } from '@optique/core';
 import type { PuniResourcesRemoveRequest, PuniResourcesCommandBindings } from './contract';
 
@@ -16,6 +17,6 @@ export const resourcesRemoveCommandBinding: PuniResourcesCommandBindings['dash r
     input: ({ name, force }) => ({ name, force }),
     print(removed, io) {
       io.stdout(`removed ${removed.name}\n`);
-      return 0;
+      return puniExitCodes.done.code;
     },
   };

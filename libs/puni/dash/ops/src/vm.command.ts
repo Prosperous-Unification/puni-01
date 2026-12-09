@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import {
   argument,
   constant,
@@ -39,7 +40,7 @@ export const opsVmUpCommandBinding: PuniOpsCommandBindings['dash ops vm up'] = {
   input: ({ name, port }) => ({ name, port }),
   print({ directory }, io) {
     io.stdout(`${directory}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };
 
@@ -47,6 +48,6 @@ export const opsVmDownCommandBinding: PuniOpsCommandBindings['dash ops vm down']
   input: ({ target }) => ({ target }),
   print({ removed }, io) {
     for (const name of removed) io.stdout(`removed ${name}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

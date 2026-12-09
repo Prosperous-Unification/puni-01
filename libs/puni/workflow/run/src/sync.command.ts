@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, message, object, option, string } from '@optique/core';
 import { refuseCall } from '@puni-monorepo/shared-service';
 import type { PuniWorkflowGroupCommandBindings } from './contract';
@@ -25,6 +26,6 @@ export const workflowSyncCommandBinding: PuniWorkflowGroupCommandBindings['workf
   input: ({ state, mcpUrl }) => ({ state, mcpUrl: readEndpoint(mcpUrl) }),
   print(report, io) {
     io.stdout(`${JSON.stringify(report)}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

@@ -66,7 +66,7 @@ import {
 import { createPuniContainer, puniHostOf } from './composition';
 import { type PuniCommandAction, puniProgram, selectCommandAction } from './root-parser';
 import { PuniActorKindUnknown, PuniCommandCloseFailed } from './failures';
-import { causeList } from '@puni-monorepo/shared-failures';
+import { causeList, describeCause } from '@puni-monorepo/shared-failures';
 
 /**
  * The one place a failure is given an exit code of its own, by its tag; a command it ends exits
@@ -179,7 +179,7 @@ function runPuniCommand<Path extends PuniCommandPath>(
 /** Recorded in place of the arguments, which may hold anything. */
 export type PuniCommandSelection = PuniCommandAction['kind'] | 'printed' | 'refused';
 
-/** Exits 0 on success, 1 on a failed judgement or a defect, 2 on a refused line. */
+/** Exits with a code of `puniExitCodes`: `done`, `failed` on a failed judgement or a defect, `refused` on a refused line. */
 export async function runPuni(
   args: readonly string[],
   io: PuniCommandIo,
@@ -195,7 +195,7 @@ export async function runPuni(
   } catch (caught) {
     if (!(caught instanceof PuniUsageRefused)) throw caught;
     select('refused');
-    io.stderr(`error: ${caught.message}\n`);
+    io.stderr(`error: ${describeCause(caught)}\n`);
     return puniExitCodes.refused.code;
   }
   if (invocation.kind === 'printed') {

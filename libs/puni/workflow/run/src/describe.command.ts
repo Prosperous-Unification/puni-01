@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { argument, constant, message, object, string } from '@optique/core';
 import type { PuniWorkflowGroupCommandBindings } from './contract';
 
@@ -13,6 +14,6 @@ export const workflowDescribeCommandBinding: PuniWorkflowGroupCommandBindings['w
     input: ({ name }) => ({ name }),
     print(description, io) {
       io.stdout(`${JSON.stringify(description)}\n`);
-      return 0;
+      return puniExitCodes.done.code;
     },
   };

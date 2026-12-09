@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, message, object, option } from '@optique/core';
 import type { PuniAssessCommandBindings } from './contract';
 
@@ -15,6 +16,6 @@ export const assessTemplatesCommandBinding: PuniAssessCommandBindings['burokrat 
           ? `${JSON.stringify(templates)}\n`
           : templates.map(({ id, version }) => `${id}@${version}\n`).join(''),
       );
-      return 0;
+      return puniExitCodes.done.code;
     },
   };

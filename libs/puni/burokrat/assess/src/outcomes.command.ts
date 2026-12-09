@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, message, multiple, object, option, optional, string } from '@optique/core';
 import type { PuniAssessCommandBindings, PuniOutcomeBreakdown } from './contract';
 
@@ -68,6 +69,6 @@ export const assessOutcomesCommandBinding: PuniAssessCommandBindings['burokrat a
   }),
   print(breakdown, io, request) {
     io.stdout(request.json ? `${JSON.stringify(breakdown, null, 2)}\n` : formatSummary(breakdown));
-    return 0;
+    return puniExitCodes.done.code;
   },
 };

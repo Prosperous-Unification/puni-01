@@ -1,3 +1,4 @@
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { argument, choice, constant, message, object, string } from '@optique/core';
 import { recordStatuses } from '@puni-monorepo/shared-records';
 import type { PuniRecordCommandBindings } from './contract';
@@ -16,6 +17,6 @@ export const recordStatusCommandBinding: PuniRecordCommandBindings['burokrat rec
   input: ({ record, status }) => ({ record, status }),
   print({ from, path }, io) {
     io.stdout(`${from} -> ${path}\n`);
-    return 0;
+    return puniExitCodes.done.code;
   },
 };
