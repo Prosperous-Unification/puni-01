@@ -1,5 +1,5 @@
 import { judgeSettingsLayout } from './rules/records-layout.rule';
-import { judgeIdeaRecords, requireAgentsKinds } from './rules/ideas.rule';
+import { judgeIdeaRecords, requireAgentsKinds, requireIdeaData } from './rules/ideas.rule';
 import { requireBuildReports } from './rules/builds.rule';
 import { requireChangedDocs } from './rules/changes.rule';
 import { judgeFiledPlans, judgeRecordPoints, judgeScoredFiledPlans } from './rules/plans.rule';
@@ -123,6 +123,7 @@ export const recordsRules: readonly PuniLeveledRule[] = [
   judgeRecordPoints,
   judgeReviewRecords,
   judgeIdeaRecords,
+  requireIdeaData,
   judgeSupersessionLists,
   requireBuildReports,
   judgeRecordsDocTypes,

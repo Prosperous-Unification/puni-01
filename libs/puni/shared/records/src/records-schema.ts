@@ -13,6 +13,7 @@ import { PuniRecordKindUnpinned } from './failures';
 
 export {
   ideaRulesVersion,
+  ideaDataRulesVersion,
   ideaSections,
   kindRulesVersion,
   recordKindsAt,

@@ -1,6 +1,10 @@
 import { posix } from 'node:path';
+import { parseFrontMatter } from '@puni-monorepo/shared-checkout';
 import {
+  ideaDataRulesVersion,
   ideaRulesVersion,
+  readRecordData,
+  recordDataSchemas,
   ideaSections,
   judgeIdeaBody,
   kindRulesVersion,
@@ -45,4 +49,33 @@ export const requireAgentsKinds: PuniRepositoryRule = {
         message: `does not name ${name}, a kind directory of records`,
       }));
   },
+};
+
+/**
+ * From {@link ideaDataRulesVersion} a current idea holds a data block naming the day it is due and
+ * its go conditions; `records.data` judges the block. A superseded idea keeps what it was filed with.
+ */
+export const requireIdeaData: PuniRepositoryRule = {
+  id: 'records.idea-due',
+  since: ideaDataRulesVersion,
+  remedy:
+    'file the idea again with puni navigator idea add --due DATE --condition TEXT and --supersedes naming this one',
+  judge: ({ files, records }) =>
+    records.list(files).flatMap(({ path, kind }) => {
+      if (kind !== 'idea') return [];
+      const text = files.readText(path);
+      const frontMatter = parseFrontMatter(text);
+      if (!('fields' in frontMatter)) return [];
+      if (frontMatter.fields.some(({ key }) => key === 'superseded-by')) return [];
+      const body = readRecordBody(text);
+      if (body === undefined || readRecordData(kind, body, recordDataSchemas).kind !== 'none') {
+        return [];
+      }
+      return [
+        {
+          path,
+          message: 'holds no puni-data block naming the day it is due and its go conditions',
+        },
+      ];
+    }),
 };

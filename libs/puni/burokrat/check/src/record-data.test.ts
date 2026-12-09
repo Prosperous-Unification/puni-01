@@ -88,7 +88,7 @@ describe('[p20] records.data', () => {
     const { code, stdout } = await host.runCheck({ repo: 'system-records' }, state);
     expect(stdout).not.toContain(path);
     expect(stdout).toContain(
-      'later rules versions add or change: records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.layout, records.plan, records.points, records.supersession; ',
+      'later rules versions add or change: records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.idea-due, records.layout, records.plan, records.points, records.supersession; ',
     );
     expect(code).toBe(0);
   });

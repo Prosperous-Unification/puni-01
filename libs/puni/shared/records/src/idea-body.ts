@@ -1,4 +1,7 @@
 import { ideaSections } from '@puni-monorepo/shared-checkout';
+import { type } from 'arktype';
+import { ideaDataSchema, type PuniIdeaData } from './idea-data';
+import { readRecordData, recordDataSchemas } from './record-data';
 
 const headingPattern = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u;
 const fencePattern = /^ {0,3}(`{3,}|~{3,})/u;
@@ -66,4 +69,12 @@ export function judgeIdeaBody(body: string): readonly string[] {
     }
   }
   return problems;
+}
+
+/** The data block of an idea's `body`, when it holds exactly one valid block. */
+export function readIdeaData(body: string): PuniIdeaData | undefined {
+  const reading = readRecordData('idea', body, recordDataSchemas);
+  if (reading.kind !== 'document') return undefined;
+  const document = ideaDataSchema(reading.document);
+  return document instanceof type.errors ? undefined : document;
 }

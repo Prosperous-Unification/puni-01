@@ -13,6 +13,12 @@ what the idea is, why not now, and when it is a go. `puni navigator idea add` st
 them, filing refuses a body that leaves one empty or out of order, and the records check
 `records.idea` finds any that does, so an idea says what would make it worth doing.
 
+From [`ideaDataRulesVersion`](../../libs/puni/shared/checkout/src/record-directories.ts#ideaDataRulesVersion)
+a current idea also holds a data block, [`ideaDataSchema`](../../libs/puni/shared/records/src/idea-data.ts#ideaDataSchema):
+the day it is due, when it is relevant again or is checked and maybe dropped, and each go condition
+by an id. `puni navigator idea add --due --condition` writes it, `records.idea-due` finds a current
+idea without one, and `puni navigator idea due` lists the waiting ideas whose day has come.
+
 An idea starts as a draft and waits there for its conditions. The `puni-plan` skill
 ([SKILL.md](../../libs/puni/burokrat/skills/src/bundled/puni-plan/SKILL.md)) tells agents how to
 file one, report which are a go, and move one through its [statuses](record-status.md) once the
