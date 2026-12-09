@@ -1,0 +1,24 @@
+# yamllint over infra/ansible, in CI and inside ansible-lint at converge. bun fmt lays YAML out
+# Prettier's way, so these rules agree with it rather than with yamllint's defaults.
+extends: default
+rules:
+  # bun fmt writes no `---`, and a file here is always one document.
+  document-start: disable
+  # bun fmt writes one space before an inline comment.
+  comments:
+    min-spaces-from-content: 1
+  # bun fmt writes `{ a: b }` and `{}`; ansible-lint requires a minimum of 0.
+  braces:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+    max-spaces-inside-empty: 0
+  # bun fmt owns line layout and keeps a long scalar whole; wrapping Jinja strings by hand risks their values.
+  line-length: disable
+  # ansible-lint requires these, so yamllint agrees with it.
+  comments-indentation: disable
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
+  truthy:
+    allowed-values: ['true', 'false']
+    check-keys: false

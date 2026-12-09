@@ -72,7 +72,13 @@ export function playSshConfigText(play: {
     ...route,
     ...('testVms' in reach
       ? [`  IdentityFile ${join(reach.testVms, 'id_ed25519')}`, '  IdentitiesOnly yes']
-      : ['Host *', '  Include /home/controller/.ssh/config']),
+      : [
+          // An agentproxy node gets the user's config and known_hosts but no key file, so an
+          // alias naming one with IdentitiesOnly would offer no key; the agent's keys are offered.
+          ...('agent' in reach && reach.agent ? ['  IdentitiesOnly no'] : []),
+          'Host *',
+          '  Include /home/controller/.ssh/config',
+        ]),
   ];
   return `${lines.join('\n')}\n`;
 }

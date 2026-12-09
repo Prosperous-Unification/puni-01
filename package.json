@@ -15,11 +15,11 @@
     "format:check": "bun fmt --check",
     "gate": "bun run gate:checks && bun run gate:build && bun run gate:lint:rest && bun run gate:lint:shared && bun run gate:test:rest && bun run gate:test:cli:1 && bun run gate:test:cli:2",
     "gate:affected": "bun run gate:checks:affected && bun run gate:build:affected && bun run gate:lint:rest && bun run gate:lint:shared && bun run gate:test:rest:affected && bun run gate:test:cli:1 && bun run gate:test:cli:2",
-    "gate:checks": "{ bun fmt --check || { echo 'fix: run bun run fix' >&2; exit 1; }; } && bun run gate:dead-code && bun run puni burokrat check",
+    "gate:checks": "bun run --silent bun:check && { bun fmt --check || { echo 'fix: run bun run fix' >&2; exit 1; }; } && bun run gate:dead-code && bun run puni burokrat check",
     "gate:dead-code": "knip --no-progress || { echo 'fix: delete the unused code, or drop the export of what only its own file uses' >&2; exit 1; }",
     "gate:build": "nx run-many -t typecheck build",
     "gate:build:affected": "nx affected -t typecheck build",
-    "gate:checks:affected": "{ bun fmt --check || { echo 'fix: run bun run fix' >&2; exit 1; }; } && bun run gate:dead-code && bun run puni burokrat check --commits \"${NX_BASE:?set NX_BASE to the base of the range, as NX_BASE=origin/main}..HEAD\" && nx affected -t puni-bur-check puni-bur-links",
+    "gate:checks:affected": "bun run --silent bun:check && { bun fmt --check || { echo 'fix: run bun run fix' >&2; exit 1; }; } && bun run gate:dead-code && bun run puni burokrat check --commits \"${NX_BASE:?set NX_BASE to the base of the range, as NX_BASE=origin/main}..HEAD\" && nx affected -t puni-bur-check puni-bur-links",
     "gate:lint:rest": "bun run gate:lint:fast && nx run workspace:lint-rest",
     "gate:lint:shared": "nx run workspace:lint-shared",
     "gate:lint:fast": "if bun lint --help 2>/dev/null | grep -q 'Find and fix problems'; then bun lint --type-aware --allow-unsupported; else echo 'gate:lint:fast: this Bun has no bun lint, so ESLint judges alone' >&2; fi",
@@ -29,7 +29,10 @@
     "gate:test:cli:2": "nx run puni-cli:test-2",
     "gate:smoke": "CLAUDECODE=0 AGENT=0 bun test --timeout=20000 -t '\\[p10\\] ' apps/puni/cli/src/root-parser.test.ts libs/puni/burokrat/check/src/memory.test.ts libs/puni/shared/service/src/call-secrets.test.ts libs/puni/shared/records/src/records.resource.test.ts libs/puni/workflow/run/src/workflow-run.test.ts",
     "fix": "bun fmt",
-    "records:versions": "bun run puni burokrat record versions > libs/puni/shared/records/src/filed-versions.json && bun fmt libs/puni/shared/records/src/filed-versions.json"
+    "records:versions": "bun run puni burokrat record versions > libs/puni/shared/records/src/filed-versions.json && bun fmt libs/puni/shared/records/src/filed-versions.json",
+    "bun:check": "pin=$(cat .bun-version 2>/dev/null) || { echo 'error: .bun-version is missing; bun run bun:pin writes this Bun into it' >&2; exit 1; }; have=$(bun --revision) && have=${have%%+*}; [ \"$have\" = \"$pin\" ] && exit 0; if [ \"$(printf '%s\\n%s\\n' \"$pin\" \"$have\" | sort -V | head -n 1)\" != \"$pin\" ]; then echo \"error: this Bun $have is older than $pin in .bun-version, whose features the code may use; install Bun $pin or newer, as with bun upgrade\" >&2; exit 1; fi; case $have in *-*) echo \"bun: this Bun $have is a prerelease, newer than $pin in .bun-version; bun run bun:pin pins only a release, which bun upgrade --stable installs\" >&2 ;; *) echo \"bun: this Bun $have is newer than $pin in .bun-version; adopt it with bun run bun:pin\" >&2 ;; esac",
+    "bun:pin": "have=$(bun --revision) && have=${have%%+*} && case $have in *-*) echo \"error: this Bun $have is a prerelease; bun:pin pins only a released Bun, which bun upgrade --stable installs\" >&2; exit 1 ;; esac && bun add --exact \"bun-types@$have\" && printf '%s\\n' \"$have\" > .bun-version && echo \"bun:pin: .bun-version and bun-types are now Bun $have\"",
+    "infra:lint": "{ command -v yamllint && command -v ansible-lint; } >/dev/null || { echo 'error: infra:lint needs yamllint and ansible-lint on PATH: pip install --require-hashes -r infra/ansible/controller/requirements.txt' >&2; exit 1; }; cd infra/ansible && yamllint --strict . && ansible-lint"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.12.0",

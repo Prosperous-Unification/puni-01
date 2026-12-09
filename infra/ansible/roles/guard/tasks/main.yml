@@ -24,6 +24,7 @@
     src: puni-guard
     dest: /usr/local/sbin/puni-guard
     mode: '0755'
+  register: guard_program
 
 - name: Install the unit that reverts an unconfirmed change at boot, enabled only while one waits
   ansible.builtin.copy:

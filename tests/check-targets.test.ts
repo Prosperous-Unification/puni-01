@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 
@@ -270,6 +270,7 @@ describe('[p10] the CI workflow', () => {
       ['test', 72],
       ['test-cli-1', 72],
       ['test-cli-2', 72],
+      ['infra-lint', 72],
     ] as const) {
       expect(runTimeBudget(part, budget)).toEqual({
         exitCode: 0,
@@ -311,6 +312,159 @@ describe('[p30] versions', () => {
   test('bun-types, a dependency for the globals doc comments link, is the Bun of .bun-version', () => {
     const pinned = readFileSync(join(root, '.bun-version'), 'utf8').trim();
     expect(field(readJson('package.json'), 'dependencies', 'bun-types')).toBe(pinned);
+  });
+});
+
+/**
+ * Runs the root package script `name` through `sh` in a scratch directory holding `.bun-version`
+ * as `pin` (none when undefined), with `bun` a stub whose `bun --revision` prints `revision` and
+ * whose other calls are recorded and pass.
+ */
+function runBunScript(name: string, pin: string | undefined, revision: string) {
+  const directory = scratchDirectories.createDirectory('puni-bun-version-');
+  const bin = join(directory, 'bin');
+  mkdirSync(bin);
+  const calls = join(directory, 'calls');
+  if (pin !== undefined) writeFileSync(join(directory, '.bun-version'), `${pin}\n`);
+  writeFileSync(
+    join(bin, 'bun'),
+    `#!/bin/sh\nif [ "$1" = --revision ]; then echo '${revision}'; exit 0; fi\necho "$@" >> ${calls}\n`,
+    { mode: 0o755 },
+  );
+  const script = field(readJson('package.json'), 'scripts', name);
+  if (typeof script !== 'string') throw new Error(`package.json has no script ${name}`);
+  const child = Bun.spawnSync(['sh', '-c', script], {
+    cwd: directory,
+    env: { PATH: `${bin}:/usr/bin:/bin` },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const pinPath = join(directory, '.bun-version');
+  return {
+    exitCode: child.exitCode,
+    stdout: child.stdout.toString(),
+    stderr: child.stderr.toString(),
+    ran: existsSync(calls) ? readFileSync(calls, 'utf8') : '',
+    pin: existsSync(pinPath) ? readFileSync(pinPath, 'utf8') : undefined,
+  };
+}
+
+/**
+ * CI runs the Bun of `.bun-version`. Locally the gate fails only on an older Bun, whose missing
+ * features the code may use; a newer one passes, saying how to adopt it in one step.
+ */
+describe('[p20] the Bun version check', () => {
+  test('both checks scripts run it first, silently but for what it says', () => {
+    for (const name of ['gate:checks', 'gate:checks:affected']) {
+      expect(field(readJson('package.json'), 'scripts', name)).toStartWith(
+        'bun run --silent bun:check && ',
+      );
+    }
+  });
+
+  test('the Bun of .bun-version passes quietly', () => {
+    expect(runBunScript('bun:check', '1.4.5', '1.4.5+d457f5d0d')).toMatchObject({
+      exitCode: 0,
+      stderr: '',
+    });
+  });
+
+  test('a newer Bun passes, naming bun run bun:pin', () => {
+    expect(runBunScript('bun:check', '1.4.9', '1.4.10+d457f5d0d')).toMatchObject({
+      exitCode: 0,
+      stderr:
+        'bun: this Bun 1.4.10 is newer than 1.4.9 in .bun-version; adopt it with bun run bun:pin\n',
+    });
+  });
+
+  test('a newer prerelease passes, saying bun:pin waits for a release', () => {
+    expect(runBunScript('bun:check', '1.4.5', '1.4.6-canary.1+d457f5d0d')).toMatchObject({
+      exitCode: 0,
+      stderr:
+        'bun: this Bun 1.4.6-canary.1 is a prerelease, newer than 1.4.5 in .bun-version; bun run bun:pin pins only a release, which bun upgrade --stable installs\n',
+    });
+  });
+
+  test('an older Bun fails, naming .bun-version, both versions and the fix', () => {
+    expect(runBunScript('bun:check', '1.4.10', '1.4.9+d457f5d0d')).toMatchObject({
+      exitCode: 1,
+      stderr:
+        'error: this Bun 1.4.9 is older than 1.4.10 in .bun-version, whose features the code may use; install Bun 1.4.10 or newer, as with bun upgrade\n',
+    });
+  });
+
+  test('without .bun-version it fails, naming it', () => {
+    expect(runBunScript('bun:check', undefined, '1.4.5+d457f5d0d')).toMatchObject({
+      exitCode: 1,
+      stderr: 'error: .bun-version is missing; bun run bun:pin writes this Bun into it\n',
+    });
+  });
+
+  test('bun:pin pins a released Bun in .bun-version and bun-types', () => {
+    expect(runBunScript('bun:pin', '1.4.5', '1.4.6+d457f5d0d')).toEqual({
+      exitCode: 0,
+      stdout: 'bun:pin: .bun-version and bun-types are now Bun 1.4.6\n',
+      stderr: '',
+      ran: 'add --exact bun-types@1.4.6\n',
+      pin: '1.4.6\n',
+    });
+  });
+
+  test('bun:pin refuses a prerelease, changing nothing', () => {
+    expect(runBunScript('bun:pin', '1.4.5', '1.4.6-canary.1+d457f5d0d')).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr:
+        'error: this Bun 1.4.6-canary.1 is a prerelease; bun:pin pins only a released Bun, which bun upgrade --stable installs\n',
+      ran: '',
+      pin: '1.4.5\n',
+    });
+  });
+});
+
+/**
+ * The infra-lint part lints infra/ansible with the linters of the Ansible controller image, which
+ * every converge also runs: the same Python, the same hash-locked requirements and collections.
+ */
+describe('[p20] the infra lint part', () => {
+  const steps = field(workflow, 'jobs', 'part', 'steps');
+  const infraSteps = (Array.isArray(steps) ? steps : []).filter(
+    (step: unknown) => field(step, 'if') === "matrix.part == 'infra-lint'",
+  );
+
+  test('runs bun run infra:lint, whole and affected', () => {
+    expect(workflowText).toContain(
+      '- part: infra-lint\n            budget: 72\n            whole: bun run infra:lint\n            affected: bun run infra:lint\n',
+    );
+    expect(field(readJson('package.json'), 'scripts', 'infra:lint')).toEndWith(
+      'cd infra/ansible && yamllint --strict . && ansible-lint',
+    );
+  });
+
+  test("sets up the controller image's Python and installs its locked linters and collections", () => {
+    const image = /^FROM docker\.io\/library\/python:(\d+\.\d+)-/mu.exec(
+      readFileSync(join(root, 'infra/ansible/controller/Containerfile'), 'utf8'),
+    )?.[1];
+    expect(image).toBeDefined();
+    expect(field(infraSteps[0], 'with', 'python-version')).toBe(image);
+    expect(field(infraSteps[1], 'run')).toBe(
+      'python -m pip install --require-hashes --requirement infra/ansible/controller/requirements.txt\nansible-galaxy collection install --requirements-file infra/ansible/controller/collections.yml\n',
+    );
+    expect(infraSteps).toHaveLength(2);
+  });
+
+  test('without the linters on PATH it fails, naming them and how to install them', () => {
+    const script = field(readJson('package.json'), 'scripts', 'infra:lint');
+    if (typeof script !== 'string') throw new Error('package.json has no script infra:lint');
+    const bin = scratchDirectories.createDirectory('puni-infra-lint-');
+    const child = Bun.spawnSync(['/bin/sh', '-c', script], {
+      env: { PATH: bin },
+      stderr: 'pipe',
+    });
+    expect(child.exitCode).toBe(1);
+    expect(child.stderr.toString()).toBe(
+      'error: infra:lint needs yamllint and ansible-lint on PATH: pip install --require-hashes -r infra/ansible/controller/requirements.txt\n',
+    );
   });
 });
 

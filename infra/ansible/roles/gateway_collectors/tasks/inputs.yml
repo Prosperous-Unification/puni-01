@@ -1,0 +1,13 @@
+---
+# The agentproxy play holds otelcol-first and otelcol-platform under guard's change and opens
+# ports 4338 and 4328 to the senders, by these names; a collector it does not name would run on
+# after a revert, outside the firewall it was meant to be behind.
+- name: Refuse collectors other than first on 4338 and platform on 4328
+  ansible.builtin.assert:
+    that: >-
+      gateway_collectors_list | map(attribute='name') | list == ['first', 'platform']
+      and gateway_collectors_list | map(attribute='port') | map('int') | list == [4338, 4328]
+    fail_msg: >-
+      gateway_collectors_list must be first on 4338 and platform on 4328, as the agentproxy play
+      holds and opens them; change the play with the list
+    quiet: true
