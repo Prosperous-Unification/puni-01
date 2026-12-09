@@ -96,7 +96,7 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
     );
     expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 17 rules, no findings.\n',
+      stdout: 'ok: system-records, 18 rules, no findings.\n',
       stderr: '',
     });
     const again = runPuni(add, state);
@@ -131,7 +131,7 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
     expect(/^created-.*$/gmu.exec(moved)).toEqual(/^created-.*$/gmu.exec(draft));
     expect(moved.split('---\n').slice(2)).toEqual(draft.split('---\n').slice(2));
     expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state).stdout).toBe(
-      'ok: system-records, 17 rules, no findings.\n',
+      'ok: system-records, 18 rules, no findings.\n',
     );
     const again = move(`nav/plans/020-confirmed/${base}`, '020-confirmed');
     expect([again.code, again.stderr]).toEqual([

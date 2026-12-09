@@ -50,6 +50,11 @@ function declareAt(rulesVersion: number, type: PuniDocTypeName, text: string): s
   return rulesVersion >= docTypesRulesVersion ? declareDocType(text, type) : text;
 }
 
+/** Pins `rulesVersion` in the state repository at `root`, and changes nothing else. */
+export function pinFixtureRulesVersion(root: string, rulesVersion: number): void {
+  writeRepositoryFile(root, 'puni.json', formatFixtureRegistry(rulesVersion));
+}
+
 export function writeRulesVersionFiles(root: string, rulesVersion: number): void {
   writeRepositoryFile(root, 'puni.json', formatFixtureRegistry(rulesVersion));
   const pointer = rulesVersion >= 2 ? 'puni burokrat wiki map' : 'wiki/index/index.md';

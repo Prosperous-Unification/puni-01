@@ -5,9 +5,16 @@ import {
   recordStatuses,
   recordDirectories,
   recordKinds,
+  kindRulesVersion,
+  type PuniRecordKind,
 } from '@puni-monorepo/shared-checkout';
+import { PuniRecordKindUnpinned } from './failures';
 
 export {
+  ideaRulesVersion,
+  ideaSections,
+  kindRulesVersion,
+  recordKindsAt,
   firstStatuses,
   isRecordStatus,
   recordNameOf,
@@ -119,4 +126,12 @@ export function requiredKeysAt(rules: number): Readonly<Record<string, string>> 
     ...Object.fromEntries(others),
     ...statusRecordKeys,
   };
+}
+
+/** Refuses a record of a kind that the pinned rules version does not hold yet. */
+export function requireKindAt(kind: PuniRecordKind, rulesVersion: number): void {
+  const since = kindRulesVersion(kind);
+  if (rulesVersion < since) {
+    throw new PuniRecordKindUnpinned({ details: { kind, since, pinned: rulesVersion } });
+  }
 }

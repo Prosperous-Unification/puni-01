@@ -11,6 +11,12 @@ export const PuniRecordValueRefused = defineException({
     `${key} ${problem}; expected ${form}`,
 });
 
+export const PuniRecordKindUnpinned = defineException({
+  tag: 'puni/shared-records/RecordKindUnpinned',
+  message: ({ kind, since, pinned }: { kind: string; since: number; pinned: number }) =>
+    `${kind} records are filed from rules version ${String(since)}, and puni.json pins ${String(pinned)}; fix: raise rules-version in puni.json to ${String(since)} or later, then rerun`,
+});
+
 export const PuniRecordTitleUnsluggable = defineException({
   tag: 'puni/shared-records/RecordTitleUnsluggable',
   message: ({ title }: { title: string }) =>
@@ -75,6 +81,7 @@ export const PuniRecordFrontMatterUnreadable = defineException({
 export function isRecordRefusal(caught: unknown): caught is Error {
   return (
     caught instanceof PuniRecordValueRefused ||
+    caught instanceof PuniRecordKindUnpinned ||
     caught instanceof PuniRecordBodyRefused ||
     caught instanceof PuniRecordTitleUnsluggable ||
     caught instanceof PuniRecordExists ||

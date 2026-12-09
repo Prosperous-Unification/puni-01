@@ -6,6 +6,7 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import {
   groupDirectories,
+  ideaRulesVersion,
   isRecordStatus,
   recordNameOf,
   recordDirectories,
@@ -14,17 +15,30 @@ import {
   recordsTopLevel,
   slugPattern,
 } from '@puni-monorepo/shared-records';
-import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
+
+const layoutRemedy =
+  'move or remove it; the records AGENTS.md says where each kind of record goes, and puni burokrat record status moves one';
+
+function judgeRecordsLayout({ files, registry }: PuniRuleReading): readonly PuniRuleBreach[] {
+  const entries = files.listVisibleEntries();
+  return [...judgeLayout(entries, registry.rulesVersion), ...judgeRepeated(entries)];
+}
 
 export const judgeSettingsLayout: PuniRepositoryRule = {
   id: 'records.layout',
   since: planningSettingsRulesVersion,
-  remedy:
-    'move or remove it; the records AGENTS.md says where each kind of record goes, and puni burokrat record status moves one',
-  judge: ({ files }) => {
-    const entries = files.listVisibleEntries();
-    return [...judgeLayout(entries), ...judgeRepeated(entries)];
-  },
+  until: ideaRulesVersion,
+  remedy: layoutRemedy,
+  judge: judgeRecordsLayout,
+};
+
+/** From {@link ideaRulesVersion} `nav/` also holds `ideas/`. */
+export const judgeIdeasLayout: PuniRepositoryRule = {
+  id: 'records.layout',
+  since: ideaRulesVersion,
+  remedy: layoutRemedy,
+  judge: judgeRecordsLayout,
 };
 
 function judgeRepeated(entries: readonly PuniCheckoutEntry[]): PuniRuleBreach[] {
@@ -52,8 +66,11 @@ const settingsGroup = planningSettingsDirectory;
 const settingsFileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
 const settingsMessage = `is not a settings file; ${planningSettingsDirectory}/ holds only <workflow>/<name>.json files, each name lower-case letters and digits joined by single hyphens`;
 
-function judgeLayout(entries: readonly PuniCheckoutEntry[]): PuniRuleBreach[] {
-  const groups = groupDirectories();
+function judgeLayout(
+  entries: readonly PuniCheckoutEntry[],
+  rulesVersion: number,
+): PuniRuleBreach[] {
+  const groups = groupDirectories(rulesVersion);
   const found = new Map<string, string>();
   const allowedTop = Object.keys(recordsTopLevel).join(', ');
   for (const { path, kind } of entries) {

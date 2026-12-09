@@ -33,6 +33,7 @@ const exportedKeys = [
   'hostConfiguration',
   'ids',
   'latestRules',
+  'navigatorIdeaServices',
   'navigatorPlanRunServices',
   'navigatorPlanServices',
   'navigatorPlanningServices',

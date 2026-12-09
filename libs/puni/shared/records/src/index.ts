@@ -59,6 +59,7 @@ export {
   readRecordFields,
   slugifyTitle,
 } from './record-text';
+export { judgeIdeaBody } from './idea-body';
 export {
   describeSchema,
   groupDirectories,
@@ -84,6 +85,9 @@ export {
   type PuniRecordKind,
   recordDirectories,
   recordKinds,
+  kindRulesVersion,
+  ideaRulesVersion,
+  ideaSections,
   recordNamePattern,
   recordsTopLevel,
   requiredKeysAt,

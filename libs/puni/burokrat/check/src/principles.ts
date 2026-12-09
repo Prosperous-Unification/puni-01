@@ -54,6 +54,7 @@ export const ruleBacking: Readonly<Record<string, PuniCheckBacking>> = {
   'records.build-report': 'shape',
   'records.data': 'fail-loudly',
   'records.front-matter': 'shape',
+  'records.idea': 'shape',
   'records.layout': 'state',
   'records.name': 'shape',
   'records.plan': 'fail-loudly',

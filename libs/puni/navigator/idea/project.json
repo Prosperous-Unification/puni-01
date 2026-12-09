@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-navigator-idea",
+  "projectType": "library",
+  "tags": ["scope:navigator", "type:group"],
+  "metadata": {
+    "readWhen": "changing the idea add command: its options and the body new idea starts with",
+    "readFirst": "src/idea-add.command.ts"
+  },
+  "sourceRoot": "libs/puni/navigator/idea/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}
