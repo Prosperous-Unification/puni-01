@@ -43,6 +43,21 @@ done
 
 echo 'Caddy serves no HTTP/3, so no UDP port 443 skips the TCP limit'
 check 'nothing listens on UDP port 443' refused root "ss -Hulnp 'sport = :443' | grep -q ."
+# A listener of root's own on UDP 443 tells what reaches it from whom; Caddy has the port free.
+udp_reaches() {
+  root bash -s "$1" <<'SCRIPT'
+user=$1
+address=$(ip -4 -o route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+rm -f /run/udp443
+timeout 4 python3 -c "import socket,sys; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(('$address',443)); open('/run/udp443','w').write(s.recv(64).decode())" &
+sleep 1
+runuser -u "$user" -- python3 -c "import socket; socket.socket(socket.AF_INET,socket.SOCK_DGRAM).sendto(b'$user',('$address',443))" 2>/dev/null || true
+wait
+grep -qx "$user" /run/udp443 2>/dev/null
+SCRIPT
+}
+check "root's UDP reaches port 443 on the private address" udp_reaches root
+check "another user's UDP is refused there, whatever Caddy serves" refused udp_reaches nobody
 
 echo 'SSH and the collectors admit only their sources'
 rules=$(root 'nft list table inet puni')
@@ -96,7 +111,27 @@ check 'its table is gone' refused root 'nft list table inet puni-guard-test >/de
 root 'printf "[Service]\nExecStart=/bin/sleep infinity\n" >/etc/systemd/system/puni-never-written.service && systemctl daemon-reload'
 root 'systemctl start puni-never-written.service' || true
 check 'the play that held it cannot start it after the revert' refused root 'systemctl is-active --quiet puni-never-written.service'
-root 'systemctl stop puni-never-written.service; rm -f /etc/systemd/system/puni-never-written.service; systemctl daemon-reload'
+root 'printf "[Install]\nWantedBy=multi-user.target\n" >>/etc/systemd/system/puni-never-written.service && systemctl enable --quiet puni-never-written.service && systemctl daemon-reload'
+root 'systemctl start puni-never-written.service' || true
+check 'nor, enabled late, start it' refused root 'systemctl is-active --quiet puni-never-written.service'
+echo 'until the next change, a held service a revert stopped and the play enabled late does not start at boot'
+root 'systemctl reboot' || true
+sleep 10
+for _ in $(seq 60); do root true 2>/dev/null && break; sleep 5; done
+check 'it is enabled' root 'systemctl is-enabled --quiet puni-never-written.service'
+check 'and did not start' refused root 'systemctl is-active --quiet puni-never-written.service'
+root 'systemctl disable --quiet puni-never-written.service; rm -f /etc/systemd/system/puni-never-written.service; systemctl daemon-reload'
+
+echo 'a revert keeps a held service that was still starting running'
+starting=cases-starting-$(date +%s)
+root 'printf "[Service]\nType=oneshot\nExecStart=/bin/sleep 120\n" >/etc/systemd/system/puni-starting.service && systemctl daemon-reload && systemctl start --no-block puni-starting.service'
+check 'it is activating' root 'test "$(systemctl show -p ActiveState --value puni-starting.service)" = activating'
+root "puni-guard stage $starting >/dev/null && printf 'table inet puni-guard-test {\n}\n' >/var/lib/puni/guard/stage/$starting/etc/puni/nftables.d/90-guard-test.nft"
+root "puni-guard change $starting 300 --path='login ops' --hold=puni-starting.service" >/dev/null
+check 'the change saved it running' root "grep -Eqx 'puni-starting.service active [a-z]+ held' /var/lib/puni/guard/saved/$starting/units"
+check 'the revert ends reverted' root "puni-guard revert $starting 2>/dev/null | tail -1 | grep -qx 'reverted $starting'"
+check 'it still runs' root 'test "$(systemctl show -p ActiveState --value puni-starting.service)" = activating'
+root 'systemctl stop puni-starting.service; rm -f /etc/systemd/system/puni-starting.service; systemctl daemon-reload'
 
 echo 'a revert stops a held service whose file went while it ran'
 gone=cases-gone-$(date +%s)

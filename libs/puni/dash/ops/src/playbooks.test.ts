@@ -34,12 +34,16 @@ function outsideGuard(path: string, text: string): string[] {
       const args = task.get('args');
       const extra = isMap(args) ? args : undefined;
       for (const pair of task.items) {
-        const module = pair.value;
-        if (!isMap(module) || (isScalar(pair.key) && pair.key.value === 'args')) continue;
-        const name = module.has('name') ? module.get('name', true) : extra?.get('name', true);
+        if (isScalar(pair.key) && pair.key.value === 'args') continue;
+        // A module with nothing under it, its arguments all in `args`, is an empty mapping.
+        const empty = pair.value === null || (isScalar(pair.value) && pair.value.value === null);
+        const module = isMap(pair.value) ? pair.value : undefined;
+        if (module === undefined && !empty) continue;
+        const name =
+          module?.has('name') === true ? module.get('name', true) : extra?.get('name', true);
         if (!isScalar(name) || !service.test(String(name.value))) continue;
         const sets = ['state', 'enabled', 'masked'].some(
-          (key) => module.has(key) || extra?.has(key) === true,
+          (key) => module?.has(key) === true || extra?.has(key) === true,
         );
         if (sets && name.range !== undefined && name.range !== null) {
           setters.add(counter.linePos(name.range[0]).line - 1);
@@ -130,6 +134,13 @@ describe('[p20] the playbooks', () => {
         '- name: A task\n  ansible.builtin.systemd_service:\n    name: chrony\n    state: restarted\n  args:\n    name: sshd\n',
       ),
     ).toEqual([]);
+    // A module with nothing under it takes all its arguments from `args`.
+    expect(
+      outsideGuard(
+        'r.yml',
+        '- name: A task\n  ansible.builtin.systemd_service:\n  args:\n    name: sshd\n    state: restarted\n',
+      ),
+    ).toEqual(['r.yml:4: name: sshd']);
   });
 
   test('no apt task refreshes its package lists in a preview, which would change the node', () => {
@@ -173,6 +184,35 @@ describe('[p20] the playbooks', () => {
     );
     expect(rendered).not.toContain('{%');
     expect(parse(rendered)).toEqual({ apiKey: { mode: 'strict', keys: [] } });
+  });
+
+  // Handlers run even after a play failed (force_handlers), so a forced restart of a held service
+  // could start it again behind the firewall a revert put back.
+  test("each handler that restarts a held service runs guard's check first", () => {
+    interface Handler {
+      readonly name?: string;
+      readonly listen?: string;
+      readonly 'ansible.builtin.include_tasks'?: string;
+    }
+    for (const role of [
+      'otel_collector',
+      'gateway_collectors',
+      'agentgateway',
+      'caddy',
+      'k3s_server',
+    ]) {
+      const handlers = parse(
+        readFileSync(join(playbooks, '..', 'roles', role, 'handlers', 'main.yml'), 'utf8'),
+      ) as Handler[];
+      const restart = handlers.findIndex((handler) => handler.name?.startsWith('Restart') === true);
+      const check = handlers.findIndex(
+        (handler) =>
+          handler['ansible.builtin.include_tasks'] ===
+            '{{ role_path }}/../guard/tasks/applying.yml' &&
+          handler.listen === handlers[restart]?.name,
+      );
+      expect([role, restart >= 0 && check >= 0 && check < restart]).toEqual([role, true]);
+    }
   });
 
   describe('the agentproxy play', () => {

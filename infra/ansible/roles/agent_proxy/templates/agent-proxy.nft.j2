@@ -24,6 +24,8 @@ table inet puni-agent-proxy {
     meta skuid "clawpatrol" jump clawpatrol
     # Root keeps it: root can change these rules anyway, and the apply checks Caddy listens there.
     ip{{ '6' if ':' in agent_proxy_private_address else '' }} daddr {{ agent_proxy_private_address }} tcp dport 443 meta skuid != 0 reject with tcp reset
+    # And UDP, where Caddy would serve HTTP/3, whatever its settings say.
+    ip{{ '6' if ':' in agent_proxy_private_address else '' }} daddr {{ agent_proxy_private_address }} udp dport 443 meta skuid != 0 reject
     # agentgateway itself, on loopback, is Caddy's alone: every other way to it skips Clawpatrol.
     oif "lo" tcp dport {{ agent_proxy_model_gateway_port }} meta skuid != { 0, "caddy" } reject with tcp reset
     # Its admin, stats and readiness ports ask no key: root's alone.
