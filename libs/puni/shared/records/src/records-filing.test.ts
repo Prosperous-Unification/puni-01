@@ -592,7 +592,16 @@ describe('records from rules version 7', () => {
     '[p20] a record of kind %s is filed in its first status, and in another one its kind has',
     (kind) => {
       const { host, file } = open({}, { now });
-      const at = { ...stamped, kind, rules: Math.max(stamped.rules, kindRulesVersion(kind)) };
+      const at = {
+        ...stamped,
+        kind,
+        rules: Math.max(stamped.rules, kindRulesVersion(kind)),
+        ...(kind === 'idea'
+          ? {
+              body: '# First note\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\nThree.\n',
+            }
+          : {}),
+      };
       const first = file(at);
       expect(first).toBe(
         `${recordDirectories[kind]}/${firstStatuses[kind]}/2031-04-05-run-k3s-first-steps.md`,
@@ -614,7 +623,7 @@ describe('records from rules version 7', () => {
       (caught) =>
         caught instanceof PuniRecordKindUnpinned &&
         caught.message ===
-          `idea records are filed from rules version ${String(ideaRulesVersion)}, and puni.json pins ${String(ideaRulesVersion - 1)}; fix: raise rules-version in puni.json to ${String(ideaRulesVersion)} or later, then rerun`,
+          `idea records are filed from rules version ${String(ideaRulesVersion)}, and puni.json pins ${String(ideaRulesVersion - 1)}; fix: run puni burokrat repo upgrade, then rerun`,
     );
     expect([...host.nodes.keys()].some((path) => path.includes('nav/ideas'))).toBe(false);
   });

@@ -86,6 +86,7 @@ export {
   recordDirectories,
   recordKinds,
   kindRulesVersion,
+  recordKindsAt,
   ideaRulesVersion,
   ideaSections,
   recordNamePattern,

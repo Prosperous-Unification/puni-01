@@ -31,7 +31,10 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
     runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
     records = join(dirname(state), 'demo-records');
     mkdirSync(records);
-    writeFileSync(join(records, 'AGENTS.md'), '---\npuni-doc-type: agents\n---\n\n# records\n');
+    writeFileSync(
+      join(records, 'AGENTS.md'),
+      '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
+    );
     symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
     runGit(records, ['init', '-q']);
     writeFileSync(join(state, 'body.md'), '# First plan\n\nStart with one node.\n');
@@ -96,7 +99,7 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
     );
     expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 18 rules, no findings.\n',
+      stdout: 'ok: system-records, 19 rules, no findings.\n',
       stderr: '',
     });
     const again = runPuni(add, state);
@@ -131,7 +134,7 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
     expect(/^created-.*$/gmu.exec(moved)).toEqual(/^created-.*$/gmu.exec(draft));
     expect(moved.split('---\n').slice(2)).toEqual(draft.split('---\n').slice(2));
     expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state).stdout).toBe(
-      'ok: system-records, 18 rules, no findings.\n',
+      'ok: system-records, 19 rules, no findings.\n',
     );
     const again = move(`nav/plans/020-confirmed/${base}`, '020-confirmed');
     expect([again.code, again.stderr]).toEqual([

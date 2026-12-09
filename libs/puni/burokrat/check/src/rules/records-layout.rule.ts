@@ -6,7 +6,6 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import {
   groupDirectories,
-  ideaRulesVersion,
   isRecordStatus,
   recordNameOf,
   recordDirectories,
@@ -25,18 +24,10 @@ function judgeRecordsLayout({ files, registry }: PuniRuleReading): readonly Puni
   return [...judgeLayout(entries, registry.rulesVersion), ...judgeRepeated(entries)];
 }
 
+/** Judges at the pin, so `nav/ideas` is a kind directory only from the rules version ideas arrive at. */
 export const judgeSettingsLayout: PuniRepositoryRule = {
   id: 'records.layout',
   since: planningSettingsRulesVersion,
-  until: ideaRulesVersion,
-  remedy: layoutRemedy,
-  judge: judgeRecordsLayout,
-};
-
-/** From {@link ideaRulesVersion} `nav/` also holds `ideas/`. */
-export const judgeIdeasLayout: PuniRepositoryRule = {
-  id: 'records.layout',
-  since: ideaRulesVersion,
   remedy: layoutRemedy,
   judge: judgeRecordsLayout,
 };

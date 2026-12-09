@@ -73,7 +73,11 @@ export function buildPairTemplate(
   for (const root of [state, records]) plain(parent, 'init', '-q', '-b', 'trunk', root);
   writeRepositoryFile(state, 'puni.json', registry);
   writeRepositoryFile(state, 'README.md', 'Read me.\n');
-  writeRepositoryFile(records, 'AGENTS.md', '---\npuni-doc-type: agents\n---\n\n# records\n');
+  writeRepositoryFile(
+    records,
+    'AGENTS.md',
+    '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
+  );
   symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
   writeProject(state, 'apps/one', 'one', { readWhen: 'changing one', readFirst: 'src/index.ts' });
   for (const seed of ['planA', 'planB'] as const) {

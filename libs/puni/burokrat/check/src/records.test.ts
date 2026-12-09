@@ -1,8 +1,8 @@
-import { judgeIdeasLayout, judgeSettingsLayout } from './rules/records-layout.rule';
-import { judgeIdeaRecords } from './rules/ideas.rule';
+import { judgeSettingsLayout } from './rules/records-layout.rule';
+import { judgeIdeaRecords, requireAgentsKinds } from './rules/ideas.rule';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PuniCheckoutUnlistable, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
@@ -80,7 +80,7 @@ const earlierRules = recordsRules.flatMap(({ rule }) =>
 const latestRules = recordsRules.map(({ rule }) => rule);
 
 const newerRecords =
-  'newer: puni.json pins rules version 1; later rules versions add or change: docs.type, records.build-report, records.data, records.front-matter, records.idea, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
+  'newer: puni.json pins rules version 1; later rules versions add or change: docs.type, records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
 let host: PuniTestCheckHost;
@@ -127,6 +127,25 @@ describe('[p20] records.idea', () => {
     expect(judge(judgeIdeaRecords)).toEqual([]);
   });
 
+  test('a records AGENTS.md that does not name ideas/ is a finding from the rules version ideas arrive at', () => {
+    expect(judge(requireAgentsKinds)).toEqual([
+      {
+        rule: 'records.agents-kinds',
+        path: 'AGENTS.md',
+        message: 'does not name `ideas/`, a kind directory of records',
+      },
+    ]);
+    writeRepositoryFile(
+      root,
+      'AGENTS.md',
+      `${readFileSync(join(root, 'AGENTS.md'), 'utf8')}\n\`ideas/\`\n`,
+    );
+    expect(judge(requireAgentsKinds)).toEqual([]);
+    pinFixtureRulesVersion(stateRoot(), ideaRulesVersion - 1);
+    writeRepositoryFile(root, 'AGENTS.md', '# records\n');
+    expect(judge(requireAgentsKinds)).toEqual([]);
+  });
+
   test('an idea that does not say why not now or when it is a go is a finding for each', () => {
     writeRecord(
       root,
@@ -159,6 +178,7 @@ describe('[p10] the fixture records repository passes every records rule of reco
 
   test('a record in every kind directory passes', () => {
     pinFixtureRulesVersion(stateRoot(), ideaRulesVersion);
+    appendFileSync(join(root, 'AGENTS.md'), '\nIdeas lie in `ideas/`.\n');
     for (const kind of recordKinds) {
       const path = `${statusDirectory(kind, firstStatuses[kind])}/2031-04-07-one-${kind}.md`;
       const body = isReviewRecordKind(kind)
@@ -631,9 +651,9 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
     },
   ],
   [
-    judgeIdeasLayout,
+    requireAgentsKinds,
     () => {
-      writeRepositoryFile(root, 'nav/ideas/2031-04-07-loose.md', 'x');
+      pinFixtureRulesVersion(stateRoot(), ideaRulesVersion);
     },
   ],
   [

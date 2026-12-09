@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import {
+  checkoutModule,
+  firstStatuses,
+  formatRegistry,
+  ideaSections,
+  recordDirectories,
+} from '@puni-monorepo/shared-checkout';
+import planSkill from './bundled/puni-plan/SKILL.md' with { type: 'text' };
 import {
   closeAfterEach,
   runTestCliCommand,
@@ -133,5 +140,13 @@ describe('[p20] skills install', () => {
     expect((await records.run()).stderr).toContain('system-state');
     expect(records.get(findings)).toBeUndefined();
     expect((await open().run(undefined, '/outside')).stderr).toContain('puni.json');
+  });
+});
+
+describe('[p20] the puni-plan skill on ideas', () => {
+  test('names every idea section, the ideas directory and the command that files one', () => {
+    for (const section of ideaSections) expect(planSkill).toContain(`\`## ${section}\``);
+    expect(planSkill).toContain(`\`${recordDirectories.idea}/${firstStatuses.idea}/\``);
+    expect(planSkill).toContain('`puni navigator idea add ');
   });
 });
