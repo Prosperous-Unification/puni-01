@@ -13,6 +13,7 @@ export {
 export {
   isUndone,
   needsOwner,
+  pointOptionsProblem,
   pointStatusNames,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
@@ -82,3 +83,4 @@ export {
   relationProblems,
   relationsOf,
 } from './relations';
+export { recordedPointScoreProblem } from './scoring';

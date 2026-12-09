@@ -38,6 +38,7 @@ import {
 import { isReviewRecordKind } from './review-markdown';
 import { slugifyTitle } from './record-text';
 import { recordsModule } from './module';
+import endedPlan from './filed-data/plan-7.json' with { type: 'json' };
 
 const track = closeAfterEach();
 
@@ -697,6 +698,27 @@ describe('records from rules version 7', () => {
         .replace('updated-at: 2031-04-05T10:11:12Z', 'updated-at: 2031-04-06T01:02:03Z')
         .replace(`status-changed-by: ${author}`, `status-changed-by: ${other}`)
         .replace(`updated-by: ${author}`, `updated-by: ${other}`),
+    );
+  });
+
+  test('[p20] a structured draft cannot be confirmed, and can be dropped', () => {
+    const { host, file, changeStatus } = open({}, { now });
+    const work = { ...endedPlan };
+    Reflect.deleteProperty(work, 'run');
+    Reflect.deleteProperty(work, 'acceptance');
+    const held = { ...work, outcome: 'draft', points: [], rounds: [], reviews: [] };
+    const body = ['```json puni-data', JSON.stringify(held), '```'].join('\n');
+    const path = file({ ...stamped, body });
+    const before = textAt(host, '/r/' + path);
+    throws(
+      () => changeStatus({ record: path, status: '020-confirmed', author: other }),
+      (caught) =>
+        caught instanceof PuniRecordStatusRefused &&
+        caught.message.includes('needs an accepted plan before moving to 020-confirmed'),
+    );
+    expect(textAt(host, '/r/' + path)).toBe(before);
+    expect(changeStatus({ record: path, status: '040-completed', author: other }).previous).toBe(
+      '010-draft',
     );
   });
 

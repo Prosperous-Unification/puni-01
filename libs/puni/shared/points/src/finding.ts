@@ -1,12 +1,17 @@
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
-import { needsEvidence, type PuniWorkflowPoint, type PuniWorkflowPointCandidate } from './point';
+import {
+  needsEvidence,
+  pointOptionsProblem,
+  type PuniWorkflowPoint,
+  type PuniWorkflowPointCandidate,
+} from './point';
 import type { mergeReplySchema } from './replies';
 
 function candidateProblem(
   candidate: PuniWorkflowPointCandidate,
   criteria: readonly string[],
 ): string | undefined {
-  const { kind, title, options } = candidate;
+  const { kind, title } = candidate;
   if (title.trim() === '') return 'a candidate has a blank title';
   if (new Set(candidate.criteria).size !== candidate.criteria.length) {
     return `"${title}" repeats a criterion`;
@@ -20,11 +25,8 @@ function candidateProblem(
   if (needsEvidence[kind] && candidate.evidence.length === 0) {
     return `"${title}" is of the kind ${kind} and cites no evidence`;
   }
-  if (options.length < 2 || options.length > 5) return `"${title}" needs 2 to 5 options`;
-  if (new Set(options.map(({ id }) => id)).size !== options.length) {
-    return `"${title}" repeats an option id`;
-  }
-  return undefined;
+  const problem = pointOptionsProblem(candidate);
+  return problem === undefined ? undefined : `"${title}" ${problem}`;
 }
 
 export function judgeCandidates(

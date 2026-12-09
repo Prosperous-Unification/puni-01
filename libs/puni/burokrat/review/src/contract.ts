@@ -1,4 +1,5 @@
 import type { PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import type {
   PuniCheckoutFilesResource,
   PuniRepositoryRegistryResource,
@@ -116,7 +117,11 @@ type PuniReviewSubmitInput =
   | { readonly state: string; readonly response: unknown };
 type PuniReviewFileInput = Omit<PuniReviewFileRequest, 'kind'> & {
   readonly completed?:
-    | { readonly runs: readonly number[]; readonly findings: PuniReviewRecord['findings'] }
+    | {
+        readonly runs: readonly number[];
+        readonly findings: PuniReviewRecord['findings'];
+        readonly points?: readonly PuniWorkflowPoint[] | undefined;
+      }
     | undefined;
 };
 export interface PuniFiledReview {

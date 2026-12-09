@@ -4,6 +4,7 @@ import { percentOfTenths, percentText, roundedPercent } from '@puni-monorepo/sha
 import { parseReviewRecord, type PuniReviewRecord, type PuniReviewScale } from './review-record';
 import { PuniReviewRecordInvalid } from './failures';
 import { describeCause } from '@puni-monorepo/shared-failures';
+import { beforeRecordPoints } from './record-points';
 
 function bullet(label: string, value: string): string {
   return `- ${label}: ${JSON.stringify(value).slice(1, -1)}`;
@@ -303,7 +304,7 @@ export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'a
  * reads with them as percentages: an impact `n` as `n × 10`, a confidence as the nearest percentage.
  */
 function readReviewBody(body: string): PuniReviewRecord {
-  return parseBody(body.replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
+  return parseBody(beforeRecordPoints(body).replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
 }
 
 export interface PuniFiledReviewRecord {

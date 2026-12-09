@@ -274,6 +274,7 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
       }),
       catalogGraphWorkflow(graphEngine, reviewWorkflow, {
         ...puni,
+        checkoutFiles: container.resolve('checkoutFiles'),
         checkoutRegistry: container.resolve('checkoutRegistry'),
         fileSystem: container.resolve('fileSystem'),
         reviewTemplates: container.resolve('reviewTemplates'),

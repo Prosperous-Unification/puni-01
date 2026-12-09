@@ -13,10 +13,13 @@ import {
 import { type PuniFindingsSdk, findingsOf } from './findings';
 import {
   type PuniStressSdk,
+  type PuniStressSubject,
   recordedSubject,
+  readStressRecord,
   type PuniRepositoryPlace,
   repositoryPlaces,
   stressBody,
+  stressVerificationTasks,
 } from './stress';
 import {
   createFindingTasks,
@@ -37,7 +40,7 @@ import {
   createRecordTask,
   recordValuesOf,
 } from './record-task';
-import { lastValueChannel } from './closing';
+import { lastValueChannel, requireKept } from './closing';
 import { PuniWorkflowInputInvalid, PuniReviewRefused, PuniReviewRunsExceeded } from './failures';
 
 /** `check` runs each time the node runs: before each paid agent round, each judged reply and each settling. */
@@ -99,7 +102,7 @@ const ReviewState = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
   ...recordChannels,
-  subject: lastValueChannel<string>(),
+  subject: lastValueChannel<PuniStressSubject>(),
   review: lastValueChannel<{
     readonly criteria?: readonly PuniWorkflowPointCriterion[];
     readonly maxRuns?: number;
@@ -195,7 +198,7 @@ function stressSubject(
   subject: string,
   env: PuniServiceCallEnv,
   { save }: { readonly save: boolean },
-): string {
+): PuniStressSubject {
   const places = repositoryPlaces(puni.checkoutRegistry, env);
   const exists = (path: string) => puni.fileSystem.exists(path);
   const code = codeIn(subject, places, exists);
@@ -206,10 +209,14 @@ function stressSubject(
       },
     });
   }
-  if (!save) return subject;
   const recorded = recordedSubject(subject, places, exists);
-  if ('problem' in recorded) throw new PuniReviewRefused({ details: { reason: recorded.problem } });
-  return recorded.text;
+  if ('problem' in recorded) {
+    if (!save) return subject;
+    throw new PuniReviewRefused({ details: { reason: recorded.problem } });
+  }
+  return (
+    readStressRecord(recorded.text, places, puni.checkoutFiles) ?? (save ? recorded.text : subject)
+  );
 }
 
 export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
@@ -218,7 +225,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
     'Review a subject against a template or criteria with fresh agents, and file or show the ranked points.',
   inputs: {
     subject: {
-      description: 'What is reviewed: paths, commits, a record or a goal.',
+      description:
+        'What is reviewed: paths, commits, a record or a goal. For stress, use records: <path> to load a record body.',
       optional: true,
     },
     template: {
@@ -258,6 +266,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       none: 'conclude',
       settings: ({ puniInputs }) => settleSettingsOf(puniInputs),
     });
+    const verification = stressVerificationTasks<Shape>(({ review }) => review?.criteria ?? []);
+    const finish = ({ puniInputs }: Shape) => (saves(puniInputs) ? 'file' : END);
     /** So no round is paid for on a tree that changed since the review started. */
     const unchanged = async ({ puniInputs }: Shape, env: PuniServiceCallEnv) => {
       if (isStress(puniInputs)) return;
@@ -332,19 +342,30 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
                   input: {
                     state: state.puniInputs['journal'] ?? '',
                     ...values,
-                    completed: { runs: state.added, findings: findingsOf(state.points) },
+                    completed: {
+                      runs: state.added,
+                      findings: findingsOf(state.points),
+                      points: state.points,
+                    },
                   },
                   env,
                 }),
               );
             }
-            const body = stressBody(values.title, state.subject ?? '', state.report ?? '');
+            const body = stressBody(
+              values.title,
+              requireKept(state.subject, 'research subject'),
+              requireKept(state.report, 'research report draft'),
+              state.points,
+            );
             return fileOrAsk(() =>
               puni.navigator.research.add({ input: { ...values, body }, env }),
             );
           },
         }),
       )
+      .addNode(...verification.verify)
+      .addNode(...verification.verified)
       .addNode(...createRecordTask<Shape>())
       .addNode(...createCheckTask<Shape>(puni))
       .addEdge(START, 'start')
@@ -353,10 +374,16 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
         'resolve',
         'conclude',
       ])
-      .addConditionalEdges('conclude', ({ puniInputs }) => (saves(puniInputs) ? 'file' : END), [
-        'file',
-        END,
-      ])
+      .addConditionalEdges(
+        'conclude',
+        (state) =>
+          isStress(state.puniInputs) &&
+          state.points.some(({ resolution }) => resolution?.effect === 'change')
+            ? 'verify'
+            : finish(state),
+        ['verify', 'file', END],
+      )
+      .addConditionalEdges('verified', finish, ['file', END])
       .addConditionalEdges('file', ({ filed }) => (filed === undefined ? 'record' : 'check'), [
         'record',
         'check',

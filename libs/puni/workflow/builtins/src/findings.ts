@@ -24,6 +24,7 @@ export interface PuniReviewFinding {
   readonly confidence?: PuniPercent;
 }
 
+/** Burokrat services that run a review and file its findings with the scored points. */
 export interface PuniFindingsSdk extends PuniRecordsCheckSdk {
   readonly burokrat: PuniRecordsCheckSdk['burokrat'] & {
     readonly review: {
@@ -41,6 +42,7 @@ export interface PuniFindingsSdk extends PuniRecordsCheckSdk {
           readonly completed: {
             readonly runs: readonly number[];
             readonly findings: readonly PuniReviewFinding[];
+            readonly points: readonly PuniWorkflowPoint[];
           };
         },
         { readonly path: string; readonly findings: readonly unknown[] }

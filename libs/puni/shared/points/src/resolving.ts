@@ -37,8 +37,8 @@ export function scoredPoints(
     value: points.map((point, index) => {
       const score = judged.value[index];
       if (score === undefined) return point;
-      const { impact, rationale, forecast, recommended, confidence } = score;
-      return { ...point, impact, rationale, forecast, recommended, confidence };
+      const { impact, rationale, forecast, other, recommended, confidence } = score;
+      return { ...point, impact, rationale, forecast, other, recommended, confidence };
     }),
   };
 }

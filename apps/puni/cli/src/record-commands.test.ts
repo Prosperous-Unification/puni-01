@@ -76,7 +76,7 @@ describe.each([
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 19 rules, no findings.\n',
+      stdout: 'ok: system-records, 20 rules, no findings.\n',
       stderr: '',
     });
     expect(await runPuni(add, state)).toEqual({
@@ -134,15 +134,21 @@ describe('[p20] navigator idea add in process, demo beside demo-records', () => 
     ).toEqual({ code: 0, stdout: `${path}\n`, stderr: '' });
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 19 rules, no findings.\n',
+      stdout: 'ok: system-records, 20 rules, no findings.\n',
       stderr: '',
     });
   });
 });
 
 describe('[p20] navigator plan add --supersedes in process, demo beside demo-records', () => {
-  test('a second plan supersedes the first, check --repo system-records passes, a third is refused, and two merge', async () => {
+  test('at rules version 14 a second prose plan supersedes the first, a third is refused, and two merge', async () => {
     const state = makeStateRepository(scratchDirectories);
+    const pin = join(state, 'puni.json');
+    const pinned = readFileSync(pin, 'utf8').replace(
+      '"rules-version":' + String(latestRulesVersion),
+      '"rules-version":14',
+    );
+    writeFileSync(pin, pinned);
     runGit(state, ['add', '-A']);
     runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
     const records = join(dirname(state), 'demo-records');
@@ -176,7 +182,8 @@ describe('[p20] navigator plan add --supersedes in process, demo beside demo-rec
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 19 rules, no findings.\n',
+      stdout:
+        'ok: system-records, 19 rules, no findings.\nnewer: puni.json pins rules version 14; later rules versions add or change: records.plan, records.points; run puni burokrat repo upgrade\n',
       stderr: '',
     });
     const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];
@@ -200,12 +207,7 @@ describe('[p20] navigator plan add --supersedes in process, demo beside demo-rec
     const merge = add('Merged note', `${third},nav/plans/${today}-fourth-note.md`);
     const fourth = ['navigator', 'plan', 'add', '--title', 'Fourth note', ...options.slice(2)];
     expect((await runPuni(fourth, state)).code).toBe(0);
-    const pin = join(state, 'puni.json');
-    const pinned = readFileSync(pin, 'utf8');
-    writeFileSync(
-      pin,
-      pinned.replace(`"rules-version":${String(latestRulesVersion)}`, '"rules-version":5'),
-    );
+    writeFileSync(pin, pinned.replace('"rules-version":14', '"rules-version":5'));
     const refused = await runPuni(merge, state);
     expect(refused.code).toBe(2);
     expect(refused.stderr).toEndWith('puni.json pins 5\n');

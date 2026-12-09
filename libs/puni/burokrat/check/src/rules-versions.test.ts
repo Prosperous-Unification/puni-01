@@ -414,7 +414,7 @@ describe('[p10] the production rules', () => {
     expect(latestRulesVersion).toBe(latestRulesVersionOf(listEveryRule(checkRules)));
   });
 
-  test('the idea records of rules version 14 are the latest rules version', () => {
-    expect(latestRulesVersion).toBe(14);
+  test('scored record points of rules version 15 are the latest rules version', () => {
+    expect(latestRulesVersion).toBe(15);
   });
 });

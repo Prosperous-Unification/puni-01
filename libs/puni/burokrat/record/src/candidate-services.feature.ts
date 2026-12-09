@@ -2,6 +2,7 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import {
   type PuniCheckoutFiles,
   explainDefect,
+  isRecord,
   parseFrontMatter,
   PuniRulesPinAhead,
 } from '@puni-monorepo/shared-checkout';
@@ -95,6 +96,8 @@ function judgeRequest({
   const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
   if (held.kind === 'none') return refuseCall('the body hides the data block that follows it');
   if (held.kind === 'invalid') return refuseCall(`the ${kind} ${held.problems.join('; ')}`);
+  if (isRecord(held.document) && held.document['outcome'] === 'draft')
+    return refuseCall('the plan is a draft without an ended workflow run');
   if (document.outcome === 'accepted') {
     const problem = judgeForm2Acceptance(document);
     if (problem !== undefined) refuseCall(`the plan is not accepted by what it holds: ${problem}`);

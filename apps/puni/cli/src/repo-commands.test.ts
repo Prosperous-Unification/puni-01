@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { ideaRulesVersion, readRulesSection } from '@puni-monorepo/shared-checkout';
+import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import {
   removeScratchDirectoriesAfterEach,
   runGit,
@@ -81,7 +82,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     });
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 19 rules, no findings.\n',
+      stdout: 'ok: system-records, 20 rules, no findings.\n',
       stderr: '',
     });
   });
@@ -114,7 +115,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
   });
 
-  test('[p20] a pair at 13 upgrades to 14, and the records AGENTS.md comes to name ideas/', async () => {
+  test('[p20] a pair at 13 upgrades to the latest rules and adds ideas/ to the records AGENTS.md', async () => {
     await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
@@ -141,7 +142,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     );
   });
 
-  test('[p30] a pair at 5 upgrades to the latest rules version once a supersession across kinds, which 5 accepts, is undone and its records have statuses', async () => {
+  test('[p30] a pair at 5 upgrades after the broken supersession, missing statuses, and missing form-2 data are fixed', async () => {
     await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
@@ -167,7 +168,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(await runPuni(checkRecords, state)).toEqual({
       code: 0,
       stdout:
-        'ok: system-records, 11 rules, no findings.\nnewer: puni.json pins rules version 5; later rules versions add or change: records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n',
+        'ok: system-records, 11 rules, no findings.\nnewer: puni.json pins rules version 5; later rules versions add or change: records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.layout, records.plan, records.points, records.supersession; run puni burokrat repo upgrade\n',
       stderr: '',
     });
     const refused = await runPuni(['burokrat', 'repo', 'upgrade'], state);
@@ -181,12 +182,31 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(readFileSync(pin, 'utf8')).toBe(pinned);
     rmSync(join(records, plan));
     rmSync(join(records, research));
-    for (const path of [
-      'nav/plans/020-confirmed/2031-04-06-new.md',
-      'nav/research/040-completed/2031-04-05-old.md',
-    ]) {
-      writeRepositoryFile(records, path, stampedRecord(path));
-    }
+    const draft = 'nav/plans/010-draft/2031-04-06-new.md';
+    const completedResearch = 'nav/research/040-completed/2031-04-05-old.md';
+    writeRepositoryFile(records, draft, stampedRecord(draft));
+    writeRepositoryFile(records, completedResearch, stampedRecord(completedResearch));
+    const missingPlan = await runPuni(['burokrat', 'repo', 'upgrade'], state);
+    expect(missingPlan.code).toBe(1);
+    expect(missingPlan.stdout).toContain('records.plan ' + draft + ': has no form-2 plan data;');
+    expect(readFileSync(pin, 'utf8')).toBe(pinned);
+
+    const at = '2031-04-06T10:00:00Z';
+    const document = {
+      schema: 'puni.plan/7',
+      revision: 1,
+      run: {
+        ...{ id: 'run-one', workflow: 'plan', definitionDigest: 'd'.repeat(64) },
+        ...{ startedAt: at, endedAt: at },
+      },
+      ...{ replaces: [], reshaped: false, size: 'normal', settings: {} },
+      ...{ rounds: [], reviews: [], points: [], confidence: 100 },
+      calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+      outcome: 'abandoned',
+      reason: 'Work stopped before a draft was made.',
+    } satisfies PuniPlanForm2;
+    const fence = ['```json puni-data', JSON.stringify(document), '```'].join('\n');
+    writeRepositoryFile(records, draft, stampedRecord(draft) + '\n' + fence + '\n');
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
       stdout: `upgraded: rules version 5 -> ${String(latestRulesVersion)}\n`,
@@ -195,7 +215,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toBe(agents);
     expect(await runPuni(checkRecords, state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 19 rules, no findings.\n',
+      stdout: 'ok: system-records, 20 rules, no findings.\n',
       stderr: '',
     });
   });

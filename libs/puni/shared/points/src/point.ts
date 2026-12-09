@@ -26,6 +26,17 @@ export interface PuniWorkflowPointCandidate {
   readonly options: readonly PuniWorkflowPointOption[];
 }
 
+export function pointOptionsProblem({
+  kind,
+  options,
+}: Pick<PuniWorkflowPointCandidate, 'kind' | 'options'>): string | undefined {
+  const minimum = kind === 'question' ? 0 : 2;
+  if (options.length < minimum || options.length > 5)
+    return minimum === 0 ? 'can name at most 5 options' : 'needs 2 to 5 options';
+  if (new Set(options.map(({ id }) => id)).size !== options.length) return 'repeats an option id';
+  return undefined;
+}
+
 /** `delegate` is the run's agents deciding for an owner who delegated, until the owner's acceptance ratifies it. */
 export interface PuniWorkflowPointResolution {
   readonly outcome: 'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted';
@@ -60,7 +71,10 @@ export const pointStatusNames = [
 
 export type PuniWorkflowPointStatus = (typeof pointStatusNames)[number];
 
-/** `status` is kept so a reader need not derive it, and is checked against {@link statusOf} wherever it is kept. */
+/**
+ * A point carries the weight for another answer when scored. Its stored status is checked
+ * against {@link statusOf}.
+ */
 export interface PuniWorkflowPoint extends PuniWorkflowPointCandidate {
   readonly id: string;
   readonly status?: PuniWorkflowPointStatus | undefined;
@@ -71,6 +85,7 @@ export interface PuniWorkflowPoint extends PuniWorkflowPointCandidate {
   readonly rationale?: string | undefined;
   readonly forecast?:
     readonly { readonly option: string; readonly chance: PuniPercent }[] | undefined;
+  readonly other?: PuniPercent | undefined;
   readonly recommended?: string | undefined;
   readonly confidence?: PuniPercent | undefined;
   readonly resolution?: PuniWorkflowPointResolution | undefined;
