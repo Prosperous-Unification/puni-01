@@ -30,6 +30,7 @@ import {
   researchCommandBindings,
   type PuniResearchCommandSignatures,
 } from '@puni-monorepo/navigator-research';
+import { ideaCommandBindings, type PuniIdeaCommandSignatures } from '@puni-monorepo/navigator-idea';
 import { opsCommandBindings, type PuniOpsCommandSignatures } from '@puni-monorepo/dash-ops';
 import { dashRunCommandBindings, type PuniDashRunCommandSignatures } from '@puni-monorepo/dash-run';
 import {
@@ -81,6 +82,7 @@ export const failureExitCodes: PuniFailureExitCodes = {
 
 export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniResearchCommandSignatures &
+  PuniIdeaCommandSignatures &
   PuniOpsCommandSignatures &
   PuniDashRunCommandSignatures &
   PuniResourcesCommandSignatures &
@@ -99,6 +101,7 @@ type PuniCommandPath = keyof PuniAllCommandSignatures;
 export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatures> = {
   ...planCommandBindings,
   ...researchCommandBindings,
+  ...ideaCommandBindings,
   ...opsCommandBindings,
   ...dashRunCommandBindings,
   ...resourcesCommandBindings,

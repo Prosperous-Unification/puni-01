@@ -29,6 +29,7 @@ import { dashRunParser } from '@puni-monorepo/dash-run';
 import { planParser } from '@puni-monorepo/navigator-plan';
 import { navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
+import { ideaParser } from '@puni-monorepo/navigator-idea';
 import {
   exitCodesHelp,
   type PuniCliProgram,
@@ -47,6 +48,9 @@ export const navigatorParser = map(
       }),
       command('research', researchParser, {
         brief: message`File research in the records repository.`,
+      }),
+      command('idea', ideaParser, {
+        brief: message`File ideas kept for later in the records repository.`,
       }),
       command('progress', navigatorProgressParser, {
         brief: message`Admit progress receipts and turn them into WBS commands.`,

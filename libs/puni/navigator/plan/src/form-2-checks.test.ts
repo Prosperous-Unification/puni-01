@@ -74,6 +74,32 @@ describe('[p20] a plan of form 2', () => {
     expect(judgeBuildable(read(document))).toEqual([]);
   });
 
+  test('keeps a resolved question whose only forecast weight was another answer', () => {
+    const held = withPoints([
+      {
+        ...point,
+        kind: 'question',
+        options: [],
+        forecast: [],
+        other: 100,
+        recommended: undefined,
+        confidence: undefined,
+        rationale: 'No answer was known.',
+        resolution: {
+          outcome: 'other',
+          text: 'The owner answered.',
+          effect: 'none',
+          reason: 'So.',
+          by: 'owner',
+        },
+      },
+    ]);
+    expect(codes(held)).toEqual([]);
+    expect(judgeForm2(read(held), Infinity, 'legacy').map(({ code }) => code)).toEqual([
+      'point-without-options',
+    ]);
+  });
+
   test.each<Refused>([
     {
       what: 'a field it does not know',

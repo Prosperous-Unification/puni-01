@@ -15,6 +15,7 @@ export { recordAddCommandBinding, createRecordAddParser } from './record-add.com
 export {
   PuniRecordExists,
   PuniRecordTitleUnsluggable,
+  PuniRecordKindUnpinned,
   PuniRecordValueRefused,
   isRecordRefusal,
   isRecordValuesRefusal,
@@ -59,6 +60,7 @@ export {
   readRecordFields,
   slugifyTitle,
 } from './record-text';
+export { judgeIdeaBody } from './idea-body';
 export {
   describeSchema,
   groupDirectories,
@@ -84,6 +86,11 @@ export {
   type PuniRecordKind,
   recordDirectories,
   recordKinds,
+  kindRulesVersion,
+  recordKindsAt,
+  requireKindAt,
+  ideaRulesVersion,
+  ideaSections,
   recordNamePattern,
   recordsTopLevel,
   requiredKeysAt,
@@ -115,3 +122,4 @@ export type {
   PuniRecordsRepository,
   PuniRunFiling,
 } from './run-candidate';
+export { formatRecordPoints, readRecordPoints } from './record-points';

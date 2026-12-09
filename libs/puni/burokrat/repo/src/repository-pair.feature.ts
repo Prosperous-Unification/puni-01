@@ -7,7 +7,8 @@ import {
   recordStatusRulesVersion,
   recordStatuses,
   recordDirectories,
-  recordKinds,
+  recordKindsAt,
+  ideaSections,
 } from '@puni-monorepo/shared-checkout';
 import type {
   PuniRepoInitInput,
@@ -43,14 +44,18 @@ function nameRemotes(name: string, owner: string) {
 }
 
 function listNavDirectories(rules: number): string {
-  const directories = recordKinds
+  const kinds = recordKindsAt(rules);
+  const directories = kinds
     .map((kind) => recordDirectories[kind])
     .filter((directory) => directory.startsWith('nav/'))
     .map((directory) => `\`${directory.slice('nav/'.length)}/\``)
     .join(', ');
-  if (rules < recordStatusRulesVersion) return directories;
+  const ideas = kinds.includes('idea')
+    ? `. An idea is kept for later, and says\n  ${ideaSections.map((section) => `"${section}"`).join(', ')}`
+    : '';
+  if (rules < recordStatusRulesVersion) return `${directories}${ideas}`;
   const statuses = recordStatuses.map((status) => `\`${status}/\``).join(', ');
-  return `${directories}. A record\n  lies in the directory of its status inside its kind's: ${statuses}`;
+  return `${directories}${ideas}. A record\n  lies in the directory of its status inside its kind's: ${statuses}`;
 }
 
 /** Runs no git and reaches no network; judges both directories before writing anything. */

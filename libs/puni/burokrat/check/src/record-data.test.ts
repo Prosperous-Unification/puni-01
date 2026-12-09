@@ -88,7 +88,7 @@ describe('[p20] records.data', () => {
     const { code, stdout } = await host.runCheck({ repo: 'system-records' }, state);
     expect(stdout).not.toContain(path);
     expect(stdout).toContain(
-      'later rules versions add or change: records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; ',
+      'later rules versions add or change: records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.layout, records.plan, records.points, records.supersession; ',
     );
     expect(code).toBe(0);
   });
@@ -98,8 +98,9 @@ describe('[p20] records.data', () => {
     expect(host.judge(rule, records, state)).toEqual([]);
   });
 
-  test('over the schemas puni knows, older plans need no block', () => {
-    file('Body.');
+  test('a completed legacy plan can omit the data block', () => {
+    const legacy = 'nav/plans/040-completed/2031-04-07-a-legacy-plan.md';
+    writeRecord(records, legacy, { 'puni-doc-type': 'record', ...describeRecord(legacy) }, 'Body.');
     expect(host.judge(judgeRecordData, records, state)).toEqual([]);
   });
 });

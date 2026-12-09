@@ -28,6 +28,7 @@ import {
 import {
   maskPlanNumbers,
   type PuniPlanForm2,
+  type PuniPlanningDocument,
   type PuniPlanForm2Draft,
   type PuniRunFiling,
   type PuniRecordRef,
@@ -256,6 +257,7 @@ export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
     : 'owner-accepts';
 }
 
+/** The ended form-2 document kept by this run. */
 export function documentOf(
   state: PuniPlanRunState,
   at: string,
@@ -263,7 +265,7 @@ export function documentOf(
     | { readonly outcome: 'accepted'; readonly acceptance: PuniStoredAcceptance }
     | { readonly outcome: 'abandoned'; readonly reason: string },
   last: readonly Stamp[],
-): PuniPlanForm2 {
+): PuniPlanningDocument {
   const points = withStatuses(
     state.points,
     end.outcome === 'accepted' ? planRunDraftDigest(state) : undefined,
@@ -291,9 +293,10 @@ export function documentOf(
     : { ...ended, ...end };
 }
 
+/** The record candidate for a workflow that reached an outcome. */
 export function filingOf(
   state: PuniPlanRunState,
-  document: PuniPlanForm2,
+  document: PuniPlanningDocument,
   at: string,
 ): PuniRunFiling {
   const { title, topics, summary } = requireKept(state.proposal, 'draft').record;
@@ -306,9 +309,10 @@ export function filingOf(
   };
 }
 
+/** Checks the draft and its references before the workflow files its outcome. */
 export function judgePlanFiling(
   state: PuniPlanRunState,
-  document: PuniPlanForm2,
+  document: PuniPlanningDocument,
   at: string,
   update: PuniPlanRunUpdate,
   roots: readonly string[],

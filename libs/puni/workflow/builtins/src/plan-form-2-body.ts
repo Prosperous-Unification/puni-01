@@ -121,10 +121,14 @@ function graphSection(
   ];
 }
 
+/** The readable body of a draft or ended plan, including its points and work when present. */
 export function renderPlanForm2(document: PuniPlanForm2): string {
   const { plan, points } = document;
   const reason = 'reason' in document ? `: ${oneLine(document.reason)}` : '.';
-  const opening = `The plan ended \`${document.outcome}\`${reason}`;
+  const opening =
+    document.outcome === 'draft'
+      ? 'The plan is a draft.'
+      : `The plan ended \`${document.outcome}\`${reason}`;
   if (plan === undefined) return `# A plan without a draft\n\n${opening}\n`;
   const { brier, recommended } = document.calibration;
   return `${[

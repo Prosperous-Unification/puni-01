@@ -1,3 +1,4 @@
+import { corj } from './corj';
 import { reportFailure } from './report-failure';
 
 /**
@@ -20,8 +21,12 @@ interface PuniUnexpectedFailureHost {
   /** The value of `PUNI_FAILURE_REPORT`; unset or empty is `auto`. */
   readonly mode: string | undefined;
   readonly stderrIsTerminal: boolean;
+  /** The value of `PUNI_FAILURE_UNREDACTED`: `1` also writes the unredacted report, unset, empty or `0` does not. */
+  readonly unredacted: string | undefined;
   stderr(text: string): void;
   writeReport(reference: string, text: string): PuniWrittenReport;
+  /** Writes the unredacted report beside the redacted one, under the same private permissions. */
+  writeUnredactedReport(reference: string, text: string): PuniWrittenReport;
 }
 
 function isMode(value: string): value is PuniFailureReportMode {
@@ -37,6 +42,38 @@ function readMode(host: PuniUnexpectedFailureHost): PuniFailureReportMode {
     `warning: PUNI_FAILURE_REPORT is ${JSON.stringify(mode)}, none of ${failureReportModes.join(', ')}; reporting as auto\n`,
   );
   return 'auto';
+}
+
+/** An unknown value is warned of and read as off, so a secret is never written by a typo. */
+function readUnredacted(host: PuniUnexpectedFailureHost): boolean {
+  const { unredacted } = host;
+  if (unredacted === undefined || unredacted === '' || unredacted === '0') return false;
+  if (unredacted === '1') return true;
+  host.stderr(
+    `warning: PUNI_FAILURE_UNREDACTED is ${JSON.stringify(unredacted)}, neither 1 nor 0; not writing the unredacted report\n`,
+  );
+  return false;
+}
+
+/**
+ * With `PUNI_FAILURE_UNREDACTED=1`, the failure's corj report without redaction, for debugging a
+ * value redaction hides. It goes only to a private file, never to stderr, records or telemetry,
+ * and one line before the last names it.
+ */
+function writeUnredacted(
+  caught: unknown,
+  command: string,
+  reference: string,
+  host: PuniUnexpectedFailureHost,
+): void {
+  const context = { command, reference };
+  const report = corj.withOptions({ redact: null }).makeReport(caught, { context });
+  const written = host.writeUnredactedReport(reference, `${JSON.stringify(report)}\n`);
+  host.stderr(
+    'path' in written
+      ? `note: unredacted report ${written.path}\n`
+      : `note: unredacted report lost: ${written.lost}\n`,
+  );
 }
 
 /**
@@ -60,6 +97,7 @@ export function reportUnexpectedFailure(
     return;
   }
   const { occurrence_id: reference, diagnostic } = reporting.reports;
+  if (readUnredacted(host)) writeUnredacted(caught, command, reference, host);
   const text = `${JSON.stringify(diagnostic)}\n`;
   const printed =
     mode === 'stderr' || mode === 'both' || (mode === 'auto' && !host.stderrIsTerminal);

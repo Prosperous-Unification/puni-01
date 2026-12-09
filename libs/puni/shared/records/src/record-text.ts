@@ -119,3 +119,9 @@ export function changeFields(text: string, changes: Readonly<Record<string, stri
     })
     .join('');
 }
+
+export function statusIn(text: string, key: 'status' | 'prev-status' = 'status'): string {
+  const frontMatter = parseFrontMatter(text);
+  const fields = 'fields' in frontMatter ? frontMatter.fields : [];
+  return fields.find((field) => field.key === key)?.value ?? '';
+}

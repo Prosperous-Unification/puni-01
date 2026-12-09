@@ -1,4 +1,5 @@
 import { defineException } from 'application-exception';
+import { rulesUpgradeCommand } from '@puni-monorepo/shared-checkout';
 
 export const PuniRecordDirectoryInvalid = defineException({
   tag: 'puni/shared-records/RecordDirectoryInvalid',
@@ -9,6 +10,12 @@ export const PuniRecordValueRefused = defineException({
   tag: 'puni/shared-records/RecordValueRefused',
   message: ({ key, problem, form }: { key: string; problem: string; form: string }) =>
     `${key} ${problem}; expected ${form}`,
+});
+
+export const PuniRecordKindUnpinned = defineException({
+  tag: 'puni/shared-records/RecordKindUnpinned',
+  message: ({ kind, since, pinned }: { kind: string; since: number; pinned: number }) =>
+    `${kind} records are filed from rules version ${String(since)}, and puni.json pins ${String(pinned)}; fix: run ${rulesUpgradeCommand}, then rerun`,
 });
 
 export const PuniRecordTitleUnsluggable = defineException({
@@ -75,6 +82,7 @@ export const PuniRecordFrontMatterUnreadable = defineException({
 export function isRecordRefusal(caught: unknown): caught is Error {
   return (
     caught instanceof PuniRecordValueRefused ||
+    caught instanceof PuniRecordKindUnpinned ||
     caught instanceof PuniRecordBodyRefused ||
     caught instanceof PuniRecordTitleUnsluggable ||
     caught instanceof PuniRecordExists ||

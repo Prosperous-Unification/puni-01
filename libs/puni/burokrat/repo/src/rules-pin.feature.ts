@@ -5,6 +5,7 @@ import {
   type PuniDocTypeName,
   docTypesRulesVersion,
   explainDefect,
+  ideaRulesVersion,
   type PuniRegisteredRepository,
   repinRegistry,
   rulesVersionKey,
@@ -34,6 +35,22 @@ function declareEntryTypes(
     if (next !== files.readText(path)) declared[path] = next;
   }
   return declared;
+}
+
+/**
+ * Names `ideas/` beside `research/` in the records AGENTS.md, where repo init lists the nav/ kinds;
+ * one that lists them otherwise is left to `records.agents-kinds` to name.
+ */
+function nameIdeas(
+  files: PuniCheckoutFiles,
+  texts: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const text = texts['AGENTS.md'] ?? (files.exists('AGENTS.md') ? files.readText('AGENTS.md') : '');
+  if (text.includes('`ideas/`') || !text.includes('`research/`')) return { ...texts };
+  return {
+    ...texts,
+    'AGENTS.md': text.replace('`research/`', '`research/`, `ideas/` (kept for later)'),
+  };
 }
 
 /** Judges every repository as the upgrade would leave it; with findings, writes nothing. */
@@ -78,9 +95,11 @@ export function createRulesPinUpgrade({
     const state = declaring
       ? { ...declareEntryTypes(files, 'system-state', { 'AGENTS.md': agents }) }
       : {};
-    const records = declaring ? openRecords(found) : undefined;
-    const recordsTexts =
-      records === undefined ? {} : declareEntryTypes(records, 'system-records', {});
+    const naming = from < ideaRulesVersion && to >= ideaRulesVersion;
+    const records = declaring || naming ? openRecords(found) : undefined;
+    const declared =
+      records === undefined || !declaring ? {} : declareEntryTypes(records, 'system-records', {});
+    const recordsTexts = records === undefined || !naming ? declared : nameIdeas(records, declared);
     const texts = {
       'system-state': { 'AGENTS.md': agents, ...state },
       'system-records': recordsTexts,

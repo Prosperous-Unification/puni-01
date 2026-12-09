@@ -9,7 +9,8 @@ export interface PuniRecordsRepository {
   readonly destination: string;
 }
 
-export type PuniPlanningDocument = PuniPlanForm2;
+/** A form-2 plan produced when its workflow ends. */
+export type PuniPlanningDocument = Exclude<PuniPlanForm2, { readonly outcome: 'draft' }>;
 
 /** Frozen by the judge of its last reply, before its candidate is made. */
 export interface PuniRunFiling {

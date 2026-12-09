@@ -36,6 +36,7 @@ import {
   listSuperseded,
   type PuniRecordStatusFields,
   statusFieldOrder,
+  statusIn,
   readRecordFields,
   type PuniRecordFields,
   slugifyTitle,
@@ -48,9 +49,10 @@ import {
   recordStatuses,
   statusMovesFrom,
   supersedesListRulesVersion,
+  requireKindAt,
 } from './records-schema';
 import { formatInstant, isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
-import { judgeReviewBody } from './review-markdown';
+import { isStructuredPlanDraft, judgeRecordBody } from './record-body';
 
 function readBody(
   draft: PuniRecordDraft,
@@ -98,12 +100,6 @@ function locateAll(files: PuniCheckoutFiles, path: string): readonly PuniRecordF
       kind: recordPlaceOf(candidate)?.kind ?? 'plan',
       name,
     }));
-}
-
-function statusIn(text: string, key: 'status' | 'prev-status' = 'status'): string {
-  const frontMatter = parseFrontMatter(text);
-  const fields = 'fields' in frontMatter ? frontMatter.fields : [];
-  return fields.find((field) => field.key === key)?.value ?? '';
 }
 
 interface Superseding {
@@ -271,6 +267,7 @@ export function createRecordsCatalog({
     locate,
     readFrontMatter: (files, path) => parseFrontMatter(files.readText(path)),
     file(files: PuniCheckoutFiles, draft) {
+      requireKindAt(draft.kind, draft.rules);
       const title = draft.title.trim();
       const isStamped = hasStatus(draft.rules);
       const now = clock.now();
@@ -331,7 +328,7 @@ export function createRecordsCatalog({
         throw new PuniRecordExists({ details: { path } });
       }
       const body = readBody(draft, title, fileSystem);
-      const problem = judgeReviewBody(draft.kind, body);
+      const problem = judgeRecordBody(draft.kind, body);
       if (problem !== undefined) throw new PuniRecordBodyRefused({ details: { problem } });
       if (!isHalfFiled && files.createFile(path, formatRecord(fields, body)) === 'exists') {
         throw new PuniRecordExists({ details: { path } });
@@ -356,6 +353,12 @@ export function createRecordsCatalog({
       const record = copies.length === 2 ? copies.find((copy) => copy.path !== path) : first;
       const text = record === undefined ? '' : files.readText(record.path);
       const previous = statusIn(text);
+      if (
+        kind === 'plan' &&
+        (status === '020-confirmed' || status === '030-in-progress') &&
+        isStructuredPlanDraft(text)
+      )
+        return refuse('needs an accepted plan before moving to ' + status);
       const remove = (gone: string) => {
         fileSystem.remove(join(files.root, gone));
       };

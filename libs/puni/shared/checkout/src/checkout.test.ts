@@ -217,7 +217,7 @@ describe('[p10] [smoke] checkoutFiles over a memory file system', () => {
       return;
     }
     expect(caught(write)).toMatchObject({
-      message: `${path}: is not AGENTS.md or directly inside a kind directory or that of one of its statuses (nav/plans, nav/research, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive), the only place a system-records checkout writes`,
+      message: `${path}: is not AGENTS.md or directly inside a kind directory or that of one of its statuses (nav/plans, nav/research, nav/ideas, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive), the only place a system-records checkout writes`,
     });
     expect(host.nodes.get(`/r/${path}`)).toBeUndefined();
   });

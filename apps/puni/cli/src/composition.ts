@@ -12,6 +12,7 @@ import { dashRunModule } from '@puni-monorepo/dash-run';
 import { navigatorPlanningModule } from '@puni-monorepo/navigator-planning';
 import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
+import { navigatorIdeaModule } from '@puni-monorepo/navigator-idea';
 import {
   createBuildGit,
   createGitLeafBuilds,
@@ -64,6 +65,7 @@ import { DiBag } from 'di-bag';
 import type { PuniPlanningRunExports } from '@puni-monorepo/navigator-planning';
 import type { PuniPlanExports } from '@puni-monorepo/navigator-plan';
 import type { PuniResearchExports } from '@puni-monorepo/navigator-research';
+import type { PuniIdeaExports } from '@puni-monorepo/navigator-idea';
 import type { PuniOpsExports } from '@puni-monorepo/dash-ops';
 import type { PuniDashRunExports } from '@puni-monorepo/dash-run';
 import type { PuniResourcesExports } from '@puni-monorepo/dash-resources';
@@ -87,6 +89,7 @@ const acpAgents = ['claude', 'codex', 'gemini'];
 type PuniServiceTables = PuniPlanExports &
   PuniPlanningRunExports &
   PuniResearchExports &
+  PuniIdeaExports &
   PuniOpsExports &
   PuniDashRunExports &
   PuniResourcesExports &
@@ -116,6 +119,7 @@ export const puniGraph = DiBag.createBuilder()
     navigatorPlanningModule,
     navigatorPlanModule,
     navigatorResearchModule,
+    navigatorIdeaModule,
     dashOpsModule,
     dashRunModule,
     dashResourcesModule,
@@ -173,6 +177,7 @@ export const puniGraph = DiBag.createBuilder()
       navigatorPlanServices,
       navigatorPlanRunServices,
       navigatorResearchServices,
+      navigatorIdeaServices,
       dashOpsServices,
       dashRunServices,
       dashResourcesServices,
@@ -191,6 +196,7 @@ export const puniGraph = DiBag.createBuilder()
       ...navigatorPlanServices,
       ...navigatorPlanRunServices,
       ...navigatorResearchServices,
+      ...navigatorIdeaServices,
       ...dashOpsServices,
       ...dashRunServices,
       ...dashResourcesServices,
@@ -268,6 +274,7 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
       }),
       catalogGraphWorkflow(graphEngine, reviewWorkflow, {
         ...puni,
+        checkoutFiles: container.resolve('checkoutFiles'),
         checkoutRegistry: container.resolve('checkoutRegistry'),
         fileSystem: container.resolve('fileSystem'),
         reviewTemplates: container.resolve('reviewTemplates'),
