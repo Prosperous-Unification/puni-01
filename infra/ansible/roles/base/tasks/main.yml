@@ -69,24 +69,31 @@
     quiet: true
   loop: '{{ base_ssh_from }}'
 
-# The SSH server tells the session where its connection comes from (SSH_CLIENT). Read as the login
-# user, since sudo drops it; reading facts changes nothing, so a preview reads it too.
-- name: Read where this run's SSH connection comes from
+# The SSH server tells the session its connection's two ends (SSH_CONNECTION: client address and
+# port, server address and port). Read as the login user, since sudo drops it; reading facts
+# changes nothing, so a preview reads it too.
+- name: Read where this run's SSH connection comes from and arrives at
   ansible.builtin.setup:
     gather_subset: ['!all', '!min', env]
   become: false
   when: base_ssh_from | length > 0
 
-# Nothing reverts a firewall that cuts the controller off, so one that would is never written.
+# Nothing reverts a firewall that cuts the controller off, so one that would is never written: the
+# run's connection must come from an admitted address to the port the firewall admits.
 - name: Refuse a firewall that would refuse this run's own SSH connection
   ansible.builtin.assert:
-    that: (ansible_env.SSH_CLIENT | default('') | split(' ') | first) in base_ssh_from
+    that:
+      - base_ssh_connection | length == 4
+      - base_ssh_connection[0] in base_ssh_from
+      - base_ssh_connection[3] == base_ssh_port | string
     fail_msg: >-
-      this run's SSH connection comes from
-      {{ ansible_env.SSH_CLIENT | default('nowhere SSH names') | split(' ') | first }}, which
-      base_ssh_from ({{ base_ssh_from | join(', ') }}) does not admit; the firewall would cut this
-      run off, so it is not written. Run it through the bastion, or correct the bastion's address
+      this run's SSH connection ({{ ansible_env.SSH_CONNECTION | default('which SSH does not name') }})
+      does not come from an address base_ssh_from ({{ base_ssh_from | join(', ') }}) admits to the
+      port the firewall admits ({{ base_ssh_port }}); the firewall would cut this run off, so it is
+      not written. Run it through the bastion, or correct the bastion's address or the SSH port
     quiet: true
+  vars:
+    base_ssh_connection: "{{ ansible_env.SSH_CONNECTION | default('') | split(' ') }}"
   when: base_ssh_from | length > 0
 
 - name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
@@ -96,6 +103,32 @@
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
   notify: Reload the firewall
+
+# Ubuntu's nftables service flushes every rule when it stops, so a restart, by hand or by an
+# upgrade, would leave the node open, and an agent host's SSH replies unmarked, until it starts
+# again. Stopping it leaves the rules in place; starting or reloading replaces puni's tables whole.
+- name: Make the directory for the firewall service's settings
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    mode: '0755'
+  register: base_firewall_unit_directory
+
+- name: Keep the firewall's rules when its service stops
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/10-puni.conf
+    mode: '0644'
+    content: |
+      # Written by puni's base role. Do not edit.
+      [Service]
+      ExecStop=
+  register: base_firewall_unit
+  when: not (ansible_check_mode and base_firewall_unit_directory is changed)
+
+- name: Have systemd read the firewall service's settings
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: base_firewall_unit is changed and not ansible_check_mode
 
 - name: Run the firewall from boot
   ansible.builtin.systemd_service:

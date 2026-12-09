@@ -46,9 +46,9 @@
   loop_control:
     label: '{{ item.name }}'
 
-- name: Install WireGuard and what Node.js needs
+- name: Install WireGuard, the clock and what Node.js needs
   ansible.builtin.apt:
-    name: [wireguard-tools, xz-utils, libatomic1]
+    name: [wireguard-tools, xz-utils, libatomic1, chrony]
     state: present
   register: agent_host_packages
 
@@ -154,7 +154,10 @@
   when: agent_host_openclaw_sudo is not skipped
 
 # This chain runs before the tunnel's (priority filter), whose drop would otherwise leave OpenClaw
-# waiting for a reply: a refused address is refused at once, with the tunnel up or not.
+# waiting for a reply: a refused address is refused at once, with the tunnel up or not. TCP to an
+# IPv6 link-local address is refused with a reset, as the ICMPv6 refusal there leaves the caller
+# waiting. Not elsewhere: a reset seems to come from the refused address, and wg-quick drops what
+# arrives for the tunnel's address from outside the tunnel, so the caller would wait again.
 - name: Keep OpenClaw's account away from private, link-local and metadata addresses
   ansible.builtin.copy:
     dest: /etc/puni/nftables.d/agent-host.nft
@@ -164,14 +167,30 @@
       table inet puni-agent-host
       delete table inet puni-agent-host
       table inet puni-agent-host {
+        set refused4 {
+          type ipv4_addr; flags interval
+          elements = { {{ agent_host_openclaw_refused | select('search', '\.') | join(', ') }} }
+        }
+        set refused6 {
+          type ipv6_addr; flags interval
+          elements = { {{ agent_host_openclaw_refused | select('search', ':') | join(', ') }} }
+        }
         chain output {
           type filter hook output priority filter - 10; policy accept;
-          meta skuid "{{ agent_host_openclaw_user }}" ip daddr { {{ agent_host_openclaw_refused | select('search', '\.') | join(', ') }} } reject
-          meta skuid "{{ agent_host_openclaw_user }}" ip6 daddr { {{ agent_host_openclaw_refused | select('search', ':') | join(', ') }} } reject
+          meta skuid "{{ agent_host_openclaw_user }}" ip daddr @refused4 reject
+          meta skuid "{{ agent_host_openclaw_user }}" ip6 daddr fe80::/10 meta l4proto tcp reject with tcp reset
+          meta skuid "{{ agent_host_openclaw_user }}" ip6 daddr @refused6 reject
         }
       }
     validate: /usr/sbin/nft -c -f %s
-  notify: Reload the firewall
+  register: agent_host_openclaw_rules
+
+# Loaded now, not by the handler at the end: OpenClaw's own code runs below (its install and its
+# version check), and must already be kept from private addresses.
+- name: Load OpenClaw's refusal before anything runs as OpenClaw
+  ansible.builtin.command: /usr/sbin/nft -f /etc/puni/nftables.d/agent-host.nft
+  changed_when: true
+  when: agent_host_openclaw_rules is changed and not ansible_check_mode
 
 - name: Make the download directory
   ansible.builtin.file:
@@ -306,92 +325,71 @@
   when: not (ansible_check_mode and agent_host_herdr is changed)
 
 # OpenClaw is a fresh install under its own account, from a lock that pins every package with its
-# checksum, as the harnesses are. It is installed, not started: nothing here runs it.
-- name: Make the directories OpenClaw is installed in, owned by its account
+# checksum, as the harnesses are. It is installed, not started: nothing here runs it but its
+# version check. OpenClaw's account can write its home, so root touches nothing there, where a
+# link OpenClaw planted could turn root's change onto another file: root lays out what to install
+# in a directory of its own, and everything under OpenClaw's home runs as OpenClaw.
+- name: Make the directory root lays out OpenClaw's lock in
   ansible.builtin.file:
-    path: '{{ agent_host_openclaw_home }}/{{ item }}'
+    path: '{{ agent_host_openclaw_stage }}'
     state: directory
-    owner: '{{ agent_host_openclaw_user }}'
-    group: '{{ agent_host_openclaw_user }}'
+    owner: root
+    group: root
     mode: '0755'
-  loop:
-    - .local
-    - .local/bin
-    - .local/share
-    - .local/share/puni-openclaw
-    - '.local/share/puni-openclaw/{{ agent_host_openclaw_lock }}'
-  register: agent_host_openclaw_directories
-  when: not (ansible_check_mode and agent_host_openclaw_account is changed)
+  register: agent_host_openclaw_stage_directory
 
-# A preview that has neither OpenClaw's account nor this lock's directory has nothing to install into.
-- name: Note whether a preview lacks OpenClaw's account or this lock's directory
-  ansible.builtin.set_fact:
-    agent_host_openclaw_preview_only: >-
-      {{ ansible_check_mode and (agent_host_openclaw_account is changed
-         or agent_host_openclaw_directories is changed) }}
-
-- name: Copy OpenClaw's package and lock files
+- name: Lay out OpenClaw's package and lock files
   ansible.builtin.copy:
     src: '{{ item }}'
-    dest: '{{ agent_host_openclaw_install }}/{{ item | basename }}'
-    owner: '{{ agent_host_openclaw_user }}'
-    group: '{{ agent_host_openclaw_user }}'
+    dest: '{{ agent_host_openclaw_stage }}/{{ item | basename }}'
+    owner: root
+    group: root
     mode: '0644'
   loop: [openclaw/package.json, openclaw/package-lock.json, harnesses/check-installed.js]
-  when: not agent_host_openclaw_preview_only
+  when: not (ansible_check_mode and agent_host_openclaw_stage_directory is changed)
 
-- name: Install the locked OpenClaw under its account
-  ansible.builtin.shell:
-    cmd: |
-      set -eu
-      export HOME={{ agent_host_openclaw_home }} PATH=/usr/local/bin:/usr/bin:/bin
-      npm ci --omit=dev --no-fund --no-audit
-      node check-installed.js
-      touch .puni-installed
-    chdir: '{{ agent_host_openclaw_install }}'
-    executable: /bin/bash
-    creates: '{{ agent_host_openclaw_install }}/.puni-installed'
-  become: true
-  become_user: '{{ agent_host_openclaw_user }}'
-  when: not (agent_host_openclaw_preview_only or (ansible_check_mode and agent_host_cache is changed))
+- name: Write the script that installs OpenClaw as its own account
+  ansible.builtin.copy:
+    src: openclaw-install
+    dest: /usr/local/lib/puni-openclaw-install
+    owner: root
+    group: root
+    mode: '0755'
+  register: agent_host_openclaw_script
 
-- name: Put OpenClaw on its account's path
-  ansible.builtin.file:
-    src: '{{ agent_host_openclaw_install }}/node_modules/.bin/openclaw'
-    dest: '{{ agent_host_openclaw_home }}/.local/bin/openclaw'
-    state: link
-    force: true
-    owner: '{{ agent_host_openclaw_user }}'
-    group: '{{ agent_host_openclaw_user }}'
-  when: not (agent_host_openclaw_preview_only or (ansible_check_mode and agent_host_cache is changed))
+# A preview lacking OpenClaw's account, its layout or this script has nothing to run.
 
-- name: Check that OpenClaw runs at its locked version
-  ansible.builtin.command: '{{ agent_host_openclaw_home }}/.local/bin/openclaw --version'
+- name: Install the locked OpenClaw as its own account
+  ansible.builtin.command:
+    argv:
+      - /usr/local/lib/puni-openclaw-install
+      - '{{ agent_host_openclaw_stage }}'
+      - '{{ agent_host_openclaw_lock }}'
+      - '{{ agent_host_openclaw_packages.dependencies.openclaw }}'
   become: true
   become_user: '{{ agent_host_openclaw_user }}'
   environment:
     HOME: '{{ agent_host_openclaw_home }}'
     PATH: /usr/local/bin:/usr/bin:/bin
-  register: agent_host_openclaw_version
-  changed_when: false
-  failed_when: >-
-    agent_host_openclaw_version.rc != 0 or
-    agent_host_openclaw_packages.dependencies.openclaw not in agent_host_openclaw_version.stdout
-  when: not (agent_host_openclaw_preview_only or (ansible_check_mode and agent_host_cache is changed))
+  register: agent_host_openclaw_install_run
+  changed_when: "'changed' in agent_host_openclaw_install_run.stdout_lines"
+  when: >-
+    not (ansible_check_mode and (agent_host_openclaw_account is changed
+    or agent_host_openclaw_stage_directory is changed or agent_host_openclaw_script is changed
+    or agent_host_cache is changed))
 
-- name: Find OpenClaw's installs of earlier locks
+- name: Find the layouts of earlier OpenClaw locks
   ansible.builtin.find:
-    paths: '{{ agent_host_openclaw_home }}/.local/share/puni-openclaw'
+    paths: /opt/puni-openclaw
     file_type: directory
     excludes: ['{{ agent_host_openclaw_lock }}']
-  register: agent_host_old_openclaw
-  when: not agent_host_openclaw_preview_only
+  register: agent_host_old_openclaw_stages
 
-- name: Remove OpenClaw's installs of earlier locks, now that this lock's runs
+- name: Remove the layouts of earlier OpenClaw locks
   ansible.builtin.file:
     path: '{{ item.path }}'
     state: absent
-  loop: '{{ agent_host_old_openclaw.files | default([]) }}'
+  loop: '{{ agent_host_old_openclaw_stages.files }}'
   loop_control:
     label: '{{ item.path }}'
 
@@ -410,41 +408,8 @@
 
 # From here on, each setting that cuts the host's old way out is set only with the tunnel-joined
 # fact (agent_host_tunnel_up), and taken away without it, so a converge on either side of the join
-# leaves the host a way out that works.
-
-# Managed settings turn telemetry on for every session on this host, puni's or not, with all
-# content (logs are full). They set no resource attributes: those would override the run's own,
-# which puni gives each round. The collector labels everything with the host. They also keep
-# Claude Code from calls that only work by the old way out.
-- name: Turn on telemetry for every Claude Code session on this host, once it is joined
-  ansible.builtin.copy:
-    dest: /etc/claude-code/managed-settings.json
-    mode: '0644'
-    content: "{{ {'env': agent_host_claude_telemetry} | to_nice_json }}\n"
-  when: agent_host_tunnel_up
-  vars:
-    agent_host_claude_telemetry:
-      CLAUDE_CODE_ENABLE_TELEMETRY: '1'
-      # Startup calls to api.anthropic.com, which Clawpatrol refuses, would stall every session.
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
-      CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1'
-      OTEL_METRICS_EXPORTER: otlp
-      OTEL_LOGS_EXPORTER: otlp
-      OTEL_TRACES_EXPORTER: otlp
-      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
-      OTEL_EXPORTER_OTLP_ENDPOINT: '{{ agent_host_telemetry_endpoint }}'
-      OTEL_LOG_USER_PROMPTS: '1'
-      OTEL_LOG_ASSISTANT_RESPONSES: '1'
-      OTEL_LOG_TOOL_DETAILS: '1'
-      OTEL_LOG_TOOL_CONTENT: '1'
-      OTEL_LOG_RAW_API_BODIES: '1'
-
-- name: Remove the agents' telemetry settings while the host is not joined
-  ansible.builtin.file:
-    path: '{{ item }}'
-    state: absent
-  loop: [/etc/claude-code/managed-settings.json, /etc/codex/config.toml]
-  when: not agent_host_tunnel_up
+# leaves the host a way out that works. What is taken away is only what puni wrote: a file another
+# hand wrote, or another NODE_EXTRA_CA_CERTS, is left alone.
 
 - name: Make Codex's host-wide settings directory
   ansible.builtin.file:
@@ -452,20 +417,39 @@
     state: directory
     mode: '0755'
 
-# Codex reads /etc/codex/config.toml for every user, OpenClaw included, below each user's own
-# settings and puni's -c options, so a puni round still sends to the collector puni names.
-- name: Turn on telemetry for every Codex session on this host, once it is joined
+# Claude Code's managed settings and Codex's host-wide settings (agent_host_agent_settings in
+# vars/main.yml) turn telemetry on for every session on this host.
+- name: Turn on telemetry for every agent session on this host, once it is joined
   ansible.builtin.copy:
-    dest: /etc/codex/config.toml
+    dest: '{{ item.path }}'
+    content: '{{ item.content }}'
     mode: '0644'
-    content: |
-      # Written by puni's agent_host role. Do not edit.
-      [otel]
-      log_user_prompt = true
-      exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/logs", protocol = "binary" } }
-      trace_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/traces", protocol = "binary" } }
-      metrics_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/metrics", protocol = "binary" } }
+  loop: '{{ agent_host_agent_settings }}'
+  loop_control:
+    label: '{{ item.path }}'
   when: agent_host_tunnel_up
+
+- name: Read the agents' settings files while the host is not joined
+  ansible.builtin.stat:
+    path: '{{ item.path }}'
+    checksum_algorithm: sha1
+  loop: '{{ agent_host_agent_settings }}'
+  loop_control:
+    label: '{{ item.path }}'
+  register: agent_host_agent_settings_files
+  when: not agent_host_tunnel_up
+
+- name: Remove the agents' settings puni wrote while the host is not joined
+  ansible.builtin.file:
+    path: '{{ item.item.path }}'
+    state: absent
+  loop: '{{ agent_host_agent_settings_files.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item.path }}'
+  when:
+    - not agent_host_tunnel_up
+    - item.stat.exists
+    - item.stat.checksum == item.item.content | hash('sha1')
 
 - name: Trust Clawpatrol's certificate on this host, once it is joined
   ansible.builtin.copy:
@@ -482,12 +466,20 @@
   when: not agent_host_tunnel_up
   notify: Update the trusted certificates
 
-- name: Have Node trust it too, as Node keeps its own list
+# Node takes one file of extra certificates, so once joined, Clawpatrol's replaces any other.
+- name: Have Node trust it too, as Node keeps its own list, once it is joined
   ansible.builtin.lineinfile:
     path: /etc/environment
     regexp: '^NODE_EXTRA_CA_CERTS='
     line: NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/puni-proxy.crt
-    state: "{{ 'present' if agent_host_tunnel_up else 'absent' }}"
+  when: agent_host_tunnel_up
+
+- name: Stop Node trusting it while the host is not joined
+  ansible.builtin.lineinfile:
+    path: /etc/environment
+    regexp: '^NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/puni-proxy\.crt$'
+    state: absent
+  when: not agent_host_tunnel_up
 
 # Codex looks names up with its own resolver, which gets no answer for the gateway's name through
 # the tunnel, though the system's lookup does. A line in /etc/hosts answers both the same way.
@@ -534,15 +526,16 @@
 - name: Fetch packages over HTTPS, once it is joined
   ansible.builtin.replace:
     path: '{{ item }}'
-    regexp: '^(URIs:\s*|deb(-src)?\s+(\[[^]]*\]\s+)?)http://'
-    replace: '\1https://'
+    # Every plain address in a source file, wherever it stands: a URIs field may list several, on
+    # continuation lines too. Comments are turned as well, which changes nothing they say.
+    regexp: '\bhttp://'
+    replace: 'https://'
   loop: "{{ agent_host_apt_sources.files | map(attribute='path') | list }}"
   when: agent_host_tunnel_up
 
-# The pattern above takes the first address of a line; a source it did not turn is named here.
 - name: Find package sources still fetched over plain HTTP
   ansible.builtin.command:
-    argv: "{{ ['grep', '-HnE', '^[[:space:]]*(URIs:|deb(-src)?[[:space:]]).*http://', '/dev/null']
+    argv: "{{ ['grep', '-HnE', '^[^#]*http://', '/dev/null']
       + (agent_host_apt_sources.files | map(attribute='path') | list) }}"
   register: agent_host_plain_sources
   changed_when: false

@@ -8,6 +8,12 @@ table inet puni {
   chain input {
     type filter hook input priority filter; policy drop;
     iif "lo" accept
+{% if base_ssh_from %}
+    # SSH only from these addresses, before the rule for established connections, so a session
+    # opened from elsewhere before this limit was set ends too.
+    tcp dport {{ base_ssh_port }} ip saddr != { {{ base_ssh_from | join(', ') }} } drop
+    meta nfproto ipv6 tcp dport {{ base_ssh_port }} drop
+{% endif %}
     ct state established,related accept
     ct state invalid drop
     meta l4proto { icmp, ipv6-icmp } accept
