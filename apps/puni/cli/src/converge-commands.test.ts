@@ -459,7 +459,15 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       inventory: {
         all: {
           children: {
-            bast: { hosts: { t1bast1: { puni_node_type: 'bast', ansible_host: 't1bast1' } } },
+            bast: {
+              hosts: {
+                t1bast1: {
+                  puni_node_type: 'bast',
+                  puni_test_machine: true,
+                  ansible_host: 't1bast1',
+                },
+              },
+            },
           },
         },
       },
@@ -644,7 +652,15 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       inventory: {
         all: {
           children: {
-            bast: { hosts: { m2bast1: { puni_node_type: 'bast', ansible_host: 'm2bast1' } } },
+            bast: {
+              hosts: {
+                m2bast1: {
+                  puni_node_type: 'bast',
+                  puni_test_machine: false,
+                  ansible_host: 'm2bast1',
+                },
+              },
+            },
           },
         },
       },
