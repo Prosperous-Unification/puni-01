@@ -8,6 +8,13 @@ table inet puni {
   chain input {
     type filter hook input priority filter; policy drop;
     iif "lo" accept
+{% for port in base_open_ports_from %}
+{% set v4 = port['from'] | reject('search', ':') | list %}
+{% set v6 = port['from'] | select('search', ':') | list %}
+    # {{ port.protocol }} {{ port.port }} takes only its senders, before any earlier flow is kept.
+    meta nfproto ipv4 {{ port.protocol }} dport {{ port.port }}{% if v4 %} ip saddr != { {{ v4 | join(', ') }} }{% endif %} drop
+    meta nfproto ipv6 {{ port.protocol }} dport {{ port.port }}{% if v6 %} ip6 saddr != { {{ v6 | join(', ') }} }{% endif %} drop
+{% endfor %}
     ct state established,related accept
     ct state invalid drop
     meta l4proto { icmp, ipv6-icmp } accept

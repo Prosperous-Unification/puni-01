@@ -4,7 +4,8 @@ base_open_tcp_ports: []
 # UDP ports the firewall opens.
 base_open_udp_ports: []
 # Ports the firewall opens to some senders only: each a `protocol` (tcp or udp), a `port` and the
-# addresses or networks, IPv4 or IPv6, it admits `from`. Everyone else is refused.
+# addresses or networks, IPv4 or IPv6, it admits `from`. Everyone else is refused, even on a flow
+# that was let in before.
 base_open_ports_from: []
 # The cluster's pod network interfaces on a k3s node, and the node's TCP ports pods may reach
 # through them. Nothing else on the node is open to pods.
