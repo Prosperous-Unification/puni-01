@@ -70,7 +70,10 @@ table inet puni-agent-tunnel {
     oifname "lo" accept
     meta mark != {{ mark }} oifname "wg0" accept
     meta mark {{ mark }} ip daddr {{ endpoint_address }} udp dport {{ endpoint_port }} accept
-    meta mark {{ mark }} {{ ssh_client }}tcp sport {{ ssh_port }} ct state established accept
+    # By port, not by state: on a blank machine the kernel starts tracking connections only once
+    # the first rule loads, and takes the open SSH session of the play that loads it as new.
+    # Only root binds SSH's port.
+    meta mark {{ mark }} {{ ssh_client }}tcp sport {{ ssh_port }} accept
     meta mark {{ mark }} ct direction reply icmp type echo-reply accept
     meta mark {{ mark }} ct direction reply icmpv6 type echo-reply accept
 {% for target in collector_targets %}
