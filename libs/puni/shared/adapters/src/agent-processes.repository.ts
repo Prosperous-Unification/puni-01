@@ -1,3 +1,4 @@
+import { errnoOf } from '@puni-monorepo/shared-failures';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -223,8 +224,9 @@ export async function stopGroup(pid: number, exited: Promise<number>): Promise<v
   const signalGroup = (signal: NodeJS.Signals) => {
     try {
       process.kill(-pid, signal);
-    } catch {
+    } catch (cause) {
       // The group has ended already.
+      if (errnoOf(cause) !== 'ESRCH') throw cause;
     }
   };
   signalGroup('SIGTERM');
@@ -277,4 +279,9 @@ export function afterRepositoryInstructions(text: string, agents: string | undef
   return agents === undefined
     ? text
     : `The AGENTS.md of the repository you work in, which binds this task:\n\n${agents.trimEnd()}\n\n${text}`;
+}
+
+/** A command that is not there, or is there but cannot be run: the round is blocked by it. */
+export function isUnusableCommand(cause: unknown): boolean {
+  return ['ENOENT', 'ENOTDIR', 'EACCES', 'ENOEXEC'].includes(errnoOf(cause) ?? '');
 }

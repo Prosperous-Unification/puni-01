@@ -77,7 +77,13 @@ export interface PuniObservedLogin {
 }
 
 export type PuniRoundImpediment =
-  | { readonly kind: 'adapter'; readonly strategy: string; readonly agent: string }
+  | {
+      readonly kind: 'adapter';
+      readonly strategy: string;
+      readonly agent: string;
+      /** Why the installed adapter did not load; absent when none is installed. */
+      readonly problem?: string;
+    }
   | { readonly kind: 'agentCommand'; readonly command: string }
   | {
       readonly kind: 'login';

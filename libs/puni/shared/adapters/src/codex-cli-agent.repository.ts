@@ -1,4 +1,4 @@
-import { isMissingPath } from '@puni-monorepo/shared-failures';
+import { isMissingPath, isSyntaxError } from '@puni-monorepo/shared-failures';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,6 +20,7 @@ import {
   stopOnAbort,
   processAmbientNames,
   sessionVariables,
+  isUnusableCommand,
 } from './agent-processes.repository';
 import { codexTelemetryOptions } from './agent-telemetry.repository';
 import { commitNote, commitRound, isCommittedByPuni } from './codex-commit.repository';
@@ -99,7 +100,7 @@ function codexEmail(ambient: Readonly<Record<string, string>>): string | undefin
     auth = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8'));
   } catch (cause) {
     // No login, or one written by a Codex whose auth.json this does not read: no email is known.
-    if (isMissingPath(cause) || cause instanceof SyntaxError) return undefined;
+    if (isMissingPath(cause) || isSyntaxError(cause)) return undefined;
     throw cause;
   }
   const tokens = isRecord(auth) ? auth['tokens'] : undefined;
@@ -110,7 +111,7 @@ function codexEmail(ambient: Readonly<Record<string, string>>): string | undefin
     const claims: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     return isRecord(claims) && typeof claims['email'] === 'string' ? claims['email'] : undefined;
   } catch (cause) {
-    if (cause instanceof SyntaxError) return undefined;
+    if (isSyntaxError(cause)) return undefined;
     throw cause;
   }
 }
@@ -139,7 +140,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         detached: true,
       });
     } catch (cause) {
-      if (isMissingPath(cause)) return 'missing';
+      if (isUnusableCommand(cause)) return 'missing';
       throw cause;
     }
     const unwatch = stopOnAbort(child, signal);
@@ -161,7 +162,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         event = JSON.parse(line);
       } catch (cause) {
         // A line that is no JSON is the agent's own output, not an event.
-        if (cause instanceof SyntaxError) return;
+        if (isSyntaxError(cause)) return;
         throw cause;
       }
       if (!isRecord(event)) return;
@@ -380,7 +381,8 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         let reply: unknown;
         try {
           reply = JSON.parse(message);
-        } catch {
+        } catch (cause) {
+          if (!isSyntaxError(cause)) throw cause;
           return { kind: 'unreadable', text: message, receipt };
         }
         return { kind: 'replied', reply: withoutStrictNulls(reply, round.replySchema), receipt };

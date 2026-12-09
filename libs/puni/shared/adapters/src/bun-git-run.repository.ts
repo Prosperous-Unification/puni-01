@@ -2,6 +2,7 @@ import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import type { PuniProcessOutcome, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import type { PuniProcessExit } from './bun-process-runner.repository';
 import { PuniToolFailed } from './failures';
+import { errnoOf } from '@puni-monorepo/shared-failures';
 
 export type PuniGitRunResult = PuniOrFailure<{ readonly stdout: string }>;
 
@@ -95,8 +96,9 @@ export async function runGitAwaited(
     ended.late = true;
     try {
       process.kill(-pid, 'SIGKILL');
-    } catch {
+    } catch (cause) {
       // The group ended between the limit and the kill.
+      if (errnoOf(cause) !== 'ESRCH') throw cause;
     }
   }, timeLimit);
   try {

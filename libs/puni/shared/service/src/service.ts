@@ -1,4 +1,4 @@
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { causeList, describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallEnv } from './env';
 import { PuniEnvOutsideCall, PuniCallCloseFailed } from './failures';
 
@@ -53,7 +53,7 @@ export async function callService<Services, Input, Output>(
     answer = await service.run(call);
   } catch (failure) {
     await container.close().catch((closeFailure: unknown) => {
-      throw new PuniCallCloseFailed({ causes: [failure, closeFailure] });
+      throw new PuniCallCloseFailed({ cause: causeList([failure, closeFailure]) });
     });
     throw failure;
   }

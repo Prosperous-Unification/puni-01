@@ -57,6 +57,7 @@ import {
 import { createPuniContainer, puniHostOf } from './composition';
 import { type PuniCommandAction, puniProgram, selectCommandAction } from './root-parser';
 import { PuniActorKindUnknown, PuniCommandCloseFailed } from './failures';
+import { causeList } from '@puni-monorepo/shared-failures';
 
 export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniResearchCommandSignatures &
@@ -201,7 +202,7 @@ function writeLine(text: string): void {
   process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
 }
 
-/** If the command and the close both throw, throws an `AggregateError`, the command's first. */
+/** If the command and the close both throw, throws `PuniCommandCloseFailed`, the command's failure first. */
 export async function runProcess(
   select: (selection: PuniCommandSelection) => void,
   puni: { readonly host: PuniCliServiceHost; close(): Promise<void> } = openPuniProcess(),
@@ -227,7 +228,7 @@ export async function runProcess(
     await puni.close();
   } catch (closing) {
     if (failure === undefined) throw closing;
-    throw new PuniCommandCloseFailed({ causes: [failure.caught, closing] });
+    throw new PuniCommandCloseFailed({ cause: causeList([failure.caught, closing]) });
   }
   if (failure !== undefined) throw failure.caught;
 }

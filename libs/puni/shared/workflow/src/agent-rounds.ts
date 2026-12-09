@@ -38,6 +38,7 @@ import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from '
 import { entryOf, type PuniRoundJournalEntry } from './round-entry';
 import { stopKept } from './run-cancel';
 import { refuseOutsideEngine, PuniStepLeaseLost } from './failures';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 export const roundsKey = 'puni_rounds';
 
@@ -192,8 +193,8 @@ async function adapterOf(
   if (entry === undefined) return { blocked: { kind: 'adapter', strategy, agent } };
   try {
     return { adapter: await entry.load() };
-  } catch {
-    return { blocked: { kind: 'adapter', strategy, agent } };
+  } catch (cause) {
+    return { blocked: { kind: 'adapter', strategy, agent, problem: describeCause(cause) } };
   }
 }
 

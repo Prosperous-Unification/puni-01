@@ -93,3 +93,22 @@ export const PuniTestVmFailed = defineException({
   tag: 'puni/dash-ops/TestVmFailed',
   message: ({ reason }: { reason: string }) => reason,
 });
+
+export const PuniOpsCommandUnstarted = defineException({
+  tag: 'puni/dash-ops/OpsCommandUnstarted',
+  message: ({ command, reason }: { command: string; reason: string }) =>
+    `${command} could not start: ${reason}`,
+});
+
+export const PuniOpsCommandFailed = defineException({
+  tag: 'puni/dash-ops/OpsCommandFailed',
+  message: ({
+    command,
+    exitCode,
+    said,
+  }: {
+    command: string;
+    exitCode: number | null;
+    said: string;
+  }) => `${command} exited ${String(exitCode)}: ${said}`,
+});

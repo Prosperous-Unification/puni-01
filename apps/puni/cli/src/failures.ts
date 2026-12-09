@@ -20,11 +20,3 @@ export const PuniPackageUnbuildable = defineException({
   tag: 'puni/cli/PackageUnbuildable',
   message: ({ reason }: { reason: string }) => reason,
 });
-
-/** A copy whose `message` and `stack` are plain values, as a report reads them. */
-export function snapshotOf(caught: Error): Error {
-  const snapshot = new Error(caught.message, { cause: caught });
-  snapshot.name = caught.name;
-  snapshot.stack = caught.stack ?? `${caught.name}: ${caught.message}`;
-  return snapshot;
-}

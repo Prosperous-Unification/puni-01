@@ -25,10 +25,12 @@ import {
   stopGroup,
   stopOnAbort,
   processAmbientNames,
+  isUnusableCommand,
 } from './agent-processes.repository';
 import { claudeTelemetryVariables } from './agent-telemetry.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
+import { isSyntaxError } from '@puni-monorepo/shared-failures';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
@@ -167,8 +169,9 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
         stderr: 'pipe',
         detached: true,
       });
-    } catch {
-      return 'missing';
+    } catch (cause) {
+      if (isUnusableCommand(cause)) return 'missing';
+      throw cause;
     }
     const unwatch = stopOnAbort(child, signal);
     try {
@@ -188,7 +191,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
         event = JSON.parse(line);
       } catch (cause) {
         // A line that is no JSON is the agent's own output, not an event.
-        if (cause instanceof SyntaxError) return;
+        if (isSyntaxError(cause)) return;
         throw cause;
       }
       if (!isRecord(event)) return;
@@ -286,7 +289,8 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
       let reading: unknown;
       try {
         reading = JSON.parse(status.stdout);
-      } catch {
+      } catch (cause) {
+        if (!isSyntaxError(cause)) throw cause;
         reading = undefined;
       }
       const method = isRecord(reading) ? reading['authMethod'] : undefined;

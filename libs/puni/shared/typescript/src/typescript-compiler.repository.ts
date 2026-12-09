@@ -4,16 +4,7 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 import { type PuniMissingTypes, PuniSourceReaderUnusable } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
 import type { PuniRepositoryDeclarations, PuniTypescriptCompilerLoader } from './contract';
-
-/** Bun throws a ResolveMessage, which is no Error, where Node throws an Error; both carry the code. */
-function isModuleNotFound(cause: unknown): boolean {
-  return (
-    typeof cause === 'object' &&
-    cause !== null &&
-    'code' in cause &&
-    cause.code === 'MODULE_NOT_FOUND'
-  );
-}
+import { isMissingPath, isSyntaxError, errnoOf } from '@puni-monorepo/shared-failures';
 
 function listReferences(text: string): { readonly kind: string; readonly name: string }[] {
   return [...text.matchAll(/^\/\/\/\s*<reference\s+(lib|path|types)="([^"]+)"\s*\/>/gmu)].map(
@@ -37,7 +28,9 @@ function findTypesEntry(directory: string): string | undefined {
       named =
         'types' in manifest ? manifest.types : 'typings' in manifest ? manifest.typings : undefined;
     }
-  } catch {
+  } catch (cause) {
+    // A package without a readable package.json may still hold an index.d.ts.
+    if (!isMissingPath(cause) && !isSyntaxError(cause)) throw cause;
     named = undefined;
   }
   const candidates = [...(typeof named === 'string' ? [join(directory, named)] : [])];
@@ -83,7 +76,7 @@ export function openTypescriptCompiler(packages: readonly string[]): PuniTypescr
       return createRequire(file).resolve(specifier);
     } catch (cause) {
       // A package the repository does not install is a missing type, which its caller names.
-      if (isModuleNotFound(cause)) return undefined;
+      if (errnoOf(cause) === 'MODULE_NOT_FOUND') return undefined;
       throw cause;
     }
   };

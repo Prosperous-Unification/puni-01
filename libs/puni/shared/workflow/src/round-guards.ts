@@ -4,7 +4,6 @@ import type {
   PuniAgentProfile,
   PuniAdapterRoundRequest,
   PuniExecutionKey,
-  PuniRoundImpediment,
   PuniObservedLogin,
   PuniAdapterRoundOutcome,
   PuniSessionAttributes,
@@ -13,6 +12,7 @@ import type { PuniRoundContext } from './agent-rounds';
 import type { PuniRoundJournalEntry } from './round-entry';
 import type { PuniOpenedPullRequest, PuniPushedRef, PuniScheduledCall } from './contract';
 import { PuniRoundTimedOut } from './failures';
+import { PuniRoundBlocked } from './failures';
 
 /** A worktree observes pushes rather than preventing them, so a breach is found after the round and fails it. */
 export function breachOf(
@@ -201,10 +201,11 @@ export async function runAdapter(
           try {
             secret ??= await context.resolveSecret(profile.credential.ref);
           } catch (cause) {
-            throw new RoundBlocked({
-              kind: 'secret',
-              ref: profile.credential.ref,
-              problem: describeCause(cause),
+            throw new PuniRoundBlocked({
+              details: {
+                by: { kind: 'secret', ref: profile.credential.ref, problem: describeCause(cause) },
+              },
+              cause,
             });
           }
           return secret.value;
@@ -222,7 +223,7 @@ export async function runAdapter(
     }
     return outcome;
   } catch (cause) {
-    if (cause instanceof RoundBlocked) return { kind: 'blocked', by: cause.by };
+    if (cause instanceof PuniRoundBlocked) return { kind: 'blocked', by: cause.details.by };
     if (signal.aborted) return { kind: 'cancelled' };
     if (timeout.signal.aborted) return { kind: 'timedOut', afterMs: profile.limits.roundTimeoutMs };
     return { kind: 'failed', reason: describeCause(cause) };
@@ -230,15 +231,6 @@ export async function runAdapter(
     timer.stop();
     abandon?.stop();
     await secret?.release();
-  }
-}
-
-class RoundBlocked extends Error {
-  readonly by: PuniRoundImpediment;
-
-  constructor(by: PuniRoundImpediment) {
-    super(`the round is blocked by ${by.kind}`);
-    this.by = by;
   }
 }
 

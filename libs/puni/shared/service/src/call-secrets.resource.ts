@@ -9,6 +9,7 @@ import {
   PuniSecretProviderUnknown,
   PuniSecretLeasesUnreleased,
 } from './failures';
+import { causeList } from '@puni-monorepo/shared-failures';
 
 /** Keeps no value: each `get` asks the provider again; `release` tries every lease, throws every failure. */
 export function createCallSecrets({
@@ -48,7 +49,7 @@ export function createCallSecrets({
       if (failures.length > 0) {
         throw new PuniSecretLeasesUnreleased({
           details: { unreleased: failures.length, held: held.length },
-          causes: failures.map(({ reason }) => reason),
+          cause: causeList(failures.map(({ reason }) => reason)),
         });
       }
     },

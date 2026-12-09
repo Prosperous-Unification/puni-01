@@ -9,14 +9,11 @@ import { PuniBunSqliteRunRecords, PuniPostgresRunRecords } from './run-records.r
 
 function nameOf(location: PuniRunStoreLocation): string {
   if (location.kind === 'sqlite') return location.path;
-  try {
-    const url = new URL(location.url);
-    url.password = '';
-    url.username = '';
-    return url.toString();
-  } catch {
-    return 'a PostgreSQL URL that is not a URL';
-  }
+  if (!URL.canParse(location.url)) return 'a PostgreSQL URL that is not a URL';
+  const url = new URL(location.url);
+  url.password = '';
+  url.username = '';
+  return url.toString();
 }
 
 export function createRunStores(): PuniRunStores {

@@ -9,7 +9,7 @@ import {
   type PuniConvergeTarget,
   refusalToApply,
 } from '@puni-monorepo/shared-converge';
-import { settled } from '@puni-monorepo/shared-failures';
+import { settled, describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   createAgentTask,
@@ -100,7 +100,7 @@ function runOf(env: PuniServiceCallEnv): { readonly runId: string; readonly exec
 
 const convergeService = 'puni-converge';
 
-/** Once `work` has succeeded, a span that cannot be sent never undoes it: the step is named in `untraced` instead. */
+/** Once `work` has succeeded, a span that cannot be sent never undoes it: the step is named in `untraced` instead, with why. */
 async function traced(
   puni: PuniConvergeSdk,
   state: Shape,
@@ -149,8 +149,9 @@ async function traced(
   try {
     await puni.converge.send(endpoint, body(undefined));
     return update;
-  } catch {
-    return { ...update, untraced: [step] };
+  } catch (cause) {
+    // The step is applied; a span the collector did not take is named, not thrown.
+    return { ...update, untraced: [`${step}: ${describeCause(cause)}`] };
   }
 }
 

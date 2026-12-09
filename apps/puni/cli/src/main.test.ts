@@ -13,6 +13,7 @@ import {
   PuniCallCloseFailed,
   type PuniServiceTable,
 } from '@puni-monorepo/shared-service';
+import { reportFailure } from '@puni-monorepo/shared-failures';
 import { DiBag } from 'di-bag';
 import { createPuniContainer, type PuniContainer, puniHostOf } from './composition';
 import {
@@ -24,6 +25,7 @@ import {
   runProcess,
   runPuni,
 } from './main';
+import { PuniCommandCloseFailed } from './failures';
 import { makeStateRepository } from './repository.test-host';
 import { puniProgram } from './root-parser';
 
@@ -177,6 +179,52 @@ describe('[p20] runPuni tells what the line selected', () => {
 });
 
 describe('[p20] runProcess', () => {
+  test('a command failure and a failed close are one failure whose report reaches each root cause', async () => {
+    const rootCause = new Error('the root of the command failure');
+    const commandFailure = new Error('the command failed', { cause: rootCause });
+    const closeFailure = new Error('the services did not close');
+    const services = {
+      'burokrat check': { name: 'burokrat check', run: () => Promise.reject(commandFailure) },
+    } as unknown as PuniServiceTable<PuniAllCommandSignatures>;
+    const container = DiBag.createBuilder()
+      .withServices({
+        serviceEnv: DiBag.providerWithLifetime({
+          provider: envOutsideCall,
+          lifetime: 'scoped:one-per-container',
+        }),
+        clock: () => ({ now: () => new Date(0) }),
+        puniServices: () => services,
+      })
+      .buildContainer();
+    const argv = process.argv;
+    const exitCode = process.exitCode;
+    process.argv = [...argv.slice(0, 2), 'burokrat', 'check'];
+    let caught: unknown;
+    try {
+      await runProcess(() => undefined, {
+        host: {
+          openCall: (env) =>
+            container.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
+          clock: container.resolve('clock'),
+          puniVersion: '0.0.0',
+        },
+        close: () => Promise.reject(closeFailure),
+      });
+    } catch (thrown) {
+      caught = thrown;
+    } finally {
+      process.argv = argv;
+      process.exitCode = exitCode;
+    }
+    expect(caught instanceof PuniCommandCloseFailed).toBe(true);
+    const reporting = reportFailure(caught);
+    const text = reporting.reported ? JSON.stringify(reporting.reports.diagnostic) : '';
+    expect([text.includes(rootCause.message), text.includes(closeFailure.message)]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
   test('a command failure and a rejected disposer are reported together, the command first', async () => {
     const commandFailure = new Error('the command failed');
     const closeFailure = new Error('the disposer failed');
@@ -214,8 +262,7 @@ describe('[p20] runProcess', () => {
           caught instanceof PuniCallCloseFailed &&
           caught.cause instanceof AggregateError &&
           caught.cause.errors[0] === commandFailure &&
-          caught.cause.errors[1] instanceof AggregateError &&
-          caught.cause.errors[1].errors.includes(closeFailure),
+          caught.cause.errors.includes(closeFailure),
       );
     } finally {
       process.argv = argv;

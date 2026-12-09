@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { isMissingPath } from '@puni-monorepo/shared-failures';
+import { errnoOf, isMissingPath } from '@puni-monorepo/shared-failures';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -71,21 +71,26 @@ export function createPerformanceLog(): PuniPerformedRoundLog {
   };
 }
 
-async function startOf(pid: number): Promise<string | undefined> {
-  if (existsSync('/proc/self/stat')) {
-    let stat: string;
-    try {
-      stat = readFileSync(`/proc/${String(pid)}/stat`, 'utf8');
-    } catch (cause) {
-      // The process has ended.
-      if (isMissingPath(cause)) return undefined;
-      throw cause;
-    }
-    // The fields after the command's name, which can hold spaces, closed by its last ')'.
-    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    // Field 3 is the state, field 22 the start time; a zombie has ended already.
-    return fields[0] === 'Z' ? undefined : fields[19];
+/** `undefined` once the process has ended: no stat file, or ESRCH when reaped mid-read. */
+export function readProcStart(
+  pid: number,
+  readText: (path: string) => string = (path) => readFileSync(path, 'utf8'),
+): string | undefined {
+  let stat: string;
+  try {
+    stat = readText(`/proc/${String(pid)}/stat`);
+  } catch (cause) {
+    if (isMissingPath(cause) || errnoOf(cause) === 'ESRCH') return undefined;
+    throw cause;
   }
+  // The fields after the command's name, which can hold spaces, closed by its last ')'.
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  // Field 3 is the state, field 22 the start time; a zombie has ended already.
+  return fields[0] === 'Z' ? undefined : fields[19];
+}
+
+async function startOf(pid: number): Promise<string | undefined> {
+  if (existsSync('/proc/self/stat')) return readProcStart(pid);
   const run = await runAwaited(['ps', '-o', 'lstart=', '-p', String(pid)], {
     env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', LC_ALL: 'C' },
     timeoutMs: 10_000,
@@ -112,7 +117,7 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch (cause) {
-    if (!(cause instanceof Error && 'code' in cause && cause.code === 'ESRCH')) throw cause;
+    if (errnoOf(cause) !== 'ESRCH') throw cause;
   }
 }
 

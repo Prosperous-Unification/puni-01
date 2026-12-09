@@ -132,3 +132,8 @@ export const PuniWorkingTreeUnfingerprintable = defineException({
   message: ({ path }: { path: string }) =>
     `cannot fingerprint working-tree entry ${path}; review the committed tree instead`,
 });
+
+export const PuniAcpRoundFailed = defineException({
+  tag: 'puni/shared-adapters/AcpRoundFailed',
+  message: ({ reason }: { reason: string }) => reason,
+});

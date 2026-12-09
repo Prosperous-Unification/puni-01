@@ -1,4 +1,5 @@
 import { isAlias, isNode, isScalar, LineCounter, parseAllDocuments, visit } from 'yaml';
+import { isSyntaxError } from '@puni-monorepo/shared-failures';
 
 /** Each runs something even in a preview, or off the node's checked SSH connection. */
 const forbidden: readonly (readonly [RegExp, string])[] = [
@@ -88,7 +89,8 @@ export function readVars(
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
+  } catch (cause) {
+    if (!isSyntaxError(cause)) throw cause;
     return { refused: `the vars file ${file} is not JSON` };
   }
   if (!isObject(parsed)) return { refused: `the vars file ${file} is not a JSON object` };

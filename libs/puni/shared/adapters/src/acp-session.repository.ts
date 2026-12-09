@@ -16,7 +16,7 @@ import type {
   PuniAdapterRoundOutcome,
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
-import { settled } from '@puni-monorepo/shared-failures';
+import { settled, isSyntaxError, describeCause } from '@puni-monorepo/shared-failures';
 import {
   afterRepositoryInstructions,
   agentEnvironment,
@@ -26,6 +26,7 @@ import {
   roundPrompt,
   stopGroup,
   sessionVariables,
+  isUnusableCommand,
 } from './agent-processes.repository';
 import { telemetryVariables } from './agent-telemetry.repository';
 import {
@@ -34,6 +35,7 @@ import {
   sessionChoicesOf,
 } from './acp-choices.repository';
 import { permissionAnswer, PuniAcpToolGuard } from './acp-tool-guard.repository';
+import { PuniAcpRoundFailed } from './failures';
 
 export interface PuniAcpAgentSpec extends PuniAgentSpec {
   readonly command: string;
@@ -55,8 +57,8 @@ export function replyIn(text: string, last: string): { readonly reply: unknown }
     if (candidate === undefined || candidate.trim() === '') continue;
     try {
       return { reply: JSON.parse(candidate) };
-    } catch {
-      continue;
+    } catch (cause) {
+      if (!isSyntaxError(cause)) throw cause;
     }
   }
   return undefined;
@@ -81,15 +83,6 @@ function valuesOf(option: SessionConfigOption): string[] {
 
 function isAborted(signal: AbortSignal): boolean {
   return signal.aborted;
-}
-
-class RoundEnded extends Error {
-  readonly outcome: PuniAdapterRoundOutcome;
-
-  constructor(outcome: PuniAdapterRoundOutcome) {
-    super(`the round ended ${outcome.kind}`);
-    this.outcome = outcome;
-  }
 }
 
 /** Stops the agent's process group at the end: some agents do not exit when input closes. */
@@ -120,8 +113,9 @@ export async function performAcpRound(
       stderr: 'pipe',
       detached: true,
     });
-  } catch {
-    return { kind: 'blocked', by: { kind: 'agentCommand', command } };
+  } catch (cause) {
+    if (isUnusableCommand(cause)) return { kind: 'blocked', by: { kind: 'agentCommand', command } };
+    throw cause;
   }
   const { pid, stdin, stdout, stderr, exited } = child;
   await round.rememberProcess(pid);
@@ -137,8 +131,9 @@ export async function performAcpRound(
       try {
         void stdin.write(chunk);
         void stdin.flush();
-      } catch {
-        // The agent has ended; the connection sees its output close.
+      } catch (cause) {
+        // The agent has ended; the connection sees its output close, and the round's failure says why.
+        stderrTail += `\npuni could not write to the agent: ${describeCause(cause)}`;
       }
     },
     close() {
@@ -245,25 +240,24 @@ export async function performAcpRound(
     const setter = choiceSetters.get(category);
     if (option === undefined && offered !== undefined && setter !== undefined) {
       if (!offered.includes(value)) {
-        throw new RoundEnded({
-          kind: 'failed',
-          reason: `${name} has no ${category} ${value}; it offers ${offered.join(', ')}`,
+        throw new PuniAcpRoundFailed({
+          details: {
+            reason: `${name} has no ${category} ${value}; it offers ${offered.join(', ')}`,
+          },
         });
       }
       await connection.request(setter.method, { sessionId: turn.sessionId, [setter.key]: value });
       return options;
     }
     if (option === undefined) {
-      throw new RoundEnded({
-        kind: 'failed',
-        reason: `${name} offers no ${category} option to set ${value} with`,
+      throw new PuniAcpRoundFailed({
+        details: { reason: `${name} offers no ${category} option to set ${value} with` },
       });
     }
     const values = valuesOf(option);
     if (!values.includes(value)) {
-      throw new RoundEnded({
-        kind: 'failed',
-        reason: `${name} has no ${category} ${value}; it offers ${values.join(', ')}`,
+      throw new PuniAcpRoundFailed({
+        details: { reason: `${name} has no ${category} ${value}; it offers ${values.join(', ')}` },
       });
     }
     if (option.type === 'select' && option.currentValue === value) return options;
@@ -304,7 +298,7 @@ export async function performAcpRound(
     }
     const opened = await connection.request(methods.agent.session.new, { cwd, mcpServers: [] });
     if (!isSessionHandle(opened.sessionId)) {
-      throw new RoundEnded({ kind: 'failed', reason: `${name} named no session` });
+      throw new PuniAcpRoundFailed({ details: { reason: `${name} named no session` } });
     }
     await round.rememberSession(opened.sessionId);
     choices = sessionChoicesOf(opened);
@@ -394,7 +388,8 @@ export async function performAcpRound(
   try {
     return await app.connectWith(ndJsonStream(output, stdout), converse);
   } catch (cause) {
-    if (cause instanceof RoundEnded) return cause.outcome;
+    if (cause instanceof PuniAcpRoundFailed)
+      return { kind: 'failed', reason: cause.details.reason };
     if (isAborted(signal)) return { kind: 'cancelled' };
     if (cause instanceof RequestError && cause.code === authenticationRequired) {
       return {

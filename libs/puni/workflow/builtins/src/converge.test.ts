@@ -532,7 +532,7 @@ describe('[p20] converge', () => {
     await run.start(puni);
     expect(await run.approve(puni, 'd1')).toMatchObject({
       status: 'done',
-      outputs: { untraced: ['apply'] },
+      outputs: { untraced: ['apply: the collector is down'] },
     });
     expect(appliesOf(host.plays)).toHaveLength(2);
   });
