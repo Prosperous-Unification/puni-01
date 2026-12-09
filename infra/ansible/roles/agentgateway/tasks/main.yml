@@ -76,7 +76,9 @@
   failed_when: false
 
 # agentgateway writes a session key into its own configuration when it finds none, so the key is
-# made here and given to it, and the file is left read-only to agentgateway.
+# made here and given to it, and the file is left read-only to agentgateway. Its check refuses a
+# model whose key's variable is not set, and runs without the service's environment file, so it
+# gets a stand-in: the real key never reaches a command line.
 - name: Write agentgateway's configuration
   ansible.builtin.template:
     src: config.yaml.j2
@@ -84,7 +86,7 @@
     owner: root
     group: agentgateway
     mode: '0640'
-    validate: /usr/local/bin/agentgateway -f %s --validate-only
+    validate: env OPENROUTER_API_KEY=stand-in /usr/local/bin/agentgateway -f %s --validate-only
   no_log: true
   when: agentgateway_session_key.content is defined
   notify: Restart agentgateway

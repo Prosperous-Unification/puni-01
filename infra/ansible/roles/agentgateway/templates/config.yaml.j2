@@ -62,6 +62,9 @@ llm:
               window:
                 rolling: 24h
               onBudgetExceeded: Block
+{% else %}
+        # No profile, so no key opens agentgateway.
+        []
 {% endfor %}
   models:
 {% for model in agentgateway_models %}
