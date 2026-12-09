@@ -146,6 +146,7 @@ export async function buildLeaves(
     const leaf = kept.get(number);
     if (entry.state !== 'done' || leaf?.commits === undefined) continue;
     if (!leaf.commits.includes(entry.delivery)) {
+      // eslint-disable-next-line puni/scrubbed-writes -- a done leaf's delivery is its commit, and the build host scrubs what it writes
       await taken.write({ ...leaf, commits: [entry.delivery] });
     }
   }

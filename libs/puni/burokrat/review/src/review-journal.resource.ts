@@ -1,5 +1,5 @@
 import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
-import { describeCause, errnoOf } from '@puni-monorepo/shared-failures';
+import { describeCause, errnoOf, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
 import type { PuniReviewJournalResource } from './contract';
 import { refuseReview, PuniReviewInputFailed } from './failures';
@@ -42,7 +42,7 @@ export function createReviewJournal({
 
   function create(path: string, value: unknown): void {
     if (shape(path) !== 'absent') refuseReview(`${path} already exists`);
-    const text = `${JSON.stringify(value)}\n`;
+    const text = `${JSON.stringify(scrubbedFields(value))}\n`;
     try {
       fileSystem.writeNew(path, text);
     } catch (cause) {

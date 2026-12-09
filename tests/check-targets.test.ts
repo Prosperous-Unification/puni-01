@@ -271,6 +271,7 @@ describe('[p10] the CI workflow', () => {
       ['test-cli-1', 72],
       ['test-cli-2', 72],
       ['infra-lint', 72],
+      ['postgres', 72],
     ] as const) {
       expect(runTimeBudget(part, budget)).toEqual({
         exitCode: 0,
@@ -419,6 +420,52 @@ describe('[p20] the Bun version check', () => {
       ran: '',
       pin: '1.4.5\n',
     });
+  });
+});
+
+/**
+ * The postgres part runs the run stores contract, the round journal's with it, against a
+ * PostgreSQL service no other part starts, pinned by digest as the actions are.
+ */
+describe('[p20] the postgres part', () => {
+  const parts = field(workflow, 'jobs', 'part', 'strategy', 'matrix', 'include');
+  const named = (Array.isArray(parts) ? parts : []).filter(
+    (entry: unknown) => field(entry, 'postgres') !== undefined,
+  );
+
+  test('alone names a postgres:17-alpine image pinned by digest, which the service starts', () => {
+    expect(named.map((entry: unknown) => field(entry, 'part'))).toEqual(['postgres']);
+    expect(field(named[0], 'postgres')).toMatch(/^postgres:17-alpine@sha256:[0-9a-f]{64}$/u);
+    expect(field(workflow, 'jobs', 'part', 'services', 'postgres', 'image')).toBe(
+      "${{ matrix.postgres || '' }}",
+    );
+  });
+
+  test('runs the contract, whole and affected, with PUNI_TEST_POSTGRES_URL naming the service', () => {
+    expect([field(named[0], 'whole'), field(named[0], 'affected')]).toEqual([
+      'bun run gate:test:postgres',
+      'bun run gate:test:postgres',
+    ]);
+    expect(field(readJson('package.json'), 'scripts', 'gate:test:postgres')).toEndWith(
+      'bun test --timeout=20000 libs/puni/shared/testing/src/run-stores-contract.test.ts',
+    );
+    expect(readStepScript('part', 'the PostgreSQL service')).toContain(
+      'PUNI_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres',
+    );
+  });
+
+  test('without PUNI_TEST_POSTGRES_URL it fails, naming it', () => {
+    const script = field(readJson('package.json'), 'scripts', 'gate:test:postgres');
+    if (typeof script !== 'string')
+      throw new Error('package.json has no script gate:test:postgres');
+    const child = Bun.spawnSync(['/bin/sh', '-c', script], {
+      env: { PATH: '/usr/bin:/bin' },
+      stderr: 'pipe',
+    });
+    expect(child.exitCode).not.toBe(0);
+    expect(child.stderr.toString()).toContain(
+      'PUNI_TEST_POSTGRES_URL: set PUNI_TEST_POSTGRES_URL to a PostgreSQL database the run stores contract may empty',
+    );
   });
 });
 

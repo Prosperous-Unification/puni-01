@@ -5,7 +5,9 @@ import prettier from 'eslint-config-prettier';
 import jsdoc from 'eslint-plugin-jsdoc';
 import ts from 'typescript';
 import tseslint from 'typescript-eslint';
+import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
+import { join } from 'node:path';
 
 /**
  * File kinds and the one direction between them (command → feature → rule → resource → port),
@@ -231,18 +233,6 @@ const positionalBoolean = {
     'name what a bare true or false means: pass a string-literal value or an options field (wiki/concepts/naming.md)',
 };
 
-/**
- * A repository is a sink: the JSON it hands a database statement, a file or the network goes
- * through scrubbedFields of shared-failures, so failure text is scrubbed where it is written, not
- * only where it entered (wiki/concepts/failure-reports.md).
- */
-const unscrubbedWrite = {
-  selector:
-    "CallExpression:matches([callee.property.name=/^(?:run|query)$/], [callee.name=/^(?:appendFileSync|writeFileSync|fetch)$/]) CallExpression[callee.object.name='JSON'][callee.property.name='stringify']:not([arguments.0.callee.name='scrubbedFields'])",
-  message:
-    'a repository writes JSON as JSON.stringify(scrubbedFields(value)), so failure text in it is scrubbed (wiki/concepts/failure-reports.md)',
-};
-
 const toThrow = {
   selector: 'CallExpression[callee.property.name=/^toThrow/]',
   message:
@@ -279,7 +269,7 @@ function libraryRuntime(kind) {
       dynamicImport,
       localExportList,
       positionalBoolean,
-      ...(reachesRuntime ? [unscrubbedWrite] : [metaRequire]),
+      ...(reachesRuntime ? [] : [metaRequire]),
       ...(readsNoClock ? clock.syntax : []),
     ],
     'puni/host-through-ports': readsNoClock ? 'error' : 'off',
@@ -983,6 +973,196 @@ export const exitCodeFromTableRule = {
   },
 };
 
+/** Where `failureTextFields`, the names of the fields that hold failure text, has its one home. */
+const failureTextFieldsHome = 'libs/puni/shared/failures/src/scrubbed-fields.ts';
+
+/**
+ * The names `failureTextFields` holds, read from its source, so the lint rule and the scrubber
+ * judge the same fields. A source that no longer declares it as an array of string literals fails.
+ */
+function readFailureTextFields() {
+  const path = join(import.meta.dirname, failureTextFieldsHome);
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest);
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      const { name, initializer } = declaration;
+      if (!ts.isIdentifier(name) || name.text !== 'failureTextFields') continue;
+      if (initializer === undefined || !ts.isArrayLiteralExpression(initializer)) break;
+      const names = initializer.elements.map((element) =>
+        ts.isStringLiteral(element) ? element.text : undefined,
+      );
+      if (names.length > 0 && !names.includes(undefined)) return new Set(names);
+    }
+  }
+  throw new Error(
+    `${failureTextFieldsHome} declares no failureTextFields array of string literals, which the puni/scrubbed-writes lint rule reads`,
+  );
+}
+
+/** The methods and functions that write what they are given to a file, a database or the network. */
+const sinkMethods = new Set([
+  'run',
+  'query',
+  'callTool',
+  'write',
+  'writeText',
+  'writeNew',
+  'append',
+  'appendText',
+  'appendLine',
+]);
+const sinkFunctions = new Set(['appendFileSync', 'writeFileSync', 'fetch']);
+
+/** The name a call's callee ends in, and whether it is a method. */
+function calleeName(callee) {
+  if (callee.type === 'Identifier') return { name: callee.name, method: false };
+  if (callee.type === 'MemberExpression' && !callee.computed) {
+    return { name: callee.property.name, method: true };
+  }
+  return { name: undefined, method: false };
+}
+
+/** `scrubbedFields(…)` or `corj.scrubText(…)`: a value a sink may write as it is. */
+function isScrubbing(node) {
+  if (node?.type !== 'CallExpression') return false;
+  const { name } = calleeName(node.callee);
+  return name === 'scrubbedFields' || name === 'scrubText';
+}
+
+function isJsonStringify(node) {
+  const { callee } = node;
+  return (
+    callee.type === 'MemberExpression' &&
+    callee.object.type === 'Identifier' &&
+    callee.object.name === 'JSON' &&
+    !callee.computed &&
+    callee.property.name === 'stringify'
+  );
+}
+
+const functionNodes = new Set([
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'ArrowFunctionExpression',
+]);
+
+/** The function `node` is in, or the program. */
+function enclosingFunction(node) {
+  let at = node.parent;
+  while (!functionNodes.has(at.type) && at.type !== 'Program') at = at.parent;
+  return at;
+}
+
+/**
+ * A sink scrubs the failure text it writes (wiki/concepts/failure-reports.md). What a write call
+ * (`sinkMethods`, `sinkFunctions`) is given, each `const` of the same function it names followed
+ * to its value, holds JSON only as `JSON.stringify(scrubbedFields(value))`, and a name of
+ * `failureTextFields` only inside `scrubbedFields(…)` or `corj.scrubText(…)`. An MCP `callTool`
+ * sends its `arguments` as `scrubbedFields(value)`.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const scrubbedWritesRule = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const fields = readFailureTextFields();
+    const keys = context.sourceCode.visitorKeys;
+    const report = (node, what) =>
+      context.report({
+        node,
+        message: `fail loudly: ${what} reaches a write unscrubbed: write JSON as JSON.stringify(scrubbedFields(value)), text through corj.scrubText (wiki/concepts/failure-reports.md)`,
+      });
+    /** The value of the `const` of the function `within` that `identifier` names, if it is one. */
+    const constValue = (identifier, within) => {
+      let scope = context.sourceCode.getScope(identifier);
+      while (scope !== null) {
+        const variable = scope.set.get(identifier.name);
+        if (variable !== undefined) {
+          const [definition] = variable.defs;
+          const declarator = definition?.node;
+          const isConst =
+            definition?.type === 'Variable' &&
+            definition.parent.kind === 'const' &&
+            declarator.id.type === 'Identifier' &&
+            declarator.init !== null;
+          return isConst && enclosingFunction(declarator) === within ? declarator.init : undefined;
+        }
+        scope = scope.upper;
+      }
+      return undefined;
+    };
+    const resolved = (node, within) => {
+      const seen = new Set();
+      let at = node;
+      while (at?.type === 'Identifier' && !seen.has(at.name)) {
+        seen.add(at.name);
+        const value = constValue(at, within);
+        if (value === undefined) return at;
+        at = value;
+      }
+      return at;
+    };
+    const judge = (node, within, seen) => {
+      if (seen.has(node) || functionNodes.has(node.type)) return;
+      seen.add(node);
+      if (node.type === 'CallExpression' && isScrubbing(node)) return;
+      if (node.type === 'CallExpression' && isJsonStringify(node)) {
+        if (!isScrubbing(resolved(node.arguments[0], within))) {
+          report(node, 'JSON not made of scrubbedFields(value)');
+        }
+        return;
+      }
+      if (node.type === 'Identifier') {
+        const value = constValue(node, within);
+        if (value !== undefined) judge(value, within, seen);
+        else if (fields.has(node.name)) report(node, `failure text (${node.name})`);
+        return;
+      }
+      if (node.type === 'MemberExpression' && !node.computed && fields.has(node.property.name)) {
+        report(node, `failure text (.${node.property.name})`);
+        return;
+      }
+      for (const key of keys[node.type] ?? []) {
+        const name = (key === 'key' && node.type === 'Property') || key === 'property';
+        if (name && !node.computed) continue;
+        for (const child of [node[key]].flat()) {
+          if (child?.type !== undefined) judge(child, within, seen);
+        }
+      }
+    };
+    const judgeToolCall = (node, within) => {
+      const request = resolved(node.arguments[0], within);
+      const sent =
+        request?.type === 'ObjectExpression'
+          ? request.properties.find(
+              (property) =>
+                property.type === 'Property' &&
+                !property.computed &&
+                property.key.type === 'Identifier' &&
+                property.key.name === 'arguments',
+            )
+          : undefined;
+      if (sent === undefined || !isScrubbing(resolved(sent.value, within))) {
+        report(
+          sent?.value ?? node,
+          'an MCP tool call whose arguments are not scrubbedFields(value)',
+        );
+      }
+    };
+    return {
+      CallExpression(node) {
+        const { name, method } = calleeName(node.callee);
+        if (!(method ? sinkMethods : sinkFunctions).has(name)) return;
+        const within = enclosingFunction(node);
+        if (name === 'callTool') return judgeToolCall(node, within);
+        const seen = new Set();
+        for (const argument of node.arguments) judge(argument, within, seen);
+      },
+    };
+  },
+};
+
 const puniPlugin = {
   rules: {
     'test-priority': testPriorityRule,
@@ -992,6 +1172,7 @@ const puniPlugin = {
     'caught-through-failures': caughtThroughFailuresRule,
     'failure-library-imports': failureLibraryImportsRule,
     'exit-code-from-table': exitCodeFromTableRule,
+    'scrubbed-writes': scrubbedWritesRule,
   },
 };
 
@@ -1122,7 +1303,11 @@ export default tseslint.config(
     files: ['libs/**/*.ts', 'apps/**/*.ts'],
     ignores: exempt,
     plugins: { puni: puniPlugin },
-    rules: { 'puni/no-swallowed-failure': 'error', 'puni/exit-code-from-table': 'error' },
+    rules: {
+      'puni/no-swallowed-failure': 'error',
+      'puni/exit-code-from-table': 'error',
+      'puni/scrubbed-writes': 'error',
+    },
   },
   {
     // Tests and the testing library may construct a plain Error, though no class of theirs
