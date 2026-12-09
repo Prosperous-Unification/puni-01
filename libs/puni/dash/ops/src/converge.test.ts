@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -13,6 +14,7 @@ import { createOpsServices } from './ops-services.feature';
 import {
   changeIdOf,
   confirmRun,
+  keptOrWhy,
   controllerArguments,
   pinnedKnownHostsText,
   playSshConfigText,
@@ -112,6 +114,20 @@ describe("[p20] a play's report", () => {
     expect(digestOf({ cmd: 'systemctl restart a' }, {}, { ...inputs, varsSha256: 'v2' })).not.toBe(
       one,
     );
+  });
+
+  test("its digest changes with a loop's items, so two previews listing different service changes differ", () => {
+    const listing = (...items: string[]) =>
+      reportOf(
+        ansibleJson([
+          [
+            'guard : Say what the change would set, under a revert',
+            { changed: true, results: items.map((said) => ({ changed: true, ['item']: said })) },
+          ],
+        ]),
+      ).digest;
+    expect(listing('nftables.service starts')).not.toBe(listing('wg-quick@wg0.service stops'));
+    expect(listing('nftables.service starts')).toBe(listing('nftables.service starts'));
   });
 
   test('a no_log task counts by its censored result', () => {
@@ -216,7 +232,14 @@ describe("[p20] the controller's inventory and container", () => {
     );
   });
 
-  test("reaches a test VM straight at its pinned address with the VMs' key, reading no other configuration", () => {
+  const route = [
+    ...['  HostName 127.0.0.1', '  Port 2204', '  User ops', '  ProxyJump none'],
+    ...['  ProxyCommand none', '  HostKeyAlias puni-pinned'],
+    ...['  UserKnownHostsFile /puni/known_hosts', '  GlobalKnownHostsFile /dev/null'],
+    ...['  StrictHostKeyChecking yes', '  UpdateHostKeys no', '  CheckHostIP no'],
+  ];
+
+  test("reaches a test VM straight at its pinned address with the VMs' key, reading no other configuration; its login alias the same way, offering no key itself", () => {
     expect(
       playSshConfigText({
         alias: 't1bast1',
@@ -226,11 +249,9 @@ describe("[p20] the controller's inventory and container", () => {
     ).toBe(
       [
         ...['Host *', '  ForwardAgent no', '  ControlMaster no', '  ControlPath none'],
-        ...['  ControlPersist no', '  IdentityAgent none', 'Host t1bast1'],
-        ...['  HostName 127.0.0.1', '  Port 2204', '  User ops', '  ProxyJump none'],
-        ...['  ProxyCommand none', '  HostKeyAlias puni-pinned'],
-        ...['  UserKnownHostsFile /puni/known_hosts', '  GlobalKnownHostsFile /dev/null'],
-        ...['  StrictHostKeyChecking yes', '  UpdateHostKeys no', '  CheckHostIP no'],
+        ...['  ControlPersist no', '  IdentityAgent none'],
+        ...['Host t1bast1.puni-login', ...route, '  IdentitiesOnly yes'],
+        ...['Host t1bast1', ...route],
         ...['  IdentityFile /cache/vms/id_ed25519', '  IdentitiesOnly yes', ''],
       ].join('\n'),
     );
@@ -243,11 +264,16 @@ describe("[p20] the controller's inventory and container", () => {
         machine: { ...pinned, jump: 'm2bast1' },
         reach: { agent },
       });
-    expect(real(false)).toContain('  IdentityAgent none\nHost m1plat1\n  HostName 192.0.2.4\n');
+    expect(real(false)).toContain(
+      '  IdentityAgent none\nHost m1plat1.puni-login\n  HostName 192.0.2.4\n',
+    );
+    expect(real(false)).toContain('  IdentitiesOnly yes\nHost m1plat1\n  HostName 192.0.2.4\n');
     expect(real(false)).toContain('  ProxyJump m2bast1\n  HostKeyAlias puni-pinned\n');
     expect(real(false)).not.toContain('ProxyCommand');
     expect(real(false).endsWith('Host *\n  Include /home/controller/.ssh/config\n')).toBe(true);
-    expect(real(true)).toContain('  IdentityAgent /run/puni/ssh-agent.sock\nHost m1plat1\n');
+    expect(real(true)).toContain(
+      '  IdentityAgent /run/puni/ssh-agent.sock\nHost m1plat1.puni-login\n',
+    );
     expect(real(true).startsWith('Host *\n  ForwardAgent no\n  ControlMaster no\n')).toBe(true);
   });
 });
@@ -452,6 +478,7 @@ describe('[p30] a vars file', () => {
     expect(readVars('/v.json', '{"bastion_jump_keys": ["ssh-ed25519 AAAA k"]}')).toEqual({
       vars: { bastion_jump_keys: ['ssh-ed25519 AAAA k'] },
     });
+    expect(readVars('/v.json', '{"guard_timeout": 30}')).toEqual({ vars: { guard_timeout: 30 } });
   });
 
   test.each([
@@ -468,6 +495,16 @@ describe('[p30] a vars file', () => {
       '{"x": "{% if true %}y{% endif %}"}',
       'x holds a template ({{ or {%), which would run on the controller',
     ],
+    ['{"guard_change_id": "x"}', 'guard_change_id is set by puni or by the play itself'],
+    ['{"guard_next": ""}', 'guard_next is set by puni or by the play itself'],
+    ['{"guard_paths": []}', 'guard_paths is set by puni or by the play itself'],
+    ['{"bastion_guard_paths": []}', 'bastion_guard_paths is set by puni or by the play itself'],
+    [
+      '{"agent_host_guard_units": []}',
+      'agent_host_guard_units is set by puni or by the play itself',
+    ],
+    ['{"puni_node_type": "plat"}', 'puni_node_type is set by puni or by the play itself'],
+    ['{"__x": 1}', '__x is set by puni or by the play itself'],
   ])('%s is refused, naming the key', (text, why) => {
     expect(readVars('/v.json', text)).toEqual({
       refused: `the vars file /v.json may not be used: ${why}`,
@@ -947,46 +984,99 @@ describe('[p20] the test VMs', () => {
 });
 
 describe('[p10] the confirmation of a change to SSH or the firewall', () => {
-  test("runs the tree's confirm through the play's SSH configuration, with a test VM's jump key", () => {
-    const play = { alias: 't1bast1', changeId: 't1bast1-x' };
-    expect(confirmRun({ ...play, jumpKey: '/v/jump_ed25519' })).toEqual({
-      env: { PUNI_SSH_ARGS: '-F /puni/ssh_config', PUNI_JUMP_ARGS: '-i /v/jump_ed25519' },
+  const play = {
+    ...{ alias: 't1bast1', changeId: 't1bast1-x', keys: ['/v'], agent: false },
+    jumpKnownHosts: '/v/jump_known_hosts',
+  };
+
+  test("runs the tree's confirm through the play's SSH configuration, each login through the login alias by the keys it may use", () => {
+    expect(confirmRun({ ...play, revert: false })).toEqual({
+      env: {
+        ...{ PUNI_SSH_ARGS: '-F /puni/ssh_config', PUNI_LOGIN_HOST: 't1bast1.puni-login' },
+        ...{ PUNI_KEYS: '/v', PUNI_JUMP_KNOWN_HOSTS: '/v/jump_known_hosts' },
+      },
       command: ['controller/confirm', 't1bast1', 't1bast1-x'],
     });
-    expect(confirmRun({ ...play, jumpKey: '' }).env).toEqual({
-      PUNI_SSH_ARGS: '-F /puni/ssh_config',
-      PUNI_JUMP_ARGS: '',
+    expect(confirmRun({ ...play, revert: true }).command).toEqual([
+      ...['controller/confirm', '--revert', 't1bast1', 't1bast1-x'],
+    ]);
+    expect(confirmRun({ ...play, keys: [], agent: true, revert: false }).env).toMatchObject({
+      PUNI_KEYS: '',
+      SSH_AUTH_SOCK: '/run/puni/ssh-agent.sock',
     });
   });
 
-  test("a change id holds only what the node's puni-guard accepts", () => {
+  test("a change id holds only what the node's puni-guard accepts, and the stamp whole", () => {
     expect(changeIdOf('t1bast1', '2026-12-09T101500123Z-abc')).toBe(
       't1bast1-2026-12-09T101500123Z-abc',
     );
     expect(changeIdOf('t1bast1', '2026:12.09')).toBe('t1bast1-2026-12-09');
-    expect(changeIdOf('n', 'x'.repeat(100))).toHaveLength(64);
+    const long = 'n'.repeat(80);
+    const one = changeIdOf(long, '2026-12-09T101500123Z-abcdef12');
+    const other = changeIdOf(long, '2026-12-09T101500124Z-abcdef12');
+    expect([one.length <= 64, other.length <= 64, one === other]).toEqual([true, true, false]);
+    expect(one).toMatch(/^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/u);
   });
 
   test('is kept on exit 0, and otherwise fails with the last line confirm printed', () => {
-    const exited = (exitCode: number, stdout: string, playFailed = false) =>
-      unconfirmedReason({ kind: 'exited', exitCode, stdout }, playFailed);
+    const exited = (exitCode: number, stdout: string) =>
+      unconfirmedReason({ kind: 'exited', exitCode, stdout });
     expect(exited(0, 'confirmed c1\n')).toBeUndefined();
-    expect(exited(1, "not confirmed: the jump user's forward to 127.0.0.1:22 failed\n")).toBe(
-      "not confirmed: the jump user's forward to 127.0.0.1:22 failed",
+    expect(exited(1, 'not confirmed: a fresh login as ops by their key failed\n')).toBe(
+      'not confirmed: a fresh login as ops by their key failed',
     );
+    expect(exited(3, 't1bast1 knows no change c1\n')).toBe('t1bast1 knows no change c1');
     expect(exited(255, '')).toContain("the node's timer reverts the change");
-    expect(unconfirmedReason({ kind: 'unstarted', reason: 'no docker' }, false)).toBe(
+    expect(unconfirmedReason({ kind: 'unstarted', reason: 'no docker' })).toBe(
       'the confirmation could not start: no docker',
     );
   });
 
-  test('a node that knows no change by the id fails a play that succeeded, not one that failed before it', () => {
-    const unknown = {
-      kind: 'exited',
-      exitCode: 3,
-      stdout: 't1bast1 knows no change c1\n',
-    } as const;
-    expect(unconfirmedReason(unknown, true)).toBeUndefined();
-    expect(unconfirmedReason(unknown, false)).toBe('t1bast1 knows no change c1');
+  const confirmed = { kind: 'exited', exitCode: 0, stdout: 'confirmed c1\n' } as const;
+  const container = { image: 'i', node: 't1bast1', ansible: '/a', files: '/f', mounts: [] };
+
+  test('after a play that succeeded, decides again before confirming, and a refusal there runs nothing', async () => {
+    const seen: string[] = [];
+    const kept = await keptOrWhy({
+      ...{ container, play, playFailed: false, log: () => '/log' },
+      beforeConfirm: () => seen.push('decided'),
+      run: (argv) => {
+        seen.push(argv.includes('--revert') ? 'revert' : 'confirm');
+        return Promise.resolve(confirmed);
+      },
+    });
+    expect([kept, seen]).toEqual([undefined, ['decided', 'confirm']]);
+    const refused = keptOrWhy({
+      ...{ container, play, playFailed: false, log: () => '/log' },
+      beforeConfirm: () => {
+        throw new Error('the release was withdrawn');
+      },
+      run: () => {
+        seen.push('ran');
+        return Promise.resolve(confirmed);
+      },
+    });
+    await assert.rejects(refused, /the release was withdrawn/u);
+    expect(seen).toEqual(['decided', 'confirm']);
+  });
+
+  test('after a play that failed, has the node revert its change, deciding nothing, and says what became of it', async () => {
+    const seen: string[] = [];
+    const after = (stdout: string, exitCode: number) =>
+      keptOrWhy({
+        ...{ container, play, playFailed: true, log: () => '/log' },
+        beforeConfirm: () => seen.push('decided'),
+        run: (argv) => {
+          seen.push(argv.includes('--revert') ? 'revert' : 'confirm');
+          return Promise.resolve({ kind: 'exited', exitCode, stdout } as const);
+        },
+      });
+    expect(await after('reverted c1: the node put back what the play changed\n', 0)).toBe(
+      'its change to SSH or the firewall is not kept (reverted c1: the node put back what the play changed)',
+    );
+    expect(await after("not reverted: the node answered 'incomplete c1'\n", 1)).toBe(
+      "its change to SSH or the firewall was not reverted: not reverted: the node answered 'incomplete c1'; see /log",
+    );
+    expect(seen).toEqual(['revert', 'revert']);
   });
 });
