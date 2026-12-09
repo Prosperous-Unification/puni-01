@@ -73,6 +73,38 @@
     validate: /usr/sbin/sshd -t -f %s
   when: not (ansible_check_mode and '/etc/ssh/sshd_config.d' in guard_missing)
 
+- name: Refuse an SSH source that is not an IPv4 address
+  ansible.builtin.assert:
+    that: item is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}$')
+    fail_msg: 'base_ssh_from holds {{ item }}, which is not an IPv4 address'
+    quiet: true
+  loop: '{{ base_ssh_from }}'
+
+# The SSH server tells the session its connection's two ends (SSH_CONNECTION: client address and
+# port, server address and port). Read as the login user, since sudo drops it; reading facts
+# changes nothing, so a preview reads it too.
+- name: Read where this run's SSH connection comes from and arrives at
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', env]
+  become: false
+  when: base_ssh_from | length > 0
+
+# A firewall that cuts people off is reverted by guard, as no fresh login confirms it. This refuses
+# earlier, before anything changes: SSH is limited to these addresses only by a run that comes from
+# one of them, as the controller's run through the bastion does.
+- name: Refuse to limit SSH to addresses this run does not come from
+  ansible.builtin.assert:
+    that: base_ssh_connection[0] | default('') in base_ssh_from
+    fail_msg: >-
+      this run's SSH connection ({{ ansible_facts.env.SSH_CONNECTION | default('which SSH does not name') }})
+      does not come from an address base_ssh_from ({{ base_ssh_from | join(', ') }}) admits, so
+      limiting SSH to them would cut this run off. Run it through the bastion, or correct the
+      bastion's address
+    quiet: true
+  vars:
+    base_ssh_connection: "{{ ansible_facts.env.SSH_CONNECTION | default('') | split(' ') }}"
+  when: base_ssh_from | length > 0
+
 - name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
   ansible.builtin.template:
     src: nftables.conf.j2

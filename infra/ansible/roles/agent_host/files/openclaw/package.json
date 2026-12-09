@@ -1,0 +1,8 @@
+{
+  "name": "puni-openclaw",
+  "private": true,
+  "description": "OpenClaw, which puni installs under its own account on the agent host, at an exact version.",
+  "dependencies": {
+    "openclaw": "2026.12.5"
+  }
+}
