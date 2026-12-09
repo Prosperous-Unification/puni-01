@@ -3,6 +3,26 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { nodeTypes } from './nodes';
 
+/** The lines of the task a line is in: from its `- name:` to the next task's. */
+function taskAround(lines: readonly string[], index: number): readonly string[] {
+  const starts = (line: string): boolean => /^\s*- name:/u.test(line);
+  let first = index;
+  while (first > 0 && !starts(lines[first] ?? '')) first -= 1;
+  let end = index + 1;
+  while (end < lines.length && !starts(lines[end] ?? '')) end += 1;
+  return lines.slice(first, end);
+}
+
+/** A `systemd_service` task that only reads a service's state: it sets none of it. */
+function readsServiceOnly(task: readonly string[]): boolean {
+  return (
+    task.some((line) => /^\s*ansible\.builtin\.systemd_service:\s*$/u.test(line)) &&
+    !task.some((line) =>
+      /^\s*(?:state|enabled|masked|daemon_reload|daemon_reexec|force):/u.test(line),
+    )
+  );
+}
+
 /** The playbooks of `infra/ansible`, one for each node type, named for it. */
 const playbooks = join(
   import.meta.dir,
@@ -133,19 +153,43 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  test('a systemd_service task that reads a service alone is told from one that sets it', () => {
+    const task = (...extra: string[]): string[] => [
+      '- name: The tunnel',
+      '  ansible.builtin.systemd_service:',
+      '    name: wg-quick@wg0',
+      ...extra,
+    ];
+    expect(readsServiceOnly(task('  register: x'))).toBe(true);
+    for (const key of ['state: stopped', 'enabled: false', 'masked: true', 'daemon_reload: true']) {
+      expect([key, readsServiceOnly(task(`    ${key}`))]).toEqual([key, false]);
+    }
+    expect(readsServiceOnly(['- name: x', '  ansible.builtin.command: systemctl stop ssh'])).toBe(
+      false,
+    );
+    expect(taskAround(['- name: a', '  x: 1', '- name: b', '  y: 2'], 3)).toEqual([
+      '- name: b',
+      '  y: 2',
+    ]);
+  });
+
   test('no role writes SSH, firewall, tunnel or SSH key settings, or reloads them, except through guard', () => {
     const roles = join(playbooks, '..', 'roles');
     const found = readdirSync(roles, { recursive: true, encoding: 'utf8' })
       .filter((path) => path.endsWith('.yml') && !path.startsWith('guard/'))
-      .flatMap((path) =>
-        readFileSync(join(roles, path), 'utf8')
-          .split('\n')
-          .map((line, index) => ({ where: `${path}:${String(index + 1)}`, line })),
-      )
-      .filter(({ line }) =>
-        /^\s*(?:dest|path):\s*['"]?\/(?:etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/|wireguard\/|systemd\/system\/wg-quick)|.*authorized_keys)|authorized_key:|^\s*name:\s*(?:ssh|sshd|nftables|wg-quick@\S*)\s*$/u.test(
+      .flatMap((path) => {
+        const lines = readFileSync(join(roles, path), 'utf8').split('\n');
+        return lines.map((line, index) => ({
+          where: `${path}:${String(index + 1)}`,
           line,
-        ),
+          task: taskAround(lines, index),
+        }));
+      })
+      .filter(
+        ({ line, task }) =>
+          /^\s*(?:dest|path):\s*['"]?\/(?:etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/|wireguard\/|systemd\/system\/wg-quick)|.*authorized_keys)|authorized_key:|^\s*name:\s*(?:ssh|sshd|nftables|wg-quick@\S*)\s*$/u.test(
+            line,
+          ) && !readsServiceOnly(task),
       );
     expect(found.map(({ where, line }) => `${where}: ${line.trim()}`)).toEqual([]);
   });
