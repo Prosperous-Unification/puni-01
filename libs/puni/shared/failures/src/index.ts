@@ -3,8 +3,10 @@ export {
   causeList,
   describeCause,
   errnoOf,
+  errorNameOf,
   flatCauses,
   isMissingPath,
+  isRangeError,
   isSyntaxError,
   settled,
 } from './cause';

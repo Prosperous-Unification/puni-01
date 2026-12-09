@@ -362,6 +362,60 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     'no-restricted-properties',
   ],
   [
+    'a caught value tested against Error',
+    `${check}/x.ts`,
+    'declare function g(): void;\ntry {\n  g();\n} catch (cause) {\n  if (!(cause instanceof Error)) throw cause;\n}',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value tested against SyntaxError through an alias',
+    `${check}/x.ts`,
+    'declare function g(): void;\ntry {\n  g();\n} catch (cause) {\n  const kept = cause;\n  if (!(kept instanceof SyntaxError)) throw kept;\n}',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value made text with String',
+    `${check}/x.ts`,
+    'export const a = Promise.reject(new Error()).catch((cause: unknown) => String(cause));',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value in a template literal',
+    'apps/puni/cli/src/x.ts',
+    'declare function g(): void;\ndeclare function log(text: string): void;\ntry {\n  g();\n} catch (cause) {\n  log(`failed: ${cause}`);\n  throw cause;\n}',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value made JSON by hand',
+    `${check}/x.ts`,
+    'declare function g(): void;\ndeclare function log(text: string): void;\ntry {\n  g();\n} catch (cause) {\n  log(JSON.stringify(cause));\n  throw cause;\n}',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value joined to a string',
+    `${check}/x.ts`,
+    "declare function g(): void;\ndeclare function log(text: string): void;\ntry {\n  g();\n} catch (cause) {\n  log('failed: ' + cause);\n  throw cause;\n}",
+    'puni/caught-through-failures',
+  ],
+  [
+    'application-exception imported outside a failures.ts',
+    `${check}/x.ts`,
+    "import { defineException } from 'application-exception';\n\n/** Defined here. */\nexport const a = defineException;",
+    'puni/failure-library-imports',
+  ],
+  [
+    'caught-object-report-json imported in a failures.ts',
+    `${check}/failures.ts`,
+    "import { makeCaughtObjectReport } from 'caught-object-report-json';\n\n/** Read here. */\nexport const a = makeCaughtObjectReport;",
+    'puni/failure-library-imports',
+  ],
+  [
+    'caught-object-report-json imported in a test',
+    `${check}/x.test.ts`,
+    "import { makeCaughtObjectReport } from 'caught-object-report-json';\n\nexport const a = makeCaughtObjectReport;",
+    'puni/failure-library-imports',
+  ],
+  [
     'a bare boolean among other arguments',
     `${check}/x.ts`,
     'declare function f(a: number, b: boolean): void;\nf(1, true);',
@@ -437,7 +491,7 @@ const allowed: readonly (readonly [string, string, string])[] = [
   [
     'a catch clause that narrows on its error before returning undefined',
     `${check}/x.ts`,
-    'export function f(g: () => number): number | undefined {\n  try {\n    return g();\n  } catch (cause) {\n    if (cause instanceof SyntaxError) return undefined;\n    throw cause;\n  }\n}',
+    'declare function isSyntaxError(cause: unknown): boolean;\nexport function f(g: () => number): number | undefined {\n  try {\n    return g();\n  } catch (cause) {\n    if (isSyntaxError(cause)) return undefined;\n    throw cause;\n  }\n}',
   ],
   [
     'a catch clause that describes its error in what it returns',
@@ -460,6 +514,21 @@ const allowed: readonly (readonly [string, string, string])[] = [
     "/** Kept by its message alone. */\nexport const a = new Error('x');",
   ],
   ['a bare Error in a test', `${check}/x.test.ts`, "throw new Error('x');"],
+  [
+    'a caught value passed on, rethrown, or told apart from a named failure',
+    `${check}/x.ts`,
+    'declare function g(): void;\ndeclare class PuniA {\n  readonly kind: number;\n}\ndeclare function keep(cause: unknown): void;\ntry {\n  g();\n} catch (cause) {\n  if (cause instanceof PuniA) keep(cause);\n  throw cause;\n}',
+  ],
+  [
+    'application-exception imported in a failures.ts',
+    `${check}/failures.ts`,
+    "import { defineException } from 'application-exception';\n\n/** Defined here. */\nexport const PuniA = defineException({ tag: 'a', message: 'a' });",
+  ],
+  [
+    'caught-object-report-json imported in the failures library',
+    'libs/puni/shared/failures/src/x.ts',
+    "import { makeCaughtObjectReport } from 'caught-object-report-json';\n\n/** Read here. */\nexport const a = makeCaughtObjectReport;",
+  ],
   [
     'a class of the failures library that extends Error',
     'libs/puni/shared/failures/src/x.ts',
@@ -544,6 +613,12 @@ describe('[p20] the type-checked lint rules', () => {
   });
 
   const probe = `${check}/probe-x.ts`;
+
+  test('throwing what is not an Error is refused', async () => {
+    expect(await lintTyped(probe, "export function f(): never {\n  throw 'x';\n}")).toContain(
+      '@typescript-eslint/only-throw-error',
+    );
+  });
 
   test.each([
     [

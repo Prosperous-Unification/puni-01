@@ -13,6 +13,7 @@ import { sortedJoins, sortedRoutes } from './graph-routes';
 import { sha256 } from './sha256';
 import { isObject, readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
 import { PuniWorkflowDefective } from './failures';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, member: unknown) =>
@@ -395,7 +396,7 @@ export function readGraphWorkflow(
     return 'problem' in read ? read : { workflow };
   } catch (cause) {
     return {
-      problem: `workflow ${name} cannot be built: ${cause instanceof Error ? cause.message : String(cause)}`,
+      problem: `workflow ${name} cannot be built: ${describeCause(cause)}`,
     };
   }
 }

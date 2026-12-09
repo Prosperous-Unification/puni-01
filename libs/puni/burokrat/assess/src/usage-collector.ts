@@ -11,6 +11,7 @@ import type {
 import { PuniHarnessLogInvalid } from './failures';
 import { isInPeriod, readInstant } from './period';
 import { isNoUsage } from './usage-tokens';
+import { isSyntaxError } from '@puni-monorepo/shared-failures';
 
 export interface PuniCodexRolloutReader {
   readLine(raw: string, at: PuniHarnessLogLocation): void;
@@ -156,7 +157,7 @@ export function createUsageCollector(
     try {
       value = JSON.parse(raw);
     } catch (cause) {
-      if (!(cause instanceof SyntaxError)) throw cause;
+      if (!isSyntaxError(cause)) throw cause;
       unreadableLines.push(at);
       return undefined;
     }

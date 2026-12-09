@@ -36,7 +36,12 @@ export const PuniRoundTimedOut = defineException({
 
 /** By its tag, so one thrown by a repository workflow's own copy of puni's package is known too. */
 export function isTaskBlocked(cause: unknown): boolean {
-  return cause instanceof Error && '_tag' in cause && cause._tag === PuniTaskBlocked.tag;
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    '_tag' in cause &&
+    cause._tag === PuniTaskBlocked.tag
+  );
 }
 
 export function blockTask(reason: string): never {

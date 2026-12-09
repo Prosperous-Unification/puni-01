@@ -1,7 +1,14 @@
 import { isTypedException } from 'application-exception';
+import { makeCaughtObjectReport } from 'caught-object-report-json';
 
+/** An Error's message; anything else as caught-object-report-json reads it, an object as JSON. */
 export function describeCause(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
+  if (cause instanceof Error) return cause.message;
+  const report = makeCaughtObjectReport(cause);
+  if (typeof report.message === 'string') return report.message;
+  const json: unknown = report.as_json;
+  if (typeof json === 'object' && json !== null) return JSON.stringify(json);
+  return report.as_string ?? String(cause);
 }
 
 /** Node's errno `code`, such as `ENOENT`, or the one a failure standing in for Node's names in its details. */
@@ -48,4 +55,12 @@ export function causeList(causes: readonly unknown[]): AggregateError {
 
 export function isSyntaxError(cause: unknown): cause is SyntaxError {
   return cause instanceof SyntaxError;
+}
+
+export function isRangeError(cause: unknown): cause is RangeError {
+  return cause instanceof RangeError;
+}
+
+export function errorNameOf(cause: unknown): string | undefined {
+  return cause instanceof Error ? cause.name : undefined;
 }
