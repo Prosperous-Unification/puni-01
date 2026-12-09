@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { sha256 } from './sha256';
+import { sha256, sha256OfBytes } from './sha256';
 
 describe('[p20] sha256', () => {
   test.each([
@@ -15,5 +15,10 @@ describe('[p20] sha256', () => {
     for (const text of [...texts, 'Grüße, 世界 🌍', 'a\nb\r\n']) {
       expect(sha256(text)).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
     }
+  });
+
+  test('of bytes that are no UTF-8 text matches the runtime', () => {
+    const bytes = Uint8Array.from({ length: 300 }, (_, at) => (at * 37 + 255) % 256);
+    expect(sha256OfBytes(bytes)).toBe(createHash('sha256').update(bytes).digest('hex'));
   });
 });

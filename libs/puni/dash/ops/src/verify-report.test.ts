@@ -1,0 +1,541 @@
+import assert from 'node:assert/strict';
+import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+import type { PuniCaseFile, PuniVerifyCase } from './verify-cases';
+import { type PuniVerifyBaseline, readBaseline, readVerifyRun, verifyTasks } from './verify-report';
+
+/** Passes when what `run` throws says `said`. */
+const throwsSaying = (run: () => unknown, said: string) => {
+  assert.throws(run, (cause: unknown) => cause instanceof Error && cause.message.includes(said));
+};
+
+const node = 't1bast1';
+
+// A key blob and its fingerprint, as ssh-keygen -l prints it.
+const keyBlob = (body: string) =>
+  Buffer.concat([Buffer.from([0, 0, 0, 11]), Buffer.from(`ssh-ed25519${body}`)]).toString('base64');
+const blob = keyBlob('a-test-key');
+const fingerprint = `SHA256:${createHash('sha256').update(Buffer.from(blob, 'base64')).digest('base64').replace(/=+$/u, '')}`;
+const otherBlob = keyBlob('another-test-key');
+
+const baseline: PuniVerifyBaseline = {
+  image: 'ubuntu-26.04 release-20261129',
+  packages: ['openssh-server'],
+  services: ['ssh.service', 'getty@.service'],
+  users: ['root'],
+  nftTables: [],
+  listening: [{ protocol: 'tcp', port: 22, process: 'sshd' }],
+};
+
+const caseOf = (
+  id: string,
+  probe: PuniVerifyCase['probe'],
+  expect: Readonly<Record<string, unknown>>,
+): PuniVerifyCase => ({
+  id,
+  leaf: '040.2',
+  claim: `the claim of ${id}`,
+  probe,
+  expect,
+});
+
+const cases: readonly PuniVerifyCase[] = [
+  caseOf(
+    'bast.file',
+    { kind: 'file', path: '/etc/f' },
+    {
+      exists: true,
+      mode: '0644',
+      owner: 'root',
+      matches: ['^Match User jump$'],
+      excludes: ['PermitTTY yes'],
+    },
+  ),
+  caseOf('bast.gone', { kind: 'file', path: '/etc/gone' }, { exists: false }),
+  caseOf('bast.unit', { kind: 'service', unit: 'ssh.service' }, { active: true, enabled: true }),
+  caseOf(
+    'bast.sshd',
+    { kind: 'sshd', user: 'jump' },
+    { settings: { permitopen: '{{ forwards }}', permittty: 'no' } },
+  ),
+  caseOf(
+    'bast.nft',
+    { kind: 'nft', family: 'inet', table: 'puni' },
+    { present: true, matches: ['policy drop'] },
+  ),
+  caseOf(
+    'bast.user',
+    { kind: 'user', name: 'jump' },
+    { present: true, shell: '/usr/sbin/nologin' },
+  ),
+  caseOf('bast.pkg', { kind: 'package', name: 'nftables' }, { present: true }),
+  caseOf('bast.port', { kind: 'port', address: '127.0.0.1', port: 8080 }, { reached: false }),
+  caseOf('bast.cmd', { kind: 'command', argv: ['id'] }, { stdout: ['uid=0'] }),
+  caseOf('bast.unresolved', { kind: 'file', path: '{{ nope }}' }, { exists: true }),
+];
+
+const file: PuniCaseFile = {
+  cases,
+  inventory: {
+    listening: [],
+    services: ['otelcol-contrib.service'],
+    users: ['jump'],
+    authorizedKeys: { root: ['{{ keys }}'] },
+    nftTables: ['inet puni'],
+    packages: ['{{ base_packages }}'],
+  },
+  scenarios: [],
+};
+
+/** What the verify play reports when every case and list holds. */
+function goodTasks(): Record<string, unknown> {
+  const rendered = cases.map((one) =>
+    one.id === 'bast.sshd'
+      ? { ...one, expect: { settings: { permitopen: '192.0.2.5:22', permittty: 'no' } } }
+      : one,
+  );
+  const looped = (kind: string, extra: (one: PuniVerifyCase) => object) => ({
+    results: rendered
+      .filter((one) => one.probe.kind === kind)
+      .map((one) => ({ ['item']: one, ...extra(one) })),
+  });
+  return {
+    [verifyTasks.resolveCases]: {
+      results: rendered.map((one, index) =>
+        one.id === 'bast.unresolved'
+          ? { ['item']: index, failed: true, msg: "'nope' is undefined" }
+          : { ['item']: index, msg: one },
+      ),
+    },
+    [verifyTasks.resolveInventory]: {
+      results: [
+        { ['item']: 'listening', msg: [] },
+        { ['item']: 'services', msg: ['otelcol-contrib.service'] },
+        { ['item']: 'users', msg: ['jump'] },
+        { ['item']: 'authorized_keys', msg: { root: [[`ssh-ed25519 ${blob} owner`]] } },
+        { ['item']: 'nft_tables', msg: ['inet puni'] },
+        { ['item']: 'packages', msg: [['nftables', 'curl']] },
+      ],
+    },
+    [verifyTasks.statFiles]: looped('file', (one) => ({
+      stat:
+        one.id === 'bast.gone'
+          ? { exists: false }
+          : { exists: true, mode: '0644', pw_name: 'root', gr_name: 'root', isreg: true },
+    })),
+    [verifyTasks.readFiles]: {
+      results: [
+        {
+          ['item']: { ['item']: cases[0] },
+          content: Buffer.from('Match User jump\n  PermitTTY no\n').toString('base64'),
+        },
+      ],
+    },
+    [verifyTasks.showServices]: looped('service', () => ({
+      rc: 0,
+      stdout: 'LoadState=loaded\nActiveState=active\nUnitFileState=enabled',
+    })),
+    [verifyTasks.readSshd]: looped('sshd', () => ({
+      rc: 0,
+      stdout: 'port 22\npermitopen 192.0.2.5:22\npermittty no',
+    })),
+    [verifyTasks.listNft]: looped('nft', () => ({
+      rc: 0,
+      stdout:
+        'table inet puni {\n  chain input {\n    type filter hook input priority filter; policy drop;\n  }\n}',
+    })),
+    [verifyTasks.tryPorts]: looped('port', () => ({ rc: 124, stdout: '' })),
+    [verifyTasks.runCommands]: looped('command', () => ({ rc: 0, stdout: 'uid=0(root)' })),
+    [verifyTasks.listAccounts]: {
+      ansible_facts: {
+        getent_passwd: {
+          root: ['x', '0', '0', 'root', '/root', '/bin/bash'],
+          daemon: ['x', '1', '1', 'daemon', '/usr/sbin', '/usr/sbin/nologin'],
+          jump: ['x', '1000', '1000', '', '/home/jump', '/usr/sbin/nologin'],
+          nobody: ['x', '65534', '65534', 'nobody', '/nonexistent', '/usr/sbin/nologin'],
+        },
+      },
+    },
+    [verifyTasks.listPackages]: { rc: 0, stdout: 'nftables\tii \nvim\trc ' },
+    [verifyTasks.listManualPackages]: { rc: 0, stdout: 'openssh-server\nnftables\ncurl' },
+    [verifyTasks.listSockets]: {
+      rc: 0,
+      stdout: [
+        'tcp   LISTEN 0      4096          0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=1234,fd=3),("systemd",pid=1,fd=71))',
+        'tcp   LISTEN 0      4096             [::]:22            [::]:*    users:(("sshd",pid=1234,fd=4))',
+      ].join('\n'),
+    },
+    [verifyTasks.listEnabledUnits]: {
+      rc: 0,
+      stdout:
+        'ssh.service enabled enabled\ngetty@.service enabled enabled\notelcol-contrib.service enabled enabled',
+    },
+    [verifyTasks.listRunningServices]: {
+      rc: 0,
+      stdout:
+        'ssh.service loaded active running OpenBSD Secure Shell server\ngetty@tty1.service loaded active running Getty on tty1',
+    },
+    [verifyTasks.listNftTables]: { rc: 0, stdout: 'table inet puni' },
+    [verifyTasks.readShells]: {
+      content: Buffer.from('# /etc/shells\n/bin/sh\n/bin/bash\n').toString('base64'),
+    },
+    [verifyTasks.readAuthorizedKeys]: {
+      results: [
+        {
+          ['item']: { stat: { path: '/root/.ssh/authorized_keys' } },
+          content: Buffer.from(`# keys\nssh-ed25519 ${blob} owner\n`).toString('base64'),
+        },
+      ],
+    },
+  };
+}
+
+const runOf = (tasks: Record<string, unknown>, exitCode = 0) => ({
+  exitCode,
+  stdout: JSON.stringify({
+    plays: [
+      {
+        tasks: Object.entries(tasks).map(([name, outcome]) => ({
+          task: { name },
+          hosts: { [node]: outcome },
+        })),
+      },
+    ],
+    stats: { [node]: { failures: 0, unreachable: 0 } },
+  }),
+});
+
+const verdictOf = (tasks: Record<string, unknown>, exitCode = 0) =>
+  readVerifyRun(node, runOf(tasks, exitCode), file, baseline);
+
+const failing = (tasks: Record<string, unknown>) => {
+  const read = verdictOf(tasks);
+  return [
+    ...read.cases.filter((one) => !one.passed).map((one) => `${one.id}: ${one.reason ?? ''}`),
+    ...read.inventory.filter((one) => !one.passed).map((one) => `${one.list}: ${one.reason ?? ''}`),
+  ];
+};
+
+type Fixture = Record<string, unknown>;
+
+/** What a fixture holds at one step, a key or an index. */
+function stepInto(at: unknown, step: string | number): unknown {
+  if (typeof at !== 'object' || at === null)
+    throw new Error(`the fixture has nothing at ${String(step)}`);
+  const found: unknown = Reflect.get(at, step);
+  return found;
+}
+
+/** Sets the value at `path` in a fixture, each step a key or an index. */
+function put(tasks: Fixture, path: readonly (string | number)[], value: unknown): void {
+  const last = path.at(-1);
+  const at = path.slice(0, -1).reduce<unknown>(stepInto, tasks);
+  if (last === undefined || typeof at !== 'object' || at === null) {
+    throw new Error(`the fixture has nothing at ${path.join('.')}`);
+  }
+  Reflect.set(at, last, value);
+}
+
+/** Appends text to the text at `path` in a fixture. */
+function append(tasks: Fixture, path: readonly (string | number)[], text: string): void {
+  const at = path.reduce<unknown>(stepInto, tasks);
+  if (typeof at !== 'string') throw new Error(`the fixture has no text at ${path.join('.')}`);
+  put(tasks, path, at + text);
+}
+
+const edit = (change: (tasks: Fixture) => void) => {
+  const tasks = goodTasks();
+  change(tasks);
+  return tasks;
+};
+
+describe('[p10] reading a verify run', () => {
+  test('passes every case and list that holds, and fails a case whose values do not resolve', () => {
+    expect(failing(goodTasks())).toEqual([
+      "bast.unresolved: its values do not resolve: 'nope' is undefined",
+    ]);
+    const read = verdictOf(goodTasks());
+    expect(read.failed).toBeUndefined();
+    expect(read.cases[0]).toEqual({
+      id: 'bast.file',
+      leaf: '040.2',
+      claim: 'the claim of bast.file',
+      passed: true,
+    });
+  });
+
+  test.each([
+    [
+      'a flag whose template resolves to text',
+      (tasks: Fixture) => {
+        put(
+          tasks,
+          [verifyTasks.resolveCases, 'results', 2, 'msg'],
+          caseOf('bast.unit', { kind: 'service', unit: 'ssh.service' }, { active: 'yes' }),
+        );
+      },
+      'bast.unit: its expect.active resolves to yes, not true or false',
+    ],
+    [
+      'a file of another mode',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.statFiles, 'results', 0, 'stat', 'mode'], '0666');
+      },
+      'bast.file: its mode is 0666, not 0644',
+    ],
+    [
+      'a file whose content lacks a line',
+      (tasks: Fixture) => {
+        put(
+          tasks,
+          [verifyTasks.readFiles, 'results', 0, 'content'],
+          Buffer.from('x').toString('base64'),
+        );
+      },
+      'bast.file: its content does not match ^Match User jump$',
+    ],
+    [
+      'a file holding what it must not',
+      (tasks: Fixture) => {
+        put(
+          tasks,
+          [verifyTasks.readFiles, 'results', 0, 'content'],
+          Buffer.from('Match User jump\nPermitTTY yes\n').toString('base64'),
+        );
+      },
+      'bast.file: its content matches PermitTTY yes',
+    ],
+    [
+      'a file that should be gone',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.statFiles, 'results', 1, 'stat'], { exists: true, mode: '0644' });
+      },
+      'bast.gone: it exists',
+    ],
+    [
+      'a stopped service',
+      (tasks: Fixture) => {
+        put(
+          tasks,
+          [verifyTasks.showServices, 'results', 0, 'stdout'],
+          'LoadState=loaded\nActiveState=inactive\nUnitFileState=enabled',
+        );
+      },
+      'bast.unit: it is inactive, not active',
+    ],
+    [
+      'an sshd setting that differs',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.readSshd, 'results', 0, 'stdout'], 'permitopen any\npermittty no');
+      },
+      'bast.sshd: sshd gives jump permitopen any, not 192.0.2.5:22',
+    ],
+    [
+      'a missing nft table',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.listNft, 'results', 0, 'rc'], 1);
+      },
+      'bast.nft: the table inet puni is not loaded',
+    ],
+    [
+      'a user with another shell',
+      (tasks: Fixture) => {
+        put(
+          tasks,
+          [verifyTasks.listAccounts, 'ansible_facts', 'getent_passwd', 'jump', 5],
+          '/bin/bash',
+        );
+      },
+      'bast.user: its shell is /bin/bash, not /usr/sbin/nologin',
+    ],
+    [
+      'a package removed but configured',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.listPackages, 'stdout'], 'nftables\trc ');
+      },
+      'bast.pkg: it is not installed',
+    ],
+    [
+      'a port that answers',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.tryPorts, 'results', 0, 'rc'], 0);
+      },
+      'bast.port: it is reached',
+    ],
+    [
+      'a command whose output differs',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.runCommands, 'results', 0, 'stdout'], 'uid=1000(ops)');
+      },
+      'bast.cmd: its output does not match uid=0',
+    ],
+    [
+      'a command that exits otherwise',
+      (tasks: Fixture) => {
+        put(tasks, [verifyTasks.runCommands, 'results', 0, 'rc'], 1);
+      },
+      'bast.cmd: it exits 1, not 0',
+    ],
+  ])('fails a case on %s, naming it', (_, change, reason) => {
+    expect(failing(edit(change))).toContain(reason);
+  });
+
+  test.each([
+    [
+      'a listener no list allows',
+      (tasks: Fixture) => {
+        append(
+          tasks,
+          [verifyTasks.listSockets, 'stdout'],
+          '\nudp   UNCONN 0 0 192.0.2.15%ens3:5353 0.0.0.0:* users:(("avahi-daemon",pid=9,fd=1))',
+        );
+      },
+      'listening: udp 192.0.2.15:5353 (avahi-daemon)',
+    ],
+    [
+      'an enabled unit no list allows',
+      (tasks: Fixture) => {
+        append(tasks, [verifyTasks.listEnabledUnits, 'stdout'], '\nsnapd.service enabled enabled');
+      },
+      'services: snapd.service',
+    ],
+    [
+      'a login account no list allows',
+      (tasks: Fixture) => {
+        put(
+          tasks,
+          [verifyTasks.listAccounts, 'ansible_facts', 'getent_passwd', 'mallory'],
+          ['x', '0', '0', '', '/home/mallory', '/bin/sh'],
+        );
+      },
+      'users: mallory',
+    ],
+    [
+      'a key no list allows',
+      (tasks: Fixture) => {
+        put(
+          tasks,
+          [verifyTasks.readAuthorizedKeys, 'results', 0, 'content'],
+          Buffer.from(`ssh-ed25519 ${blob} owner\nssh-ed25519 ${otherBlob} stranger\n`).toString(
+            'base64',
+          ),
+        );
+      },
+      'authorized_keys: root',
+    ],
+    [
+      'an nft table no list allows',
+      (tasks: Fixture) => {
+        append(tasks, [verifyTasks.listNftTables, 'stdout'], '\ntable inet filter');
+      },
+      'nft_tables: inet filter',
+    ],
+    [
+      'a package installed by hand that no list allows',
+      (tasks: Fixture) => {
+        append(tasks, [verifyTasks.listManualPackages, 'stdout'], '\nnmap');
+      },
+      'packages: nmap',
+    ],
+  ])('fails the inventory on %s, naming it', (_, change, named) => {
+    const [list, found] = named.split(': ') as [string, string];
+    const read = verdictOf(edit(change)).inventory.find((one) => one.list === list);
+    expect(read?.passed).toBe(false);
+    expect(read?.found.join('\n')).toContain(found);
+  });
+
+  const kernelHeld = '\nudp   UNCONN 0 0 0.0.0.0:8472 0.0.0.0:*';
+  const listening = (msg: unknown) => (t: Fixture) => {
+    append(t, [verifyTasks.listSockets, 'stdout'], kernelHeld);
+    put(t, [verifyTasks.resolveInventory, 'results', 0, 'msg'], msg);
+  };
+  const listeningOf = (change: (t: Fixture) => void) =>
+    verdictOf(edit(change)).inventory.find((one) => one.list === 'listening');
+
+  test('allows a listener the kernel holds, with no process, only where an entry says none', () => {
+    expect(listeningOf(listening([]))?.found).toEqual(['udp 0.0.0.0:8472 ()']);
+    expect(listeningOf(listening([{ protocol: 'udp', port: 8472, process: 'sshd' }]))?.passed).toBe(
+      false,
+    );
+    expect(listeningOf(listening([{ protocol: 'udp', port: 8472, process: '' }]))?.passed).toBe(
+      true,
+    );
+    expect(listeningOf(listening([{ protocol: 'udp', port: 8472, process: '*' }]))?.passed).toBe(
+      true,
+    );
+  });
+
+  test("allows each user the keys a resolved '*' mapping gives them", () => {
+    const keysOf = (msg: unknown) =>
+      verdictOf(
+        edit((t: Fixture) => {
+          put(t, [verifyTasks.resolveInventory, 'results', 3, 'msg'], msg);
+        }),
+      ).inventory.find((one) => one.list === 'authorized_keys');
+    expect(keysOf({ root: [], '*': [{ root: [`ssh-ed25519 ${blob} owner`] }] })?.passed).toBe(true);
+    expect(keysOf({ root: [], '*': [{ jump: [`ssh-ed25519 ${blob} owner`] }] })?.found).toEqual([
+      `root: ${fingerprint}`,
+    ]);
+    expect(keysOf({ root: [], '*': ['not a mapping'] })?.reason ?? '').toContain(
+      'authorized_keys.*',
+    );
+    expect(keysOf({ root: [], '*': [{ root: 'one key, not a list' }] })?.reason ?? '').toContain(
+      'authorized_keys.*',
+    );
+  });
+
+  test('names a key it refuses by its fingerprint alone', () => {
+    const tasks = edit((t: Fixture) => {
+      put(t, [verifyTasks.resolveInventory, 'results', 3, 'msg'], { root: [] });
+    });
+    const read = verdictOf(tasks).inventory.find((one) => one.list === 'authorized_keys');
+    expect(read?.found).toEqual([`root: ${fingerprint}`]);
+  });
+
+  test('fails a list whose values do not resolve', () => {
+    const tasks = edit((t: Fixture) => {
+      put(t, [verifyTasks.resolveInventory, 'results', 5], {
+        ['item']: 'packages',
+        failed: true,
+        msg: "'base_packages' is undefined",
+      });
+    });
+    const read = verdictOf(tasks).inventory.find((one) => one.list === 'packages');
+    expect(read).toMatchObject({
+      passed: false,
+      reason: "its values do not resolve: 'base_packages' is undefined",
+    });
+  });
+
+  test('fails every case and list a play that never ran reports nothing of', () => {
+    const read = readVerifyRun(node, { exitCode: 4, stdout: 'not json' }, file, baseline);
+    expect(read.failed).toBe('ansible-playbook exited 4 without a report');
+    expect(read.cases.every((one) => !one.passed)).toBe(true);
+    expect(read.inventory.every((one) => !one.passed)).toBe(true);
+  });
+
+  test('fails a run in which a reading task failed', () => {
+    const tasks = edit((t: Fixture) => {
+      put(t, [verifyTasks.listSockets], { failed: true, msg: 'ss: not found' });
+    });
+    expect(verdictOf(tasks, 2).failed).toBe(`the task "${verifyTasks.listSockets}" failed`);
+  });
+
+  test('fails a run that never reached the node', () => {
+    const tasks = { [verifyTasks.resolveCases]: { unreachable: true, msg: 'timed out' } };
+    expect(verdictOf(tasks, 4).failed).toBe(
+      `the node could not be reached at the task "${verifyTasks.resolveCases}"`,
+    );
+  });
+});
+
+describe('[p10] the baseline', () => {
+  test('reads the image and its lists', () => {
+    expect(readBaseline('b.json', JSON.stringify(baseline))).toEqual(baseline);
+  });
+
+  test('refuses a baseline with a list left out, naming it', () => {
+    const rest = Object.fromEntries(Object.entries(baseline).filter(([key]) => key !== 'packages'));
+    throwsSaying(() => readBaseline('b.json', JSON.stringify(rest)), 'b.json: packages');
+  });
+});

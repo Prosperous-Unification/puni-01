@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run as root on a disposable plat test VM, before the play: gives it the other networks a real
-# platform server sits on, so cases.sh can reach it from them.
+# platform server sits on, so scenarios.sh can reach it from them.
 #
 # The VM's one interface (ens3, under QEMU's user networking) is the private one, and the address
 # the controller's connections come from (the first field of $SSH_CONNECTION in a login) stands

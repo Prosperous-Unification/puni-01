@@ -1,0 +1,140 @@
+---
+# What a bastion is, beside what every node is (tests/common/cases.yml): the jump user that
+# forwards to the servers' SSH and nothing else, and the firewall that admits new SSH from the
+# public side alone, limited per source. The format is common/cases.yml's.
+cases:
+  - id: bast.jump.account
+    leaf: '040.10'
+    claim: The jump user exists, with no shell.
+    probe: { kind: user, name: jump }
+    expect: { present: true, shell: /usr/sbin/nologin, home: /home/jump }
+    break: usermod --shell /bin/bash jump
+
+  - id: bast.jump.sshd
+    leaf: '040.10'
+    claim: sshd lets the jump user forward to the listed servers' SSH, and nothing else.
+    probe: { kind: sshd, user: jump }
+    expect:
+      settings:
+        allowtcpforwarding: '{{ bastion_jump_sshd_settings.AllowTcpForwarding }}'
+        permitopen: '{{ bastion_jump_sshd_settings.PermitOpen }}'
+        permittty: '{{ bastion_jump_sshd_settings.PermitTTY }}'
+        x11forwarding: '{{ bastion_jump_sshd_settings.X11Forwarding }}'
+        allowagentforwarding: '{{ bastion_jump_sshd_settings.AllowAgentForwarding }}'
+        allowstreamlocalforwarding: '{{ bastion_jump_sshd_settings.AllowStreamLocalForwarding }}'
+        permittunnel: '{{ bastion_jump_sshd_settings.PermitTunnel }}'
+        forcecommand: '{{ bastion_jump_sshd_settings.ForceCommand }}'
+    break: printf 'Match User jump\n    PermitTTY yes\n' > /etc/ssh/sshd_config.d/15-break.conf
+
+  - id: bast.jump.keys
+    leaf: '040.10'
+    claim: Each jump key may only forward to the listed servers' SSH.
+    probe: { kind: file, path: /home/jump/.ssh/authorized_keys }
+    expect:
+      exists: true
+      mode: '0600'
+      owner: jump
+      matches: ['^{{ bastion_jump_key_options | regex_escape }} \S+ \S+']
+      # A line that does not start with the options would open more than the forwards.
+      excludes: ['^(?!{{ bastion_jump_key_options | regex_escape }} )\S']
+    break: sed -i 's/^restrict,//' /home/jump/.ssh/authorized_keys
+
+  - id: bast.jump.key-directory
+    leaf: '040.10'
+    claim: The jump user's key directory is its own alone.
+    probe: { kind: file, path: /home/jump/.ssh }
+    expect: { exists: true, mode: '0700', owner: jump, group: jump }
+
+  - id: bast.jump.drop-in
+    leaf: '040.10'
+    claim: bastion's jump drop-in is in place.
+    probe: { kind: file, path: /etc/ssh/sshd_config.d/20-puni-jump.conf }
+    expect: { exists: true, mode: '0644', matches: ['^Match User jump$'] }
+
+  - id: bast.jump.hand-drop-in-gone
+    leaf: '040.10'
+    claim: The hand-written jump drop-in, which would win over bastion's, is gone.
+    probe: { kind: file, path: '{{ bastion_replaced_sshd_drop_ins[0] }}' }
+    expect: { exists: false }
+
+  - id: bast.firewall.public-only
+    leaf: '040.11'
+    claim: New SSH comes in on the public interface alone; the private one admits nothing new.
+    probe: { kind: nft, family: inet, table: puni_bastion }
+    expect:
+      present: true
+      matches:
+        - 'chain input \{\s+type filter hook input priority filter; policy drop;'
+        - '^\s*iifname "{{ bastion_private_interface }}" drop$'
+        - '^\s*iifname "{{ bastion_private_interface }}" meta nfproto ipv6 drop$'
+        - '^\s*iifname "{{ bastion_public_interface }}" tcp dport {{ bastion_ssh_port }} ct state new'
+    break: nft delete table inet puni_bastion
+
+  - id: bast.firewall.rate-limit
+    leaf: '040.11'
+    claim: New SSH is limited per source, IPv4 by address and IPv6 by /64, to a burst of 20 and then 60 a minute.
+    probe: { kind: nft, family: inet, table: puni_bastion }
+    expect:
+      present: true
+      matches:
+        - 'update @ssh_sources_v4 \{ ip saddr limit rate 60/minute burst 20 packets \} accept'
+        - 'update @ssh_sources_v6 \{ ip6 saddr & ffff:ffff:ffff:ffff:: limit rate 60/minute burst 20 packets \} accept'
+        - 'set ssh_sources_v4 \{[^}]*size 65536'
+        - 'set ssh_sources_v6 \{[^}]*size 65536'
+
+  - id: bast.firewall.dhcp
+    leaf: '040.11'
+    claim: A DHCPv4 server's replies are admitted on both interfaces.
+    probe: { kind: nft, family: inet, table: puni_bastion }
+    expect: { present: true, matches: ['meta nfproto ipv4 udp sport 67 udp dport 68 accept'] }
+
+  - id: bast.firewall.hand-table-gone
+    leaf: '040.11'
+    claim: The hand-made firewall table that bastion's replaces is not loaded.
+    probe: { kind: nft, family: inet, table: filter }
+    expect: { present: false }
+
+  - id: bast.firewall.base-admits-ssh
+    leaf: '040.2'
+    claim: base's table drops all inbound but SSH, from anywhere, on the bastion.
+    probe: { kind: nft, family: inet, table: puni }
+    expect:
+      present: true
+      matches:
+        - 'chain input \{\s+type filter hook input priority filter; policy drop;'
+        - '^\s*tcp dport {{ base_ssh_port }} accept$'
+
+  - id: bast.firewall.file
+    leaf: '040.11'
+    claim: bastion's firewall file is where base's includes it.
+    probe: { kind: file, path: /etc/puni/nftables.d/bastion.nft }
+    expect: { exists: true, mode: '0644', matches: ['^table inet puni_bastion \{'] }
+
+  - id: bast.auto-reboot
+    leaf: '040.2'
+    claim: The bastion alone reboots itself at 03:30 after an upgrade that needs it.
+    probe: { kind: file, path: /etc/apt/apt.conf.d/52puni-auto-reboot }
+    expect:
+      exists: true
+      matches: ['^Unattended-Upgrade::Automatic-Reboot "true";$', 'Automatic-Reboot-Time "03:30";']
+    break: rm /etc/apt/apt.conf.d/52puni-auto-reboot
+
+scenarios:
+  - path: tests/bast/guard.sh
+    leaf: '040.4'
+    claim: A change to SSH or the firewall that locks out, or is never confirmed, is reverted.
+  - path: tests/bast/firewall.sh
+    leaf: '040.11'
+    claim: The loaded rule set admits public SSH within its limit and nothing new from the private side.
+  - path: tests/bast/jump.sh
+    leaf: '040.10'
+    claim: The jump key gets no shell and forwards only to the listed servers' SSH.
+
+inventory:
+  listening: []
+  services: []
+  users: [jump]
+  authorized_keys:
+    jump: ['{{ bastion_jump_keys }}']
+  nft_tables: [inet puni_bastion]
+  packages: []

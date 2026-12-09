@@ -15,7 +15,11 @@ function rotate(value: number, bits: number): number {
 
 /** Computed here rather than by the runtime so a workflow's description stays a pure function. */
 export function sha256(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+  return sha256OfBytes(new TextEncoder().encode(text));
+}
+
+/** {@link sha256} of bytes, as lower-case hex: of a key's blob, say, which is no text. */
+export function sha256OfBytes(bytes: Uint8Array): string {
   const length = Math.ceil((bytes.length + 9) / 64) * 64;
   const padded = new Uint8Array(length);
   padded.set(bytes);

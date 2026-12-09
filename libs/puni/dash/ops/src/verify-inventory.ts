@@ -1,0 +1,186 @@
+import {
+  allows,
+  decoded,
+  fingerprintOf,
+  isJson,
+  type PuniJson,
+  linesOf,
+  namesOf,
+  objectsOf,
+  type PuniInventoryListName,
+  type PuniVerifyBaseline,
+  textOf,
+  verifyTasks,
+} from './verify-observed';
+
+/** A listener as ss prints it: protocol, address and port, and the processes that hold it. */
+function listenersOf(text: unknown) {
+  return linesOf(text).flatMap((line) => {
+    const fields = line.split(/\s+/u);
+    const [protocol = '', , , , local = ''] = fields;
+    const at = local.lastIndexOf(':');
+    if (at < 0) return [];
+    const address = local
+      .slice(0, at)
+      .replace(/^\[(.*)\]$/u, '$1')
+      .replace(/%.*$/u, '');
+    const processes = [...line.matchAll(/\("([^"]+)",pid=/gu)].map((match) => match[1] ?? '');
+    return [{ protocol, address, port: local.slice(at + 1), processes }];
+  });
+}
+
+function allowedListener(
+  allowed: readonly PuniJson[],
+  found: ReturnType<typeof listenersOf>[number],
+): boolean {
+  return allowed.some(
+    (entry) =>
+      textOf(entry['protocol']) === found.protocol &&
+      textOf(entry['port']) === found.port &&
+      (found.processes.length === 0
+        ? ['', '*'].includes(textOf(entry['process']))
+        : found.processes.some((name) => allows([textOf(entry['process'])], name))) &&
+      (entry['address'] === undefined ||
+        allows([textOf(entry['address']).replace(/^\[(.*)\]$/u, '$1')], found.address)),
+  );
+}
+
+/** The mappings the reserved user `*` resolved to: each user to the keys it gives them. */
+const starMappings = (allowed: unknown): readonly unknown[] =>
+  isJson(allowed) ? namesOfNested(allowed['*']) : [];
+
+const namesOfNested = (value: unknown): readonly unknown[] =>
+  Array.isArray(value) ? value.flatMap(namesOfNested) : value === undefined ? [] : [value];
+
+/**
+ * Why the authorized keys' `*` entries did not resolve to mappings of user to a list of keys, or
+ * undefined when they did.
+ */
+export function starKeysProblem(allowed: unknown): string | undefined {
+  for (const mapping of starMappings(allowed)) {
+    const keysListed =
+      isJson(mapping) &&
+      Object.values(mapping).every(
+        (keys) => Array.isArray(keys) && keys.every((key) => typeof key === 'string'),
+      );
+    if (!keysListed) {
+      return `authorized_keys.* resolves to ${textOf(mapping)}, not a mapping of user to a list of keys`;
+    }
+  }
+  return undefined;
+}
+
+/** Each user's allowed key lines: their own list, and what each `*` mapping gives them. */
+function keysByUser(allowed: unknown): ReadonlyMap<string, readonly string[]> {
+  const byUser = new Map<string, string[]>();
+  const add = (user: string, keys: unknown) => {
+    byUser.set(user, [...(byUser.get(user) ?? []), ...namesOf(keys)]);
+  };
+  if (isJson(allowed)) {
+    for (const [user, keys] of Object.entries(allowed)) if (user !== '*') add(user, keys);
+  }
+  for (const mapping of starMappings(allowed)) {
+    if (isJson(mapping)) for (const [user, keys] of Object.entries(mapping)) add(user, keys);
+  }
+  return byUser;
+}
+
+/** What on the node a list does not allow, by the list's name. */
+export function judgeInventory(
+  name: PuniInventoryListName,
+  allowed: unknown,
+  baseline: PuniVerifyBaseline,
+  tasks: ReadonlyMap<string, PuniJson>,
+): readonly string[] {
+  switch (name) {
+    case 'listening': {
+      const entries = [
+        ...baseline.listening,
+        ...(Array.isArray(allowed) ? (allowed as readonly unknown[]).flat() : []),
+      ].filter(isJson);
+      return listenersOf(tasks.get(verifyTasks.listSockets)?.['stdout'])
+        .filter((found) => !allowedListener(entries, found))
+        .map(
+          ({ protocol, address, port, processes }) =>
+            `${protocol} ${address.includes(':') ? `[${address}]` : address}:${port} (${processes.join(', ')})`,
+        );
+    }
+    case 'services': {
+      const patterns = [...baseline.services, ...namesOf(allowed)];
+      const units = [
+        ...linesOf(tasks.get(verifyTasks.listEnabledUnits)?.['stdout']),
+        ...linesOf(tasks.get(verifyTasks.listRunningServices)?.['stdout']),
+      ].map((line) => line.split(/\s+/u)[0] ?? '');
+      return [...new Set(units)].filter((unit) => unit !== '' && !allows(patterns, unit));
+    }
+    case 'users': {
+      const patterns = [...baseline.users, ...namesOf(allowed)];
+      const shells = new Set(
+        decoded(tasks.get(verifyTasks.readShells)?.['content'])
+          .split('\n')
+          .map((line) => line.trim())
+          .filter((line) => line !== '' && !line.startsWith('#')),
+      );
+      const facts = tasks.get(verifyTasks.listAccounts)?.['ansible_facts'];
+      const accounts =
+        isJson(facts) && isJson(facts['getent_passwd']) ? facts['getent_passwd'] : {};
+      return Object.entries(accounts)
+        .filter(([, entry]) => {
+          if (!Array.isArray(entry)) return false;
+          const uid = Number(entry[1]);
+          return shells.has(textOf(entry[5])) || (uid >= 1000 && uid !== 65_534);
+        })
+        .map(([user]) => user)
+        .filter((user) => !allows(patterns, user));
+    }
+    case 'authorized_keys': {
+      const lists = keysByUser(allowed);
+      const facts = tasks.get(verifyTasks.listAccounts)?.['ansible_facts'];
+      const accounts =
+        isJson(facts) && isJson(facts['getent_passwd']) ? facts['getent_passwd'] : {};
+      const found: string[] = [];
+      for (const outcome of objectsOf(tasks.get(verifyTasks.readAuthorizedKeys)?.['results'])) {
+        const looped = outcome['item'];
+        const stat = isJson(looped) && isJson(looped['stat']) ? looped['stat'] : {};
+        const path = textOf(stat['path']);
+        const home = path.replace(/\/\.ssh\/authorized_keys2?$/u, '');
+        const users = Object.entries(accounts)
+          .filter(([, entry]) => Array.isArray(entry) && textOf(entry[4]) === home)
+          .map(([user]) => user);
+        const permitted = new Set(
+          users
+            .flatMap((user) => lists.get(user) ?? [])
+            .flatMap((line) => fingerprintOf(line) ?? []),
+        );
+        for (const line of decoded(outcome['content']).split('\n')) {
+          if (line.trim() === '' || line.trim().startsWith('#')) continue;
+          const key = fingerprintOf(line) ?? 'a line that holds no key';
+          if (!permitted.has(key)) found.push(`${users.join(', ') || path}: ${key}`);
+        }
+      }
+      return found;
+    }
+    case 'nft_tables': {
+      const patterns = [...baseline.nftTables, ...namesOf(allowed)];
+      return linesOf(tasks.get(verifyTasks.listNftTables)?.['stdout'])
+        .map((line) => line.replace(/^table\s+/u, ''))
+        .filter((table) => !allows(patterns, table));
+    }
+    case 'packages': {
+      const patterns = [...baseline.packages, ...namesOf(allowed)];
+      return linesOf(tasks.get(verifyTasks.listManualPackages)?.['stdout']).filter(
+        (name) => !allows(patterns, name),
+      );
+    }
+  }
+}
+
+/** Which task's result each inventory list is judged from; a list without one fails. */
+export const inventorySources: Readonly<Record<PuniInventoryListName, readonly string[]>> = {
+  listening: [verifyTasks.listSockets],
+  services: [verifyTasks.listEnabledUnits, verifyTasks.listRunningServices],
+  users: [verifyTasks.listAccounts, verifyTasks.readShells],
+  authorized_keys: [verifyTasks.listAccounts],
+  nft_tables: [verifyTasks.listNftTables],
+  packages: [verifyTasks.listManualPackages],
+};

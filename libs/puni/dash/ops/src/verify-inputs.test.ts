@@ -1,0 +1,128 @@
+import { describe, expect, test } from 'bun:test';
+import { joinCaseFiles, type PuniCaseFile } from './verify-cases';
+import { playbookRoles, playbookVars, verifyExtraVars } from './verify-inputs';
+
+const playbook = `---
+- name: Converge an agentproxy node
+  hosts: agentproxy
+  vars:
+    base_ssh_from: ['{{ agent_proxy_bastion_address }}']
+    caddy_http3: false
+  roles:
+    - guard
+    - role: base
+  tasks:
+    - name: Make the users the firewall names
+      ansible.builtin.include_role:
+        name: '{{ item }}'
+        tasks_from: user
+      loop: [clawpatrol, caddy]
+    - name: Limit the first collector's port
+      ansible.builtin.include_role:
+        name: gateway_collectors
+        tasks_from: firewall
+  post_tasks:
+    - name: Change SSH and the firewall
+      ansible.builtin.import_role:
+        name: guard
+        tasks_from: change
+`;
+
+const file = (id: string, user: string, key: string): PuniCaseFile => ({
+  cases: [
+    {
+      id,
+      leaf: '040.2',
+      claim: 'A claim.',
+      probe: { kind: 'user', name: user },
+      expect: { present: true },
+    },
+  ],
+  inventory: {
+    listening: [{ protocol: 'tcp', port: 22, process: 'sshd' }],
+    services: [`${user}.service`],
+    users: [user],
+    authorizedKeys: { root: [key], [user]: [key] },
+    nftTables: [`inet ${user}`],
+    packages: [user],
+  },
+  scenarios: [{ path: `tests/${user}.sh`, leaf: '040.4', claim: 'A scenario.' }],
+});
+
+describe('[p10] what verify reads from a playbook', () => {
+  test('the roles it runs, in order, once each, a loop standing for each of its items', () => {
+    expect(playbookRoles(playbook)).toEqual([
+      'guard',
+      'base',
+      'clawpatrol',
+      'caddy',
+      'gateway_collectors',
+    ]);
+  });
+
+  test("its first play's vars, templates kept", () => {
+    expect(playbookVars(playbook)).toEqual({
+      base_ssh_from: ['{{ agent_proxy_bastion_address }}'],
+      caddy_http3: false,
+    });
+  });
+
+  test('no vars from a playbook without them', () => {
+    expect(playbookVars('- hosts: all\n')).toEqual({});
+  });
+});
+
+describe('[p10] the verify play extra vars', () => {
+  test("hold the cases' probes, the lists under Ansible's names, and the files that fill them", () => {
+    const vars = verifyExtraVars(
+      file('common.a', 'one', '{{ keys }}'),
+      { defaults: ['/work/roles/base/defaults/main.yml'], vars: [] },
+      '/puni/play-vars.json',
+    );
+    expect(vars).toEqual({
+      verify_cases: [
+        { id: 'common.a', probe: { kind: 'user', name: 'one' }, expect: { present: true } },
+      ],
+      verify_inventory: {
+        listening: [{ protocol: 'tcp', port: 22, process: 'sshd' }],
+        services: ['one.service'],
+        users: ['one'],
+        authorized_keys: { root: ['{{ keys }}'], one: ['{{ keys }}'] },
+        nft_tables: ['inet one'],
+        packages: ['one'],
+      },
+      verify_role_files: { defaults: ['/work/roles/base/defaults/main.yml'], vars: [] },
+      verify_play_vars_file: '/puni/play-vars.json',
+    });
+  });
+});
+
+describe('[p10] the common case file joined to a type', () => {
+  test("joins the '*' key lists as it joins a user's", () => {
+    const withStar = (one: PuniCaseFile, star: string): PuniCaseFile => ({
+      ...one,
+      inventory: {
+        ...one.inventory,
+        authorizedKeys: { ...one.inventory.authorizedKeys, '*': [star] },
+      },
+    });
+    const joined = joinCaseFiles(
+      withStar(file('common.a', 'one', 'K1'), '{{ a }}'),
+      withStar(file('bast.b', 'two', 'K2'), '{{ b }}'),
+    );
+    expect(joined.inventory.authorizedKeys['*']).toEqual(['{{ a }}', '{{ b }}']);
+  });
+
+  test("is the common file's cases, lists and scenarios, then the type's, keys joined by user", () => {
+    const joined = joinCaseFiles(file('common.a', 'one', 'K1'), file('bast.b', 'two', 'K2'));
+    expect(joined.cases.map((one) => one.id)).toEqual(['common.a', 'bast.b']);
+    expect(joined.inventory.users).toEqual(['one', 'two']);
+    expect(joined.inventory.authorizedKeys).toEqual({
+      root: ['K1', 'K2'],
+      one: ['K1'],
+      two: ['K2'],
+    });
+    expect(joined.inventory.packages).toEqual(['one', 'two']);
+    expect(joined.scenarios.map((one) => one.path)).toEqual(['tests/one.sh', 'tests/two.sh']);
+  });
+});

@@ -1,0 +1,179 @@
+---
+# What the proxy server is, beside what every node is (tests/common/cases.yml): the two collectors
+# other nodes send to, agentgateway behind Caddy at the proxy's private address, Clawpatrol kept
+# off until the owner approves its build, the time service for the agent host, and a firewall that
+# admits each port from its own senders alone. The format is common/cases.yml's. Read-only probes
+# here; what needs the modes set or a revert is in scenarios.sh.
+cases:
+  - id: agentproxy.ssh.bastion-only
+    leaf: '040.3'
+    claim: New SSH is admitted from the bastion alone.
+    probe: { kind: nft, family: inet, table: puni }
+    expect:
+      present: true
+      matches:
+        - 'tcp dport {{ base_ssh_port }} ip saddr != [^\n]*{{ agent_proxy_bastion_address | regex_escape }}[^\n]* drop'
+      excludes: ['^\s*tcp dport {{ base_ssh_port }} accept$']
+
+  - id: agentproxy.collectors.senders-only
+    leaf: 'proxy:5.1'
+    claim: Each collector port takes only the listed senders, and neither is open to everyone.
+    probe: { kind: nft, family: inet, table: puni }
+    expect:
+      present: true
+      matches: ['tcp dport 4328 ip saddr != ', 'tcp dport 4338 ip saddr != ']
+      excludes: ['^\s*tcp dport (4328|4338) accept$']
+    break: nft add rule inet puni input tcp dport 4328 accept
+
+  - id: agentproxy.wireguard.agent-host-only
+    leaf: 'proxy:5.1'
+    claim: The tunnel's port and the time service take the agent host alone.
+    probe: { kind: nft, family: inet, table: puni }
+    expect:
+      present: true
+      matches:
+        - 'udp dport {{ agent_proxy_wireguard_port }} ip saddr != [^\n]*{{ agent_proxy_agent_host_address | regex_escape }}'
+        - 'udp dport 123 ip saddr != [^\n]*{{ agent_proxy_agent_host_address | regex_escape }}'
+
+  - id: agentproxy.gateway.loopback-for-caddy
+    leaf: 'proxy:5.1'
+    claim: agentgateway's port answers root and Caddy.
+    probe:
+      { kind: port, address: 127.0.0.1, port: '{{ agent_proxy_model_gateway_port }}', as: caddy }
+    expect: { reached: true }
+
+  - id: agentproxy.gateway.refused-to-others
+    leaf: 'proxy:5.1'
+    claim: Another user cannot reach agentgateway's port.
+    probe:
+      { kind: port, address: 127.0.0.1, port: '{{ agent_proxy_model_gateway_port }}', as: nobody }
+    expect: { reached: false }
+    break: nft delete table inet puni-agent-proxy
+
+  - id: agentproxy.gateway.refused-to-clawpatrol
+    leaf: 'proxy:5.1'
+    claim: Clawpatrol's user cannot reach agentgateway's loopback port; it goes through Caddy.
+    probe:
+      {
+        kind: port,
+        address: 127.0.0.1,
+        port: '{{ agent_proxy_model_gateway_port }}',
+        as: clawpatrol,
+      }
+    expect: { reached: false }
+
+  - id: agentproxy.gateway.admin-refused
+    leaf: 'proxy:5.1'
+    claim: agentgateway's admin, stats and readiness ports are root's alone.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - for p in $1; do runuser -u nobody -- timeout 5 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0"' "$p" 2>/dev/null && echo "reached $p"; done; true
+        - ports
+        - "{{ agent_proxy_model_gateway_admin_ports | join(' ') }}"
+    expect: { exit: 0, excludes: ['^reached'] }
+
+  - id: agentproxy.caddy.no-http3
+    leaf: 'proxy:5.1'
+    claim: Caddy serves no HTTP/3, so no UDP port 443 skips the TCP limit.
+    probe: { kind: command, argv: [ss, -Hulnp, 'sport = :443'] }
+    expect: { exit: 0, excludes: ['\S'] }
+
+  - id: agentproxy.time.agent-host
+    leaf: 'proxy:5.1'
+    claim: The time service answers the agent host and no one else.
+    probe: { kind: file, path: /etc/chrony/conf.d/puni-agent-host.conf }
+    expect:
+      exists: true
+      matches: ['^allow {{ agent_proxy_agent_host_address | regex_escape }}$']
+      excludes: ['^allow (?!{{ agent_proxy_agent_host_address | regex_escape }}$)']
+
+  - id: agentproxy.clawpatrol.off
+    leaf: 'proxy:7.1'
+    claim: Clawpatrol stays off without a build the owner approved.
+    probe: { kind: service, unit: clawpatrol.service }
+    expect: { active: '{{ clawpatrol_approved_sha256 | length > 0 }}' }
+
+  - id: agentproxy.mode-command
+    leaf: 'proxy:5.2'
+    claim: The mode command, the only writer of the modes and the live policy, is installed.
+    probe: { kind: file, path: /usr/local/sbin/puni-agent-proxy }
+    expect: { exists: true, mode: '0755', owner: root }
+
+  - id: agentproxy.servers-pinned
+    leaf: 'proxy:5.1'
+    claim: Each server agents reach has its host key pinned.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - printf '%s\n' "$1" | while read -r k; do [ -z "$k" ] || grep -qF -- "$k" /etc/puni/agent-proxy/known_hosts || echo "unpinned $k"; done
+        - keys
+        - "{{ agent_proxy_servers | map(attribute='host_key') | join('\n') }}"
+    expect: { exit: 0, excludes: ['^unpinned'] }
+
+  - id: agentproxy.collectors.run
+    leaf: '070.4'
+    claim: Both gateway collectors run from boot.
+    probe:
+      {
+        kind: command,
+        argv: [systemctl, is-enabled, otelcol-first.service, otelcol-platform.service],
+      }
+    expect: { exit: 0, excludes: ['^(?!enabled$)'] }
+
+scenarios:
+  - path: tests/agentproxy/scenarios.sh
+    leaf: 'proxy:5.2'
+    claim: Every mode renders a policy Clawpatrol takes, and the time service's allow and held services revert with a change.
+  - path: tests/agentproxy/inputs.sh
+    leaf: 'proxy:5.1'
+    claim: The proxy server's inputs are refused when a real node would get a test value.
+
+inventory:
+  listening:
+    # The two gateway collectors, at the proxy's own address, with their health ports and the first
+    # collector's local port, on loopback.
+    - {
+        protocol: tcp,
+        port: 4328,
+        process: otelcol-contrib,
+        address: '{{ gateway_collectors_listen_address }}',
+      }
+    - {
+        protocol: tcp,
+        port: 4338,
+        process: otelcol-contrib,
+        address: '{{ gateway_collectors_listen_address }}',
+      }
+    - { protocol: tcp, port: 4319, process: otelcol-contrib, address: 127.0.0.1 }
+    - { protocol: tcp, port: 13161, process: otelcol-contrib, address: 127.0.0.1 }
+    - { protocol: tcp, port: 13171, process: otelcol-contrib, address: 127.0.0.1 }
+    # agentgateway on loopback; Caddy in front of it at the private address.
+    - {
+        protocol: tcp,
+        port: '{{ agent_proxy_model_gateway_port }}',
+        process: agentgateway,
+        address: 127.0.0.1,
+      }
+    - { protocol: tcp, port: 15000, process: agentgateway, address: 127.0.0.1 }
+    - { protocol: tcp, port: 15020, process: agentgateway, address: 127.0.0.1 }
+    - { protocol: tcp, port: 15021, process: agentgateway, address: 127.0.0.1 }
+    - { protocol: tcp, port: 443, process: caddy, address: '{{ agent_proxy_private_address }}' }
+    - { protocol: tcp, port: 80, process: caddy, address: '{{ agent_proxy_private_address }}' }
+    # The time service, for the agent host; the firewall admits it alone.
+    - { protocol: udp, port: 123, process: chronyd }
+  services:
+    - agentgateway.service
+    - caddy.service
+    - otelcol-first.service
+    - otelcol-platform.service
+    - puni-agent-proxy-stop.service
+    - "{{ ['clawpatrol.service'] if clawpatrol_approved_sha256 else [] }}"
+  users: []
+  authorized_keys: {}
+  nft_tables: [inet puni-agent-proxy, inet puni-gateway-collectors]
+  packages: [chrony, openssh-client, sqlite3, util-linux]

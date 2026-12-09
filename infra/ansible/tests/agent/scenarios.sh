@@ -2,8 +2,8 @@
 # The agent host's lockout cases on a disposable agent test VM. Each waits out a revert timer, so
 # never point this at a real server.
 #
-# Usage: cases.sh VM tunnel CHANGE_ID
-#        cases.sh VM removal CHANGE_ID OPERATOR
+# Usage: scenarios.sh VM tunnel CHANGE_ID
+#        scenarios.sh VM removal CHANGE_ID OPERATOR
 #
 # tunnel: before it, converge a blank VM (no WireGuard settings yet) with the agent playbook, with
 # agent_host_tunnel_up true from the first apply, a short guard_timeout and the change id
@@ -16,12 +16,12 @@
 # without OPERATOR, a short guard_timeout and the change id CHANGE_ID, and kill the controller.
 # OPERATOR's sudo and keys are then gone; this waits out the timer and checks they are back.
 set -euo pipefail
-usage='usage: cases.sh VM tunnel CHANGE_ID, or cases.sh VM removal CHANGE_ID OPERATOR'
+usage='usage: scenarios.sh VM tunnel CHANGE_ID, or scenarios.sh VM removal CHANGE_ID OPERATOR'
 vm=${1:?$usage}
 case_name=${2:?$usage}
 id=${3:?$usage}
 [[ $vm =~ ^t[0-9]+agent[0-9]+$ ]] || {
-  echo "cases.sh runs on a test agent VM only, named like t1agent1; $vm is not" >&2
+  echo "scenarios.sh runs on a test agent VM only, named like t1agent1; $vm is not" >&2
   exit 2
 }
 vms=${XDG_CACHE_HOME:-$HOME/.cache}/puni/test-vms

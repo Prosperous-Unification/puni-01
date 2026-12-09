@@ -2,7 +2,7 @@
 # The lockout cases of the guard role, run against a disposable test VM. They change SSH and the
 # firewall on it, reboot it and wait out revert timers, so never point this at a real server.
 #
-# Usage: cases.sh VM [CASE...]   (all cases when none is named)
+# Usage: guard.sh VM [CASE...]   (all cases when none is named)
 #
 # The VM must come from `puni dash ops vm up` (a bast name), have been converged with the bast
 # playbook with bastion_forward_to ["127.0.0.1:22"] and a jump key whose private half is
@@ -11,10 +11,10 @@
 # a change under an id of its own (`puni-guard stage`), makes it with `puni-guard change` as the
 # play would, and checks that what should be undone is undone and what should stay stays.
 set -euo pipefail
-vm=${1:?usage: cases.sh VM [CASE...]}
+vm=${1:?usage: guard.sh VM [CASE...]}
 shift
 [[ $vm =~ ^t[0-9]+bast[0-9]+$ ]] || {
-  echo "cases.sh runs on a test bastion VM only, named like t1bast1; $vm is not" >&2
+  echo "guard.sh runs on a test bastion VM only, named like t1bast1; $vm is not" >&2
   exit 2
 }
 vms=${XDG_CACHE_HOME:-$HOME/.cache}/puni/test-vms

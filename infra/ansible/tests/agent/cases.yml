@@ -1,0 +1,130 @@
+---
+# What the owner's agent host is, beside what every node is (tests/common/cases.yml): operators
+# with exactly their keys and passwordless sudo, an OpenClaw account kept from private addresses
+# and from sudo, the agents' harnesses, herdr, Node and OpenClaw at their locked versions, and SSH
+# from the bastion alone. The format is common/cases.yml's.
+cases:
+  - id: agent.ssh.bastion-only
+    leaf: '040.6'
+    claim: New SSH is admitted from the bastion alone.
+    probe: { kind: nft, family: inet, table: puni }
+    expect:
+      present: true
+      matches:
+        - 'chain input \{\s+type filter hook input priority filter; policy drop;'
+        - 'tcp dport {{ base_ssh_port }} ip saddr != [^\n]*{{ agent_host_bastion_address | regex_escape }}[^\n]* drop'
+      excludes: ['^\s*tcp dport {{ base_ssh_port }} accept$']
+    break: nft add rule inet puni input tcp dport 22 accept
+
+  - id: agent.operators.accounts
+    leaf: '040.6'
+    claim: Each listed operator has an account with a shell and passwordless sudo.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          for u in $1; do getent passwd "$u" | grep -q ':/bin/bash$' || echo "no shell $u";
+          grep -qx "$u ALL=(ALL) NOPASSWD:ALL" "/etc/sudoers.d/puni-$u" || echo "no sudo $u";
+          [ "$(stat -c %a "$(getent passwd "$u" | cut -d: -f6)")" = 700 ] || echo "home open $u"; done
+        - operators
+        - "{{ agent_host_operators | map(attribute='name') | join(' ') }}"
+    expect: { exit: 0, excludes: ['^no ', '^home open'] }
+    break: chmod 0755 /home/alice
+
+  - id: agent.openclaw.account
+    leaf: '040.6'
+    claim: OpenClaw has an account of its own.
+    probe: { kind: user, name: '{{ agent_host_openclaw_user }}' }
+    expect: { present: true, home: '{{ agent_host_openclaw_home }}' }
+
+  - id: agent.openclaw.no-sudo
+    leaf: '040.6'
+    claim: OpenClaw's account is in no group but its own, and no sudoers file names it.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - id -nG "$1"; grep -rlw -- "$1" /etc/sudoers /etc/sudoers.d | sed 's/^/sudoers /'; true
+        - who
+        - '{{ agent_host_openclaw_user }}'
+    expect:
+      exit: 0
+      stdout: ['^{{ agent_host_openclaw_user }}$']
+      excludes: ['^sudoers ']
+    break: usermod -aG sudo openclaw
+
+  # Only OpenClaw's account is named in this table, by uid, which nft prints in place of its name.
+  - id: agent.openclaw.refused-addresses
+    leaf: '040.6'
+    claim: OpenClaw's account is refused private, link-local and metadata addresses.
+    probe: { kind: nft, family: inet, table: puni-agent-host }
+    expect:
+      present: true
+      matches:
+        - 'meta skuid \S+ ip daddr @refused4 reject'
+        - 'meta skuid \S+ ip6 daddr @refused6 reject'
+    break: nft delete table inet puni-agent-host
+
+  - id: agent.node.locked
+    leaf: '040.7'
+    claim: Node.js is the version infra/ansible locks, on everyone's path.
+    probe: { kind: command, argv: [/usr/local/bin/node, --version] }
+    expect: { exit: 0, stdout: ['^{{ verify_versions.node.version | regex_escape }}$'] }
+
+  - id: agent.herdr.locked
+    leaf: '040.7'
+    claim: herdr is the version infra/ansible locks.
+    probe: { kind: command, argv: [/usr/local/bin/herdr, --version] }
+    expect: { exit: 0, stdout: ['{{ verify_versions.herdr.version | regex_escape }}'] }
+    break: rm /usr/local/bin/herdr
+
+  - id: agent.harnesses.locked
+    leaf: '040.7'
+    claim: Claude Code and Codex run at their locked versions.
+    probe:
+      kind: command
+      argv: [bash, -c, '/usr/local/bin/claude --version; /usr/local/bin/codex --version']
+    expect:
+      exit: 0
+      stdout:
+        - "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/harnesses/package.json') | from_json).dependencies['@anthropic-ai/claude-code'] | regex_escape }}"
+        - "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/harnesses/package.json') | from_json).dependencies['@openai/codex'] | regex_escape }}"
+
+  - id: agent.openclaw.installed
+    leaf: '040.7'
+    claim: OpenClaw's locked release is laid out by root for its account to install.
+    probe:
+      kind: file
+      path: "/opt/puni-openclaw/{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/openclaw/package-lock.json', rstrip=false) | hash('sha1') }}/package-lock.json"
+    expect: { exists: true, owner: root, mode: '0644' }
+
+  - id: agent.tunnel.off-until-joined
+    leaf: '040.8'
+    claim: The tunnel runs exactly when the inventory says the host is joined.
+    probe: { kind: service, unit: wg-quick@wg0.service }
+    expect:
+      active: '{{ agent_host_tunnel_up }}'
+      enabled: '{{ agent_host_tunnel_up }}'
+
+scenarios:
+  - path: tests/agent/scenarios.sh
+    leaf: '040.8'
+    claim: The tunnel carries the host's way out once joined, and a removed operator is locked out.
+
+inventory:
+  listening: []
+  services:
+    - "{{ ['wg-quick@.service'] if agent_host_tunnel_up else [] }}"
+  users:
+    - "{{ agent_host_operators | map(attribute='name') | list }}"
+    - '{{ agent_host_openclaw_user }}'
+  authorized_keys:
+    # '*' holds mappings of user to keys: each operator's keys, as the inventory gives them.
+    '*':
+      - "{{ dict(agent_host_operators | map(attribute='name') | zip(agent_host_operators | map(attribute='ssh_keys'))) }}"
+  # The tunnel's table loads from boot, joined or not, so the tunnel never runs without it.
+  nft_tables: [inet puni-agent-host, inet puni-agent-tunnel]
+  packages: [wireguard-tools, xz-utils, libatomic1, chrony]
