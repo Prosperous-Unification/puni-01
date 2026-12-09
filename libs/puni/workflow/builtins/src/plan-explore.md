@@ -7,6 +7,11 @@ puni-doc-type: product
 Your input holds the `goal` of a plan, the `criteria` a point falls under, and the `size` its owner
 set, if any. Read the repository and the records the goal names.
 
+Your input may hold `dueIdeas`: ideas kept for later whose due day has come, each with its `path`,
+`title`, `due` day and go `conditions`. Read each one. Where the goal touches an idea, or one of its
+conditions now holds, raise a point on taking the idea into this plan, with the idea's path and
+the conditions that hold in its `evidence`. Leave the others alone: the run tells the owner once that they are due.
+
 Reply with:
 
 - `facts`: what the plan must take as true, each one line with where it is seen.

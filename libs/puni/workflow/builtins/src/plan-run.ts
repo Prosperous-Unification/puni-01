@@ -7,7 +7,6 @@ import type {
   PuniPlanningLookInput,
   PuniPlanningPin,
   PuniPlanningPinInput,
-  PuniPlanningRunRepositories,
   PuniPlanSettings,
   PuniResolvedPlanningSettings,
 } from '@puni-monorepo/shared-planning';
@@ -47,13 +46,7 @@ import {
   type PuniReplyVerdict,
   type PuniReplyStamp,
 } from '@puni-monorepo/shared-workflow';
-import {
-  closingChannels,
-  type PuniClosingSdk,
-  filedIn,
-  requireKept,
-  lastValueChannel,
-} from './closing';
+import { closingChannels, type PuniClosingSdk, requireKept, lastValueChannel } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
 import { asksAgain, type PuniPlanSize, sizeOf, planSizes, isStressTested } from './plan-size';
 import { stampedPoints } from './point-stamps';
@@ -66,7 +59,7 @@ import {
   type PuniWorkflowSdkCallWithMeta,
   stampOf,
 } from './reply-round';
-import { PuniPlanRefused } from './failures';
+import type { PuniPlanDueIdea } from './plan-ideas';
 
 export interface PuniPlanSdk {
   readonly burokrat: PuniClosingSdk['burokrat'] & {
@@ -83,6 +76,11 @@ export interface PuniPlanSdk {
     };
   };
   readonly navigator: {
+    readonly idea: {
+      readonly due: (call: PuniServiceCall<{ readonly on?: string | undefined }>) => Promise<{
+        readonly output: readonly PuniPlanDueIdea[];
+      }>;
+    };
     readonly planning: {
       readonly pin: {
         readonly plan: PuniWorkflowSdkCallWithMeta<
@@ -127,6 +125,8 @@ export const PuniPlanRunStateAnnotation = Annotation.Root({
   settings: lastValueChannel<PuniResolvedPlanningSettings<PuniPlanSettings>>(),
   stressCriteria: lastValueChannel<readonly PuniWorkflowPointCriterion[]>(),
   replaces: lastValueChannel<readonly PuniRecordRef[]>(),
+  dueIdeas: lastValueChannel<readonly PuniPlanDueIdea[]>(),
+  ideasDue: lastValueChannel<string>(),
   facts: lastValueChannel<readonly string[]>(),
   asked: lastValueChannel<number>(),
   chosenSize: lastValueChannel<PuniPlanSize>(),
@@ -406,29 +406,4 @@ export function unusedSettingProblem({ stress }: PuniPlanSettings): string | und
   return named === undefined
     ? undefined
     : `the setting stress.${named} is not used by plan; take it out of the settings`;
-}
-
-/** `given` is a comma-separated list of plan paths or names; throws naming one that is no current plan. */
-export async function replacedPlans(
-  puni: PuniPlanSdk,
-  given: string,
-  repositories: PuniPlanningRunRepositories,
-  run: string,
-  env: PuniServiceCallEnv,
-): Promise<readonly PuniRecordRef[]> {
-  const paths = given
-    .split(',')
-    .map((path) => path.trim())
-    .filter((path) => path !== '');
-  if (paths.length === 0) return [];
-  const { output } = await puni.burokrat.record.current({
-    input: { repository: filedIn(repositories), run, kind: 'plan' },
-    env,
-  });
-  return paths.map((path) => {
-    const found = output.find((plan) => plan.path === path || plan.ref.path === path);
-    if (found === undefined)
-      throw new PuniPlanRefused({ details: { reason: `${path} is not a current plan` } });
-    return found.ref;
-  });
 }

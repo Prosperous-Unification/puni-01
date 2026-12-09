@@ -19,6 +19,12 @@ the day it is due, when it is relevant again or is checked and maybe dropped, an
 by an id. `puni navigator idea add --due --condition` writes it, `records.idea-due` finds a current
 idea without one, and `puni navigator idea due` lists the waiting ideas whose day has come.
 
+Ideas stay quiet until their day. Every run of the `plan` workflow fetches the ideas due that day
+([`dueIdeasOf`](../../libs/puni/workflow/builtins/src/plan-ideas.ts#dueIdeasOf)): one that bears on
+the plan's goal becomes a point, and the run's `ideasDue` output names the rest once
+([`unraisedIdeasNote`](../../libs/puni/workflow/builtins/src/plan-ideas.ts#unraisedIdeasNote)).
+Filing an idea again with a later `--due` puts it off until then.
+
 An idea starts as a draft and waits there for its conditions. The `puni-plan` skill
 ([SKILL.md](../../libs/puni/burokrat/skills/src/bundled/puni-plan/SKILL.md)) tells agents how to
 file one, report which are a go, and move one through its [statuses](record-status.md) once the
