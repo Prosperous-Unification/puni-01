@@ -21,7 +21,9 @@ cases:
     expect:
       present: true
       matches:
-        - 'tcp dport \{ {{ platform_host_public_tcp_ports | join(", ") }} \} accept'
+        # nft prints one port bare and more as a set; with none listed the role writes no accept.
+        - >-
+          {% set p = platform_host_public_tcp_ports %}{{ ('tcp dport ' ~ (p[0] | string if p | length == 1 else '\\{ ' ~ (p | join(', ')) ~ ' \\}') ~ ' accept') if p else '^' }}
         - 'udp dport {{ platform_host_tailnet_port }} accept'
         - 'iifname [^\n]*"{{ platform_host_public_interfaces[0] | regex_escape }}"[^\n]* ct state new drop$'
 
@@ -90,6 +92,23 @@ cases:
     probe: { kind: service, unit: caddy.service }
     expect: { active: true, enabled: true }
     break: systemctl disable --now caddy.service
+
+  # systemd calls Caddy started though it cannot bind a site's address, as the caddy role says.
+  - id: plat.caddy.serves-sites
+    leaf: '060.7'
+    claim: Caddy listens for HTTPS at every address its sites bind.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -f; l=$(ss -Htln 'sport = :443') || exit 3;
+          for a in $1; do printf '%s\n' "$l" | awk -v w="$a" '$4 == w { f = 1 } END { exit !f }' || echo "missing $a"; done
+        - sites
+        - "{% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) }}:443 {% endfor %}{% else %}*:443 {% endif %}{% endfor %}"
+    expect: { exit: 0, excludes: ['^missing '] }
+    break: systemctl stop caddy.service
 
   - id: plat.caddy.user
     leaf: '060.7'

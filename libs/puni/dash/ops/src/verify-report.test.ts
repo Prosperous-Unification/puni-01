@@ -185,9 +185,7 @@ function goodTasks(): Record<string, unknown> {
     [verifyTasks.readShells]: {
       content: Buffer.from('# /etc/shells\n/bin/sh\n/bin/bash\n').toString('base64'),
     },
-    [verifyTasks.statAuthorizedKeys]: {
-      results: [{ stat: { path: '/root/.ssh/authorized_keys', exists: true, isreg: true } }],
-    },
+    [verifyTasks.statAuthorizedKeys]: { results: keyStats() },
     [verifyTasks.readAuthorizedKeys]: {
       results: [
         {
@@ -197,6 +195,19 @@ function goodTasks(): Record<string, unknown> {
       ],
     },
   };
+}
+
+/** The play's stat of every home's two key files: root's first holds a key; `found` adds more. */
+function keyStats(found: Readonly<Record<string, { isreg: boolean }>> = {}) {
+  return ['/root', '/usr/sbin', '/home/jump', '/nonexistent'].flatMap((home) =>
+    ['authorized_keys', 'authorized_keys2'].map((file) => {
+      const path = `${home}/.ssh/${file}`;
+      const there = path === '/root/.ssh/authorized_keys' ? { isreg: true } : found[path];
+      return {
+        stat: there === undefined ? { path, exists: false } : { path, exists: true, ...there },
+      };
+    }),
+  );
 }
 
 const runOf = (tasks: Record<string, unknown>, exitCode = 0) => ({
@@ -360,7 +371,7 @@ describe('[p10] reading a verify run', () => {
           '/bin/bash',
         );
       },
-      'bast.user: its shell is /bin/bash, not /usr/sbin/nologin',
+      'bast.user: its shell is /bin/bash, not what expect.shell gives',
     ],
     [
       'a package removed but configured',
@@ -753,9 +764,13 @@ describe('[p10] reading a verify run, round three', () => {
   });
 
   test('takes only nft saying the table is not there as absent', () => {
-    const absent = caseOf('bast.nft', { kind: 'nft', family: 'inet', table: 'puni' }, {
-      present: false,
-    });
+    const absent = caseOf(
+      'bast.nft',
+      { kind: 'nft', family: 'inet', table: 'puni' },
+      {
+        present: false,
+      },
+    );
     const listed = (rc: number, stderr: string) => (t: Fixture) => {
       put(t, [verifyTasks.resolveCases, 'results', 4, 'msg'], absent);
       put(t, [verifyTasks.listNft, 'results', 0], { ['item']: absent, rc, stdout: '', stderr });
@@ -796,10 +811,14 @@ describe('[p10] reading a verify run, round three', () => {
   });
 
   test('fails a pattern that resolves to nothing, and names a failed one as the case file states it', () => {
-    const stated = caseOf('bast.file', { kind: 'file', path: '/etc/f' }, {
-      exists: true,
-      matches: ['{{ pattern }}'],
-    });
+    const stated = caseOf(
+      'bast.file',
+      { kind: 'file', path: '/etc/f' },
+      {
+        exists: true,
+        matches: ['{{ pattern }}'],
+      },
+    );
     const fileWith = (pattern: unknown) =>
       readVerifyRun(
         node,
@@ -849,7 +868,11 @@ describe('[p10] reading a verify run, round three', () => {
     const services = (unit: string) =>
       listOf(
         edit((t) => {
-          append(t, [verifyTasks.listRunningServices, 'stdout'], `\n${unit} loaded active running W`);
+          append(
+            t,
+            [verifyTasks.listRunningServices, 'stdout'],
+            `\n${unit} loaded active running W`,
+          );
           put(
             t,
             [verifyTasks.resolveInventory, 'results', 1, 'msg'],
@@ -868,7 +891,9 @@ describe('[p10] reading a verify run, round three', () => {
         put(
           t,
           [verifyTasks.readAuthorizedKeys, 'results', 0, 'content'],
-          Buffer.from(`ssh-ed25519 ${blob} owner\n${fingerprint} host.example\n`).toString('base64'),
+          Buffer.from(`ssh-ed25519 ${blob} owner\n${fingerprint} host.example\n`).toString(
+            'base64',
+          ),
         );
       }),
       'authorized_keys',
@@ -879,10 +904,11 @@ describe('[p10] reading a verify run, round three', () => {
   test('fails the keys when a key file the play found was not read, or is no regular file', () => {
     const unread = listOf(
       edit((t) => {
-        put(t, [verifyTasks.statAuthorizedKeys, 'results'], [
-          { stat: { path: '/root/.ssh/authorized_keys', exists: true, isreg: true } },
-          { stat: { path: '/root/.ssh/authorized_keys2', exists: true, isreg: true } },
-        ]);
+        put(
+          t,
+          [verifyTasks.statAuthorizedKeys, 'results'],
+          keyStats({ '/root/.ssh/authorized_keys2': { isreg: true } }),
+        );
       }),
       'authorized_keys',
     );
@@ -892,10 +918,11 @@ describe('[p10] reading a verify run, round three', () => {
     });
     const fifo = listOf(
       edit((t) => {
-        put(t, [verifyTasks.statAuthorizedKeys, 'results'], [
-          { stat: { path: '/root/.ssh/authorized_keys', exists: true, isreg: true } },
-          { stat: { path: '/root/.ssh/authorized_keys2', exists: true, isreg: false } },
-        ]);
+        put(
+          t,
+          [verifyTasks.statAuthorizedKeys, 'results'],
+          keyStats({ '/root/.ssh/authorized_keys2': { isreg: false } }),
+        );
       }),
       'authorized_keys',
     );
@@ -910,6 +937,131 @@ describe('[p10] reading a verify run, round three', () => {
       passed: false,
       reason: 'the play reports nothing it reads',
     });
+  });
+});
+
+describe('[p10] reading a verify run, round four', () => {
+  const failingWith = (change: (t: Fixture) => void) => failing(edit(change));
+  const listOf = (tasks: Fixture, list: string) =>
+    verdictOf(tasks).inventory.find((one) => one.list === list);
+  const statedFile = (expectation: Readonly<Record<string, unknown>>) =>
+    caseOf('bast.file', { kind: 'file', path: '/etc/f' }, expectation);
+  const fileCase = (stated: PuniVerifyCase, rendered: Readonly<Record<string, unknown>>) =>
+    readVerifyRun(
+      node,
+      runOf(
+        edit((t) => {
+          put(t, [verifyTasks.resolveCases, 'results', 0, 'msg'], { ...stated, expect: rendered });
+        }),
+      ),
+      { ...file, cases: [stated, ...cases.slice(1)] },
+      baseline,
+    ).cases[0];
+
+  test('fails a pattern list a template resolved to no pattern', () => {
+    const stated = statedFile({ exists: true, matches: ['{{ patterns }}'] });
+    expect(fileCase(stated, { exists: true, matches: [[]] })?.reason).toBe(
+      'its expect.matches resolves to no pattern',
+    );
+  });
+
+  test("names a file's owner as found, never the value it was to be", () => {
+    const stated = statedFile({ exists: true, owner: '{{ who }}' });
+    expect(fileCase(stated, { exists: true, owner: 'ssh-ed25519 AAAAsecret' })?.reason).toBe(
+      'its owner is root, not what expect.owner gives',
+    );
+  });
+
+  test('fails a command whose program did not start, whatever exit it expects', () => {
+    expect(
+      failingWith((t) => {
+        put(t, [verifyTasks.resolveCases, 'results', 8, 'msg'], {
+          ...cases[8],
+          expect: { exit: 127 },
+        });
+        put(t, [verifyTasks.runCommands, 'results', 0], {
+          ['item']: cases[8],
+          rc: 127,
+          stdout: started,
+          stderr: 'sh: 1: exec: nope: not found',
+        });
+      }),
+    ).toContain('bast.cmd: its program did not start: sh: 1: exec: nope: not found');
+  });
+
+  test('fails a package case whose listing was skipped', () => {
+    expect(
+      failingWith((t) => {
+        put(t, [verifyTasks.resolveCases, 'results', 6, 'msg'], {
+          ...cases[6],
+          expect: { present: false },
+        });
+        put(t, [verifyTasks.listPackages], { skipped: true });
+      }),
+    ).toContain('bast.pkg: the play reports no result for it');
+  });
+
+  test('fails a list whose command gave loop results in place of output', () => {
+    expect(
+      listOf(
+        edit((t) => {
+          put(t, [verifyTasks.listSockets], { results: [] });
+        }),
+        'listening',
+      ),
+    ).toMatchObject({ passed: false, reason: 'the play reports nothing it reads' });
+  });
+
+  test('fails the keys when a home has no stat of its key files', () => {
+    const read = listOf(
+      edit((t) => {
+        put(
+          t,
+          [verifyTasks.listAccounts, 'ansible_facts', 'getent_passwd', 'ops'],
+          ['x', '1001', '1001', '', '/home/ops', '/bin/bash'],
+        );
+      }),
+      'authorized_keys',
+    );
+    expect(read).toMatchObject({
+      passed: false,
+      reason: 'the play reports no stat of /home/ops/.ssh/authorized_keys',
+    });
+  });
+
+  test('passes the keys when no key file exists, though the read loop was skipped', () => {
+    const read = listOf(
+      edit((t) => {
+        put(t, [verifyTasks.listAccounts, 'ansible_facts', 'getent_passwd'], {
+          root: ['x', '0', '0', 'root', '/root', '/bin/bash'],
+        });
+        put(
+          t,
+          [verifyTasks.statAuthorizedKeys, 'results'],
+          [
+            { stat: { path: '/root/.ssh/authorized_keys', exists: false } },
+            { stat: { path: '/root/.ssh/authorized_keys2', exists: false } },
+          ],
+        );
+        put(t, [verifyTasks.readAuthorizedKeys], { skipped: true, results: [] });
+      }),
+      'authorized_keys',
+    );
+    expect(read?.passed).toBe(true);
+  });
+
+  test('names an allowed key that a line makes a certificate authority', () => {
+    const read = listOf(
+      edit((t) => {
+        put(
+          t,
+          [verifyTasks.readAuthorizedKeys, 'results', 0, 'content'],
+          Buffer.from(`cert-authority ssh-ed25519 ${blob} owner\n`).toString('base64'),
+        );
+      }),
+      'authorized_keys',
+    );
+    expect(read?.found).toEqual([`root: ${fingerprint} as a certificate authority`]);
   });
 });
 

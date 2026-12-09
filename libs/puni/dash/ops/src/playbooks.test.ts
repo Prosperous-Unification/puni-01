@@ -266,6 +266,38 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  // dpkg says `hold ok installed` of a held package: it is installed, and a preview must say so.
+  test('a preview counts a held package as installed', () => {
+    const status = 'Package: lnav\nStatus: hold ok installed\nVersion: 1\n';
+    for (const [role, name] of [
+      ['base', 'lnav'],
+      ['otel_collector', 'otelcol-contrib'],
+    ] as const) {
+      const text = readFileSync(join(playbooks, '..', 'roles', role, 'tasks', 'main.yml'), 'utf8');
+      const pattern = /regex_findall\('(\^Package: [^']+)'/u.exec(text)?.[1] ?? '';
+      expect({ role, found: new RegExp(pattern, 'mu').test(status.replace('lnav', name)) }).toEqual(
+        {
+          role,
+          found: true,
+        },
+      );
+    }
+  });
+
+  // Reading a FIFO waits for a writer: a preview must read only regular key files.
+  test("bastion's preview reads only the regular key files it finds, as sshd follows them", () => {
+    const text = readFileSync(
+      join(playbooks, '..', 'roles', 'bastion', 'tasks', 'main.yml'),
+      'utf8',
+    );
+    expect(text).toContain(
+      "loop: \"{{ __bastion_key_files.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}\"",
+    );
+    expect(text).toMatch(
+      /Find the SSH key files of every account but the jump user\n[^-]*follow: true/u,
+    );
+  });
+
   // The copy module refuses content that renders empty ("src (or content) is required"; a literal
   // '' passes), so a file written from a list must still hold something when the list is empty.
   test('every file a role copies from inline content holds a line outside its loops', () => {

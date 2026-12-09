@@ -98,6 +98,9 @@ export const verifySandbox: readonly string[] = [
   '--property=ProtectHome=read-only',
   '--property=PrivateTmp=yes',
   '--property=PrivatePIDs=yes',
+  // Its own /dev and IPC: no device, and no write to the node's shared memory.
+  '--property=PrivateDevices=yes',
+  '--property=PrivateIPC=yes',
   '--property=NoNewPrivileges=yes',
   '--property=ProtectKernelTunables=yes',
   '--property=ProtectKernelModules=yes',
@@ -110,6 +113,21 @@ export const verifySandbox: readonly string[] = [
   '--property=ProtectHostname=yes',
   '--property=ProtectKernelLogs=yes',
 ];
+
+/**
+ * The environment the verify play runs with: traced, as converge is, but with no task's result in
+ * a span, where a resolved list (keys, addresses) would leave puni's private files.
+ */
+export function verifyPlayEnv(endpoint: string): Readonly<Record<string, string>> {
+  return {
+    ANSIBLE_STDOUT_CALLBACK: 'ansible.posix.json',
+    PUNI_ANSIBLE_TRACING: 'true',
+    ANSIBLE_OPENTELEMETRY_DISABLE_LOGS: 'true',
+    ANSIBLE_OPENTELEMETRY_DISABLE_ATTRIBUTES_IN_LOGS: 'true',
+    OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+    OTEL_SERVICE_NAME: 'puni-verify',
+  };
+}
 
 /**
  * The commands the verify play may run outside the sandbox, by their first words: each reads.

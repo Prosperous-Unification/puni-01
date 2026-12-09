@@ -115,7 +115,9 @@ describe('[p10] what verify says of the preview', () => {
 });
 
 describe('[p10] what verify prints of a unit name', () => {
-  test('holds no address written right after an underscore', () => {
+  test('holds no address written right after an underscore or a dot', () => {
     expect(withoutAddresses(`worker_${privateV4}.service`)).toBe('worker_<address>.service');
+    expect(withoutAddresses(`worker.${privateV4}.service`)).toBe('worker.<address>.service');
+    expect(withoutAddresses(`worker_${publicV6}.service`)).toBe('worker_<address>.service');
   });
 });

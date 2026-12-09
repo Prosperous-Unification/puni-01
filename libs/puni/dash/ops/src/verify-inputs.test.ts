@@ -4,6 +4,7 @@ import {
   playbookRoles,
   playbookVars,
   verifyExtraVars,
+  verifyPlayEnv,
   verifySandbox,
   verifyPlayProblem,
   verifyVarsProblem,
@@ -109,6 +110,18 @@ describe('[p10] the verify play extra vars', () => {
     expect(verifySandbox).toContain('--property=PrivatePIDs=yes');
     expect(verifySandbox).toContain('--property=ProtectSystem=strict');
     expect(verifySandbox).toContain('--property=CapabilityBoundingSet=CAP_DAC_READ_SEARCH');
+  });
+
+  test("give the sandbox its own /dev and IPC, so a case cannot write the node's shared memory", () => {
+    expect(verifySandbox).toContain('--property=PrivateDevices=yes');
+    expect(verifySandbox).toContain('--property=PrivateIPC=yes');
+  });
+
+  test('send no task result to telemetry, where a resolved key list would go', () => {
+    expect(verifyPlayEnv('http://127.0.0.1:4318')).toMatchObject({
+      ANSIBLE_OPENTELEMETRY_DISABLE_LOGS: 'true',
+      ANSIBLE_OPENTELEMETRY_DISABLE_ATTRIBUTES_IN_LOGS: 'true',
+    });
   });
 });
 

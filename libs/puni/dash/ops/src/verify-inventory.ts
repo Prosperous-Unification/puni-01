@@ -7,6 +7,7 @@ import {
   type PuniJson,
   linesOf,
   namesOf,
+  optionsOf,
   objectsOf,
   type PuniInventoryListName,
   type PuniVerifyBaseline,
@@ -22,7 +23,7 @@ const keyFileStats = (tasks: ReadonlyMap<string, PuniJson>): readonly PuniJson[]
   );
 
 /** Why the key files fail: one the play found, a regular file, that it did not read. */
-export function unreadKeyFile(tasks: ReadonlyMap<string, PuniJson>): string | undefined {
+function unreadKeyFile(tasks: ReadonlyMap<string, PuniJson>): string | undefined {
   const read = new Set(
     objectsOf(tasks.get(verifyTasks.readAuthorizedKeys)?.['results']).flatMap((outcome) => {
       const looped = outcome['item'];
@@ -37,18 +38,40 @@ export function unreadKeyFile(tasks: ReadonlyMap<string, PuniJson>): string | un
     .map((path) => `the play reports a key file it did not read: ${path}`)[0];
 }
 
+/** What a reading task gives: a command its output, a slurp content, a loop results, getent facts. */
+type PuniReadField = 'stdout' | 'content' | 'results' | 'ansible_facts';
+
 /**
- * Whether a task's outcome holds what it read: it neither failed nor was skipped, and it gave
- * output, content, loop results or facts.
+ * Whether a task's outcome holds what it read, in `field`: it neither failed nor, but a loop
+ * that had nothing to loop over, was skipped.
  */
-export const readSomething = (outcome: PuniJson | undefined): boolean =>
-  outcome !== undefined &&
-  outcome['failed'] !== true &&
-  outcome['skipped'] !== true &&
-  (typeof outcome['stdout'] === 'string' ||
-    typeof outcome['content'] === 'string' ||
-    Array.isArray(outcome['results']) ||
-    isJson(outcome['ansible_facts']));
+export function readSomething(outcome: PuniJson | undefined, field: PuniReadField): boolean {
+  if (outcome === undefined || outcome['failed'] === true) return false;
+  const value = outcome[field];
+  if (field === 'results') return Array.isArray(value);
+  if (outcome['skipped'] === true) return false;
+  return field === 'stdout' || field === 'content' ? typeof value === 'string' : isJson(value);
+}
+
+/**
+ * Why the key files fail before their keys are judged: a home the play has no stat of a key
+ * file in, or a regular key file it found and did not read.
+ */
+export function keyFilesProblem(tasks: ReadonlyMap<string, PuniJson>): string | undefined {
+  const facts = tasks.get(verifyTasks.listAccounts)?.['ansible_facts'];
+  const accounts = isJson(facts) && isJson(facts['getent_passwd']) ? facts['getent_passwd'] : {};
+  const statted = new Set(keyFileStats(tasks).map((stat) => textOf(stat['path'])));
+  const homes = new Set(
+    Object.values(accounts).flatMap((entry) => (Array.isArray(entry) ? [textOf(entry[4])] : [])),
+  );
+  for (const home of homes) {
+    for (const file of ['authorized_keys', 'authorized_keys2']) {
+      const path = `${home}/.ssh/${file}`;
+      if (!statted.has(path)) return `the play reports no stat of ${path}`;
+    }
+  }
+  return unreadKeyFile(tasks);
+}
 
 /** A listener as ss prints it: protocol, address and port, and the processes that hold it. */
 function listenersOf(text: unknown) {
@@ -223,7 +246,13 @@ export function judgeInventory(
         for (const line of decoded(outcome['content']).split('\n')) {
           if (line.trim() === '' || line.trim().startsWith('#')) continue;
           const key = fingerprintOf(line, 'found') ?? 'a line that holds no key';
-          if (!permitted.has(key)) found.push(`${users.join(', ') || path}: ${key}`);
+          // cert-authority makes a key sign certificates sshd accepts for the account.
+          const authority = /(?:^|,)cert-authority(?:,|$)/iu.test(optionsOf(line));
+          if (!permitted.has(key) || authority) {
+            found.push(
+              `${users.join(', ') || path}: ${key}${authority ? ' as a certificate authority' : ''}`,
+            );
+          }
         }
       }
       return found;
@@ -243,16 +272,24 @@ export function judgeInventory(
   }
 }
 
-/** Which task's result each inventory list is judged from; a list without one fails. */
-export const inventorySources: Readonly<Record<PuniInventoryListName, readonly string[]>> = {
-  listening: [verifyTasks.listSockets],
-  services: [verifyTasks.listEnabledUnits, verifyTasks.listRunningServices],
-  users: [verifyTasks.listAccounts, verifyTasks.readShells],
-  authorized_keys: [
-    verifyTasks.listAccounts,
-    verifyTasks.statAuthorizedKeys,
-    verifyTasks.readAuthorizedKeys,
-  ],
-  nft_tables: [verifyTasks.listNftTables],
-  packages: [verifyTasks.listManualPackages],
+/**
+ * Which task's result each inventory list is judged from, and what it must give; a list whose
+ * task gave nothing fails.
+ */
+export const inventorySources: Readonly<
+  Record<PuniInventoryListName, Readonly<Record<string, PuniReadField>>>
+> = {
+  listening: { [verifyTasks.listSockets]: 'stdout' },
+  services: {
+    [verifyTasks.listEnabledUnits]: 'stdout',
+    [verifyTasks.listRunningServices]: 'stdout',
+  },
+  users: { [verifyTasks.listAccounts]: 'ansible_facts', [verifyTasks.readShells]: 'content' },
+  authorized_keys: {
+    [verifyTasks.listAccounts]: 'ansible_facts',
+    [verifyTasks.statAuthorizedKeys]: 'results',
+    [verifyTasks.readAuthorizedKeys]: 'results',
+  },
+  nft_tables: { [verifyTasks.listNftTables]: 'stdout' },
+  packages: { [verifyTasks.listManualPackages]: 'stdout' },
 };

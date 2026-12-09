@@ -32,6 +32,15 @@ cases:
           ^\s*{% set a = gateway_collectors_senders | map(attribute='address') | reject('search', ':') | list %}{% if not a %}meta nfproto ipv4 tcp dport 4338{% elif a | length == 1 %}tcp dport 4338 ip saddr != {{ a[0] | regex_escape }}{% else %}tcp dport 4338 ip saddr != \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \}{% endif %} drop$
         - >-
           ^\s*{% set a = gateway_collectors_senders | map(attribute='address') | select('search', ':') | list %}{% if not a %}meta nfproto ipv6 tcp dport 4338{% elif a | length == 1 %}tcp dport 4338 ip6 saddr != {{ a[0] | regex_escape }}{% else %}tcp dport 4338 ip6 saddr != \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \}{% endif %} drop$
+        # Each family's senders are admitted, by the role's own accept.
+        - >-
+          {% set a = gateway_collectors_senders | map(attribute='address') | reject('search', ':') | list %}{% if not a %}^{% elif a | length == 1 %}^\s*ip saddr {{ a[0] | regex_escape }} tcp dport 4328 accept${% else %}^\s*ip saddr \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \} tcp dport 4328 accept${% endif %}
+        - >-
+          {% set a = gateway_collectors_senders | map(attribute='address') | select('search', ':') | list %}{% if not a %}^{% elif a | length == 1 %}^\s*ip6 saddr {{ a[0] | regex_escape }} tcp dport 4328 accept${% else %}^\s*ip6 saddr \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \} tcp dport 4328 accept${% endif %}
+        - >-
+          {% set a = gateway_collectors_senders | map(attribute='address') | reject('search', ':') | list %}{% if not a %}^{% elif a | length == 1 %}^\s*ip saddr {{ a[0] | regex_escape }} tcp dport 4338 accept${% else %}^\s*ip saddr \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \} tcp dport 4338 accept${% endif %}
+        - >-
+          {% set a = gateway_collectors_senders | map(attribute='address') | select('search', ':') | list %}{% if not a %}^{% elif a | length == 1 %}^\s*ip6 saddr {{ a[0] | regex_escape }} tcp dport 4338 accept${% else %}^\s*ip6 saddr \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \} tcp dport 4338 accept${% endif %}
       # No accept for either port but the role's own, from exactly its family's senders.
       excludes:
         - >-
@@ -89,7 +98,8 @@ cases:
           for p in $1; do timeout 5 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0"' "$p" 2>/dev/null;
           case $? in 0) echo "reached $p" ;; 1|124) echo "refused $p" ;; *) exit 3 ;; esac; done
         - ports
-        - "{{ agent_proxy_model_gateway_admin_ports | join(' ') }}"
+        # The ports agentgateway binds, whatever the firewall was given.
+        - "{{ agentgateway_admin_ports | join(' ') }}"
     expect:
       exit: 0
       stdout: ['^refused ']

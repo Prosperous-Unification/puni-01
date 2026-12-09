@@ -5,9 +5,9 @@ import { probeKinds, type PuniCaseFile, type PuniProbe, type PuniVerifyCase } fr
 import {
   inventorySources,
   judgeInventory,
+  keyFilesProblem,
   readSomething,
   starKeysProblem,
-  unreadKeyFile,
 } from './verify-inventory';
 import {
   contentFails,
@@ -211,7 +211,8 @@ function judgeCase(
       ] as const) {
         const want = expected[key];
         if (want !== undefined && textOf(stat[field]) !== textOf(want)) {
-          return `its ${key} is ${textOf(stat[field])}, not ${textOf(want)}`;
+          // What a template gave is never printed: it may hold what is not.
+          return `its ${key} is ${textOf(stat[field])}, not what expect.${key} gives`;
         }
       }
       if (expected['matches'] === undefined && expected['excludes'] === undefined) return undefined;
@@ -293,14 +294,14 @@ function judgeCase(
       ] as const) {
         const want = expected[key];
         if (want !== undefined && textOf(entry[index]) !== textOf(want)) {
-          return `its ${key} is ${textOf(entry[index])}, not ${textOf(want)}`;
+          return `its ${key} is ${textOf(entry[index])}, not what expect.${key} gives`;
         }
       }
       return undefined;
     }
     case 'package': {
       const listed = tasks.get(verifyTasks.listPackages);
-      if (listed === undefined) return missing;
+      if (listed === undefined || !readSomething(listed, 'stdout')) return missing;
       const installed = linesOf(listed['stdout']).some((line) => {
         const [name, status = ''] = line.split('\t');
         // Its second letter is the state: i, installed, whether held (hi) or not (ii).
@@ -313,7 +314,8 @@ function judgeCase(
       const tried = byCase(tasks, verifyTasks.tryPorts).get(id);
       if (tried === undefined) return missing;
       const output = startedOutput(tried);
-      if (output === undefined) return `its sandbox did not start it: ${firstLine(tried['stderr'])}`;
+      if (output === undefined)
+        return `its sandbox did not start it: ${firstLine(tried['stderr'])}`;
       // The probe ends by printing reached or refused; anything else is a probe that did not run.
       const said = linesOf(output).at(-1);
       if (tried['rc'] !== 0 || (said !== 'reached' && said !== 'refused')) {
@@ -328,6 +330,10 @@ function judgeCase(
       if (ran === undefined) return missing;
       const output = startedOutput(ran);
       if (output === undefined) return `its sandbox did not start it: ${firstLine(ran['stderr'])}`;
+      // The shell that starts it exits 126 or 127 when it cannot run the program.
+      if (ran['rc'] === 126 || ran['rc'] === 127) {
+        return `its program did not start: ${firstLine(ran['stderr'])}`;
+      }
       const exit = typeof expected['exit'] === 'number' ? expected['exit'] : 0;
       if (ran['rc'] !== exit) return `it exits ${textOf(ran['rc'])}, not ${String(exit)}`;
       return contentFails(output, expected, 'its output', stated);
@@ -398,12 +404,14 @@ export function readVerifyRun(
         ? 'the play reports no result for it'
         : typeof value === 'string'
           ? `its values do not resolve: ${value}`
-          : inventorySources[list].some((name) => !readSomething(tasks.get(name)))
+          : Object.entries(inventorySources[list]).some(
+                ([name, field]) => !readSomething(tasks.get(name), field),
+              )
             ? list === 'authorized_keys'
               ? 'the play reports no keys read'
               : 'the play reports nothing it reads'
             : list === 'authorized_keys'
-              ? (starKeysProblem(value) ?? unreadKeyFile(tasks))
+              ? (starKeysProblem(value) ?? keyFilesProblem(tasks))
               : undefined;
     if (problem !== undefined) return { list, passed: false, found: [], reason: problem };
     const found = judgeInventory(list, value, baseline, tasks);

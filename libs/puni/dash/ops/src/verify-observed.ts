@@ -149,6 +149,7 @@ export function contentFails(
   ] as const) {
     const items = patternItems(expected[field]);
     const given = patternItems(stated[field]);
+    if (items.length === 0 && given.length > 0) return `its expect.${field} resolves to no pattern`;
     for (const [index, pattern] of items.entries()) {
       const where = `expect.${field}[${String(index)}]`;
       if (pattern === null || pattern === '' || typeof pattern === 'object') {
@@ -192,6 +193,13 @@ function afterOptions(line: string): string {
   return '';
 }
 
+/** A key line's options, before its key type: '' when it has none. */
+export function optionsOf(line: string): string {
+  const trimmed = line.trim();
+  const [first = ''] = trimmed.split(/\s+/u);
+  return keyType.test(first) ? '' : trimmed.slice(0, trimmed.length - afterOptions(trimmed).length);
+}
+
 /** A key line's blob: after its options, if it has any, and its key type. */
 function blobOf(line: string): string | undefined {
   const trimmed = line.trim();
@@ -205,7 +213,10 @@ function blobOf(line: string): string | undefined {
  * The SHA256 fingerprint of a key line, as ssh-keygen -l prints it: an allowed key may be given
  * as its fingerprint alone, exactly; a line on the node is read for its key's blob alone.
  */
-export function fingerprintOf(line: string, given: 'allowed' | 'found' = 'allowed'): string | undefined {
+export function fingerprintOf(
+  line: string,
+  given: 'allowed' | 'found' = 'allowed',
+): string | undefined {
   if (given === 'allowed' && /^SHA256:[0-9A-Za-z+/]{43}$/u.test(line.trim())) return line.trim();
   const blob = blobOf(line);
   if (blob === undefined) return undefined;

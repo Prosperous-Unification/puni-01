@@ -42,12 +42,12 @@ export function withoutAddresses(text: string): string {
   return (
     text
       // A case's pattern holds an address with its dots escaped; a unit's name may hold one
-      // right after a word character, such as `_`.
-      .replaceAll(/(?<![\d.])\d{1,3}(?:\\?\.\d{1,3}){3}(?!\d)/gu, (address) =>
+      // right after `_` or `.`.
+      .replaceAll(/(?<!\d)\d{1,3}(?:\\?\.\d{1,3}){3}(?!\d)/gu, (address) =>
         keptAddress.test(address.replaceAll('\\', '')) ? address : '<address>',
       )
       .replaceAll(
-        /(?<![\w:])(?=[0-9a-f:]*[0-9a-f])(?:[0-9a-f]{1,4})?(?::[0-9a-f]{0,4}){2,7}(?![\w:])/giu,
+        /(?<![0-9a-z:])(?=[0-9a-f:]*[0-9a-f])(?:[0-9a-f]{1,4})?(?::[0-9a-f]{0,4}){2,7}(?![0-9a-z:])/giu,
         (address) => (/^(?:::1?|2001:db8:.*)$/iu.test(address) ? address : '<address>'),
       )
   );

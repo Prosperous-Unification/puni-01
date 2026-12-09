@@ -111,16 +111,19 @@
 - name: Find the SSH key files of every account but the jump user
   ansible.builtin.stat:
     path: '{{ item }}'
+    # As sshd reads it: a link's target.
+    follow: true
   loop: >-
     {{ ansible_facts.getent_passwd | dict2items | rejectattr('key', 'equalto', 'jump')
-       | map(attribute='value') | map(attribute=4) | unique
+       | map(attribute='value') | map(attribute=4) | unique(case_sensitive=true)
        | product(['/.ssh/authorized_keys', '/.ssh/authorized_keys2']) | map('join') | list }}
   register: __bastion_key_files
 
 - name: Read those key files
   ansible.builtin.slurp:
     src: '{{ item.stat.path }}'
-  loop: "{{ __bastion_key_files.results | selectattr('stat.exists') | list }}"
+  # Only a regular file: reading a FIFO would wait for a writer.
+  loop: "{{ __bastion_key_files.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}"
   loop_control:
     label: '{{ item.stat.path }}'
   register: __bastion_other_keys

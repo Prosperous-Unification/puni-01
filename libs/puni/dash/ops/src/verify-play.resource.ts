@@ -10,6 +10,7 @@ import {
   playbookRoles,
   playbookVars,
   verifyExtraVars,
+  verifyPlayEnv,
   verifyPlayProblem,
   verifyVarsProblem,
 } from './verify-inputs';
@@ -90,12 +91,7 @@ export function createNodeVerify(tools: PuniConvergePlayTools): PuniNodeVerify {
       );
       const argv = controllerArguments({
         ...{ image, node: read.name, ansible, files, mounts },
-        env: {
-          ANSIBLE_STDOUT_CALLBACK: 'ansible.posix.json',
-          PUNI_ANSIBLE_TRACING: 'true',
-          OTEL_EXPORTER_OTLP_ENDPOINT: run.telemetry.endpoint,
-          OTEL_SERVICE_NAME: 'puni-verify',
-        },
+        env: verifyPlayEnv(run.telemetry.endpoint),
         command: [
           ...['ansible-playbook', '--inventory', '/puni/inventory.yml', 'tests/verify.yml'],
           ...(vars.vars === undefined ? [] : ['--extra-vars', '@/puni/vars.json']),

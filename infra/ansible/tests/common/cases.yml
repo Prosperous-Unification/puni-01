@@ -22,15 +22,6 @@ cases:
         kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
     break: printf 'PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/05-break.conf
 
-  - id: common.ssh.key-only-for-others
-    leaf: '040.2'
-    claim: No Match block gives another account a password login.
-    probe: { kind: sshd, user: nobody }
-    expect:
-      settings:
-        passwordauthentication: '{{ base_sshd_settings.PasswordAuthentication }}'
-        kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
-
   # The allow-list reads these two files alone, so SSH must read no other, and trust no
   # certificate authority, which would let in a key no file lists.
   - id: common.ssh.key-files
@@ -45,23 +36,31 @@ cases:
         authorizedprincipalsfile: none
         authorizedprincipalscommand: none
 
-  # sshd -T reads the settings of the account a case names; a Match block could give any other
-  # account a password login or another key file. bastion's own block for its jump user is
-  # judged by bast.jump.sshd.
-  - id: common.ssh.no-other-match
+  # sshd -T gives one account's settings, Match blocks applied, wherever they are included from.
+  # Each account's, for a connection from a documentation address: no Match block may give any
+  # account a password login, another key file or a certificate authority. A Match on an
+  # address or host is read for that one connection alone.
+  - id: common.ssh.every-account
     leaf: '040.2'
-    claim: No Match block changes SSH for any account, but bastion's for its jump user.
+    claim: SSH takes keys only, from the account's own two key files, for every account.
     probe:
       kind: command
       argv:
         - bash
         - -c
         - >-
-          grep -rhiE '^[[:space:]]*Match[[:space:]]' /etc/ssh/sshd_config /etc/ssh/sshd_config.d
-          | sed -E 's/^[[:space:]]*/match /'; s=("${PIPESTATUS[@]}"); [ "${s[0]}" -le 1 ] && [ "${s[1]}" -eq 0 ]
+          set -o pipefail; getent passwd | cut -d: -f1 | while read -r u; do
+          /usr/sbin/sshd -T -C "user=$u,host=client.invalid,addr=192.0.2.1,laddr=192.0.2.2,lport={{ base_ssh_port }}"
+          | grep -E '^(passwordauthentication|kbdinteractiveauthentication|authorizedkeysfile|authorizedkeyscommand|trustedusercakeys|authorizedprincipalsfile|authorizedprincipalscommand) '
+          | sed "s/^/$u /" || exit 3; done
     expect:
       exit: 0
-      excludes: ["{{ '^match (?!Match User jump$)' if puni_node_type == 'bast' else '^match ' }}"]
+      stdout: ['^root passwordauthentication ']
+      excludes:
+        - '^\S+ passwordauthentication (?!{{ base_sshd_settings.PasswordAuthentication }}$)'
+        - '^\S+ kbdinteractiveauthentication (?!{{ base_sshd_settings.KbdInteractiveAuthentication }}$)'
+        - '^\S+ authorizedkeysfile (?!\.ssh/authorized_keys \.ssh/authorized_keys2$)'
+        - '^\S+ (?:authorizedkeyscommand|trustedusercakeys|authorizedprincipalsfile|authorizedprincipalscommand) (?!none$)'
     break: printf 'Match User ops\n    PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/05-break.conf
 
   - id: common.ssh.root-by-key
