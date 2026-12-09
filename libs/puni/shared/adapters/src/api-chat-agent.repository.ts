@@ -26,6 +26,7 @@ import {
   isAnthropicEffort,
 } from './api-chat-models.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
+import { describeCause, errorNameOf } from '@puni-monorepo/shared-failures';
 
 // This file is the library's entry `@puni-monorepo/shared-adapters/api-agents`, apart from its
 // index: the provider packages carry over a thousand declaration files, which only the composition
@@ -75,7 +76,7 @@ function statusOf(cause: unknown, depth = 0): number | undefined {
 }
 
 function messageOf(cause: unknown, secret: string | undefined): string {
-  const raw = cause instanceof Error ? cause.message : String(cause);
+  const raw = describeCause(cause);
   const text = raw.split('\n\nTroubleshooting URL')[0] ?? raw;
   const scrubbed =
     secret === undefined || secret === '' ? text : text.split(secret).join('[secret]');
@@ -89,7 +90,7 @@ function erroredWith(
   secret: string | undefined,
 ): PuniAdapterRoundOutcome {
   const status = statusOf(cause);
-  const name = cause instanceof Error ? cause.name : '';
+  const name = errorNameOf(cause) ?? '';
   const message = messageOf(cause, secret);
   if (status === 401 || status === 403 || awsLoginErrors.has(name)) {
     const { credential } = profile;
@@ -169,7 +170,7 @@ function structuredOf(
       },
     );
   } catch (cause) {
-    return { problem: cause instanceof Error ? cause.message : String(cause) };
+    return { problem: describeCause(cause) };
   }
 }
 

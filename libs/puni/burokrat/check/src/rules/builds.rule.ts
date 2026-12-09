@@ -13,6 +13,7 @@ import {
 } from '@puni-monorepo/shared-records';
 import { posix } from 'node:path';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 export const buildReportRulesVersion = 9;
 
@@ -44,8 +45,7 @@ function finalReviewProblem(
   try {
     filed = readFiledReview(files.readText(file.path));
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    return `its final review ${file.path} does not read: ${error.message}`;
+    return `its final review ${file.path} does not read: ${describeCause(error)}`;
   }
   const problem = judgeFinalReview(plan, report.gate.revision, filed);
   return problem === undefined ? undefined : `its final review ${file.path}: ${problem}`;

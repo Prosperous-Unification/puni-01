@@ -40,6 +40,7 @@ import {
   opsDefects,
 } from './failures';
 import { nodeTypes, typeInName } from './nodes';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 function answerShell(outcome: PuniNodeShellOutcome): PuniAttachedProcessExited {
   const ran = unlessStopped(outcome);
@@ -202,7 +203,7 @@ export function createOpsServices({
         try {
           testVms.up(ansible, input.name, input.port);
         } catch (caught) {
-          return defectCall(caught instanceof Error ? caught.message : String(caught), caught);
+          return defectCall(describeCause(caught), caught);
         }
         return { output: { directory: testVms.directory() } };
       },
@@ -227,7 +228,7 @@ export function createOpsServices({
         try {
           return Promise.resolve({ output: certificates.makeAuthority(input.authority) });
         } catch (caught) {
-          return refuseCall(caught instanceof Error ? caught.message : String(caught));
+          return refuseCall(describeCause(caught));
         }
       },
     },
@@ -237,7 +238,7 @@ export function createOpsServices({
         try {
           return Promise.resolve({ output: certificates.issue(input) });
         } catch (caught) {
-          return refuseCall(caught instanceof Error ? caught.message : String(caught));
+          return refuseCall(describeCause(caught));
         }
       },
     },

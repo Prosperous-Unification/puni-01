@@ -789,12 +789,138 @@ export const hostThroughPortsRule = {
   },
 };
 
+/** The variables `node` declares for its caught value, with each simple alias of them. */
+function readCaughtVariables(context, node) {
+  const found = [...context.sourceCode.getDeclaredVariables(node)].slice(0, 1);
+  for (let index = 0; index < found.length; index += 1) {
+    for (const reference of found[index].references) {
+      const parent = reference.identifier.parent;
+      if (parent.type !== 'VariableDeclarator' || parent.init !== reference.identifier) continue;
+      found.push(...context.sourceCode.getDeclaredVariables(parent));
+    }
+  }
+  return found;
+}
+
+/**
+ * A caught value is read through @puni-monorepo/shared-failures: `describeCause` for its text,
+ * `reportFailure` (caught-object-report-json) for all of it, `errnoOf`, `isMissingPath`,
+ * `isSyntaxError` and such guards for its kind. Elsewhere it is rethrown, passed on, or told
+ * apart from a named failure by `instanceof`; it is not tested against a built-in error, nor
+ * turned into text by hand.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const caughtThroughFailuresRule = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const report = (node, how) =>
+      context.report({
+        node,
+        message: `fail loudly: ${how} reads a caught value by hand: use describeCause, reportFailure or a guard of @puni-monorepo/shared-failures`,
+      });
+    const judge = (handler) => {
+      for (const variable of readCaughtVariables(context, handler)) {
+        for (const { identifier } of variable.references) {
+          const parent = identifier.parent;
+          if (
+            parent.type === 'BinaryExpression' &&
+            parent.operator === 'instanceof' &&
+            parent.left === identifier
+          ) {
+            const name = readBuiltinErrorName(context, parent.right, parent);
+            if (name !== undefined) report(parent, `instanceof ${name}`);
+          } else if (parent.type === 'BinaryExpression' && parent.operator === '+') {
+            report(parent, 'joining it to a string');
+          } else if (parent.type === 'TemplateLiteral') {
+            report(parent, 'a template literal');
+          } else if (parent.type === 'CallExpression' && parent.arguments.includes(identifier)) {
+            const { callee } = parent;
+            if (callee.type === 'Identifier' && callee.name === 'String')
+              report(parent, 'String()');
+            if (
+              callee.type === 'MemberExpression' &&
+              callee.object.type === 'Identifier' &&
+              callee.object.name === 'JSON' &&
+              callee.property.type === 'Identifier' &&
+              callee.property.name === 'stringify'
+            ) {
+              report(parent, 'JSON.stringify()');
+            }
+          }
+        }
+      }
+    };
+    return {
+      CatchClause(node) {
+        if (node.param !== null) judge(node);
+      },
+      CallExpression(node) {
+        const method = readHandlerMethod(node.callee);
+        const handler = node.arguments[method === 'catch' ? 0 : 1];
+        if (method === undefined || handler === undefined) return;
+        if (functionTypes.has(handler.type) && handler.params.length > 0) judge(handler);
+      },
+    };
+  },
+};
+
+/** The two failure libraries and where each may be imported, besides libs/puni/shared/failures. */
+const failureLibraries = {
+  'application-exception': "a library's src/failures.ts, which defines its failures",
+  'caught-object-report-json':
+    'libs/puni/shared/failures: reportFailure and describeCause read a caught value',
+};
+
+/**
+ * application-exception and caught-object-report-json each have one home, so every failure is
+ * defined the same way and every caught value read the same way. `{ allowed }` names the ones a
+ * file may import.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const failureLibraryImportsRule = {
+  meta: {
+    type: 'problem',
+    schema: [
+      {
+        type: 'object',
+        properties: { allowed: { type: 'array', items: { type: 'string' } } },
+        additionalProperties: false,
+      },
+    ],
+  },
+  create(context) {
+    const allowed = new Set(context.options[0]?.allowed ?? []);
+    const judge = (node) => {
+      const source = node.source;
+      if (source?.type !== 'Literal' || typeof source.value !== 'string') return;
+      const name = Object.keys(failureLibraries).find(
+        (library) => source.value === library || source.value.startsWith(`${library}/`),
+      );
+      if (name === undefined || allowed.has(name)) return;
+      context.report({
+        node,
+        message: `fail loudly: ${name} is imported only in ${failureLibraries[name]}`,
+      });
+    };
+    return {
+      ImportDeclaration: judge,
+      ExportNamedDeclaration: judge,
+      ExportAllDeclaration: judge,
+      ImportExpression: judge,
+    };
+  },
+};
+
 const puniPlugin = {
   rules: {
     'test-priority': testPriorityRule,
     'no-swallowed-failure': noSwallowedFailureRule,
     'named-failure': namedFailureRule,
     'host-through-ports': hostThroughPortsRule,
+    'caught-through-failures': caughtThroughFailuresRule,
+    'failure-library-imports': failureLibraryImportsRule,
   },
 };
 
@@ -939,8 +1065,21 @@ export default tseslint.config(
     files: ['libs/**/*.ts', 'apps/**/*.ts'],
     ignores: [...exempt, sharedFailures],
     plugins: { puni: puniPlugin },
-    rules: { 'puni/named-failure': ['error', { constructors: true }] },
+    rules: {
+      'puni/named-failure': ['error', { constructors: true }],
+      'puni/caught-through-failures': 'error',
+    },
   },
+  {
+    files: ['**/*.ts'],
+    plugins: { puni: puniPlugin },
+    rules: { 'puni/failure-library-imports': 'error' },
+  },
+  {
+    files: ['**/src/failures.ts'],
+    rules: { 'puni/failure-library-imports': ['error', { allowed: ['application-exception'] }] },
+  },
+  { files: [sharedFailures], rules: { 'puni/failure-library-imports': 'off' } },
   {
     files: ['**/*.test.ts'],
     plugins: { puni: puniPlugin },

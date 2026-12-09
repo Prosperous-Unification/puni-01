@@ -141,7 +141,7 @@ async function traced(
   try {
     update = await work({ endpoint, traceparent: ids.traceparent }, node, target);
   } catch (caught) {
-    const reason = caught instanceof Error ? caught.message : String(caught);
+    const reason = describeCause(caught);
     // The work's own failure is the one to report; a span the collector does not take changes nothing.
     await settled(puni.converge.send(endpoint, body(reason)));
     throw caught;

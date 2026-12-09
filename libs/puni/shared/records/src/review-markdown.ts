@@ -3,6 +3,7 @@ import type { PuniRunLink } from './document-parts';
 import { percentOfTenths, percentText, roundedPercent } from '@puni-monorepo/shared-points';
 import { parseReviewRecord, type PuniReviewRecord, type PuniReviewScale } from './review-record';
 import { PuniReviewRecordInvalid } from './failures';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 function bullet(label: string, value: string): string {
   return `- ${label}: ${JSON.stringify(value).slice(1, -1)}`;
@@ -339,7 +340,6 @@ export function judgeReviewBody(kind: PuniRecordKind, body: string): string | un
     }
     return undefined;
   } catch (cause) {
-    if (!(cause instanceof Error)) throw cause;
-    return cause.message;
+    return describeCause(cause);
   }
 }

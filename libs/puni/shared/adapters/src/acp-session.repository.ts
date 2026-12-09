@@ -402,7 +402,7 @@ export async function performAcpRound(
         },
       };
     }
-    const message = cause instanceof Error ? cause.message : String(cause);
+    const message = describeCause(cause);
     return {
       kind: 'failed',
       reason: `${name}: ${message}${stderrTail.trim() === '' ? '' : `; its stderr ends: ${stderrTail.trim()}`}`,
