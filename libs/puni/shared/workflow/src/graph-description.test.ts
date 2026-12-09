@@ -387,7 +387,7 @@ describe('[p20] a workflow on LangGraph that puni cannot read is refused', () =>
   });
 });
 
-describe('[p10] a workflow graph a run could not finish, or could loop in forever, is refused', () => {
+describe('[p10] [smoke] a workflow graph a run could not finish, or could loop in forever, is refused', () => {
   const refusal = (build: () => unknown) => {
     const read = readGraphWorkflow({ name: 'odd', description: 'Odd.', inputs: {}, build });
     return 'problem' in read ? read.problem : 'read';

@@ -52,7 +52,7 @@ const spellings: readonly (readonly [string, PuniRoleName])[] = [
 ];
 
 describe('readInvocation', () => {
-  test.each(spellings)('[p10] %s selects %s', (spelling, group) => {
+  test.each(spellings)('[p10] [smoke] %s selects %s', (spelling, group) => {
     const invocation: unknown = readInvocation([spelling], () => undefined);
     expect(invocation).toEqual({
       kind: 'command',
@@ -186,7 +186,7 @@ describe('readInvocation', () => {
   });
 
   test.each(['--help', 'help', ''])(
-    '[p10] root help `puni %s` lists exactly the three role groups and workflow',
+    '[p10] [smoke] root help `puni %s` lists exactly the three role groups and workflow',
     (line) => {
       const groups = readListedNames(readPrinted(line.split(' ').filter(Boolean))).filter(
         (name) => !['help', 'completion', '--help', '--version'].includes(name),
@@ -205,7 +205,7 @@ describe('readInvocation', () => {
     );
   });
 
-  test('[p10] --version prints the package version', () => {
+  test('[p10] [smoke] --version prints the package version', () => {
     expect(readPrinted(['--version']).trim()).toBe(cliPackage.version);
   });
 

@@ -139,7 +139,7 @@ describe('recordsCatalog.file', () => {
     }
   });
 
-  test('[p10] files the record dated today in UTC with the front matter the rules require, its document type first', () => {
+  test('[p10] [smoke] files the record dated today in UTC with the front matter the rules require, its document type first', () => {
     const { host, file } = open();
     expect(file()).toBe('nav/plans/2031-04-05-run-k3s-first-steps.md');
     const text = host.nodes.get('/r/nav/plans/2031-04-05-run-k3s-first-steps.md');
@@ -542,7 +542,7 @@ describe('records from rules version 7', () => {
   const draftPath = name.replace('plans/', 'plans/010-draft/');
   const now = new Date('2031-04-05T10:11:12.345Z');
 
-  test('[p10] a plan is filed in the directory of its status, with who filed it and when in place of its date', () => {
+  test('[p10] [smoke] a plan is filed in the directory of its status, with who filed it and when in place of its date', () => {
     const { host, file } = open({}, { now });
     expect(file(stamped)).toBe(draftPath);
     const text = textAt(host, `/r/${draftPath}`);
@@ -670,7 +670,7 @@ describe('records from rules version 7', () => {
     );
   });
 
-  test('[p10] a move statusMoves does not allow is refused and leaves the record where it lies', () => {
+  test('[p10] [smoke] a move statusMoves does not allow is refused and leaves the record where it lies', () => {
     const { host, file, changeStatus } = open({}, { now });
     file(stamped);
     const before = textAt(host, `/r/${draftPath}`);

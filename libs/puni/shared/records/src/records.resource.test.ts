@@ -25,7 +25,7 @@ function open(tree: PuniMemoryTree, options: Parameters<typeof createMemoryHost>
   };
 }
 
-describe('[p10] recordsCatalog', () => {
+describe('[p10] [smoke] recordsCatalog', () => {
   test('lists the regular files directly in a kind directory, with their kind', () => {
     const { files, records } = open({
       '/r/nav/plans/2031-04-05-a.md': '---\nkind: plan\n---\n',

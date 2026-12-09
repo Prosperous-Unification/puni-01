@@ -76,7 +76,7 @@ function buildHost(behaviour: (root: string) => Promise<{ output: { root: string
   return { host, graph, disposed };
 }
 
-describe('[p10] callService', () => {
+describe('[p10] [smoke] callService', () => {
   test('answers with the output and the meta of the call', async () => {
     const { host } = buildHost((root) => Promise.resolve({ output: { root } }));
     const run = {

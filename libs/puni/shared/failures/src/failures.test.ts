@@ -43,7 +43,7 @@ describe('[p20] findDefect', () => {
   });
 });
 
-describe('[p10] reportFailure', () => {
+describe('[p10] [smoke] reportFailure', () => {
   test('correlates both reports under the occurrence id, disclosing nothing in public', () => {
     const failure = new Broken({ details: { rule: 'test.rule', path: 'a.md' } });
     const reporting = reportFailure(failure, { argv: 'burokrat check' });

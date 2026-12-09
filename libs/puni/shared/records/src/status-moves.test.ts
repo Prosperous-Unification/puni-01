@@ -14,7 +14,7 @@ const allowed = new Set([
 
 const pairs = recordStatuses.flatMap((from) => recordStatuses.map((to) => [from, to] as const));
 
-describe('[p10] statusMoves', () => {
+describe('[p10] [smoke] statusMoves', () => {
   test.each(pairs)('the move from %s to %s is allowed only if it is listed', (from, to) => {
     expect(isStatusMove(from, to)).toBe(allowed.has(`${from} ${to}`));
   });

@@ -132,7 +132,7 @@ const refusal = (pattern: RegExp) => (caught: unknown) =>
   caught instanceof PuniWorkflowRefused && pattern.test(caught.message);
 
 describe('the LangGraph engine', () => {
-  test('[p10] runs ready tasks, the independent ones in one step, then pauses at a hand-out', async () => {
+  test('[p10] [smoke] runs ready tasks, the independent ones in one step, then pauses at a hand-out', async () => {
     const { engine, env, sdk } = open();
 
     const answer = await engine.start(shipping, sdk, {
@@ -196,7 +196,7 @@ describe('the LangGraph engine', () => {
     );
   });
 
-  test('[p10] a refused reply ends its attempt failed and hands the task out again; an accepted one finishes the run', async () => {
+  test('[p10] [smoke] a refused reply ends its attempt failed and hands the task out again; an accepted one finishes the run', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
 
@@ -441,7 +441,7 @@ describe('the LangGraph engine', () => {
     expect(done).toMatchObject({ status: 'done', outputs: { log: ['clean'] } });
   });
 
-  test('[p10] a task whose visits are spent blocks the run, and each next step lets it finish as many more', async () => {
+  test('[p10] [smoke] a task whose visits are spent blocks the run, and each next step lets it finish as many more', async () => {
     const { engine, env, sdk } = open();
     const spinning: PuniGraphWorkflow<Sdk> = {
       name: 'spinning',

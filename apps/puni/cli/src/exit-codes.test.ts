@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { failureExitCodes } from './main';
 
-describe('[p10] the failure exit codes', () => {
+describe('[p10] [smoke] the failure exit codes', () => {
   test('every specific code is the code of a failure, so none is unreachable', () => {
     const given = new Set<string>(Object.values(failureExitCodes));
     const specific = Object.entries(puniExitCodes)

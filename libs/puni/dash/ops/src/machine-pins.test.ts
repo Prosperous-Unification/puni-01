@@ -39,7 +39,7 @@ const exited = (exitCode: number, stdout = '', stderr = ''): Ran => ({
   stderr,
 });
 
-describe('[p10] machine pins', () => {
+describe('[p10] [smoke] machine pins', () => {
   test('pins every key the existing known hosts hold, skipping a file that is not there', () => {
     const { ran, pinned } = pinWith(exited(0, '[192.0.2.4]:2222 ssh-ed25519 AAAAnode\n'));
     expect(ran).toEqual(['ssh-keygen -F [192.0.2.4]:2222 -f /h/known_hosts']);

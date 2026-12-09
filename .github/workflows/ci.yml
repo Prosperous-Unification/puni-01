@@ -38,19 +38,30 @@ jobs:
           case "$GITHUB_REF" in refs/heads/main | refs/tags/*) merged=--merged ;; esac
           bun run puni burokrat check --commits "$base..$PUSHED_RANGE_HEAD" $merged
 
-  # A push to a branch other than main runs the smoke tests, a few p10 tests, so a broken core shows
-  # within a minute of the push instead of at the pull request's gate.
   smoke:
     if: github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run gate:smoke
+      - env:
+          NX_BASE: ${{ github.event.before }}
+          NX_HEAD: ${{ github.event.after }}
+        shell: bash
+        run: |
+          if [ "$NX_BASE" = 0000000000000000000000000000000000000000 ]; then
+            NX_BASE=$(git merge-base origin/main "$NX_HEAD")
+          elif ! git cat-file -e "$NX_BASE^{commit}"; then
+            git fetch --no-tags origin "$NX_BASE"
+          fi
+          git -c core.quotePath=false diff --no-renames --name-only "$NX_BASE" "$NX_HEAD" |
+            bun run gate:smoke --stdin
 
   # Each part of the gate is its own job, so the gate takes as long as its slowest part, not the sum
   # of them. A pull request runs the affected part, main and the merge queue the whole one.

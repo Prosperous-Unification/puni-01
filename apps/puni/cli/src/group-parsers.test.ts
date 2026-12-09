@@ -2,7 +2,7 @@ import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
 import { burokratParser, dashParser, navigatorParser } from './root-parser';
 
-describe('[p10] burokratParser', () => {
+describe('[p10] [smoke] burokratParser', () => {
   test('a bare group asks for the group help', () => {
     expect(parse(burokratParser, [])).toEqual({ success: true, value: { kind: 'help', path: [] } });
   });

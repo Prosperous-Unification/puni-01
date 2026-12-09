@@ -60,7 +60,7 @@ const fromEnvironment: PuniSecretProvider = {
   resolve: (ref) => Promise.resolve({ value: `value of ${ref.path}` }),
 };
 
-describe('[p10] the secrets of a call', () => {
+describe('[p10] [smoke] the secrets of a call', () => {
   test('resolve a declared secret through the provider its reference names', async () => {
     const read = buildHost([fromEnvironment]);
 
@@ -209,7 +209,7 @@ describe('[p20] releasing the leases of a call', () => {
   });
 });
 
-describe('[p10] reporting a lease that failed to release', () => {
+describe('[p10] [smoke] reporting a lease that failed to release', () => {
   test('a release failure reaches the report as a child, its credential redacted', async () => {
     const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
     const secrets = createCallSecrets({

@@ -32,7 +32,7 @@ function stamped(actor: string, host: string, model: string) {
   );
 }
 
-test('[p10] a stamp withholds what no record may hold of who made the reply, where and how', () => {
+test('[p10] [smoke] a stamp withholds what no record may hold of who made the reply, where and how', () => {
   expect(stamped(token, `at ${address}`, '/srv/run/model')).toEqual({
     ...{ node: 'ask', startedAt: at, endedAt: at, puni: '1.0.0' },
     ...{ head: 'abc1234', tree: 'a'.repeat(64) },
