@@ -13,10 +13,13 @@ takes its limits and redaction from it. A line that only says why, such as an `e
 [`describeCause`](../../libs/puni/shared/failures/src/cause.ts#describeCause), redacted by the same
 maker.
 
-A refusal (exit 2) and a defect with its fix (exit 1) are one `error:` line. Anything else that
+A refusal (exit 2) and a defect with its fix (exit 1) are one `error:` line; a failure a script
+branches on exits with its own code instead, as
+[`puniExitCodes`](../../libs/puni/shared/command/src/exit-codes.ts#puniExitCodes) and
+`puni --help` list. Anything else that
 ends the process, thrown, rejected unhandled or uncaught, exits 3: its report goes where
 `PUNI_FAILURE_REPORT` says, as
-[`failureReportModes`](../../apps/puni/cli/src/unexpected-failure.ts#failureReportModes) lists:
+[`failureReportModes`](../../libs/puni/shared/failures/src/unexpected-failure.ts#failureReportModes) lists:
 
 | Value            | stderr                  | a file only this user can open |
 | ---------------- | ----------------------- | ------------------------------ |

@@ -29,7 +29,11 @@ import { dashRunParser } from '@puni-monorepo/dash-run';
 import { planParser } from '@puni-monorepo/navigator-plan';
 import { navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
-import type { PuniCliProgram, PuniHelpRequest } from '@puni-monorepo/shared-command';
+import {
+  exitCodesHelp,
+  type PuniCliProgram,
+  type PuniHelpRequest,
+} from '@puni-monorepo/shared-command';
 import { workflowParser } from '@puni-monorepo/workflow-run';
 import cliPackage from '../package.json' with { type: 'json' };
 
@@ -140,6 +144,7 @@ export const puniProgram: PuniCliProgram<PuniParsedCommandLine> = {
   parser: puniParser,
   name: 'puni',
   version: cliPackage.version,
+  footer: exitCodesHelp(),
 };
 
 type GroupRequest<Name extends PuniRoleName> = Extract<

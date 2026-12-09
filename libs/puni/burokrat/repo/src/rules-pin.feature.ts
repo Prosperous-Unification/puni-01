@@ -112,7 +112,7 @@ export function createRulesPinUpgrade({
         }
         const reason = explainDefect(caught);
         if (reason === undefined) throw caught;
-        return { kind: 'defective', reason };
+        return { kind: 'defective', reason, cause: caught };
       }
     },
   };

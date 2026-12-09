@@ -1,14 +1,15 @@
 import type { PuniCommandSignature } from '@puni-monorepo/shared-service';
+import { puniExitCodes } from './exit-codes';
 export interface PuniCommandIo {
   readonly cwd: string;
   stdout(text: string): void;
   stderr(text: string): void;
 }
 
-/** 0 done, 1 failed judgement or defect, 2 refused, never 3; a pass-through answers its child's code. */
+/** A code of {@link puniExitCodes}, never `crashed`; a pass-through answers its child's code. */
 export type PuniCommandExitCode = number;
 
-export const unexpectedFailureExitCode = 3;
+export const unexpectedFailureExitCode = puniExitCodes.crashed.code;
 
 export interface PuniCommandBinding<Request, Input, Output> {
   input(request: Request): Input;

@@ -119,7 +119,7 @@ interface PuniRecordShape {
 type PuniRecordFilingOutcome =
   | { readonly kind: 'filed'; readonly path: string }
   | { readonly kind: 'refused'; readonly reason: string; readonly repair?: 'record-values' }
-  | { readonly kind: 'defective'; readonly reason: string };
+  | { readonly kind: 'defective'; readonly reason: string; readonly cause?: unknown };
 
 export interface PuniRecordFiling {
   file(

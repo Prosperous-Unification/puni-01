@@ -3,18 +3,27 @@ import {
   type PuniCommandExitCode,
   type PuniCommandBindingTable,
   type PuniCommandIo,
+  exitCodeOf,
+  type PuniFailureExitCodes,
   printHelp,
   readInvocation,
   runCliCommand,
   PuniUsageRefused,
+  puniExitCodes,
 } from '@puni-monorepo/shared-command';
-import { explainDefect } from '@puni-monorepo/shared-checkout';
+import {
+  explainDefect,
+  PuniCheckoutMissing,
+  PuniRegistryMissing,
+} from '@puni-monorepo/shared-checkout';
+import { PuniWbsSyncFailed } from '@puni-monorepo/shared-workflow';
 import {
   type PuniServiceCallActor,
   callService,
   type PuniServiceCallEnv,
   type PuniServiceHost,
   type PuniServiceTable,
+  PuniToolUnstarted,
 } from '@puni-monorepo/shared-service';
 import { planCommandBindings, type PuniPlanCommandSignatures } from '@puni-monorepo/navigator-plan';
 import {
@@ -58,6 +67,17 @@ import { createPuniContainer, puniHostOf } from './composition';
 import { type PuniCommandAction, puniProgram, selectCommandAction } from './root-parser';
 import { PuniActorKindUnknown, PuniCommandCloseFailed } from './failures';
 import { causeList } from '@puni-monorepo/shared-failures';
+
+/**
+ * The one place a failure is given an exit code of its own, by its tag; a command it ends exits
+ * with that code. Every other recognized failure exits `failed`.
+ */
+export const failureExitCodes: PuniFailureExitCodes = {
+  [PuniRegistryMissing.tag]: 'notARepository',
+  [PuniCheckoutMissing.tag]: 'checkoutMissing',
+  [PuniToolUnstarted.tag]: 'toolUnusable',
+  [PuniWbsSyncFailed.tag]: 'remoteFailed',
+};
 
 export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniResearchCommandSignatures &
@@ -152,6 +172,7 @@ function runPuniCommand<Path extends PuniCommandPath>(
     request,
     io,
     explainDefect,
+    (cause) => exitCodeOf(cause, failureExitCodes),
   );
 }
 
@@ -175,11 +196,11 @@ export async function runPuni(
     if (!(caught instanceof PuniUsageRefused)) throw caught;
     select('refused');
     io.stderr(`error: ${caught.message}\n`);
-    return 2;
+    return puniExitCodes.refused.code;
   }
   if (invocation.kind === 'printed') {
     select('printed');
-    return 0;
+    return puniExitCodes.done.code;
   }
   const action = selectCommandAction(invocation.command);
   select(action.kind);
@@ -187,7 +208,7 @@ export async function runPuni(
     printHelp(puniProgram, action.path, (text) => {
       io.stdout(text);
     });
-    return 0;
+    return puniExitCodes.done.code;
   }
   return runPuniCommand(host, { ...cliEnv, workspace: { root: io.cwd } }, action.kind, action, io);
 }

@@ -1,7 +1,4 @@
-import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir, userInfo } from 'node:os';
-import { join } from 'node:path';
-import { describeCause, reportFailure } from '@puni-monorepo/shared-failures';
+import { reportFailure } from './report-failure';
 
 /**
  * Where `PUNI_FAILURE_REPORT` sends the full redacted report of an unexpected failure:
@@ -16,10 +13,10 @@ export const failureReportModes = ['auto', 'stderr', 'file', 'both'] as const;
 
 type PuniFailureReportMode = (typeof failureReportModes)[number];
 
-type PuniWrittenReport = { readonly path: string } | { readonly lost: string };
+export type PuniWrittenReport = { readonly path: string } | { readonly lost: string };
 
 /** What reporting an unexpected failure needs of the process, so a test can stand in for it. */
-export interface PuniUnexpectedFailureHost {
+interface PuniUnexpectedFailureHost {
   /** The value of `PUNI_FAILURE_REPORT`; unset or empty is `auto`. */
   readonly mode: string | undefined;
   readonly stderrIsTerminal: boolean;
@@ -78,22 +75,4 @@ export function reportUnexpectedFailure(
   }
   if (!printed) host.stderr(text);
   line(reference, `lost: ${written.lost}`);
-}
-
-/** Writes the report to a file only this user can open, under the temporary directory. */
-export function writeReportFile(reference: string, text: string): PuniWrittenReport {
-  const { uid } = userInfo();
-  const directory = join(tmpdir(), `puni-failures-${String(uid)}`);
-  const path = join(directory, `${reference}.json`);
-  try {
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const described = lstatSync(directory);
-    if (!described.isDirectory() || described.uid !== uid || (described.mode & 0o077) !== 0) {
-      return { lost: `${directory} is not a directory only this user can open` };
-    }
-    writeFileSync(path, text, { mode: 0o600, flag: 'wx' });
-  } catch (cause) {
-    return { lost: describeCause(cause) };
-  }
-  return { path };
 }

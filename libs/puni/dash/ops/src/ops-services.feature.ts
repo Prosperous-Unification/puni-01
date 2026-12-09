@@ -6,6 +6,7 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import {
   defectCall,
+  defectToolUnstarted,
   type PuniServiceCallEnv,
   refuseCall,
   type PuniServiceTable,
@@ -45,7 +46,7 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 function answerShell(outcome: PuniNodeShellOutcome): PuniAttachedProcessExited {
   const ran = unlessStopped(outcome);
   if (ran.kind === 'exited') return ran;
-  return defectCall(`ssh could not start: ${ran.reason}`);
+  return defectToolUnstarted('ssh', ran.reason);
 }
 
 function runStatusOf(answer: PuniWorkflowAnswer): PuniConvergeRunStatus {

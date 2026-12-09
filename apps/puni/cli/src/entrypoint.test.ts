@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
 import { makeStateRepository } from './repository.test-host';
@@ -340,6 +341,31 @@ describe('entrypoint', () => {
         stderr:
           'error: the map has no section or partition "dash"; its sections: none; its partitions: app\n',
       });
+    });
+  });
+
+  describe('[p10] exit codes', () => {
+    test('a failure with a code of its own exits with it: no puni.json is 10', () => {
+      const outside = scratchDirectories.createDirectory('puni-outside-');
+      const run = runPuni(['burokrat', 'wiki', 'map'], outside);
+      expect([run.code, run.stdout]).toEqual([10, '']);
+      expect(run.stderr).toMatch(/^error: no puni\.json in [^\n]+\n$/u);
+    });
+
+    test('a recognized failure without one exits 1: an invalid puni.json', () => {
+      const invalid = scratchDirectories.createDirectory('puni-invalid-');
+      writeFileSync(join(invalid, 'puni.json'), '{}\n');
+      const run = runPuni(['burokrat', 'wiki', 'map'], invalid);
+      expect([run.code, run.stdout]).toEqual([1, '']);
+      expect(run.stderr).toMatch(/^error: [^\n]*puni\.json all-repos is missing[^\n]*\n$/u);
+    });
+
+    test('the help lists every exit code', () => {
+      const { stdout } = runPuni(['--help']);
+      expect(stdout).toContain('\nExit codes:\n');
+      for (const { code, means } of Object.values(puniExitCodes)) {
+        expect(stdout).toContain(`\n  ${String(code).padStart(3)}  ${means}\n`);
+      }
     });
   });
 

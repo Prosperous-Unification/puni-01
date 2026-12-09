@@ -41,6 +41,19 @@ export function defectCall(reason: string, cause?: unknown): never {
   throw new PuniServiceCallDefective({ details: { reason }, cause });
 }
 
+/** A tool a call runs (ssh, a command in a worktree) that could not start, as its call's defect. */
+export const PuniToolUnstarted = defineException({
+  tag: 'puni/shared-service/ToolUnstarted',
+  message: ({ tool, reason }: { readonly tool: string; readonly reason: string }) =>
+    `${tool} could not start: ${reason}`,
+});
+
+/** Ends the call as a defect whose cause is {@link PuniToolUnstarted}. */
+export function defectToolUnstarted(tool: string, reason: string): never {
+  const unstarted = new PuniToolUnstarted({ details: { tool, reason } });
+  return defectCall(unstarted.message, unstarted);
+}
+
 export const PuniCallCloseFailed = defineException({
   tag: 'puni/shared-service/CallCloseFailed',
   message: 'a service failed, then its call did not close',

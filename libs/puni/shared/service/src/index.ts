@@ -10,9 +10,11 @@ export {
   PuniServiceCallDefective,
   PuniServiceCallRefused,
   defectCall,
+  defectToolUnstarted,
   PuniEnvOutsideCall,
   refuseCall,
   PuniSecretNotDeclared,
+  PuniToolUnstarted,
 } from './failures';
 export { serviceModule } from './module';
 export {

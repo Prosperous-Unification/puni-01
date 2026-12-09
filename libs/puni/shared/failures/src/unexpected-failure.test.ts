@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { reportUnexpectedFailure } from './unexpected-failure';
+import { failureReportModes, reportUnexpectedFailure } from './unexpected-failure';
 
 /** A credential-shaped sample, built when the tests run so that no file holds one. */
 const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
@@ -38,16 +38,23 @@ function expectReport(text: string | undefined, reference: string): void {
   expect(text).not.toContain(token);
 }
 
+const cases = [
+  ['unset, without a terminal', undefined, false, true, true],
+  ['auto, without a terminal', 'auto', false, true, true],
+  ['auto, at a terminal', 'auto', true, false, true],
+  ['unset, at a terminal', '', true, false, true],
+  ['stderr, at a terminal', 'stderr', true, true, false],
+  ['file, without a terminal', 'file', false, false, true],
+  ['both, at a terminal', 'both', true, true, true],
+] as const;
+
 describe('[p10] PUNI_FAILURE_REPORT', () => {
-  test.each([
-    ['unset, without a terminal', undefined, false, true, true],
-    ['auto, without a terminal', 'auto', false, true, true],
-    ['auto, at a terminal', 'auto', true, false, true],
-    ['unset, at a terminal', '', true, false, true],
-    ['stderr, at a terminal', 'stderr', true, true, false],
-    ['file, without a terminal', 'file', false, false, true],
-    ['both, at a terminal', 'both', true, true, true],
-  ] as const)('%s', (_name, mode, terminal, onStderr, inFile) => {
+  test('every value is covered below', () => {
+    const covered = new Set<string | undefined>(cases.map(([, mode]) => mode));
+    expect(failureReportModes.filter((mode) => !covered.has(mode))).toEqual([]);
+  });
+
+  test.each(cases)('%s', (_name, mode, terminal, onStderr, inFile) => {
     const run = report(mode, terminal);
     expect(run.stderr.length).toBe(onStderr ? 2 : 1);
     expect(run.where).toBe(inFile ? fileOf(run.reference) : 'above');
