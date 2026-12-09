@@ -295,6 +295,28 @@ describe("[p20] the controller's inventory and container", () => {
     expect(real(true).startsWith('Host *\n  ForwardAgent no\n  ControlMaster no\n')).toBe(true);
   });
 
+  // Only config and known_hosts reach the controller for an agentproxy node, so an IdentityFile
+  // the owner's alias names is not there; with the alias's IdentitiesOnly yes, ssh would then offer
+  // no key at all, the agent's included.
+  test("offers the agent's keys to an agentproxy node whatever key file the owner's alias names", () => {
+    const text = playSshConfigText({
+      alias: 'm4agentproxy1',
+      machine: { ...pinned, jump: 'm2bast1' },
+      reach: { agent: true },
+    });
+    expect(text).toContain('  ProxyJump m2bast1\n  HostKeyAlias puni-pinned\n');
+    const alias = text.slice(text.indexOf('Host m4agentproxy1\n'));
+    expect(alias.indexOf('  IdentitiesOnly no\n')).toBeGreaterThan(0);
+    expect(alias.indexOf('  IdentitiesOnly no\n')).toBeLessThan(alias.indexOf('  Include '));
+    expect(
+      playSshConfigText({
+        alias: 'm1plat1',
+        machine: { ...pinned, jump: 'm2bast1' },
+        reach: { agent: false },
+      }),
+    ).not.toContain('IdentitiesOnly no');
+  });
+
   // The bastion admits 20 new SSH connections from one address, then one a second: a play that
   // opened one per task would be cut off. Ansible adds its own ControlPath when ControlPersist is
   // set, and options on the command line outrank the configuration's ControlMaster no.
