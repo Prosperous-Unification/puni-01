@@ -25,7 +25,7 @@ import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
 import { createNodeInventory } from './node-inventory.resource';
 import type { PuniOpsNode } from './contract';
-import { infraTestStampPath } from './infra-tests';
+import { everyTestPasses, infraTestStampPath } from './infra-tests';
 import { puniCacheDirectory, testInventoryText } from './nodes';
 import { readVars, refusedRoleConstant, roleConstantNames, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
@@ -651,7 +651,7 @@ describe('[p10] the apply service', () => {
           commit: 'c1',
           at: 'now',
           passed: true,
-          steps: [],
+          steps: everyTestPasses.map((step) => ({ step, verdict: 'passed' })),
         }),
       );
     }

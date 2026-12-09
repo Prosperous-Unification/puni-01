@@ -33,20 +33,21 @@ const danglingKey = /(?:[=:]|bearer)\s*$/iu;
 /**
  * {@link corj}'s `scrubText` over text of any length, such as a play's whole output: corj
  * withholds a text over its input limit whole, as its replacement, and warns on stderr. The text
- * is scrubbed in chunks of whole lines (a longer line is cut), a line ending in a key's `=` or `:`
+ * is scrubbed in chunks of whole lines (a longer line is withheld), a line ending in a key's `=` or `:`
  * kept with the next (up to three chunks' length), so a credential split over two lines is
  * scrubbed as one.
  */
 export const longTextCorj = {
   scrubText(text: string): string {
     if (text.length <= chunkLength) return corj.scrubText(text);
-    const lines = text.split(/(?<=\n)/u).flatMap((line) => {
-      const parts: string[] = [];
-      for (let at = 0; at < line.length; at += chunkLength) {
-        parts.push(line.slice(at, at + chunkLength));
-      }
-      return parts;
-    });
+    // A cut could split a credential into parts no pattern knows, so a longer line is withheld.
+    const lines = text
+      .split(/(?<=\n)/u)
+      .map((line) =>
+        line.length > chunkLength
+          ? `[a line of ${String(line.trimEnd().length)} characters, withheld]${line.endsWith('\n') ? '\n' : ''}`
+          : line,
+      );
     const chunks: string[] = [];
     let chunk = '';
     for (const line of lines) {

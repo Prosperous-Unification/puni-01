@@ -97,6 +97,13 @@ describe('[p10] scrubbing a long text', () => {
     }
   });
 
+  test('withholds a line longer than a chunk, whose cut could split a credential', () => {
+    const line = `${'x'.repeat(262_140)} ${githubToken}`;
+    const out = longTextCorj.scrubText(`${line}\n${filler}`);
+    expect(out).not.toContain(githubToken.slice(-12));
+    expect(out.startsWith(`[a line of ${String(line.length)} characters, withheld]\n`)).toBe(true);
+  });
+
   test('scrubs a key whose value is on the next line, wherever the chunks fall', () => {
     for (let pad = 0; pad < 40; pad += 1) {
       const text = `${'x'.repeat(262_100 + pad)}\n${['pass', 'word'].join('')}:\n  ${'hunter2'.repeat(2)}\n${filler}`;

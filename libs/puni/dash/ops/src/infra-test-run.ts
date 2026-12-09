@@ -12,7 +12,7 @@ import type { PuniCaseFile } from './verify-cases';
 export const scenarioArgumentPattern = /^\{\{ ([a-z_][a-z0-9_]*)(?:\[(\d+)\])? \}\}$/u;
 
 /** A live apply of a test VM through guard, as `puni dash ops test` makes it. */
-export interface PuniTestApplied {
+interface PuniTestApplied {
   readonly changed: readonly string[];
   readonly failed?: string | undefined;
   readonly changeId: string;
@@ -156,6 +156,15 @@ export async function testNodeType(
     tools.progress(`${type}: ${passed ? 'passed' : 'failed'}${kept ? `; ${name} is kept` : ''}`);
     return { type, vm: name, passed, steps, kept };
   };
+  const unbroken = file.cases.filter((one) => one.break === undefined && one.noBreak === undefined);
+  if (unbroken.length > 0) {
+    fail(
+      'every case has a break or says why it has none',
+      unbroken.map((one) => `${one.id} has neither break nor no_break`).join('; '),
+    );
+    tools.progress(`${type}: failed before its test VM started`);
+    return { type, vm: name, passed: false, steps, kept: false };
+  }
   if (tools.testVms.names().includes(name)) tools.testVms.down(name);
   tools.progress(`${type}: starting the test VM ${name}`);
   tools.testVms.up(vm.ansible, name, vm.port);

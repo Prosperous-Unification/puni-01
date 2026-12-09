@@ -163,12 +163,12 @@ export function createOpsServices({
         log: report.log,
       };
     }
+    const refusal = refusalToApply(node, { actor: env.actor.kind, given: input.yes });
+    if (refusal !== undefined) return refuseCall(refusal);
     // A real node is applied only at a tree whose test of its type has passed: refused here, before
     // any run starts, and again by the controller before each container of the apply.
     const unstamped = convergeController.stampGate(root, await convergeHost.pin(target, env), node);
     if (unstamped !== undefined) return refuseCall(unstamped);
-    const refusal = refusalToApply(node, { actor: env.actor.kind, given: input.yes });
-    if (refusal !== undefined) return refuseCall(refusal);
     const workflow = (await workflowCatalog.list(env)).find(({ name }) => name === 'converge');
     if (workflow === undefined) return defectCall('this host lists no converge workflow');
     const state =
@@ -270,6 +270,10 @@ export function createOpsServices({
       readCaseFile(caseFilePath(scope), read(caseFilePath(scope)), scope);
     const runs: PuniOpsTestOutcome['runs'][number][] = [];
     for (const type of input.types) {
+      // Until this test ends, the type is unproven: one that dies leaves no earlier pass standing.
+      const at = infraTestRecords.now().toISOString();
+      const unended = { step: 'the test ran to its end', verdict: 'failed' as const };
+      infraTestRecords.writeStamp({ type, tree, commit, at, passed: false, steps: [unended] });
       const progress = infraTestRecords.progress(type);
       const target = (name: string, vars: string) => ({
         ...{ node: name, inventory: 'test-vms' as const, cwd: root, vars },

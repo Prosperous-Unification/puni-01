@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { corj } from '@puni-monorepo/shared-failures';
+import { longTextCorj } from '@puni-monorepo/shared-failures';
 import type {
   PuniAmbientEnvironment,
   PuniFileSystem,
@@ -246,7 +246,8 @@ export function createTestVms({
       if (done.kind === 'unstarted') return { exitCode: null, lastError: done.reason };
       return {
         exitCode: done.exitCode,
-        lastError: corj.scrubText(done.stderr.trim().split('\n').at(-1) ?? ''),
+        // Scrubbed whole before its last line is taken: a value's label may be on the line before.
+        lastError: longTextCorj.scrubText(done.stderr).trim().split('\n').at(-1) ?? '',
       };
     },
     fixtures(name) {

@@ -70,9 +70,13 @@ export function createInfraTestRecords({
       fileSystem.write(log, longTextCorj.scrubText(text));
       return {
         exitCode: done.kind === 'exited' ? done.exitCode : null,
-        lastLine: longTextCorj.scrubText(
-          (done.kind === 'exited' ? done.stdout : done.reason).trim().split('\n').at(-1) ?? '',
-        ),
+        // Scrubbed whole before its last line is taken: a value's label may be on the line before.
+        lastLine:
+          longTextCorj
+            .scrubText(done.kind === 'exited' ? done.stdout : done.reason)
+            .trim()
+            .split('\n')
+            .at(-1) ?? '',
         log,
       };
     },

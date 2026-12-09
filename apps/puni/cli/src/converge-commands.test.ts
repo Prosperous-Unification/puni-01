@@ -159,6 +159,23 @@ let root: string;
 let fake: string;
 let collector: ReturnType<typeof serveCollector>;
 const saved: Record<string, string | undefined> = {};
+/** A passing `puni dash ops test TYPE` stamp at the committed tree, as a real apply needs. */
+function stampTest(type: string, passed = true) {
+  const tree = Bun.spawnSync(['git', '-C', root, 'rev-parse', 'HEAD:infra/ansible'])
+    .stdout.toString()
+    .trim();
+  const directory = join(fake, 'cache', 'puni', 'infra-tests');
+  mkdirSync(directory, { recursive: true });
+  const steps = ['apply', 'a second apply changes nothing', 'verify: just right'].map((step) => ({
+    step,
+    verdict: passed ? 'passed' : 'failed',
+  }));
+  writeFileSync(
+    join(directory, `${type}.json`),
+    JSON.stringify({ type, tree, commit: 'c', at: '2026-12-09T00:00:00.000Z', passed, steps }),
+  );
+}
+
 const variables = ['PATH', 'FAKE', 'PUNI_CONFIG_HOME', 'XDG_CACHE_HOME', 'SSH_AUTH_SOCK'];
 
 beforeAll(() => {
@@ -254,6 +271,7 @@ beforeEach(() => {
   process.env['PUNI_CONFIG_HOME'] = join(fake, 'config');
   process.env['XDG_CACHE_HOME'] = cache;
   Reflect.deleteProperty(process.env, 'SSH_AUTH_SOCK');
+  for (const type of ['bast', 'agentproxy']) stampTest(type);
 });
 afterEach(() => {
   for (const name of variables) {
@@ -660,6 +678,31 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     expect(runs().map(({ mode }) => mode)).toEqual(['check']);
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
+
+  test.each([
+    [
+      'no stamp',
+      () => {
+        rmSync(join(fake, 'cache', 'puni', 'infra-tests', 'bast.json'));
+      },
+    ],
+    [
+      'a failed stamp',
+      () => {
+        stampTest('bast', false);
+      },
+    ],
+  ])(
+    'a released real node with %s of its type is refused before any run starts, naming the test to run',
+    async (_, unstamp) => {
+      unstamp();
+      const refused = await converge('m2bast1', '--apply', '--yes');
+      expect(refused.code).toBe(2);
+      expect(refused.stderr).toContain('m2bast1 is a real node, applied only once');
+      expect(refused.stderr).toContain('run puni dash ops test bast at this commit first');
+      expect(playsSeen()).toEqual([]);
+    },
+  );
 
   test('a released real node is applied once a person approves, through its alias, pinned to the key its preview found, with no agent', async () => {
     plays('m2bast1', [true, false]);

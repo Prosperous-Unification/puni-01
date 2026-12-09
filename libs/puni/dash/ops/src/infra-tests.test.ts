@@ -27,7 +27,10 @@ const passing: PuniInfraTestStamp = {
   commit: 'c1',
   at: '2026-12-09T00:00:00.000Z',
   passed: true,
-  steps: [{ step: 'apply', verdict: 'passed' }],
+  steps: ['apply', 'a second apply changes nothing', 'verify: just right'].map((step) => ({
+    step,
+    verdict: 'passed' as const,
+  })),
 };
 
 const gate = (stamp: unknown, node: PuniConvergeNode = real) =>
@@ -44,7 +47,9 @@ describe('[p10] the stamp a real apply needs', () => {
   });
 
   test('a scenario not run fails nothing', () => {
-    expect(gate({ ...passing, steps: [{ step: 'scenario', verdict: 'not run' }] })).toBeUndefined();
+    expect(
+      gate({ ...passing, steps: [...passing.steps, { step: 'scenario', verdict: 'not run' }] }),
+    ).toBeUndefined();
   });
 
   test('a test machine needs no stamp', () => {
@@ -71,6 +76,12 @@ describe('[p10] the stamp a real apply needs', () => {
       'failed (second apply)',
     ],
     ['a stamp with no steps', { ...passing, steps: undefined }, 'holds no list of steps'],
+    [
+      'a passing stamp missing a step every test takes',
+      { ...passing, steps: [{ step: 'apply', verdict: 'passed' }] },
+      'did not pass a second apply changes nothing, verify: just right',
+    ],
+    ['a passing stamp of no steps', { ...passing, steps: [] }, 'did not pass apply'],
   ])('%s refuses a real node, naming the command to run', (_, stamp, said) => {
     const refusal =
       typeof stamp === 'string'
@@ -225,5 +236,43 @@ describe("[p10] the controller's apply of a real node", () => {
     );
     expect(said).toContain('has no Containerfile');
     expect(ran).toEqual([]);
+  });
+});
+
+describe('[p10] puni dash ops test, as a service', () => {
+  test('marks the type unproven before it starts, so a test that dies leaves no passing stamp', async () => {
+    const written: { readonly passed: boolean; readonly steps: readonly unknown[] }[] = [];
+    const services = createOpsServices({
+      infraTestRecords: {
+        readAnsibleFile: () => {
+          throw new Error('qemu died');
+        },
+        progress: () => ({ path: '/p', write: () => undefined }),
+        writeStamp: (stamp: { readonly passed: boolean; readonly steps: readonly unknown[] }) => {
+          written.push(stamp);
+          return '/s';
+        },
+        now: () => new Date('2026-12-09T00:00:00Z'),
+      } as never,
+      nodeShell: {} as never,
+      dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
+      convergeController: { pin: () => 'c1', treeOf: () => 'tree1' } as never,
+      testVms: {} as never,
+      certificates: {} as never,
+      workflowCatalog: { list: () => Promise.resolve([]) },
+      checkoutRegistry: { locate: () => ({ root: '/repo', type: 'system-state' }) } as never,
+      checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
+    });
+    const said = await services['dash ops test']
+      .run({
+        input: { types: ['plat'], keep: false, json: false },
+        env: { workspace: { root: '/repo' }, actor: { kind: 'agent' } } as never,
+      })
+      .then(
+        () => 'ran',
+        (error: unknown) => String(error),
+      );
+    expect(said).toContain('qemu died');
+    expect(written.map((stamp) => stamp.passed)).toEqual([false]);
   });
 });

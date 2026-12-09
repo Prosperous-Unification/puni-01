@@ -109,7 +109,7 @@ cases:
       kind: file
       path: "/opt/puni-openclaw/{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/openclaw/package-lock.json', rstrip=false) | hash('sha1') }}/package-lock.json"
     expect: { exists: true, owner: root, mode: '0644' }
-    break: 'find /opt/puni-openclaw -maxdepth 1 -type f -exec chmod 0600 {} +'
+    break: 'ls /opt/puni-openclaw/*/package-lock.json && chmod 0600 /opt/puni-openclaw/*/package-lock.json'
 
   - id: agent.tunnel.off-until-joined
     leaf: '040.8'

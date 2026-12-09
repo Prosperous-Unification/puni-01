@@ -105,13 +105,23 @@ export function setUpReach(
       ansible_ssh_args: playSshArguments(!ownerOnly),
     },
     // The confirmation's keys and the forward targets' host keys: the test VMs' own, or the
-    // user's (an agentproxy node's keys are the agent's).
+    // user's (an agentproxy node's keys are the agent's). A VM `vm up` started has its own
+    // forward-target pins; one started before it wrote them keeps the shared file.
     confirmKeys: read.isTestMachine
-      ? { keys: [vms], jumpKnownHosts: join(vms, 'vms', read.name, 'jump_known_hosts') }
+      ? { keys: [vms], jumpKnownHosts: testVmJumpKnownHosts(fileSystem, vms, read.name) }
       : ownerOnly
         ? { keys: [], jumpKnownHosts: '/home/controller/.ssh/known_hosts' }
         : { keys: ['/home/controller/.ssh'], jumpKnownHosts: '/home/controller/.ssh/known_hosts' },
   };
+}
+
+function testVmJumpKnownHosts(
+  fileSystem: { readonly exists: (path: string) => boolean },
+  vms: string,
+  name: string,
+): string {
+  const own = join(vms, 'vms', name, 'jump_known_hosts');
+  return fileSystem.exists(own) ? own : join(vms, 'jump_known_hosts');
 }
 
 /** Refuses a vars file that sets a role's constant, which an extra var would outrank. */

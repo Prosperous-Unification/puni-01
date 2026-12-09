@@ -24,7 +24,7 @@ export const testVarsFixtures = [
 
 export type PuniTestVarsFixtures = Readonly<Record<(typeof testVarsFixtures)[number], string>>;
 
-const placeholder = /\$\{puni:([a-z_]+)\}/gu;
+const placeholder = /\$\{puni:([^}]*)\}/gu;
 
 /**
  * A type's test vars with each `${puni:NAME}` in a text filled from `values`, the fixtures made

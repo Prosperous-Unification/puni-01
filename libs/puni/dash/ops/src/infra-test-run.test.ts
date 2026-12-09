@@ -5,6 +5,7 @@ import type { PuniOpsVerifyOutcome } from './contract';
 import { createInfraTestRecords } from './infra-test-records.resource';
 import { type PuniInfraTestTools, scenarioArguments, testNodeType } from './infra-test-run';
 import { createTestVms } from './test-vms.resource';
+import { filledTestVars } from './test-vars';
 import type { PuniCaseFile, PuniVerifyCase } from './verify-cases';
 
 const caseOf = (id: string, extra: Partial<PuniVerifyCase> = {}): PuniVerifyCase => ({
@@ -173,7 +174,7 @@ describe('[p10] puni dash ops test of a type', () => {
 
   test('fails when a second apply changes something, and stops there', async () => {
     const { ran, run } = harness(
-      { cases: [caseOf('bast.a')], inventory, scenarios: [] },
+      { cases: [caseOf('bast.a', { noBreak: 'why' })], inventory, scenarios: [] },
       {},
       {
         secondChanged: ['base : Install packages'],
@@ -250,6 +251,27 @@ describe('[p10] what the test runs on a VM', () => {
     assert.throws(
       () => records.readAnsibleFile('/a', 'tests/bast/test-vars.json'),
       /\/a\/tests\/bast\/test-vars\.json is missing, and puni dash ops test reads it to test a node type/u,
+    );
+  });
+});
+
+describe('[p10] what a test refuses before it starts a VM', () => {
+  test('a case with no break and no reason for none', async () => {
+    const { ran, run } = harness({ cases: [caseOf('bast.a')], inventory, scenarios: [] }, {});
+    expect((await run()).steps).toEqual([
+      {
+        step: 'every case has a break or says why it has none',
+        verdict: 'failed',
+        detail: 'bast.a has neither break nor no_break',
+      },
+    ]);
+    expect(ran).toEqual([]);
+  });
+
+  test('test vars naming a value no pattern of puni:NAME fills', () => {
+    assert.throws(
+      () => filledTestVars('t.json', JSON.stringify({ a: '${puni:vm_address2}' }), {}),
+      /t\.json.*\$\{puni:vm_address2\}, which puni does not make/u,
     );
   });
 });

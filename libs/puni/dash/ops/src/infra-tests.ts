@@ -4,9 +4,9 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import { nodeTypes, type PuniNodeType } from './nodes';
 
 /** What became of a step: a scenario a person runs by hand is `not run`, which fails nothing. */
-export const infraTestVerdicts = ['passed', 'failed', 'not run'] as const;
+const infraTestVerdicts = ['passed', 'failed', 'not run'] as const;
 
-export type PuniInfraTestVerdict = (typeof infraTestVerdicts)[number];
+type PuniInfraTestVerdict = (typeof infraTestVerdicts)[number];
 
 /** One step of `puni dash ops test` on a type's test VM, and what became of it. */
 export interface PuniInfraTestStep {
@@ -40,12 +40,15 @@ export function infraTestStampPath(cache: string, type: string): string {
 }
 
 /** The command that writes a type's stamp, as a refusal names it. */
-export function infraTestCommand(type: string): string {
+function infraTestCommand(type: string): string {
   return `puni dash ops test ${type}`;
 }
 
+/** The steps every test of a type takes, which a stamp lets a real node through only once passed. */
+export const everyTestPasses = ['apply', 'a second apply changes nothing', 'verify: just right'];
+
 /** A stamp file's text read, or the problem with it. */
-export function readInfraTestStamp(
+function readInfraTestStamp(
   text: string,
 ): { readonly stamp: PuniInfraTestStamp } | { readonly problem: string } {
   let parsed: unknown;
@@ -107,6 +110,12 @@ export function stampRefusal(gate: {
   const failed = stamp.steps.filter((step) => step.verdict === 'failed').map((step) => step.step);
   if (!stamp.passed || failed.length > 0) {
     return `${prefix}, and the test of ${node.type} at this tree failed (${failed.join('; ') || 'no step named'}); ${run}`;
+  }
+  const missing = everyTestPasses.filter(
+    (step) => !stamp.steps.some((one) => one.step === step && one.verdict === 'passed'),
+  );
+  if (missing.length > 0) {
+    return `${prefix}, and the test of ${node.type} at this tree did not pass ${missing.join(', ')}; ${run}`;
   }
   return undefined;
 }
