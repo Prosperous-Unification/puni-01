@@ -28,6 +28,9 @@ ends the process, thrown, rejected unhandled or uncaught, exits 3: its report go
 | `file`           | no                      | yes                            |
 | `both`           | yes                     | yes                            |
 
+`PUNI_FAILURE_UNREDACTED=1` also writes the report unredacted, for debugging, to `<reference>.raw.json`
+in the same private directory and nowhere else.
+
 An unknown value is warned of and read as `auto`; a file that cannot be written puts the report
 on stderr. In every case the last stderr line is
 `error: unexpected failure, reference <id>, report <where>`, stdout gets nothing, and the report

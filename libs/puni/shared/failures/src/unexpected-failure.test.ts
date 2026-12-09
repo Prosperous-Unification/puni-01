@@ -7,12 +7,22 @@ const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
 const fileOf = (reference: string): string => `/reports/${reference}.json`;
 
 /** Reports a failure carrying the token, with stderr and the report file recorded. */
-function report(mode: string | undefined, stderrIsTerminal: boolean, fileLost?: string) {
+function report(
+  mode: string | undefined,
+  stderrIsTerminal: boolean,
+  fileLost?: string,
+  unredacted?: string,
+) {
   const stderr: string[] = [];
   const files: Record<string, string> = {};
   reportUnexpectedFailure(new Error(`refused ${token}`), 'burokrat check', {
     mode,
+    unredacted,
     stderrIsTerminal,
+    writeUnredactedReport: (reference, text) => {
+      files[`/reports/${reference}.raw.json`] = text;
+      return { path: `/reports/${reference}.raw.json` };
+    },
     stderr: (text) => stderr.push(text),
     writeReport: (reference, text) => {
       if (fileLost !== undefined) return { lost: fileLost };
@@ -77,5 +87,32 @@ describe('[p10] PUNI_FAILURE_REPORT', () => {
     const run = report('file', true, 'the disk is full');
     expect(run.where).toBe('lost: the disk is full');
     expectReport(run.printed[0], run.reference);
+  });
+});
+
+describe('[p10] PUNI_FAILURE_UNREDACTED', () => {
+  test.each([undefined, '', '0'])('%p writes no unredacted report', (unredacted) => {
+    const run = report('both', false, undefined, unredacted);
+    expect(Object.keys(run.files)).toEqual([fileOf(run.reference)]);
+    expect(run.stderr.join('')).not.toContain(token);
+  });
+
+  test.each(['auto', 'stderr', 'both'])(
+    '1 writes the unredacted report to its private file only, under %s',
+    (mode) => {
+      const run = report(mode, false, undefined, '1');
+      const raw = run.files[`/reports/${run.reference}.raw.json`];
+      expect(raw).toContain(`refused ${token}`);
+      expect(JSON.parse(raw ?? '')).toMatchObject({ context: { reference: run.reference } });
+      expect(run.stderr.join('')).not.toContain(token);
+      expect(run.stderr).toContain(`note: unredacted report /reports/${run.reference}.raw.json\n`);
+      expect(run.stderr.at(-1)).toStartWith('error: unexpected failure, reference ');
+    },
+  );
+
+  test('an unknown value is warned of and writes nothing unredacted', () => {
+    const run = report('file', true, undefined, 'yes');
+    expect(run.stderr[0]).toStartWith('warning: PUNI_FAILURE_UNREDACTED is "yes"');
+    expect(Object.keys(run.files)).toEqual([fileOf(run.reference)]);
   });
 });
