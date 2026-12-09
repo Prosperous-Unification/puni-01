@@ -24,7 +24,8 @@ agent_host_openclaw_packages: "{{ lookup('ansible.builtin.file', role_path ~ '/f
 # Where every agent session sends its telemetry: this host's own collector.
 agent_host_telemetry_endpoint: http://127.0.0.1:4318
 # The WireGuard tunnel to the proxy server, the host's only way out once it is up. All four values
-# come from the owner; the private key never enters the repository.
+# come from the owner; the private key never enters the repository. Needed when the tunnel is up
+# only: the proxy server's key comes from Clawpatrol there, converged after the agent host.
 agent_host_wireguard_private_key: ''
 agent_host_wireguard_address: ''
 agent_host_proxy_public_key: ''
