@@ -1,3 +1,4 @@
+import { driftOf } from './verify-upkeep';
 import { isAbsolute, resolve } from 'node:path';
 import {
   type PuniCheckoutFilesResource,
@@ -26,6 +27,8 @@ import type {
   PuniConvergeControllerResource,
   PuniOpsConvergeInput,
   PuniOpsConvergeOutcome,
+  PuniOpsVerifyInput,
+  PuniOpsVerifyOutcome,
   PuniConvergeRunStatus,
   PuniNodeShell,
   PuniNodeShellOutcome,
@@ -34,6 +37,7 @@ import type {
 } from './contract';
 import {
   PuniAnsibleMissing,
+  PuniCaseFileInvalid,
   PuniTelemetryCollectorMissing,
   PuniConvergeRefused,
   PuniNodeTypeMissing,
@@ -84,7 +88,9 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
     ) {
       return refuseCall(caught.message, caught);
     }
-    if (caught instanceof PuniAnsibleMissing) return defectCall(caught.message, caught);
+    if (caught instanceof PuniAnsibleMissing || caught instanceof PuniCaseFileInvalid) {
+      return defectCall(caught.message, caught);
+    }
     const reason = explainDefect(caught, opsDefects);
     if (reason === undefined) throw caught;
     return defectCall(reason, caught);
@@ -178,6 +184,57 @@ export function createOpsServices({
     }
     return { kind: 'ran', node: node.name, state, run };
   };
+  const verify = async (
+    input: PuniOpsVerifyInput,
+    env: PuniServiceCallEnv,
+  ): Promise<PuniOpsVerifyOutcome> => {
+    const root = env.workspace.root;
+    const vars =
+      input.vars === undefined || isAbsolute(input.vars) ? input.vars : resolve(root, input.vars);
+    const target = {
+      node: input.node,
+      inventory: input.inventory,
+      cwd: root,
+      ...(vars === undefined ? {} : { vars }),
+    };
+    const endpoint = await convergeHost.collector(env);
+    const node = await convergeHost.node(target, env);
+    const commit = await convergeHost.pin(target, env);
+    const telemetry = { endpoint };
+    const preview = await convergeHost.play(target, { mode: 'preview', commit, telemetry }, env);
+    const checked = await convergeController.verify(target, { commit, telemetry }, env);
+    const { readout } = checked;
+    const { drift, upkeep } = driftOf(preview.changed);
+    // Each phase reads the vars file and the machine pin itself: they must have read the same.
+    const failed =
+      readout.failed ??
+      (checked.varsSha256 !== preview.varsSha256
+        ? 'the vars file changed between the preview and the probes'
+        : JSON.stringify(checked.machine) !== JSON.stringify(preview.machine)
+          ? 'the pinned machine changed between the preview and the probes'
+          : undefined);
+    const justRight =
+      preview.failed === undefined &&
+      drift.length === 0 &&
+      failed === undefined &&
+      readout.cases.every((one) => one.passed) &&
+      readout.inventory.every((one) => one.passed);
+    return {
+      node: node.name,
+      justRight,
+      preview: {
+        changed: drift,
+        upkeep,
+        ...(preview.failed === undefined ? {} : { failed: preview.failed }),
+        log: preview.log,
+      },
+      cases: readout.cases,
+      inventory: readout.inventory,
+      ...(failed === undefined ? {} : { failed }),
+      scenarios: checked.scenarios,
+      log: checked.log,
+    };
+  };
   return {
     'dash ops ssh': serviceOf('dash ops ssh', (root, input) =>
       answerShell(nodeShell.open(root, input.node, input.command)),
@@ -188,6 +245,10 @@ export function createOpsServices({
     'dash ops converge': {
       name: 'dash ops converge',
       run: async ({ input, env }) => ({ output: await converging(() => converge(input, env)) }),
+    },
+    'dash ops verify': {
+      name: 'dash ops verify',
+      run: async ({ input, env }) => ({ output: await converging(() => verify(input, env)) }),
     },
     'dash ops vm up': {
       name: 'dash ops vm up',

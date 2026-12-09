@@ -68,7 +68,7 @@
   ansible.builtin.set_fact:
     base_missing: >-
       {{ base_packages | reject('in', __base_dpkg_status.content | b64decode
-         | regex_findall('^Package: (\S+)\nStatus: install ok installed$', multiline=True)) | list }}
+         | regex_findall('^Package: (\S+)\nStatus: (?:install|hold) ok installed$', multiline=True)) | list }}
     base_lists_refreshed: >-
       {{ __base_apt_stamps.results | selectattr('stat.exists') | map(attribute='stat.mtime')
          | first | default(0) }}

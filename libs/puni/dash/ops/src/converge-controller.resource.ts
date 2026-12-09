@@ -16,6 +16,7 @@ import { readTelemetryFile, sha256 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
 import { controllerArguments, controllerContainerOf } from './controller-run';
 import { createConvergePlay } from './converge-play.resource';
+import { createNodeVerify } from './verify-play.resource';
 import { ensureImage, mustRun } from './container-images.resource';
 import type { PuniConvergeNode, PuniConvergeTarget } from '@puni-monorepo/shared-converge';
 import type {
@@ -231,6 +232,12 @@ export function createConvergeController({
     return { sha256: sha256(text), vars: read.vars };
   };
 
+  const playTools = {
+    ...{ processRunner, fileSystem, ambientEnvironment, home, refuse, node, machineOf },
+    ...{ releaseCommitted, varsOf, withTree, runContainer, writeLog, stamp },
+    testVmsDirectory: () => testVms.directory(),
+  };
+
   return {
     async collector() {
       const read = readTelemetryFile(await hostConfiguration.read('telemetry'));
@@ -298,11 +305,8 @@ export function createConvergeController({
         }
       });
     },
-    play: createConvergePlay({
-      ...{ processRunner, fileSystem, ambientEnvironment, home, refuse, node, machineOf },
-      ...{ releaseCommitted, varsOf, withTree, runContainer, writeLog, stamp },
-      testVmsDirectory: () => testVms.directory(),
-    }),
+    play: createConvergePlay(playTools),
+    verify: createNodeVerify(playTools),
     newRunState(name) {
       const directory = join(cache(), 'converge-runs');
       fileSystem.makeDirectory(directory);

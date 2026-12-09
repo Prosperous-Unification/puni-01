@@ -1,0 +1,210 @@
+---
+# What a platform server is, beside what every node is (tests/common/cases.yml): its one inbound
+# firewall, which admits SSH from the bastion alone, k3s with Traefik behind it, and Caddy in front
+# for TLS. The format is common/cases.yml's.
+cases:
+  - id: plat.firewall.ssh-from-bastion
+    leaf: '040.9'
+    claim: New SSH is admitted only from the bastion, to this node's private address, on the private interface.
+    probe: { kind: nft, family: inet, table: puni-platform-host }
+    expect:
+      present: true
+      matches:
+        - '^\s*iifname "{{ platform_host_private_interface | regex_escape }}" ip saddr {{ platform_host_bastion_address | regex_escape }} ip daddr {{ platform_host_private_address | regex_escape }} tcp dport {{ base_ssh_port }} accept$'
+        - '^\s*tcp dport \{?\s*{{ base_ssh_port }}\b[^\n]* drop$'
+    break: nft delete table inet puni-platform-host
+
+  - id: plat.firewall.public-drops-new
+    leaf: '040.9'
+    claim: The public interfaces admit only the listed TCP ports and the tailnet's port; every other new connection is dropped.
+    probe: { kind: nft, family: inet, table: puni-platform-host }
+    expect:
+      present: true
+      matches:
+        # nft prints one port bare and more as a set; with none listed the role writes no accept.
+        - >-
+          {% set p = platform_host_public_tcp_ports %}{{ ('tcp dport ' ~ (p[0] | string if p | length == 1 else '[{] ' ~ (p | join(', ')) ~ ' [}]') ~ ' accept') if p else '^' }}
+        - 'udp dport {{ platform_host_tailnet_port }} accept'
+        - 'iifname [^\n]*"{{ platform_host_public_interfaces[0] | regex_escape }}"[^\n]* ct state new drop$'
+
+  - id: plat.firewall.private-and-tailnet-closed
+    leaf: '040.9'
+    claim: Nothing new but the bastion's SSH comes in on the private interface or the tailnet.
+    probe: { kind: nft, family: inet, table: puni-platform-host }
+    expect:
+      present: true
+      matches:
+        [
+          'iifname \{ "{{ platform_host_private_interface | regex_escape }}", "{{ platform_host_tailnet_interface | regex_escape }}" \} ct state new drop$',
+        ]
+
+  - id: plat.firewall.forward-from-inside
+    leaf: '040.9'
+    claim: Only pods and containers start what the node forwards.
+    probe: { kind: nft, family: inet, table: puni-platform-host }
+    expect:
+      present: true
+      matches: ['chain forward \{\s+type filter hook forward priority filter; policy drop;']
+
+  - id: plat.firewall.base-table-off
+    leaf: '040.9'
+    claim: platform_host owns the one inbound firewall; base's own table is not loaded.
+    probe: { kind: nft, family: inet, table: puni }
+    expect: { present: false }
+
+  - id: plat.firewall.file
+    leaf: '040.9'
+    claim: The platform server's firewall file is where base's includes it.
+    probe: { kind: file, path: /etc/puni/nftables.d/platform-host.nft }
+    expect: { exists: true, mode: '0644', matches: ['^table inet puni-platform-host \{'] }
+
+  - id: plat.k3s.runs
+    leaf: '060.7'
+    claim: The k3s server runs from boot.
+    probe: { kind: service, unit: k3s.service }
+    expect: { active: true, enabled: true }
+    break: systemctl disable --now k3s.service
+
+  - id: plat.k3s.locked-version
+    leaf: '060.7'
+    claim: The k3s binary is the version infra/ansible locks.
+    probe: { kind: command, argv: [/usr/local/bin/k3s, --version] }
+    expect: { exit: 0, stdout: ['^k3s version {{ verify_versions.k3s.version | regex_escape }} '] }
+
+  - id: plat.k3s.settings-private
+    leaf: '060.7'
+    claim: The k3s server's settings and pod security policy are root's alone.
+    probe: { kind: file, path: /etc/rancher/k3s/config.yaml }
+    expect: { exists: true, mode: '0600', owner: root }
+
+  - id: plat.k3s.pod-security
+    leaf: '060.7'
+    claim: Pods are held to the baseline policy and warned and audited against the restricted one.
+    probe: { kind: file, path: /etc/rancher/k3s/pod-security.yaml }
+    expect:
+      exists: true
+      mode: '0600'
+      matches: ['^\s+enforce: baseline$', '^\s+warn: restricted$', '^\s+audit: restricted$']
+
+  - id: plat.caddy.runs
+    leaf: '060.7'
+    claim: Caddy runs from boot, as its own user.
+    probe: { kind: service, unit: caddy.service }
+    expect: { active: true, enabled: true }
+    break: systemctl disable --now caddy.service
+
+  # systemd calls Caddy started though it cannot bind a site's address, as the caddy role says.
+  - id: plat.caddy.serves-sites
+    leaf: '060.7'
+    claim: Caddy listens for HTTPS at every address its sites bind.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -f; l=$(ss -Htln 'sport = :443') || exit 3;
+          for a in $1; do printf '%s\n' "$l" | awk -v w="$a" '$4 == w { f = 1 } END { exit !f }' || echo "missing $a"; done
+        - sites
+        - "{% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) }}:443 {% endfor %}{% else %}*:443 {% endif %}{% endfor %}"
+    expect: { exit: 0, excludes: ['^missing '] }
+    break: systemctl stop caddy.service
+
+  - id: plat.caddy.user
+    leaf: '060.7'
+    claim: Caddy's user has no shell.
+    probe: { kind: user, name: caddy }
+    expect: { present: true, shell: /usr/sbin/nologin, home: /var/lib/caddy }
+
+  - id: plat.caddy.locked-version
+    leaf: '060.7'
+    claim: Caddy is the version infra/ansible locks.
+    probe: { kind: command, argv: [/usr/local/bin/caddy, version] }
+    expect: { exit: 0, stdout: ['^v{{ verify_versions.caddy.version | regex_escape }} '] }
+
+  - id: plat.caddy.admin-socket
+    leaf: '060.7'
+    claim: Caddy's admin API is a socket only its user opens, not a TCP port.
+    probe: { kind: file, path: /etc/caddy/Caddyfile }
+    expect: { exists: true, matches: ['^\s+admin unix//run/caddy/admin\.sock\|0600$'] }
+
+scenarios:
+  - path: tests/plat/scenarios.sh
+    leaf: '040.9'
+    claim: The firewall admits SSH from the bastion alone, from every network the node sits on, and a lockout is reverted.
+  - path: tests/plat/network.sh
+    leaf: '040.9'
+    claim: Gives a test VM the networks scenarios.sh tries the firewall from.
+
+inventory:
+  listening:
+    # k3s: the API server and the kubelet on every address, its own ports on loopback, and
+    # flannel's VXLAN, which the kernel holds.
+    - { protocol: tcp, port: 6443, process: k3s-server }
+    - { protocol: tcp, port: 10250, process: k3s-server }
+    - { protocol: tcp, port: 6444, process: k3s-server, address: 127.0.0.1 }
+    - { protocol: tcp, port: 10248, process: k3s-server, address: 127.0.0.1 }
+    - { protocol: tcp, port: 10249, process: k3s-server, address: 127.0.0.1 }
+    - { protocol: tcp, port: 10256, process: k3s-server, address: 127.0.0.1 }
+    - { protocol: tcp, port: 10257, process: k3s-server, address: 127.0.0.1 }
+    - { protocol: tcp, port: 10258, process: k3s-server, address: 127.0.0.1 }
+    - { protocol: tcp, port: 10259, process: k3s-server, address: 127.0.0.1 }
+    - { protocol: tcp, port: 10010, process: containerd, address: 127.0.0.1 }
+    - { protocol: udp, port: 8472, process: '' }
+    # Traefik, on the host network's loopback: its web port for Caddy alone, its websecure,
+    # dashboard and metrics ports.
+    - { protocol: tcp, port: '{{ k3s_server_traefik_port }}', process: traefik, address: 127.0.0.1 }
+    - { protocol: tcp, port: 8443, process: traefik, address: 127.0.0.1 }
+    - { protocol: tcp, port: 8080, process: traefik, address: 127.0.0.1 }
+    - { protocol: tcp, port: 9100, process: traefik, address: 127.0.0.1 }
+    # The cluster's collector, on the host network at the node's private address: the chart's
+    # receivers (OTLP, Jaeger, Zipkin) and its health and metrics ports. The firewall admits none.
+    - protocol: tcp
+      port: 4317
+      process: otelcol-contrib
+      address: '{{ platform_host_private_address }}'
+    - protocol: tcp
+      port: 4318
+      process: otelcol-contrib
+      address: '{{ platform_host_private_address }}'
+    - protocol: tcp
+      port: 8888
+      process: otelcol-contrib
+      address: '{{ platform_host_private_address }}'
+    - protocol: tcp
+      port: 13133
+      process: otelcol-contrib
+      address: '{{ platform_host_private_address }}'
+    - protocol: tcp
+      port: 9411
+      process: otelcol-contrib
+      address: '{{ platform_host_private_address }}'
+    - protocol: tcp
+      port: 14250
+      process: otelcol-contrib
+      address: '{{ platform_host_private_address }}'
+    - protocol: tcp
+      port: 14268
+      process: otelcol-contrib
+      address: '{{ platform_host_private_address }}'
+    - protocol: udp
+      port: 6831
+      process: otelcol-contrib
+      address: '{{ platform_host_private_address }}'
+    # Caddy, on HTTP and HTTPS, and HTTP/3 where it is on.
+    - { protocol: tcp, port: 80, process: caddy }
+    - { protocol: tcp, port: 443, process: caddy }
+    - { protocol: udp, port: 443, process: caddy }
+  services: [k3s.service, caddy.service]
+  users: [caddy]
+  authorized_keys: {}
+  # platform_host's table, and k3s's own.
+  nft_tables:
+    - inet puni-platform-host
+    - ip filter
+    - ip6 filter
+    - ip nat
+    - ip6 nat
+    - ip mangle
+    - ip6 mangle
+  packages: []

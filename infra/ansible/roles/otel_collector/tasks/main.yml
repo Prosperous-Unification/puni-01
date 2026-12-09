@@ -13,7 +13,7 @@
   ansible.builtin.set_fact:
     otel_collector_installed: >-
       {{ otel_collector_dpkg_status.content | b64decode
-         | regex_findall('^Package: otelcol-contrib\nStatus: install ok installed\n(?:.+\n)*?Version: (\S+)$', multiline=True)
+         | regex_findall('^Package: otelcol-contrib\nStatus: (?:install|hold) ok installed\n(?:.+\n)*?Version: (\S+)$', multiline=True)
          | first | default('') }}
   when: ansible_check_mode
 

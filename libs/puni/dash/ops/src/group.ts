@@ -9,6 +9,7 @@ import {
 } from './certs.command';
 import { opsConvergeCommandBinding, opsConvergeParser } from './converge.command';
 import { opsK3sCommandBinding, opsK3sParser } from './k3s.command';
+import { opsVerifyCommandBinding, opsVerifyParser } from './verify.command';
 import { opsSshCommandBinding, opsSshParser } from './ssh.command';
 import {
   opsVmDownCommandBinding,
@@ -59,6 +60,9 @@ export const opsParser = map(
       command('converge', opsConvergeParser, {
         brief: message`Preview a node's playbook, or apply it once it is released.`,
       }),
+      command('verify', opsVerifyParser, {
+        brief: message`Decide, read-only, whether a node is configured just right.`,
+      }),
       command('vm', vmParser, { brief: message`Start and remove throwaway test VMs.` }),
       command('certs', certsParser, {
         brief: message`Make the certificates servers send their telemetry with.`,
@@ -72,6 +76,7 @@ export const opsCommandBindings: PuniOpsCommandBindings = {
   'dash ops ssh': opsSshCommandBinding,
   'dash ops k3s': opsK3sCommandBinding,
   'dash ops converge': opsConvergeCommandBinding,
+  'dash ops verify': opsVerifyCommandBinding,
   'dash ops vm up': opsVmUpCommandBinding,
   'dash ops vm down': opsVmDownCommandBinding,
   'dash ops certs ca': opsCertsCaCommandBinding,

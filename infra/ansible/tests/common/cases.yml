@@ -1,0 +1,239 @@
+---
+# What every node is, whatever its type: the roles every playbook runs (guard, base and the
+# collector). puni dash ops verify judges these on every node beside its type's own file.
+#
+# A case: id, the plan leaf it proves (040.2 is the infrastructure plan's, proxy:5.1 the proxy
+# plan's), a one-sentence claim, a read-only probe and what it must find, and optionally a break
+# (a shell command, run as root on a test VM only, after which the case must fail). Values name
+# the inventory, the vars file, the roles' defaults and constants and the playbook's vars, as
+# templates; a case never holds a copy of one. verify_versions is infra/ansible/versions.json.
+#
+# The inventory lists what may exist beyond the image's baseline (tests/baseline.json); anything
+# else on the node fails verify and names itself.
+cases:
+  - id: common.ssh.key-only
+    leaf: '040.2'
+    claim: SSH takes keys only, for root as for anyone.
+    probe: { kind: sshd, user: root }
+    expect:
+      settings:
+        pubkeyauthentication: '{{ base_sshd_settings.PubkeyAuthentication }}'
+        passwordauthentication: '{{ base_sshd_settings.PasswordAuthentication }}'
+        kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
+    break: printf 'PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/05-break.conf
+
+  # The allow-list reads these two files alone, so SSH must read no other, and trust no
+  # certificate authority, which would let in a key no file lists.
+  - id: common.ssh.key-files
+    leaf: '040.2'
+    claim: SSH takes keys from each account's own two key files alone, and no certificate.
+    probe: { kind: sshd, user: root }
+    expect:
+      settings:
+        authorizedkeysfile: .ssh/authorized_keys .ssh/authorized_keys2
+        authorizedkeyscommand: none
+        trustedusercakeys: none
+        authorizedprincipalsfile: none
+        authorizedprincipalscommand: none
+
+  # sshd -T gives one account's settings, Match blocks applied, wherever they are included from.
+  # Each account's, for a connection from a documentation address: no Match block may give any
+  # account a password login, another key file or a certificate authority. A Match on an
+  # address or host is read for that one connection alone.
+  - id: common.ssh.every-account
+    leaf: '040.2'
+    claim: SSH takes keys only, from the account's own two key files, for every account.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -o pipefail; [[ $1 =~ ^[0-9]{1,5}$ ]] || exit 3; getent passwd | cut -d: -f1 | while read -r u; do
+          /usr/sbin/sshd -T -C "user=$u,host=client.invalid,addr=192.0.2.1,laddr=192.0.2.2,lport=$1"
+          | grep -E '^(pubkeyauthentication|passwordauthentication|kbdinteractiveauthentication|authorizedkeysfile|authorizedkeyscommand|trustedusercakeys|authorizedprincipalsfile|authorizedprincipalscommand) '
+          | sed "s/^/$u /" || exit 3; done
+        - accounts
+        - '{{ base_ssh_port }}'
+    expect:
+      exit: 0
+      stdout: ['^root passwordauthentication ']
+      excludes:
+        - '^\S+ pubkeyauthentication (?!{{ base_sshd_settings.PubkeyAuthentication }}$)'
+        - '^\S+ passwordauthentication (?!{{ base_sshd_settings.PasswordAuthentication }}$)'
+        - '^\S+ kbdinteractiveauthentication (?!{{ base_sshd_settings.KbdInteractiveAuthentication }}$)'
+        - '^\S+ authorizedkeysfile (?!\.ssh/authorized_keys \.ssh/authorized_keys2$)'
+        - '^\S+ (?:authorizedkeyscommand|trustedusercakeys|authorizedprincipalsfile|authorizedprincipalscommand) (?!none$)'
+    break: printf 'Match User ops\n    PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/05-break.conf
+
+  - id: common.ssh.root-by-key
+    leaf: '040.2'
+    claim: Root logs in by key alone.
+    probe: { kind: sshd, user: root }
+    expect:
+      settings:
+        permitrootlogin: '{{ base_sshd_settings.PermitRootLogin }}'
+
+  - id: common.ssh.limits
+    leaf: '040.2'
+    claim: SSH gives few tries, a short grace and idle limits, and no X11, tunnel or agent forwarding.
+    probe: { kind: sshd, user: root }
+    expect:
+      settings:
+        maxauthtries: '{{ base_sshd_settings.MaxAuthTries }}'
+        logingracetime: '{{ base_sshd_settings.LoginGraceTime }}'
+        clientaliveinterval: '{{ base_sshd_settings.ClientAliveInterval }}'
+        clientalivecountmax: '{{ base_sshd_settings.ClientAliveCountMax }}'
+        x11forwarding: '{{ base_sshd_settings.X11Forwarding }}'
+        permittunnel: '{{ base_sshd_settings.PermitTunnel }}'
+        allowagentforwarding: '{{ base_sshd_settings.AllowAgentForwarding }}'
+
+  - id: common.ssh.base-drop-in
+    leaf: '040.2'
+    claim: base's SSH drop-in holds base's settings and nothing else writes it.
+    probe: { kind: file, path: /etc/ssh/sshd_config.d/10-puni.conf }
+    expect:
+      exists: true
+      mode: '0644'
+      owner: root
+      matches: ["^# Written by puni's base role"]
+
+  - id: common.ssh.hand-drop-ins-gone
+    leaf: '040.2'
+    claim: The hand-written key-only drop-in base replaces is gone.
+    probe: { kind: file, path: '{{ base_replaced_sshd_drop_ins[0] }}' }
+    expect: { exists: false }
+
+  - id: common.ssh.hardening-drop-in-gone
+    leaf: '040.2'
+    claim: The hand-written hardening drop-in base replaces is gone.
+    probe: { kind: file, path: '{{ base_replaced_sshd_drop_ins[1] }}' }
+    expect: { exists: false }
+
+  - id: common.ssh.serves
+    leaf: '040.2'
+    claim: SSH runs, started by its socket from boot.
+    probe: { kind: service, unit: ssh.socket }
+    expect: { active: true, enabled: true }
+
+  - id: common.packages
+    leaf: '040.2'
+    claim: Every package every node needs is installed.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        # Installed, whether held (hi) or not (ii).
+        - for p in $1; do dpkg-query --show --showformat='${db:Status-Abbrev}' "$p" | grep -q '^[ih]i' || echo "missing $p"; done
+        - packages
+        - "{{ base_packages | join(' ') }}"
+    expect: { exit: 0, excludes: ['missing'] }
+    break: DEBIAN_FRONTEND=noninteractive apt-get remove -y -q lnav
+
+  - id: common.updates
+    leaf: '040.2'
+    claim: Unattended upgrades run from boot.
+    probe: { kind: service, unit: unattended-upgrades.service }
+    expect: { active: true, enabled: true }
+
+  - id: common.journal.persistent
+    leaf: '040.2'
+    claim: The system journal is kept on disk across reboots, within its size limit.
+    probe: { kind: file, path: /etc/systemd/journald.conf.d/10-puni.conf }
+    expect:
+      exists: true
+      mode: '0644'
+      matches: ['^Storage=persistent$', '^SystemMaxUse=']
+    break: rm /etc/systemd/journald.conf.d/10-puni.conf
+
+  - id: common.node-name
+    leaf: '040.2'
+    claim: The node says its own name and type, for the collector and for people.
+    probe: { kind: file, path: /etc/puni/node.json }
+    expect:
+      exists: true
+      matches: ['"name": "{{ inventory_hostname }}"', '"type": "{{ puni_node_type }}"']
+
+  - id: common.firewall.from-boot
+    leaf: '040.2'
+    claim: The firewall loads from boot.
+    probe: { kind: service, unit: nftables.service }
+    expect: { active: true, enabled: true }
+
+  - id: common.firewall.loads-puni
+    leaf: '040.2'
+    claim: The firewall file replaces puni's own table and includes every role's.
+    probe: { kind: file, path: /etc/nftables.conf }
+    expect:
+      exists: true
+      matches: ["^# Written by puni's base role", '^include "/etc/puni/nftables.d/\*\.nft"$']
+      excludes: ['^flush ruleset']
+
+  - id: common.guard.installed
+    leaf: '040.4'
+    claim: The program that reverts an unconfirmed change to SSH or the firewall is installed.
+    probe: { kind: file, path: /usr/local/sbin/puni-guard }
+    expect: { exists: true, mode: '0755', owner: root }
+
+  - id: common.guard.nothing-waits
+    leaf: '040.4'
+    claim: No change to SSH or the firewall waits unconfirmed.
+    probe: { kind: file, path: /var/lib/puni/guard/marker }
+    expect: { exists: false }
+
+  - id: common.guard.disarmed
+    leaf: '040.4'
+    claim: The boot revert is off while no change waits.
+    probe: { kind: service, unit: puni-guard-boot.service }
+    expect: { enabled: false }
+
+  - id: common.guard.firewall-kept-on-stop
+    leaf: '040.4'
+    claim: Stopping the firewall's service keeps its tables, k3s's too.
+    probe: { kind: file, path: /etc/systemd/system/nftables.service.d/puni-guard.conf }
+    expect: { exists: true, matches: ['^ExecStop=$'] }
+
+  - id: common.collector.runs
+    leaf: '070.4'
+    claim: The collector runs from boot.
+    probe: { kind: service, unit: otelcol-contrib.service }
+    expect: { active: true, enabled: true }
+    break: systemctl disable --now otelcol-contrib.service
+
+  - id: common.collector.locked-version
+    leaf: '070.4'
+    claim: The collector is the version infra/ansible locks.
+    probe:
+      kind: command
+      argv: [dpkg-query, --show, '--showformat=${Version}', otelcol-contrib]
+    expect: { stdout: ['^{{ verify_versions.otelcolContrib.version | regex_escape }}$'] }
+
+  - id: common.collector.config-private
+    leaf: '070.4'
+    claim: The collector's configuration is readable by root and the collector's group alone.
+    probe: { kind: file, path: /etc/otelcol-contrib/config.yaml }
+    expect: { exists: true, mode: '0640', owner: root, group: otelcol-contrib }
+
+inventory:
+  listening:
+    # The collector's own ports, on loopback: OTLP, its health check and its metrics.
+    - { protocol: tcp, port: 4317, process: otelcol-contrib, address: 127.0.0.1 }
+    - { protocol: tcp, port: 4318, process: otelcol-contrib, address: 127.0.0.1 }
+    - { protocol: tcp, port: 13133, process: otelcol-contrib, address: 127.0.0.1 }
+    - { protocol: tcp, port: 8888, process: otelcol-contrib, address: 127.0.0.1 }
+  services:
+    - nftables.service
+    - otelcol-contrib.service
+    # Started on demand by D-Bus: by apt, and by a firmware check.
+    - packagekit.service
+    - fwupd.service
+  # The test VMs' own login user, which puni dash ops vm up makes, on a test machine alone.
+  users: ["{{ ['ops'] if puni_test_machine else [] }}"]
+  authorized_keys:
+    # verify_root_keys: the public keys that may open root, from the node's vars; on a test VM
+    # its play user too has them.
+    root: ['{{ verify_root_keys }}']
+    ops: ['{{ verify_root_keys if puni_test_machine else [] }}']
+  nft_tables: [inet puni]
+  packages: ['{{ base_packages }}', otelcol-contrib]

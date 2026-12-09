@@ -6,7 +6,10 @@ import type {
 } from '@puni-monorepo/shared-service';
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { PuniNodeType } from './nodes';
+import type { PuniScenario } from './verify-cases';
+import type { PuniCaseVerdict, PuniInventoryVerdict, PuniVerifyReadout } from './verify-report';
 import type {
+  PuniAppliedMachine,
   PuniConvergeHost,
   PuniConvergeNode,
   PuniConvergePlayOptions,
@@ -57,6 +60,14 @@ interface PuniOpsConvergeRequest {
   readonly state?: string | undefined;
 }
 
+interface PuniOpsVerifyRequest {
+  readonly kind: 'dash ops verify';
+  readonly node: string;
+  readonly inventory: PuniConvergeTarget['inventory'];
+  readonly vars?: string | undefined;
+  readonly json: boolean;
+}
+
 interface PuniOpsVmUpRequest {
   readonly kind: 'dash ops vm up';
   readonly name: string;
@@ -96,6 +107,26 @@ export interface PuniTestVmsResource {
   downAll(): readonly string[];
 }
 
+interface PuniNodeVerifyRun {
+  readonly readout: PuniVerifyReadout;
+  readonly scenarios: readonly PuniScenario[];
+  /** Ansible's whole output, in a private file in puni's cache. */
+  readonly log: string;
+  /** The vars file and pinned machine the probes read, which the preview's must equal. */
+  readonly varsSha256: string;
+  readonly machine: PuniAppliedMachine;
+}
+
+export type PuniNodeVerify = (
+  target: PuniConvergeTarget,
+  run: {
+    readonly commit: string;
+    readonly telemetry: { readonly endpoint: string };
+    readonly signal?: AbortSignal | undefined;
+  },
+  env: PuniServiceCallEnv,
+) => Promise<PuniNodeVerifyRun>;
+
 /** Runs one commit's playbooks, never the working tree; one container per node at a time. */
 export interface PuniConvergeControllerResource {
   collector(): Promise<string>;
@@ -108,6 +139,8 @@ export interface PuniConvergeControllerResource {
     env: PuniServiceCallEnv,
   ): Promise<PuniConvergePlayReport>;
   newRunState(node: string): string;
+  /** Reads a node with the verify play, changing nothing, and judges it by its type's cases. */
+  verify: PuniNodeVerify;
 }
 
 export interface PuniRemoteShellResource {
@@ -160,6 +193,32 @@ export type PuniOpsConvergeOutcome =
       readonly run: PuniConvergeRunStatus;
     };
 
+export type PuniOpsVerifyInput = Omit<PuniOpsVerifyRequest, 'kind' | 'json'>;
+
+/**
+ * A node is configured just right when its play previews with no change, every case of its type
+ * passes and nothing on it is outside its inventory's lists.
+ */
+export interface PuniOpsVerifyOutcome {
+  readonly node: string;
+  readonly justRight: boolean;
+  readonly preview: {
+    /** The changes that are drift: any fails verify. */
+    readonly changed: readonly string[];
+    /** The changes that are upkeep, noted only: see `upkeepTasks`. */
+    readonly upkeep: readonly string[];
+    readonly failed?: string | undefined;
+    readonly log: string;
+  };
+  readonly cases: readonly PuniCaseVerdict[];
+  readonly inventory: readonly PuniInventoryVerdict[];
+  /** Why the verify play itself failed. */
+  readonly failed?: string | undefined;
+  /** What proves the type beside the cases: scripts run by hand on a test VM. */
+  readonly scenarios: readonly PuniScenario[];
+  readonly log: string;
+}
+
 type PuniOpsVmUpInput = Omit<PuniOpsVmUpRequest, 'kind'>;
 
 type PuniOpsVmDownInput = Omit<PuniOpsVmDownRequest, 'kind'>;
@@ -183,6 +242,11 @@ export interface PuniOpsCommandSignatures {
     readonly request: PuniOpsConvergeRequest;
     readonly input: PuniOpsConvergeInput;
     readonly output: PuniOpsConvergeOutcome;
+  };
+  readonly 'dash ops verify': {
+    readonly request: PuniOpsVerifyRequest;
+    readonly input: PuniOpsVerifyInput;
+    readonly output: PuniOpsVerifyOutcome;
   };
   readonly 'dash ops vm up': {
     readonly request: PuniOpsVmUpRequest;

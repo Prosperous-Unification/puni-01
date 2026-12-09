@@ -2,7 +2,7 @@
 # What the platform server's firewall admits, tried from each network of a disposable plat test VM.
 # Never point this at a real server: the lockout case cuts SSH off until the guard reverts it.
 #
-# Usage: cases.sh VM [CASE...]   (every case but held_reverted when none is named)
+# Usage: scenarios.sh VM [CASE...]   (every case but held_reverted when none is named)
 #
 # The VM must come from `puni dash ops vm up` (a plat name), have had network.sh run on it as root,
 # and have been converged with the plat playbook and the vars network.sh names (private ens3 at
@@ -13,10 +13,10 @@
 # change was never confirmed: KILLED_ID names that change. After its timer the host answers SSH,
 # and the services the play started behind the firewall are stopped and disabled.
 set -euo pipefail
-vm=${1:?usage: cases.sh VM [CASE...]}
+vm=${1:?usage: scenarios.sh VM [CASE...]}
 shift
 [[ $vm =~ ^t[0-9]+plat[0-9]+$ ]] || {
-  echo "cases.sh runs on a test plat VM only, named like t1plat1; $vm is not" >&2
+  echo "scenarios.sh runs on a test plat VM only, named like t1plat1; $vm is not" >&2
   exit 2
 }
 vms=${XDG_CACHE_HOME:-$HOME/.cache}/puni/test-vms

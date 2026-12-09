@@ -134,7 +134,7 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops', ['ssh', 'k3s', 'converge', 'vm', 'certs']],
+    ['d ops', ['ssh', 'k3s', 'converge', 'verify', 'vm', 'certs']],
     ['d ops vm', ['up', 'down']],
     ['n plan', ['add', 'export', 'impact']],
     ['n research', ['add']],
@@ -288,6 +288,10 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni dash ops converge',
         brief: "Preview a node's playbook, or apply it once it is released.",
+      },
+      {
+        path: 'puni dash ops verify',
+        brief: 'Decide, read-only, whether a node is configured just right.',
       },
       { path: 'puni dash ops vm', brief: 'Start and remove throwaway test VMs.' },
       {

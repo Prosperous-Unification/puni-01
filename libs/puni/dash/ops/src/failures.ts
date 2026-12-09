@@ -118,3 +118,10 @@ export const PuniRoleConstantsNotMapping = defineException({
   message: ({ path }: { readonly path: string }) =>
     `${path} does not define its constants as a mapping`,
 });
+
+/** A case file under `infra/ansible/tests` that verify cannot read, naming the field. */
+export const PuniCaseFileInvalid = defineException({
+  tag: 'puni/dash-ops/CaseFileInvalid',
+  message: ({ file, problem }: { readonly file: string; readonly problem: string }) =>
+    `${file}: ${problem}`,
+});

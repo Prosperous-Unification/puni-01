@@ -12,24 +12,15 @@ import {
   type PuniConvergePlayOptions,
   type PuniConvergeTarget,
   convergePlayModes,
-  ownerOnlyNodeType,
   refusalToApply,
 } from '@puni-monorepo/shared-converge';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { ensureImage } from './container-images.resource';
 import type { PuniConvergeControllerResource } from './contract';
-import {
-  agentSocketInContainer,
-  changeIdOf,
-  controllerArguments,
-  keptOrWhy,
-  pinnedKnownHostsText,
-  playSshArguments,
-  playSshConfigText,
-} from './controller-run';
+import { changeIdOf, controllerArguments, keptOrWhy } from './controller-run';
 import type { PuniPinnedMachine } from './machine-pins.resource';
-import { refusedRoleConstant, roleConstantNames } from './play-guards';
-import { inventoryText, readPlayReport } from './play-report';
+import { refuseRoleConstants, setUpReach } from './play-reach.resource';
+import { readPlayReport } from './play-report';
 
 export interface PuniConvergePlayTools {
   readonly processRunner: PuniProcessRunner;
@@ -97,11 +88,6 @@ export function createConvergePlay(
     return approval;
   };
 
-  const isSocket = (path: string) => {
-    const tested = processRunner.run(['test', '-S', path], { cwd: '/' });
-    return tested.kind === 'exited' && tested.exitCode === 0;
-  };
-
   return async (target, request, env) => {
     const named: string = request.mode;
     if (!(convergePlayModes as readonly string[]).includes(named)) {
@@ -137,20 +123,7 @@ export function createConvergePlay(
       );
     }
     return tools.withTree(target.cwd, request.commit, async (directory, ansible) => {
-      const roles = join(ansible, 'roles');
-      // A tree with no roles has no constants to protect.
-      if (vars.vars !== undefined && fileSystem.exists(roles)) {
-        const constants = roleConstantNames(
-          fileSystem
-            .list(roles)
-            .filter((entry) => entry.kind === 'directory')
-            .map((entry) => `roles/${entry.name}/vars/main.yml`)
-            .filter((path) => fileSystem.exists(join(ansible, path)))
-            .map((path) => ({ path, text: fileSystem.readText(join(ansible, path)) })),
-        );
-        const refused = refusedRoleConstant(target.vars ?? '', vars.vars, constants);
-        if (refused !== undefined) refuse(refused);
-      }
+      refuseRoleConstants(tools, target, vars.vars, ansible);
       const image = ensureImage(
         { processRunner, fileSystem },
         'puni-ansible-controller',
@@ -165,65 +138,11 @@ export function createConvergePlay(
       } else {
         machine = approval.machine;
       }
-      const ownerOnly = !read.isTestMachine && read.type === ownerOnlyNodeType;
-      const socket =
-        ownerOnly && env.actor.kind === 'person'
-          ? (tools.ambientEnvironment.variables()['SSH_AUTH_SOCK'] ?? '')
-          : '';
-      if (ownerOnly && approval !== undefined && socket === '') {
-        refuse(
-          `${read.name} is applied with the owner's own SSH key, through the SSH agent socket, and SSH_AUTH_SOCK is not set; start ssh-agent and add the key`,
-        );
-      }
-      if (socket !== '' && !isSocket(socket)) {
-        refuse(`SSH_AUTH_SOCK names ${socket}, which is not a socket; start ssh-agent again`);
-      }
-      const ssh = join(tools.home(), '.ssh');
-      const vms = tools.testVmsDirectory();
-      const mounts: (readonly [string, string])[] = read.isTestMachine
-        ? [[vms, vms]]
-        : ownerOnly
-          ? [
-              ...['config', 'known_hosts']
-                .filter((name) => fileSystem.exists(join(ssh, name)))
-                .map((name) => [join(ssh, name), `/home/controller/.ssh/${name}`] as const),
-              ...(socket === '' ? [] : [[socket, agentSocketInContainer] as const]),
-            ]
-          : [[ssh, '/home/controller/.ssh']];
       const files = join(directory, 'puni');
-      fileSystem.write(
-        join(files, 'ssh_config'),
-        playSshConfigText({
-          alias: read.ssh,
-          machine,
-          reach: read.isTestMachine ? { testVms: vms } : { agent: socket !== '' },
-        }),
-      );
-      fileSystem.write(join(files, 'known_hosts'), pinnedKnownHostsText(machine));
-      fileSystem.write(
-        join(files, 'inventory.yml'),
-        inventoryText({
-          name: read.name,
-          type: read.type,
-          host: read.ssh,
-          test: read.isTestMachine,
-        }),
-      );
-      const connection = {
-        ansible_host: read.ssh,
-        ansible_user: machine.user,
-        ansible_ssh_args: playSshArguments(!ownerOnly),
-      };
-      // The confirmation's keys and the forward targets' host keys: the test VMs' own, or the
-      // user's (an agentproxy node's keys are the agent's).
-      const confirmKeys = read.isTestMachine
-        ? { keys: [vms], jumpKnownHosts: join(vms, 'jump_known_hosts') }
-        : ownerOnly
-          ? { keys: [], jumpKnownHosts: '/home/controller/.ssh/known_hosts' }
-          : {
-              keys: ['/home/controller/.ssh'],
-              jumpKnownHosts: '/home/controller/.ssh/known_hosts',
-            };
+      const { socket, mounts, connection, confirmKeys } = setUpReach(tools, {
+        ...{ read, machine, files, actor: env.actor.kind },
+        applying: approval !== undefined,
+      });
       if (vars.vars !== undefined) {
         // eslint-disable-next-line puni/scrubbed-writes -- the owner's Ansible variables, which hold no failure text and are written as given
         fileSystem.write(join(files, 'vars.json'), JSON.stringify(vars.vars));

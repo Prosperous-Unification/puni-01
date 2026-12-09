@@ -4,6 +4,9 @@
 - name: Converge an agent node
   hosts: agent
   become: true
+  # No fact the node computes by running its own programs (facts.d, facter, ohai): a preview
+  # gathers facts as root too.
+  gather_subset: ['all', '!local', '!facter', '!ohai']
   vars:
     # The agent host admits SSH from the bastion only; the owner reaches it through the bastion.
     base_ssh_from: ['{{ agent_host_bastion_address }}']

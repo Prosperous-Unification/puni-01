@@ -252,6 +252,75 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  // A preview runs the playbook with become, gathering facts before any task: facts the node computes
+  // itself (facts.d executables, facter, ohai) would run its own programs as root, in check mode too.
+  test("every play gathers no fact by running the node's own programs", () => {
+    for (const type of nodeTypes) {
+      const plays: unknown = parse(readFileSync(join(playbooks, `${type}.yml`), 'utf8'));
+      for (const play of Array.isArray(plays) ? plays : []) {
+        expect({ type, subset: (play as { gather_subset?: unknown }).gather_subset }).toEqual({
+          type,
+          subset: ['all', '!local', '!facter', '!ohai'],
+        });
+      }
+    }
+  });
+
+  // dpkg says `hold ok installed` of a held package: it is installed, and a preview must say so.
+  test('a preview counts a held package as installed', () => {
+    const status = 'Package: lnav\nStatus: hold ok installed\nVersion: 1\n';
+    for (const [role, name] of [
+      ['base', 'lnav'],
+      ['otel_collector', 'otelcol-contrib'],
+    ] as const) {
+      const text = readFileSync(join(playbooks, '..', 'roles', role, 'tasks', 'main.yml'), 'utf8');
+      const pattern = /regex_findall\('(\^Package: [^']+)'/u.exec(text)?.[1] ?? '';
+      expect({ role, found: new RegExp(pattern, 'mu').test(status.replace('lnav', name)) }).toEqual(
+        {
+          role,
+          found: true,
+        },
+      );
+    }
+  });
+
+  // Reading a FIFO waits for a writer: a preview must read only regular key files.
+  test("bastion's preview reads only the regular key files it finds, as sshd follows them", () => {
+    const text = readFileSync(
+      join(playbooks, '..', 'roles', 'bastion', 'tasks', 'main.yml'),
+      'utf8',
+    );
+    expect(text).toContain(
+      "loop: \"{{ __bastion_key_files.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}\"",
+    );
+    expect(text).toContain(
+      "loop: \"{{ __bastion_forward_files.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}\"",
+    );
+    expect(text).toMatch(
+      /Find the SSH key files of every account but the jump user\n[^-]*follow: true/u,
+    );
+  });
+
+  // The copy module refuses content that renders empty ("src (or content) is required"; a literal
+  // '' passes), so a file written from a list must still hold something when the list is empty.
+  test('every file a role copies from inline content holds a line outside its loops', () => {
+    const roles = join(playbooks, '..', 'roles');
+    const bare = readdirSync(roles, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.yml'))
+      .flatMap((path) => {
+        const tasks: unknown = parse(readFileSync(join(roles, path), 'utf8'));
+        return (Array.isArray(tasks) ? tasks : []).flatMap(
+          (task: { 'ansible.builtin.copy'?: { dest?: string; content?: unknown } }) => {
+            const copy = task['ansible.builtin.copy'];
+            if (typeof copy?.content !== 'string' || !copy.content.includes('{% for')) return [];
+            const outside = copy.content.replace(/\{% for [\s\S]*?\{% endfor %\}/gu, '').trim();
+            return outside === '' ? [`${path}: ${String(copy.dest)}`] : [];
+          },
+        );
+      });
+    expect(bare).toEqual([]);
+  });
+
   // agentgateway refuses a configuration that names $OPENROUTER_API_KEY when its environment lacks
   // it, as the check does, which runs without the service's environment file.
   test("agentgateway's configuration check runs with the OpenRouter key's variable set", () => {
