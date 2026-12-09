@@ -1,9 +1,9 @@
 ---
-# The checks of its inputs and its firewall are in firewall.yml, which the play runs before any
-# service starts.
-- name: Install the time service and the tools the mode command uses
+# The checks of its inputs, its firewall and the time service are in firewall.yml, which the play
+# runs before any service starts.
+- name: Install the tools the mode command uses
   ansible.builtin.apt:
-    name: [chrony, util-linux, openssh-client, sqlite3]
+    name: [util-linux, openssh-client, sqlite3]
     state: present
     # apt refreshes its package lists even in check mode, so a preview would change the node.
     update_cache: '{{ not ansible_check_mode }}'
@@ -17,25 +17,6 @@
   changed_when: >-
     agent_proxy_packages.changed | default(false)
     or (ansible_check_mode and 'No package matching' in (agent_proxy_packages.msg | default('')))
-
-# The time service runs as its own user and answers the agent host, whose clock the provider's
-# firewall lets reach only this server (decision 8).
-- name: Let the time service answer the agent host
-  ansible.builtin.copy:
-    dest: /etc/chrony/conf.d/puni-agent-host.conf
-    mode: '0644'
-    content: |
-      # Written by puni's agent_proxy role. Do not edit.
-      allow {{ agent_proxy_agent_host_address }}
-  when: not (ansible_check_mode and agent_proxy_packages is changed)
-  notify: Restart the time service
-
-- name: Run the time service from boot
-  ansible.builtin.systemd_service:
-    name: chrony
-    enabled: true
-    state: started
-  when: not (ansible_check_mode and agent_proxy_packages is changed)
 
 # The local resolver (decision 16): systemd's, on 127.0.0.53, under its own user. It is
 # Clawpatrol's only outside resolver, and the only DNS its user may reach.

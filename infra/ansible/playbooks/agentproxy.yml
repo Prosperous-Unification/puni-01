@@ -27,6 +27,9 @@
       - protocol: tcp
         port: 4338
         from: "{{ gateway_collectors_senders | default([]) | map(attribute='address') | list }}"
+    # Only Clawpatrol's user reaches port 443 on the private address, by TCP; HTTP/3's UDP would
+    # be another way in.
+    caddy_http3: false
     caddy_sites:
       - host: "{{ agentgateway_name | default('llm.puni.internal') }}"
         tls: internal
@@ -43,8 +46,10 @@
       - otelcol-platform.service
       - agentgateway.service
       - caddy.service
-      - chrony.service
       - clawpatrol.service
+    # The time service's allow changes with the firewall; a revert runs it from its old settings.
+    agentproxy_guard_units:
+      - chrony.service started enabled /etc/chrony/conf.d/puni-agent-host.conf
   pre_tasks:
     - name: Refuse a proxy server without the bastion's private address
       ansible.builtin.assert:
@@ -76,10 +81,20 @@
       ansible.builtin.include_role:
         name: guard
         tasks_from: change
+    - name: Refuse to start the services once the change is reverted
+      ansible.builtin.include_role:
+        name: guard
+        tasks_from: applying
     - name: Converge the services
       ansible.builtin.include_role:
         name: '{{ item }}'
       loop: [otel_collector, clawpatrol, gateway_collectors, agentgateway, caddy, agent_proxy]
+    - name: Refuse to restart the services once the change is reverted
+      ansible.builtin.include_role:
+        name: guard
+        tasks_from: applying
+    - name: Restart the services whose settings changed
+      ansible.builtin.meta: flush_handlers
   post_tasks:
     - name: Check that Caddy serves every site
       ansible.builtin.include_role:

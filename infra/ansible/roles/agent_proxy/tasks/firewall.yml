@@ -63,3 +63,42 @@
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
   when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
+
+# The time service runs as its own user and answers the agent host, whose clock the provider's
+# firewall lets reach only this server (decision 8). Its package comes before the change: without
+# an allow it answers no one. Its allow is staged for guard, which installs it with the firewall
+# and restarts the service (agentproxy_guard_units), and on a revert restarts the service from the
+# settings it had.
+- name: Install the time service
+  ansible.builtin.apt:
+    name: chrony
+    state: present
+    # apt refreshes its package lists even in check mode, so a preview would change the node.
+    update_cache: '{{ not ansible_check_mode }}'
+    cache_valid_time: 3600
+  register: agent_proxy_chrony
+  # So a preview, which reads lists it may not refresh, shows the package as one to install
+  # instead of failing; the apply refreshes them first.
+  failed_when: >-
+    agent_proxy_chrony.failed | default(false)
+    and not (ansible_check_mode and 'No package matching' in (agent_proxy_chrony.msg | default('')))
+  changed_when: >-
+    agent_proxy_chrony.changed | default(false)
+    or (ansible_check_mode and 'No package matching' in (agent_proxy_chrony.msg | default('')))
+
+- name: Make the directories the time service's allow is staged in
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item }}'
+    state: directory
+    mode: '0755'
+  loop: [/etc/chrony, /etc/chrony/conf.d]
+  register: agent_proxy_chrony_directories
+
+- name: Let the time service answer the agent host
+  ansible.builtin.copy:
+    dest: '{{ guard_next }}/etc/chrony/conf.d/puni-agent-host.conf'
+    mode: '0644'
+    content: |
+      # Written by puni's agent_proxy role. Do not edit.
+      allow {{ agent_proxy_agent_host_address }}
+  when: not (ansible_check_mode and agent_proxy_chrony_directories is changed)

@@ -43,6 +43,8 @@ agent_proxy_public_address: '{{ ansible_facts.default_ipv4.address }}'
 agent_proxy_private_address: '{{ agentgateway_address | default(ansible_facts.default_ipv4.address) }}'
 # agentgateway's own port on loopback, which only Caddy's user and root may reach.
 agent_proxy_model_gateway_port: '{{ agentgateway_port | default(4000) }}'
+# agentgateway's admin, stats and readiness ports on loopback, which only root may reach.
+agent_proxy_model_gateway_admin_ports: '{{ agentgateway_admin_ports | default([15000, 15020, 15021]) }}'
 # The model gateway's name, which agents reach through Clawpatrol.
 agent_proxy_model_gateway: "{{ agentgateway_name | default('llm.puni.internal') }}"
 # How long an `ask` waits for the owner before it is refused, in seconds.

@@ -4,9 +4,9 @@
 # removed, so the logs and traces carry them and the model's provider never sees them. (Logging the
 # headers directly does not work: by the time the log is written, they are gone.)
 config:
-  adminAddr: 127.0.0.1:15000
-  statsAddr: 127.0.0.1:15020
-  readinessAddr: 127.0.0.1:15021
+  adminAddr: 127.0.0.1:{{ agentgateway_admin_ports[0] }}
+  statsAddr: 127.0.0.1:{{ agentgateway_admin_ports[1] }}
+  readinessAddr: 127.0.0.1:{{ agentgateway_admin_ports[2] }}
   database:
     url: /var/lib/agentgateway/state.db
   session:

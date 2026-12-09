@@ -1,31 +1,7 @@
 ---
-- name: Refuse OpenRouter models without the OpenRouter key
-  ansible.builtin.assert:
-    that: >-
-      agentgateway_models | selectattr('openrouter', 'defined') | selectattr('openrouter')
-      | list | length == 0 or agentgateway_openrouter_key | length > 0
-    fail_msg: a model uses OpenRouter, so agentgateway_openrouter_key must be given
-    quiet: true
-
-# A test VM's vars carry a stand-in key that begins puni-test-stand-in. The inventory puni writes
-# says whether the node is a test machine, which no vars file can set, and the prefix is written
-# here, not in a variable a vars file could change.
-- name: Refuse a test stand-in OpenRouter key on a real node
-  ansible.builtin.assert:
-    that: puni_test_machine | default(false) | bool or not agentgateway_openrouter_key.startswith('puni-test-stand-in')
-    fail_msg: >-
-      agentgateway_openrouter_key is a test VM's stand-in (puni-test-stand-in...),
-      and {{ inventory_hostname }} is a real node; give it the real key
-    quiet: true
-
-- name: Refuse a profile key that is not a SHA-256
-  ansible.builtin.assert:
-    that: item.key_sha256 is match('^[0-9a-f]{64}$')
-    fail_msg: 'the profile {{ item.name }} needs key_sha256: the SHA-256 of its key, 64 hex digits'
-    quiet: true
-  loop: '{{ agentgateway_profiles }}'
-  loop_control:
-    label: '{{ item.name }}'
+# Its inputs are refused first, in inputs.yml, which a test runs alone.
+- name: Refuse inputs agentgateway cannot run with
+  ansible.builtin.import_tasks: inputs.yml
 
 - name: Make agentgateway's user
   ansible.builtin.import_tasks: user.yml

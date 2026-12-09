@@ -2,7 +2,7 @@
 # Clawpatrol's user dials only what proxy plan decision 9 lists, since its own
 # relay_destinations does not cover the requests it inspects; port 443 on the proxy's own
 # private address, where Caddy serves agentgateway, is Clawpatrol's alone (the agentgateway ADR);
-# and agentgateway's own port on loopback is Caddy's alone.
+# and agentgateway's own port on loopback is Caddy's alone, its admin ports root's.
 table inet puni-agent-proxy
 delete table inet puni-agent-proxy
 table inet puni-agent-proxy {
@@ -26,6 +26,8 @@ table inet puni-agent-proxy {
     ip{{ '6' if ':' in agent_proxy_private_address else '' }} daddr {{ agent_proxy_private_address }} tcp dport 443 meta skuid != 0 reject with tcp reset
     # agentgateway itself, on loopback, is Caddy's alone: every other way to it skips Clawpatrol.
     oif "lo" tcp dport {{ agent_proxy_model_gateway_port }} meta skuid != { 0, "caddy" } reject with tcp reset
+    # Its admin, stats and readiness ports ask no key: root's alone.
+    oif "lo" tcp dport { {{ agent_proxy_model_gateway_admin_ports | join(', ') }} } meta skuid != 0 reject with tcp reset
   }
 
   chain clawpatrol {

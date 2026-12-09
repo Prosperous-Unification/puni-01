@@ -35,6 +35,15 @@ check 'Caddy reaches it' root "runuser -u caddy -- curl -s -o /dev/null -m 5 htt
 check 'another user is refused' refused root "runuser -u nobody -- curl -s -o /dev/null -m 5 http://127.0.0.1:$port/"
 check 'Clawpatrol is refused' refused root "runuser -u clawpatrol -- curl -s -o /dev/null -m 5 http://127.0.0.1:$port/"
 
+echo "agentgateway's admin, stats and readiness ports are root's alone"
+check 'root reaches the admin port' root 'curl -s -o /dev/null -m 5 http://127.0.0.1:15000/'
+for admin in 15000 15020 15021; do
+  check "another user is refused on $admin" refused root "runuser -u nobody -- curl -s -o /dev/null -m 5 http://127.0.0.1:$admin/"
+done
+
+echo 'Caddy serves no HTTP/3, so no UDP port 443 skips the TCP limit'
+check 'nothing listens on UDP port 443' refused root "ss -Hulnp 'sport = :443' | grep -q ."
+
 echo 'SSH and the collectors admit only their sources'
 rules=$(root 'nft list table inet puni')
 check 'SSH has a source limit' grep -Eq 'saddr .* tcp dport 22 ' <<<"$rules"
@@ -46,9 +55,26 @@ check 'neither collector port is accepted from everyone' refused open_to_all
 
 echo 'the first apply held each service it started behind its firewall'
 units=$(root "cat /var/lib/puni/guard/saved/$id/units")
-for unit in otelcol-contrib otelcol-first otelcol-platform agentgateway caddy chrony clawpatrol; do
+for unit in otelcol-contrib otelcol-first otelcol-platform agentgateway caddy clawpatrol; do
   check "$unit is held" grep -Eq "^$unit\\.service .* held$" <<<"$units"
 done
+check 'the time service was set by the change, which saved it running' grep -qx 'chrony.service active enabled' <<<"$units"
+
+echo "the time service's allow changes under guard, and a revert runs it from the old one"
+check 'its allow is a path guard stages' root 'grep -qx /etc/chrony/conf.d/puni-agent-host.conf /var/lib/puni/guard/staged-paths'
+agent=$(root "sed -n 's/^allow //p' /etc/chrony/conf.d/puni-agent-host.conf")
+# chronyc exits 0 whether or not it allows; its reply says which.
+allowed() { root "chronyc accheck $1" | grep -q "^208 "; }
+check 'it answers the agent host' allowed "$agent"
+check 'it answers no one else' refused allowed 192.0.2.7
+timed=cases-chrony-$(date +%s)
+root "puni-guard stage $timed >/dev/null && mkdir -p /var/lib/puni/guard/stage/$timed/etc/chrony/conf.d && printf 'allow 192.0.2.7\n' >/var/lib/puni/guard/stage/$timed/etc/chrony/conf.d/puni-agent-host.conf"
+root "puni-guard change $timed 300 --path='login ops' --unit='chrony.service started enabled /etc/chrony/conf.d/puni-agent-host.conf'" >/dev/null
+check 'a change runs it with the new allow' allowed 192.0.2.7
+check 'the revert ends reverted' root "puni-guard revert $timed 2>/dev/null | tail -1 | grep -qx 'reverted $timed'"
+check 'it runs again' root 'systemctl is-active --quiet chrony'
+check 'from the old allow' refused allowed 192.0.2.7
+check 'which answers the agent host' allowed "$agent"
 
 echo "every mode renders a policy Clawpatrol's validator takes, and its fixtures pass"
 for mode in open ask read-only off; do
@@ -67,6 +93,21 @@ root "puni-guard stage $held >/dev/null && printf 'table inet puni-guard-test {\
 root "puni-guard change $held 300 --path='login ops' --hold=puni-never-written.service" >/dev/null
 check 'the revert ends reverted' root "puni-guard revert $held 2>/dev/null | tail -1 | grep -qx 'reverted $held'"
 check 'its table is gone' refused root 'nft list table inet puni-guard-test >/dev/null 2>&1'
+root 'printf "[Service]\nExecStart=/bin/sleep infinity\n" >/etc/systemd/system/puni-never-written.service && systemctl daemon-reload'
+root 'systemctl start puni-never-written.service' || true
+check 'the play that held it cannot start it after the revert' refused root 'systemctl is-active --quiet puni-never-written.service'
+root 'systemctl stop puni-never-written.service; rm -f /etc/systemd/system/puni-never-written.service; systemctl daemon-reload'
+
+echo 'a revert stops a held service whose file went while it ran'
+gone=cases-gone-$(date +%s)
+root "puni-guard stage $gone >/dev/null && printf 'table inet puni-guard-test {\n}\n' >/var/lib/puni/guard/stage/$gone/etc/puni/nftables.d/90-guard-test.nft"
+root "puni-guard change $gone 300 --path='login ops' --hold=puni-gone.service" >/dev/null
+root 'printf "[Service]\nExecStart=/bin/sleep infinity\n" >/etc/systemd/system/puni-gone.service && systemctl daemon-reload && systemctl start puni-gone.service && rm /etc/systemd/system/puni-gone.service && systemctl daemon-reload'
+check 'systemd has no file for it, and it runs' root "systemctl show -p LoadState -p ActiveState puni-gone.service | sort | tr '\n' ' ' | grep -qx 'ActiveState=active LoadState=not-found '"
+check 'the revert ends reverted' root "puni-guard revert $gone 2>/dev/null | tail -1 | grep -qx 'reverted $gone'"
+check 'the service is stopped' refused root 'systemctl is-active --quiet puni-gone.service'
+# So a failed case leaves no change waiting.
+root "systemctl stop puni-gone.service 2>/dev/null; puni-guard revert $gone >/dev/null 2>&1" || true
 
 echo "$failures failed"
 [ "$failures" -eq 0 ]

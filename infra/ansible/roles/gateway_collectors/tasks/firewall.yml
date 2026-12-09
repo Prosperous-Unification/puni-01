@@ -1,4 +1,7 @@
 ---
+- name: Refuse collectors the play does not hold
+  ansible.builtin.import_tasks: inputs.yml
+
 # Staged for guard by the play before any collector starts (agentproxy.yml), so the first
 # collector's local port is never open to other users.
 - name: Let only agentgateway, Clawpatrol and root write the first collector's local port

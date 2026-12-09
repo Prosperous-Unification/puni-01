@@ -19,8 +19,9 @@ const playbooks = join(
 
 /**
  * The lines of a role file that write SSH, firewall, tunnel or SSH key settings, or set the
- * services that carry them, as `PATH:LINE: text`. A task that names such a service only to read
- * it (no state, enabled or masked in its module's arguments or its `args`) sets nothing.
+ * services that carry them, as `PATH:LINE: text`. Ansible merges a task's `args` under its module's
+ * arguments, so a name or setting may come from either; one that names such a service only to read
+ * it (no state, enabled or masked) sets nothing.
  */
 function outsideGuard(path: string, text: string): string[] {
   const lines = text.split('\n');
@@ -35,7 +36,7 @@ function outsideGuard(path: string, text: string): string[] {
       for (const pair of task.items) {
         const module = pair.value;
         if (!isMap(module) || (isScalar(pair.key) && pair.key.value === 'args')) continue;
-        const name = module.get('name', true);
+        const name = module.has('name') ? module.get('name', true) : extra?.get('name', true);
         if (!isScalar(name) || !service.test(String(name.value))) continue;
         const sets = ['state', 'enabled', 'masked'].some(
           (key) => module.has(key) || extra?.has(key) === true,
@@ -116,6 +117,19 @@ describe('[p20] the playbooks', () => {
         '- name: A task\n  ansible.builtin.systemd_service:\n    name: sshd\n  args:\n    state: restarted\n',
       ),
     ).toEqual(['r.yml:3: name: sshd']);
+    // The name may come from `args` too; the module's own arguments win over them.
+    expect(
+      outsideGuard(
+        'r.yml',
+        '- name: A task\n  ansible.builtin.systemd_service:\n    state: restarted\n  args:\n    name: sshd\n',
+      ),
+    ).toEqual(['r.yml:5: name: sshd']);
+    expect(
+      outsideGuard(
+        'r.yml',
+        '- name: A task\n  ansible.builtin.systemd_service:\n    name: chrony\n    state: restarted\n  args:\n    name: sshd\n',
+      ),
+    ).toEqual([]);
   });
 
   test('no apt task refreshes its package lists in a preview, which would change the node', () => {
@@ -204,23 +218,34 @@ describe('[p20] the playbooks', () => {
         'clawpatrol/user',
         'gateway_collectors/firewall',
       ]);
-      expect(order.slice(change + 1).toSorted()).toEqual([
-        'agent_proxy',
-        'agentgateway',
-        'caddy',
+      // Each start comes after a check that the change still waits, the handlers' too.
+      expect(order.slice(change + 1)).toEqual([
+        'guard/applying',
+        'otel_collector',
         'clawpatrol',
         'gateway_collectors',
-        'otel_collector',
+        'agentgateway',
+        'caddy',
+        'agent_proxy',
+        'guard/applying',
       ]);
+      expect(tasks.at(-1)).toHaveProperty(['ansible.builtin.meta'], 'flush_handlers');
       expect(vars['agentproxy_guard_held']).toEqual([
         'otelcol-contrib.service',
         'otelcol-first.service',
         'otelcol-platform.service',
         'agentgateway.service',
         'caddy.service',
-        'chrony.service',
         'clawpatrol.service',
       ]);
+      // The time service's allow is staged, so guard restarts it, and a revert from the old one.
+      expect(vars['agentproxy_guard_units']).toEqual([
+        'chrony.service started enabled /etc/chrony/conf.d/puni-agent-host.conf',
+      ]);
+    });
+
+    test('serves no HTTP/3, whose UDP port 443 the TCP limit would miss', () => {
+      expect(play().vars['caddy_http3']).toBe(false);
     });
 
     test('admits SSH from the bastion only, and each collector from its senders only', () => {
