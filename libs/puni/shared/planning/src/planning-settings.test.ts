@@ -12,6 +12,7 @@ import { DiBag } from 'di-bag';
 import {
   planningModule,
   planSettings,
+  publishRetriesLimit,
   PuniPlanningSettingsRefused,
   type PuniPlanningSettingsRequest,
   PuniPlanningSettingsUnreadable,
@@ -161,6 +162,14 @@ describe('[p30] refused settings', () => {
       refuses({ definition: planSettings, set }, /(?:extra|__proto__).* must be removed/u);
     },
   );
+
+  test('more publish retries than the closing publish task bounds its loop by', () => {
+    const at = (retries: number) => JSON.stringify({ publish: { retries } });
+    expect(
+      resolve({ definition: planSettings, set: at(publishRetriesLimit) }).values.publish,
+    ).toEqual({ retries: publishRetriesLimit });
+    refuses({ definition: planSettings, set: at(publishRetriesLimit + 1) }, /publish\.retries/u);
+  });
 
   test('an unknown key in the file', () => {
     const settings = 'nav/settings/plan/typo.json';

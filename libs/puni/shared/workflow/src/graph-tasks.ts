@@ -18,15 +18,23 @@ import {
   triesOf,
 } from './agent-rounds';
 import type { PuniDescribedSubgraph, PuniTaskPerformer, PuniTaskWbsStep } from './contract';
-import { describeInside, type PuniWorkflowGraph } from './graph-description';
-import { PuniRoundTimedOut } from './failures';
+import {
+  PuniRoundTimedOut,
+  refuseOutsideEngine,
+  PuniWorkflowDefective,
+  PuniWorkflowStateFailed,
+  PuniRoundFailed,
+  PuniRoundCancelled,
+} from './failures';
+import { type PuniTaskVisits, visitsMade, visitsMetadata } from './task-visits';
+import { checkedRoutes, refuseUndeclaredRoute } from './task-routes';
 
 type RefusalCode =
   | { readonly code: 'unreadable' | 'schema' }
   | { readonly code: 'judge'; readonly judged?: string | undefined };
 
 /** The refusal's reason is not kept: it may quote the agent or name a path of the host. */
-export type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
+type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
 
 export interface PuniReplyStamp {
   readonly made: PuniReplyOrigin;
@@ -52,15 +60,24 @@ export const puniChannels = {
     reducer: (current, update) => ({ ...current, ...update }),
     default: () => ({}),
   }),
+  puniVisits: Annotation<Readonly<Record<string, number>>>({
+    reducer: (current, update) => ({ ...current, ...update }),
+    default: () => ({}),
+  }),
 };
 
 export interface PuniGraphChannelsState {
   readonly puniInputs: Readonly<Record<string, string>>;
   readonly puniTurns: Readonly<Record<string, PuniTaskTurn>>;
+  readonly puniVisits?: Readonly<Record<string, number>> | undefined;
 }
 
 export type PuniGraphTaskMetadata =
-  | { readonly kind: 'run'; readonly step?: PuniTaskWbsStep | undefined }
+  | {
+      readonly kind: 'run';
+      readonly step?: PuniTaskWbsStep | undefined;
+      readonly visits?: PuniTaskVisits | undefined;
+    }
   | {
       readonly kind: 'subgraph';
       readonly step?: PuniTaskWbsStep | undefined;
@@ -72,6 +89,8 @@ export type PuniGraphTaskMetadata =
       readonly step?: PuniTaskWbsStep | undefined;
       readonly pin?: PuniTaskPin | undefined;
       readonly profileHint?: string | undefined;
+      readonly visits?: PuniTaskVisits | undefined;
+      readonly thenItself?: true | undefined;
       readonly instructions: string;
       readonly replySchema: Readonly<Record<string, unknown>>;
     };
@@ -92,7 +111,7 @@ export function envOf(config: LangGraphRunnableConfig): PuniServiceCallEnv {
   const configurable: Readonly<Record<string, unknown>> = config.configurable ?? {};
   const env = parseEnv(configurable[envKey]);
   if (env === undefined) {
-    throw new Error(
+    refuseOutsideEngine(
       `the node ran without a puni env in configurable.${envKey}; run it through puni's engine`,
     );
   }
@@ -116,15 +135,24 @@ export function createTask<State extends PuniGraphChannelsState, Update>(
   id: string,
   spec: {
     readonly step?: PuniTaskWbsStep | undefined;
+    readonly visits?: PuniTaskVisits | undefined;
     readonly run: (state: State, env: PuniServiceCallEnv, signal: AbortSignal) => Promise<Update>;
   },
 ): PuniGraphTask<State, Update> {
+  const { visits } = spec;
+  const bound = visitsMetadata(visits);
   return [
     id,
-    (state, config) =>
-      spec.run(state, taskEnvOf(config, id), config.signal ?? new AbortController().signal),
+    async (state, config) => {
+      const made = visitsMade(state, config, id, visits);
+      const signal = config.signal ?? new AbortController().signal;
+      const update = checkedRoutes(id, await spec.run(state, taskEnvOf(config, id), signal), []);
+      return visits === undefined ? update : { ...update, puniVisits: { [id]: made + 1 } };
+    },
     {
-      metadata: { puni: { kind: 'run', ...(spec.step === undefined ? {} : { step: spec.step }) } },
+      metadata: {
+        puni: { kind: 'run', ...(spec.step === undefined ? {} : { step: spec.step }), ...bound },
+      },
     },
   ];
 }
@@ -166,7 +194,10 @@ function replySchemaOf(id: string, schema: PuniReplySchema): PuniJsonSchema {
   try {
     return { ...schema.toJsonSchema({ dialect: null }) };
   } catch (cause) {
-    throw new Error(`the reply schema of the task ${id} has no JSON schema`, { cause });
+    throw new PuniWorkflowDefective({
+      details: { reason: `the reply schema of the task ${id} has no JSON schema` },
+      cause,
+    });
   }
 }
 
@@ -179,6 +210,7 @@ export function createAgentTask<
   id: string,
   spec: PuniAgentTaskPerforming & {
     readonly step?: PuniTaskWbsStep | undefined;
+    readonly visits?: PuniTaskVisits | undefined;
     readonly instructions: string;
     readonly input: (state: State) => unknown;
     readonly reply: {
@@ -202,15 +234,21 @@ export function createAgentTask<
   const pin: PuniTaskPin | undefined = performer === 'person' ? 'handOut' : spec.pin;
   const step = spec.step === undefined ? {} : { step: spec.step };
   const schema = replySchemaOf(id, spec.reply.schema);
+  const { visits } = spec;
+  const bound = visitsMetadata(visits);
+  const thenTargets = typeof spec.then === 'string' ? [spec.then] : spec.then.targets;
   const again = (turn: PuniTaskTurn) =>
     new Command({ goto: id, update: { puniTurns: { [id]: turn } } });
   const blocked = (impediment: PuniRoundImpediment): never => {
     interrupt({ blocked: id, impediment } satisfies PuniGraphBlockage);
-    throw new Error(`the task ${id} was resumed while blocked by ${impediment.kind}`);
+    throw new PuniWorkflowStateFailed({
+      details: { reason: `the task ${id} was resumed while blocked by ${impediment.kind}` },
+    });
   };
   return [
     id,
     async (state, config) => {
+      const finished = visitsMade(state, config, id, visits);
       const turn = state.puniTurns[id] ?? {};
       const input = turn.nextInput === undefined ? spec.input(state) : turn.nextInput.value;
       const context = roundContextOf(config);
@@ -277,13 +315,17 @@ export function createAgentTask<
         const { outcome } = performedRound;
         made = { kind: 'performed', tries: await triesOf(context, executionKey) };
         if (outcome.kind === 'blocked') return blocked(outcome.by);
-        if (outcome.kind === 'failed') throw new Error(outcome.reason);
+        if (outcome.kind === 'failed')
+          throw new PuniRoundFailed({ details: { reason: outcome.reason } });
         if (outcome.kind === 'timedOut') {
           throw new PuniRoundTimedOut({ details: { afterMs: outcome.afterMs } });
         }
-        if (outcome.kind === 'cancelled') throw config.signal?.reason ?? new Error('cancelled');
+        if (outcome.kind === 'cancelled') throw config.signal?.reason ?? new PuniRoundCancelled();
         if (outcome.kind === 'unsupported') {
-          if (pin === 'perform') throw new Error(`the agent cannot do the task: ${outcome.reason}`);
+          if (pin === 'perform')
+            throw new PuniRoundFailed({
+              details: { reason: `the agent cannot do the task: ${outcome.reason}` },
+            });
           return again({ ...turn, conversation, handOutNow: true });
         }
         reply = outcome.kind === 'replied' ? outcome.reply : undefined;
@@ -301,9 +343,11 @@ export function createAgentTask<
         const refusals = performed ? (turn.refusals ?? 0) + 1 : 0;
         if (performed && refusals >= limit) {
           if (pin === 'perform') {
-            throw new Error(
-              `the agent's reply was refused ${String(refusals)} times in a row: ${reason}`,
-            );
+            throw new PuniRoundFailed({
+              details: {
+                reason: `the agent's reply was refused ${String(refusals)} times in a row: ${reason}`,
+              },
+            });
           }
           return again({
             refusal: reason,
@@ -345,7 +389,15 @@ export function createAgentTask<
       }
       const goto =
         typeof spec.then === 'string' ? spec.then : spec.then.route(verdict.update, state);
-      return new Command({ goto, update: { ...verdict.update, puniTurns: { [id]: {} } } });
+      refuseUndeclaredRoute(id, goto, thenTargets);
+      return new Command({
+        goto,
+        update: {
+          ...verdict.update,
+          puniTurns: { [id]: {} },
+          ...(visits === undefined ? {} : { puniVisits: { [id]: finished + 1 } }),
+        },
+      });
     },
     {
       metadata: {
@@ -355,46 +407,13 @@ export function createAgentTask<
           ...step,
           ...(pin === undefined ? {} : { pin }),
           ...(spec.profileHint === undefined ? {} : { profileHint: spec.profileHint }),
+          ...bound,
+          ...(thenTargets.includes(id) ? { thenItself: true } : {}),
           instructions: spec.instructions,
           replySchema: schema,
         },
       },
-      ends: [id, ...(typeof spec.then === 'string' ? [spec.then] : spec.then.targets)],
-    },
-  ];
-}
-
-/** Runs the subgraph inside a node rather than adding it as one, so the parent's appending channels are never appended twice. `input` must be pure. */
-export function createSubgraphTask<
-  State extends PuniGraphChannelsState,
-  Update,
-  ChildInput,
-  ChildState,
->(
-  id: string,
-  spec: {
-    readonly step?: PuniTaskWbsStep | undefined;
-    readonly graph: Omit<PuniWorkflowGraph, 'compile'> & {
-      compile(): {
-        invoke(input: ChildInput, config: LangGraphRunnableConfig): Promise<ChildState>;
-      };
-    };
-    readonly input: (state: State) => ChildInput;
-    readonly output: (child: ChildState, state: State) => Update;
-  },
-): PuniGraphTask<State, Update> {
-  const compiled = spec.graph.compile();
-  return [
-    id,
-    async (state, config) => spec.output(await compiled.invoke(spec.input(state), config), state),
-    {
-      metadata: {
-        puni: {
-          kind: 'subgraph',
-          ...(spec.step === undefined ? {} : { step: spec.step }),
-          inside: describeInside(spec.graph),
-        },
-      },
+      ends: [id, ...thenTargets],
     },
   ];
 }

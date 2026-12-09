@@ -788,6 +788,11 @@ describe('[p20] records from rules version 7', () => {
       { 'prev-status': '020-confirmed' },
       'prev-status is the status it has now',
     ],
+    [
+      'a status no move reaches from the one before',
+      { 'prev-status': '040-completed' },
+      'moved from 040-completed to 020-confirmed, which no record may; from 040-completed it moves to 030-in-progress',
+    ],
     ['a day as its time', { 'created-at': '2031-04-07' }, 'created-at is 2031-04-07'],
     [
       'a time that is none',

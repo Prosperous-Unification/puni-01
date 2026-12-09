@@ -49,7 +49,9 @@ async function tokenFor(resource: string, apiKey: string, request: string): Prom
   } catch (cause) {
     throw new PuniWbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
   }
-  const body: unknown = await response.json().catch(() => undefined);
+  const body: unknown = await response
+    .json()
+    .catch((cause: unknown) => ({ error: `its body is no JSON: ${describeCause(cause)}` }));
   const token = isObject(body) ? body['access_token'] : undefined;
   if (response.status !== 200 || typeof token !== 'string') {
     const error = isObject(body) ? body['error'] : undefined;

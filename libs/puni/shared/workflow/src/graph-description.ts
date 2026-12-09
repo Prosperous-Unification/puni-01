@@ -7,11 +7,15 @@ import type {
   PuniDescribedTask,
   PuniWorkflowDescription,
 } from './contract';
+import { judgeGraphShape } from './graph-shape';
 import type { PuniGraphTaskMetadata } from './graph-tasks';
 import { isStepCode } from './definition';
+import { isTaskVisits } from './task-visits';
 import { sortedJoins, sortedRoutes } from './graph-routes';
 import { sha256 } from './sha256';
 import { isObject, readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
+import { PuniWorkflowDefective } from './failures';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, member: unknown) =>
@@ -95,7 +99,9 @@ function taskMetadataOf(value: unknown): PuniGraphTaskMetadata | undefined {
     isObject(step) && typeof step['code'] === 'string' && typeof step['title'] === 'string'
       ? { step: { code: step['code'], title: step['title'] } }
       : {};
-  if (puni['kind'] === 'run') return { kind: 'run', ...stepPart };
+  const visits = puni['visits'];
+  const visitsPart = isTaskVisits(visits) ? { visits } : {};
+  if (puni['kind'] === 'run') return { kind: 'run', ...stepPart, ...visitsPart };
   if (puni['kind'] === 'subgraph' && isInside(puni['inside']))
     return { kind: 'subgraph', ...stepPart, inside: puni['inside'] };
   if (
@@ -110,6 +116,8 @@ function taskMetadataOf(value: unknown): PuniGraphTaskMetadata | undefined {
       ...stepPart,
       ...(puni['pin'] === 'handOut' || puni['pin'] === 'perform' ? { pin: puni['pin'] } : {}),
       ...(typeof puni['profileHint'] === 'string' ? { profileHint: puni['profileHint'] } : {}),
+      ...visitsPart,
+      ...(puni['thenItself'] === true ? { thenItself: true } : {}),
       instructions: puni['instructions'],
       replySchema: puni['replySchema'],
     };
@@ -124,7 +132,7 @@ interface ReadGraph {
 }
 
 /** Refuses a static edge or branch out of a handed-out task, which LangGraph would follow on each of its rounds. */
-export function readGraph(
+function readGraph(
   graph: Omit<PuniWorkflowGraph, 'compile'>,
 ): ReadGraph | { readonly problem: string } {
   const tasks = new Map<string, PuniGraphTaskMetadata>();
@@ -198,7 +206,9 @@ export function readGraph(
       };
     }
   }
-  return { tasks, routes: sortedRoutes(routes), joins: sortedJoins(graph.waitingEdges) };
+  const read = { tasks, routes: sortedRoutes(routes), joins: sortedJoins(graph.waitingEdges) };
+  const unsound = judgeGraphShape(read);
+  return unsound === undefined ? read : { problem: unsound.message };
 }
 
 function orderTasks(read: ReadGraph): string[] {
@@ -294,7 +304,8 @@ function describeTasks(read: ReadGraph): PuniDescribedTask[] {
         ? []
         : [{ id, kind: 'subgraph', needs, ...step, inside: metadata.inside }];
     }
-    if (metadata.kind === 'run') return [{ id, kind: metadata.kind, needs, ...step }];
+    const visits = metadata.visits === undefined ? {} : { visits: metadata.visits };
+    if (metadata.kind === 'run') return [{ id, kind: metadata.kind, needs, ...step, ...visits }];
     return [
       {
         id,
@@ -302,6 +313,7 @@ function describeTasks(read: ReadGraph): PuniDescribedTask[] {
         performer: metadata.performer,
         needs,
         ...step,
+        ...visits,
         instructionsSha256: sha256(metadata.instructions),
         replySchema: metadata.replySchema,
         ...(metadata.pin === undefined ? {} : { pin: metadata.pin }),
@@ -361,7 +373,11 @@ const refusingSdk: unknown = new Proxy(
   {},
   {
     get(_target, member) {
-      throw new Error(`the workflow used the SDK (${String(member)}) while its graph was built`);
+      throw new PuniWorkflowDefective({
+        details: {
+          reason: `the workflow used the SDK (${String(member)}) while its graph was built`,
+        },
+      });
     },
   },
 );
@@ -378,7 +394,10 @@ export function readGraphWorkflow(
     ...heading.heading,
     build: (sdk) => {
       const graph: unknown = Reflect.apply(build, value, [sdk]);
-      if (!isWorkflowGraph(graph)) throw new Error(`workflow ${name} built no StateGraph`);
+      if (!isWorkflowGraph(graph))
+        throw new PuniWorkflowDefective({
+          details: { reason: `workflow ${name} built no StateGraph` },
+        });
       return graph;
     },
   };
@@ -387,7 +406,7 @@ export function readGraphWorkflow(
     return 'problem' in read ? read : { workflow };
   } catch (cause) {
     return {
-      problem: `workflow ${name} cannot be built: ${cause instanceof Error ? cause.message : String(cause)}`,
+      problem: `workflow ${name} cannot be built: ${describeCause(cause)}`,
     };
   }
 }

@@ -36,7 +36,7 @@ describe('[p20] createMemoryHost', () => {
     ).services.git();
     expect(git.listStagedFiles('/r')).toEqual({ files: ['a.md'] });
     expect(git.readStagedText('/r', 'a.md')).toEqual({ text: 'a' });
-    expect(git.readStagedText('/r', 'b.md')).toEqual({ failure: 'b.md is not staged' });
+    expect(git.readStagedText('/r', 'b.md')).toEqual({ failure: 'b.md is not in the index of /r' });
   });
 
   test('git fails when told to, and an unknown process is unstarted', () => {

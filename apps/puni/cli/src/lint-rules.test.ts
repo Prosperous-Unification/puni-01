@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { ESLint } from 'eslint';
+import { lintRuleBacking } from '@puni-monorepo/burokrat-check';
 import tseslint from 'typescript-eslint';
 
 const root = new URL('../../../../', import.meta.url).pathname;
@@ -181,6 +182,240 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     'no-restricted-syntax',
   ],
   [
+    'a feature setting a timeout',
+    `${check}/x.feature.ts`,
+    'setTimeout(() => undefined, 1);',
+    'no-restricted-globals',
+  ],
+  [
+    'domain setting an interval',
+    `${check}/x.ts`,
+    'setInterval(() => undefined, 1);',
+    'no-restricted-globals',
+  ],
+  [
+    'a rule reaching a timer through globalThis',
+    `${check}/x.rule.ts`,
+    'globalThis.setTimeout(() => undefined, 1);',
+    'no-restricted-properties',
+  ],
+  [
+    'a resource drawing a random UUID',
+    `${check}/x.resource.ts`,
+    'export const a = crypto.randomUUID();',
+    'no-restricted-properties',
+  ],
+  [
+    'domain drawing Math.random',
+    `${check}/x.ts`,
+    'export const a = Math.random();',
+    'no-restricted-properties',
+  ],
+  [
+    'wiring reaching crypto through globalThis',
+    `${check}/group.ts`,
+    'export const a = globalThis.crypto;',
+    'no-restricted-properties',
+  ],
+  [
+    'a catch clause that returns undefined for its error',
+    `${check}/x.ts`,
+    'export function f(g: () => number): number | undefined {\n  try {\n    return g();\n  } catch {\n    return undefined;\n  }\n}',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a catch clause that names its error but returns an empty list unread',
+    `${check}/x.ts`,
+    'export function f(g: () => number[]): number[] {\n  try {\n    return g();\n  } catch (cause) {\n    return [];\n  }\n}',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a .catch handler that returns undefined',
+    `${check}/x.ts`,
+    'export const a = Promise.reject(new Error()).catch(() => undefined);',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a .catch handler with an empty body',
+    'apps/puni/cli/src/x.ts',
+    'export const a = Promise.resolve(1).catch(() => {});',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a .then rejection handler that returns false',
+    `${check}/x.repository.ts`,
+    'export const a = Promise.resolve(true).then((ok) => ok, () => false);',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a bare Error in a library file',
+    `${check}/x.ts`,
+    "throw new Error('x');",
+    'puni/named-failure',
+  ],
+  [
+    'a bare TypeError in a repository',
+    'libs/puni/shared/adapters/src/x.repository.ts',
+    "throw new TypeError('x');",
+    'puni/named-failure',
+  ],
+  [
+    'an Error called without new in the app',
+    'apps/puni/cli/src/x.ts',
+    "throw Error('x');",
+    'puni/named-failure',
+  ],
+  [
+    'an AggregateError in a library file',
+    `${check}/x.feature.ts`,
+    "throw new AggregateError([], 'x');",
+    'puni/named-failure',
+  ],
+  [
+    'a bare Error reached through globalThis',
+    `${check}/x.ts`,
+    "throw new globalThis.Error('x');",
+    'puni/named-failure',
+  ],
+  [
+    'an empty catch clause with a comment',
+    `${check}/x.ts`,
+    'declare function g(): void;\ntry {\n  g();\n} catch {\n  // nothing to do\n}',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a catch clause that sets a default instead of returning one',
+    `${check}/x.ts`,
+    'declare function g(): number;\nlet a: number | undefined;\ntry {\n  a = g();\n} catch {\n  a = undefined;\n}\nexport const b = a;',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a catch clause that returns a default through as',
+    `${check}/x.ts`,
+    'export function f(g: () => number): unknown {\n  try {\n    return g();\n  } catch {\n    return undefined as unknown;\n  }\n}',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a .catch handler named by a function of the file that reads nothing',
+    `${check}/x.ts`,
+    'const noop = (): undefined => undefined;\nexport const a = Promise.resolve(1).catch(noop);',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a .catch handler that calls something else',
+    `${check}/x.ts`,
+    'declare function noop(): void;\nexport const a = Promise.resolve(1).catch(() => {\n  noop();\n});',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a catch handler reached by a computed name',
+    `${check}/x.ts`,
+    "export const a = Promise.resolve(1)['catch'](() => 2);",
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a class of a library that extends Error',
+    `${check}/x.ts`,
+    '/** Thrown. */\nexport class PuniA extends Error {}',
+    'puni/named-failure',
+  ],
+  [
+    'a class of a test that extends Error',
+    `${check}/x.test.ts`,
+    'export class A extends Error {}',
+    'puni/named-failure',
+  ],
+  [
+    'a bare Error in a failures.ts',
+    `${check}/failures.ts`,
+    "/** Kept by its message alone. */\nexport const a = new Error('x');",
+    'puni/named-failure',
+  ],
+  [
+    "globalThis['Error'] constructed",
+    `${check}/x.ts`,
+    "throw new globalThis['Error']('x');",
+    'puni/named-failure',
+  ],
+  [
+    'a DOMException constructed',
+    `${check}/x.ts`,
+    "throw new DOMException('x');",
+    'puni/named-failure',
+  ],
+  [
+    'Reflect.construct of Error',
+    `${check}/x.ts`,
+    "throw Reflect.construct(Error, ['x']);",
+    'puni/named-failure',
+  ],
+  [
+    'an abort whose reason is text',
+    `${check}/x.ts`,
+    "new AbortController().abort('stopped');",
+    'puni/named-failure',
+  ],
+  [
+    'domain making a timeout signal',
+    `${check}/x.ts`,
+    'export const a = AbortSignal.timeout(1);',
+    'no-restricted-properties',
+  ],
+  [
+    'a caught value tested against Error',
+    `${check}/x.ts`,
+    'declare function g(): void;\ntry {\n  g();\n} catch (cause) {\n  if (!(cause instanceof Error)) throw cause;\n}',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value tested against SyntaxError through an alias',
+    `${check}/x.ts`,
+    'declare function g(): void;\ntry {\n  g();\n} catch (cause) {\n  const kept = cause;\n  if (!(kept instanceof SyntaxError)) throw kept;\n}',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value made text with String',
+    `${check}/x.ts`,
+    'export const a = Promise.reject(new Error()).catch((cause: unknown) => String(cause));',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value in a template literal',
+    'apps/puni/cli/src/x.ts',
+    'declare function g(): void;\ndeclare function log(text: string): void;\ntry {\n  g();\n} catch (cause) {\n  log(`failed: ${cause}`);\n  throw cause;\n}',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value made JSON by hand',
+    `${check}/x.ts`,
+    'declare function g(): void;\ndeclare function log(text: string): void;\ntry {\n  g();\n} catch (cause) {\n  log(JSON.stringify(cause));\n  throw cause;\n}',
+    'puni/caught-through-failures',
+  ],
+  [
+    'a caught value joined to a string',
+    `${check}/x.ts`,
+    "declare function g(): void;\ndeclare function log(text: string): void;\ntry {\n  g();\n} catch (cause) {\n  log('failed: ' + cause);\n  throw cause;\n}",
+    'puni/caught-through-failures',
+  ],
+  [
+    'application-exception imported outside a failures.ts',
+    `${check}/x.ts`,
+    "import { defineException } from 'application-exception';\n\n/** Defined here. */\nexport const a = defineException;",
+    'puni/failure-library-imports',
+  ],
+  [
+    'caught-object-report-json imported in a failures.ts',
+    `${check}/failures.ts`,
+    "import { makeCaughtObjectReport } from 'caught-object-report-json';\n\n/** Read here. */\nexport const a = makeCaughtObjectReport;",
+    'puni/failure-library-imports',
+  ],
+  [
+    'caught-object-report-json imported in a test',
+    `${check}/x.test.ts`,
+    "import { makeCaughtObjectReport } from 'caught-object-report-json';\n\nexport const a = makeCaughtObjectReport;",
+    'puni/failure-library-imports',
+  ],
+  [
     'a bare boolean among other arguments',
     `${check}/x.ts`,
     'declare function f(a: number, b: boolean): void;\nf(1, true);',
@@ -247,6 +482,63 @@ const allowed: readonly (readonly [string, string, string])[] = [
     "declare function withDefault(a: number, b: boolean): void;\ndeclare const ts: { createSourceFile(a: string, b: boolean): void };\nwithDefault(1, false);\nts.createSourceFile('x', false);",
   ],
   ['a bare boolean among arguments in a test', `${check}/x.test.ts`, 'expect(1).toBe(1, true);'],
+  [
+    'a repository setting a timeout and drawing a random UUID',
+    'libs/puni/shared/adapters/src/x.repository.ts',
+    'setTimeout(() => undefined, 1);\n/** Unique per call. */\nexport const a = crypto.randomUUID();',
+  ],
+  ['a test setting a timeout', `${check}/x.test.ts`, 'setTimeout(() => undefined, 1);'],
+  [
+    'a catch clause that narrows on its error before returning undefined',
+    `${check}/x.ts`,
+    'declare function isSyntaxError(cause: unknown): boolean;\nexport function f(g: () => number): number | undefined {\n  try {\n    return g();\n  } catch (cause) {\n    if (isSyntaxError(cause)) return undefined;\n    throw cause;\n  }\n}',
+  ],
+  [
+    'a catch clause that describes its error in what it returns',
+    `${check}/x.ts`,
+    'declare function describe(cause: unknown): string;\nexport function f(g: () => number): number | string {\n  try {\n    return g();\n  } catch (cause) {\n    return describe(cause);\n  }\n}',
+  ],
+  [
+    'a .catch handler that keeps its error',
+    `${check}/x.ts`,
+    'declare const kept: unknown[];\nexport const a = Promise.resolve(1).catch((cause: unknown) => {\n  kept.push(cause);\n});',
+  ],
+  [
+    'a test swallowing an error',
+    `${check}/x.test.ts`,
+    'void Promise.resolve(1).catch(() => undefined);',
+  ],
+  [
+    'a bare Error in the failures library',
+    'libs/puni/shared/failures/src/x.ts',
+    "/** Kept by its message alone. */\nexport const a = new Error('x');",
+  ],
+  ['a bare Error in a test', `${check}/x.test.ts`, "throw new Error('x');"],
+  [
+    'a caught value passed on, rethrown, or told apart from a named failure',
+    `${check}/x.ts`,
+    'declare function g(): void;\ndeclare class PuniA {\n  readonly kind: number;\n}\ndeclare function keep(cause: unknown): void;\ntry {\n  g();\n} catch (cause) {\n  if (cause instanceof PuniA) keep(cause);\n  throw cause;\n}',
+  ],
+  [
+    'application-exception imported in a failures.ts',
+    `${check}/failures.ts`,
+    "import { defineException } from 'application-exception';\n\n/** Defined here. */\nexport const PuniA = defineException({ tag: 'a', message: 'a' });",
+  ],
+  [
+    'caught-object-report-json imported in the failures library',
+    'libs/puni/shared/failures/src/x.ts',
+    "import { makeCaughtObjectReport } from 'caught-object-report-json';\n\n/** Read here. */\nexport const a = makeCaughtObjectReport;",
+  ],
+  [
+    'a class of the failures library that extends Error',
+    'libs/puni/shared/failures/src/x.ts',
+    '/** Thrown. */\nexport class PuniA extends Error {}',
+  ],
+  [
+    'a class of its own named Error',
+    `${check}/x.ts`,
+    "class Error {\n  constructor(readonly text: string) {}\n}\n/** Not the global one. */\nexport const a = new Error('x');",
+  ],
 ];
 
 describe('[p20] the repository lint rules', () => {
@@ -297,6 +589,88 @@ describe('[p20] the type-checked lint rules', () => {
 
   test('an unchecked type assertion in a test is allowed', async () => {
     expect(await lintTyped(`${check}/probe-x.test.ts`, assertion)).toEqual([]);
+  });
+
+  const switchOver = (cases: string) =>
+    `/** Two kinds. */\nexport type PuniKind = 'a' | 'b';\n/** One kind each. */\nexport function f(kind: PuniKind): number {\n  switch (kind) {\n${cases}\n  }\n}`;
+
+  test('a switch over a union that leaves a member to its default is refused', async () => {
+    expect(
+      await lintTyped(
+        `${check}/probe-x.ts`,
+        switchOver("    case 'a':\n      return 1;\n    default:\n      return 2;"),
+      ),
+    ).toEqual(['@typescript-eslint/switch-exhaustiveness-check']);
+  });
+
+  test('a switch over a union that names every member is allowed', async () => {
+    expect(
+      await lintTyped(
+        `${check}/probe-x.ts`,
+        switchOver("    case 'a':\n      return 1;\n    case 'b':\n      return 2;"),
+      ),
+    ).toEqual([]);
+  });
+
+  const probe = `${check}/probe-x.ts`;
+
+  test('throwing what is not an Error is refused', async () => {
+    expect(await lintTyped(probe, "export function f(): never {\n  throw 'x';\n}")).toContain(
+      '@typescript-eslint/only-throw-error',
+    );
+  });
+
+  test.each([
+    [
+      'a catch clause that throws through a function that never returns',
+      'declare function refuse(): never;\nexport function f(g: () => number): number {\n  try {\n    return g();\n  } catch {\n    return refuse();\n  }\n}',
+    ],
+  ])('%s is allowed', async (_name, source) => {
+    expect(await lintTyped(probe, source)).toEqual([]);
+  });
+
+  test.each([
+    [
+      'an alias of Error constructed',
+      "const F = Error;\nexport const a = new F('x');",
+      'puni/named-failure',
+    ],
+    [
+      'Error taken from globalThis by destructuring',
+      "const { Error: E } = globalThis;\nexport const a = new E('x');",
+      'puni/named-failure',
+    ],
+    [
+      'a class extending an alias of Error',
+      'const F = Error;\n/** Thrown. */\nexport class PuniA extends F {}',
+      'puni/named-failure',
+    ],
+    [
+      'a timer reached through an alias of globalThis',
+      'const g = globalThis;\ng.setTimeout(() => undefined, 1);',
+      'puni/host-through-ports',
+    ],
+    [
+      'a random UUID drawn through an alias of crypto',
+      'const c = crypto;\nexport const a = c.randomUUID();',
+      'puni/host-through-ports',
+    ],
+    [
+      'a .catch handler whose type takes no argument',
+      'declare const noop: () => void;\nexport const a = Promise.resolve(1).catch(noop);',
+      'puni/no-swallowed-failure',
+    ],
+  ])('%s is refused', async (_name, source, rule) => {
+    expect(await lintTyped(probe, source)).toContain(rule);
+  });
+});
+
+describe('[p20] the lint rules that back a principle', () => {
+  test.each(Object.keys(lintRuleBacking))('%s judges library code', async (rule) => {
+    const config = (await typedEslint.calculateConfigForFile(join(root, `${check}/x.ts`))) as {
+      rules?: Record<string, unknown>;
+    };
+    expect([rule, [config.rules?.[rule]].flat()[0]]).toEqual([rule, 2]);
   });
 });
 

@@ -1,6 +1,6 @@
 export type PuniPathKind = 'file' | 'directory' | 'symlink' | 'other' | 'absent';
 
-export type PuniLinkHandling = 'follow' | 'no-follow';
+type PuniLinkHandling = 'follow' | 'no-follow';
 
 export interface PuniDirectoryEntry {
   readonly name: string;

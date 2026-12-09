@@ -40,3 +40,14 @@ export function refuseCall(reason: string, cause?: unknown, repair?: 'record-val
 export function defectCall(reason: string, cause?: unknown): never {
   throw new PuniServiceCallDefective({ details: { reason }, cause });
 }
+
+export const PuniCallCloseFailed = defineException({
+  tag: 'puni/shared-service/CallCloseFailed',
+  message: 'a service failed, then its call did not close',
+});
+
+export const PuniSecretLeasesUnreleased = defineException({
+  tag: 'puni/shared-service/SecretLeasesUnreleased',
+  message: ({ unreleased, held }: { unreleased: number; held: number }) =>
+    `${String(unreleased)} of ${String(held)} secret leases were not released; they are kept for the next release`,
+});

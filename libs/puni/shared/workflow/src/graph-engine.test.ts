@@ -9,19 +9,15 @@ import type { PuniProfileName } from '@puni-monorepo/shared-ports';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createPerformingHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import {
-  createAgentTask,
-  puniChannels,
-  type PuniReplyVerdict,
-  createTask,
-  createSubgraphTask,
-} from './graph-tasks';
+import { createAgentTask, puniChannels, type PuniReplyVerdict, createTask } from './graph-tasks';
+import { createSubgraphTask } from './graph-subgraph-task';
 import { blockTask, PuniWorkflowRefused } from './failures';
 
 const directories: string[] = [];
@@ -125,6 +121,7 @@ function open() {
     runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1, 0, 0, tick++)) },
     timers: createManualTimers().timers,
+    ids: createCountingIds(),
     ...createPerformingHost(),
   });
   const as = (id: string) => testEnv(root, { actor: { kind: 'person', id } });
@@ -444,6 +441,42 @@ describe('the LangGraph engine', () => {
     expect(done).toMatchObject({ status: 'done', outputs: { log: ['clean'] } });
   });
 
+  test('[p10] a task whose visits are spent blocks the run, and each next step lets it finish as many more', async () => {
+    const { engine, env, sdk } = open();
+    const spinning: PuniGraphWorkflow<Sdk> = {
+      name: 'spinning',
+      description: 'A loop that ends after five turns.',
+      inputs: {},
+      build: () =>
+        new StateGraph(State)
+          .addNode(
+            ...createTask<Shape, Update>('spin', {
+              visits: 2,
+              run: () => Promise.resolve({ log: ['spin'] }),
+            }),
+          )
+          .addEdge(START, 'spin')
+          .addConditionalEdges('spin', ({ log }) => (log.length < 5 ? 'spin' : END), ['spin', END]),
+    };
+
+    const first = await engine.start(spinning, sdk, { inputs: {}, env, state: 'run.sqlite' });
+    const second = await engine.next(spinning, sdk, env, 'run.sqlite');
+    const done = await engine.next(spinning, sdk, env, 'run.sqlite');
+
+    expect(first).toMatchObject({
+      status: 'blocked',
+      task: 'spin',
+      reason:
+        'the task spin was finished 2 times, the most its visits allow until the next step, which lets it finish 2 more',
+    });
+    expect(second).toMatchObject({
+      status: 'blocked',
+      reason:
+        'the task spin was finished 4 times, the most its visits allow until the next step, which lets it finish 2 more',
+    });
+    expect(done).toMatchObject({ status: 'done', outputs: { log: Array(5).fill('spin') } });
+  });
+
   test('[p20] keeps the run identity, subject and starter, and syncs its steps to the WBS once', async () => {
     const { engine, env, sdk } = open();
     const subject = { projectId: 'p', projectRevision: 1, workPackageId: 'wp', workItemId: 'wi' };
@@ -719,6 +752,7 @@ describe('[p20] the LangGraph engine refuses', () => {
       runStores: createHostRunStores(),
       clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
       timers: createManualTimers().timers,
+      ids: createCountingIds(),
       ...createPerformingHost({
         configuration: { profiles: { profiles: {}, hints: { deep: 'gone' } } },
       }),

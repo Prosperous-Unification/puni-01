@@ -3,7 +3,7 @@ import { openPoints, type PuniWorkflowPoint, withStatuses } from '@puni-monorepo
 import { planRunDraftDigest, type PuniPlanRunState, valuesOf } from './plan-run';
 
 /** The review limits of a run whose settings leave them out: see `review` in the plan settings. */
-export const planReviewLimits = {
+const planReviewLimits = {
   lowImpactPointsAfter: 3,
   lowImpactBelow: riskyFrom,
   maxReviews: 8,
@@ -57,7 +57,7 @@ export function droppedPoints(
 }
 
 /** Every point still open is deferred to the owner, in `round`, as the last review allowed is reached. */
-export function deferredAtLimit(
+function deferredAtLimit(
   points: readonly PuniWorkflowPoint[],
   draft: string,
   maxReviews: number,

@@ -285,8 +285,8 @@ describe('[p10] checkoutFiles over a memory file system', () => {
 describe('[p10] the staged view of a checkout', () => {
   test('lists and reads what the index holds, and writes nothing', () => {
     const { container } = openHost(
-      { '/r/a.md': 'working tree', '/r/b.md': 'unstaged' },
-      { staged: { '/r/a.md': 'index' } },
+      { '/r/a.md': 'working tree', '/r/b.md': 'untracked' },
+      { staged: { '/r/a.md': 'index' }, untracked: ['/r/b.md'] },
     );
     const staged = container.resolve('checkoutFiles').openStaged('/r');
     expect(staged.listVisible(repositoryScope)).toEqual(['a.md']);

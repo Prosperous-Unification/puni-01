@@ -103,7 +103,7 @@ const outcomes: readonly PuniAttemptOutcome[] = [
   'cancelled',
 ];
 
-export function readAttempt(value: unknown): PuniTaskAttempt | undefined {
+function readAttempt(value: unknown): PuniTaskAttempt | undefined {
   if (!isRecord(value)) return undefined;
   const { number, startedAt, endedAt, outcome, reason } = value;
   const actor = readActor(value['actor']);

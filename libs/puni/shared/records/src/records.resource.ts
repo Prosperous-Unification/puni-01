@@ -21,6 +21,7 @@ import type {
 import {
   PuniBodyFileMissing,
   PuniRecordStatusRefused,
+  PuniRecordStatusMoveRefused,
   PuniRecordBodyRefused,
   PuniRecordExists,
   PuniRecordTitleUnsluggable,
@@ -43,7 +44,9 @@ import {
   firstStatuses,
   hasStatus,
   isRecordStatus,
+  isStatusMove,
   recordStatuses,
+  statusMovesFrom,
   supersedesListRulesVersion,
 } from './records-schema';
 import { formatInstant, isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
@@ -376,6 +379,11 @@ export function createRecordsCatalog({
       if (previous === status) return refuse(`is ${status} already`);
       const lies = recordPlaceOf(record.path)?.status;
       if (lies !== previous) return refuse(`says it is ${previous} and lies elsewhere`);
+      if (!isStatusMove(previous, status)) {
+        throw new PuniRecordStatusMoveRefused({
+          details: { path: named, from: previous, to: status, allowed: statusMovesFrom(previous) },
+        });
+      }
       const at = formatInstant(clock.now());
       const changed = changeFields(text, {
         status,

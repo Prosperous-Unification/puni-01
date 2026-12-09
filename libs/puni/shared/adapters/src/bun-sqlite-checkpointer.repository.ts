@@ -12,6 +12,11 @@ import {
   WRITES_IDX_MAP,
   writesSortKey,
 } from '@langchain/langgraph-checkpoint';
+import {
+  PuniCheckpointUnreadable,
+  PuniRunLeaseLost,
+  PuniCheckpointRequestIncomplete,
+} from './failures';
 
 interface CheckpointRow {
   readonly thread_id: string;
@@ -74,14 +79,19 @@ function isMetadata(value: unknown): value is CheckpointMetadata {
 /** Sorted here, not in SQL, so the order never depends on a collation. */
 function sortedWrites(json: string): WriteColumn[] {
   const parsed: unknown = JSON.parse(json);
-  if (!Array.isArray(parsed)) throw new Error('the pending writes of a checkpoint are not a list');
+  if (!Array.isArray(parsed))
+    throw new PuniCheckpointUnreadable({
+      details: { reason: 'the pending writes of a checkpoint are not a list' },
+    });
   const columns = parsed.map((entry: unknown): WriteColumn => {
     if (
       !isObject(entry) ||
       typeof entry['task_id'] !== 'string' ||
       typeof entry['channel'] !== 'string'
     ) {
-      throw new Error('a pending write of a checkpoint names no task or channel');
+      throw new PuniCheckpointUnreadable({
+        details: { reason: 'a pending write of a checkpoint names no task or channel' },
+      });
     }
     const text = (key: string) => (typeof entry[key] === 'string' ? entry[key] : null);
     return {
@@ -163,9 +173,7 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
             )
             .get(threadId);
           if (row?.lease_holder !== this.#holder) {
-            throw new Error(
-              `the step ${this.#holder} no longer holds the lease of the run ${threadId}`,
-            );
+            throw new PuniRunLeaseLost({ details: { holder: this.#holder, runId: threadId } });
           }
         }
         write();
@@ -186,18 +194,26 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
     );
     const checkpoint: unknown = await this.serde.loadsTyped(row.type ?? 'json', row.checkpoint);
     if (!isCheckpoint(checkpoint)) {
-      throw new Error(
-        `the checkpoint ${row.checkpoint_id} of thread ${row.thread_id} is not a checkpoint`,
-      );
+      throw new PuniCheckpointUnreadable({
+        details: {
+          reason: `the checkpoint ${row.checkpoint_id} of thread ${row.thread_id} is not a checkpoint`,
+        },
+      });
     }
     if (checkpoint.v < 4) {
-      throw new Error(
-        `the checkpoint ${row.checkpoint_id} of thread ${row.thread_id} is version ${String(checkpoint.v)}, older than 4, which this checkpointer does not read`,
-      );
+      throw new PuniCheckpointUnreadable({
+        details: {
+          reason: `the checkpoint ${row.checkpoint_id} of thread ${row.thread_id} is version ${String(checkpoint.v)}, older than 4, which this checkpointer does not read`,
+        },
+      });
     }
     const metadata: unknown = await this.serde.loadsTyped(row.type ?? 'json', row.metadata);
     if (!isMetadata(metadata)) {
-      throw new Error(`the metadata of checkpoint ${row.checkpoint_id} is not checkpoint metadata`);
+      throw new PuniCheckpointUnreadable({
+        details: {
+          reason: `the metadata of checkpoint ${row.checkpoint_id} is not checkpoint metadata`,
+        },
+      });
     }
     return {
       config,
@@ -228,7 +244,10 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
       checkpoint_ns?: string;
       checkpoint_id?: string;
     };
-    if (threadId === undefined) throw new Error('a checkpoint read needs configurable.thread_id');
+    if (threadId === undefined)
+      throw new PuniCheckpointRequestIncomplete({
+        details: { reason: 'a checkpoint read needs configurable.thread_id' },
+      });
     const row =
       checkpointId === undefined
         ? this.#latest.get(threadId, namespace)
@@ -295,7 +314,9 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
       checkpoint_id?: string;
     };
     if (configurable.thread_id === undefined) {
-      throw new Error('a checkpoint write needs configurable.thread_id');
+      throw new PuniCheckpointRequestIncomplete({
+        details: { reason: 'a checkpoint write needs configurable.thread_id' },
+      });
     }
     const namespace = configurable.checkpoint_ns ?? '';
     const [[checkpointType, checkpointBytes], [metadataType, metadataBytes]] = await Promise.all([
@@ -303,7 +324,9 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
       this.serde.dumpsTyped(metadata),
     ]);
     if (checkpointType !== metadataType) {
-      throw new Error('the checkpoint and its metadata serialized to different types');
+      throw new PuniCheckpointUnreadable({
+        details: { reason: 'the checkpoint and its metadata serialized to different types' },
+      });
     }
     const threadId = configurable.thread_id;
     this.#fenced(threadId, () =>
@@ -338,7 +361,9 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
       checkpoint_id?: string;
     };
     if (configurable.thread_id === undefined || configurable.checkpoint_id === undefined) {
-      throw new Error('pending writes need configurable.thread_id and checkpoint_id');
+      throw new PuniCheckpointRequestIncomplete({
+        details: { reason: 'pending writes need configurable.thread_id and checkpoint_id' },
+      });
     }
     const { thread_id: threadId, checkpoint_id: checkpointId } = configurable;
     const conflict = writes.every(([channel]) => channel in WRITES_IDX_MAP)

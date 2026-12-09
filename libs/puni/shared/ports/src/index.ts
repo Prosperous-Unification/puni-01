@@ -1,6 +1,7 @@
 export type { PuniClock } from './clock.port';
 export type { PuniTraceSender } from './trace-sender.port';
-export type { PuniRepeatingCall, PuniTimers } from './timers.port';
+export type { PuniScheduledCall, PuniTimers } from './timers.port';
+export type { PuniIds } from './ids.port';
 export type { PuniAmbientEnvironment, PuniHostConfiguration } from './host-configuration.port';
 export type {
   PuniOpenedPullRequest,
@@ -17,21 +18,17 @@ export type { PuniDirectoryEntry, PuniFileSystem, PuniPathKind } from './file-sy
 export type {
   PuniGit,
   PuniGitAddedLine,
-  PuniGitAncestry,
   PuniGitBranches,
   PuniGitChangeResult,
-  PuniGitForce,
   PuniGitCommit,
   PuniGitCommitPaths,
   PuniGitCommitsResult,
-  PuniGitCommittedText,
   PuniGitIndexEntriesResult,
   PuniGitIndexEntry,
   PuniGitListing,
   PuniGitMerge,
   PuniGitMergesResult,
   PuniGitNewCommit,
-  PuniGitPushResult,
   PuniGitRemoteTip,
   PuniGitText,
   PuniGitWorktree,
@@ -70,21 +67,16 @@ export type {
   PuniAdapterRoundRequest,
   PuniAgentSpec,
   PuniCloudName,
-  PuniAgentContinuation,
   PuniAgentConversation,
   PuniConversationId,
   PuniCredentialSource,
-  PuniEffortId,
   PuniAgentEndpoint,
   PuniExecutionKey,
   PuniRoundImpediment,
   PuniJsonSchema,
   PuniLoginName,
-  PuniModelChoice,
-  PuniModelId,
   PuniObservedLogin,
   PuniPermissionSetting,
-  PuniAgentPermissionName,
   PuniProfileChoice,
   PuniProfileHint,
   PuniProfileName,
@@ -97,7 +89,6 @@ export type {
   PuniSecretUse,
   PuniSessionAttributes,
   PuniSessionHandle,
-  PuniStrategyName,
   PuniTaskPin,
   PuniToolPermissions,
 } from './agent-adapter.port';

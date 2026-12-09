@@ -40,11 +40,11 @@ export interface PuniListedRecord {
   readonly path: string;
 }
 
-export interface PuniRecordVersionsRequest {
+interface PuniRecordVersionsRequest {
   readonly kind: 'burokrat record versions';
 }
 
-export type PuniRecordVersionsInput = Readonly<Record<string, never>>;
+type PuniRecordVersionsInput = Readonly<Record<string, never>>;
 
 export type PuniFiledVersions = Readonly<Partial<Record<PuniRecordKind, readonly string[]>>>;
 
@@ -60,7 +60,7 @@ export interface PuniRecordStatusInput {
   readonly status: PuniRecordStatus;
 }
 
-export interface PuniRecordStatusRequest extends PuniRecordStatusInput {
+interface PuniRecordStatusRequest extends PuniRecordStatusInput {
   readonly kind: 'burokrat record status';
 }
 

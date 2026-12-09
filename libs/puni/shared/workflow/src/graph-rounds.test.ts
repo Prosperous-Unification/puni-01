@@ -6,6 +6,7 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
 import {
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createPerformingHost,
   testEnv,
@@ -127,6 +128,7 @@ function open(adapter: PuniAgentAdapterEntry) {
     runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
     timers: createManualTimers().timers,
+    ids: createCountingIds(),
     ...createPerformingHost({ configuration: { profiles }, agentAdapters: [adapter] }),
   });
   return { engine, env: testEnv(root) };

@@ -191,3 +191,8 @@ export const PuniSourceReadersOverlap = defineException({
   message: ({ extension }: { extension: string }) =>
     `two source readers read ${extension}; compose one reader per extension`,
 });
+
+export const PuniMapInconsistent = defineException({
+  tag: 'puni/shared-checkout/MapInconsistent',
+  message: ({ reason }: { reason: string }) => reason,
+});

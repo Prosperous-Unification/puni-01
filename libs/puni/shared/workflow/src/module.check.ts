@@ -10,6 +10,7 @@ DiBag.createBuilder()
     fileSystem: () => requirements.fileSystem,
     clock: () => requirements.clock,
     timers: () => requirements.timers,
+    ids: () => requirements.ids,
     hostConfiguration: () => requirements.hostConfiguration,
     ambientEnvironment: () => requirements.ambientEnvironment,
     secretProviders: () => requirements.secretProviders,

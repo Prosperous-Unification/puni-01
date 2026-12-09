@@ -41,6 +41,22 @@ export const PuniRecordStatusRefused = defineException({
     `${path} ${problem}`,
 });
 
+export const PuniRecordStatusMoveRefused = defineException({
+  tag: 'puni/shared-records/RecordStatusMoveRefused',
+  message: ({
+    path,
+    from,
+    to,
+    allowed,
+  }: {
+    readonly path: string;
+    readonly from: string;
+    readonly to: string;
+    readonly allowed: readonly string[];
+  }) =>
+    `${path} cannot move from ${from} to ${to}; from ${from} a record moves only to ${allowed.join(' or ')}`,
+});
+
 export const PuniRecordBodyRefused = defineException({
   tag: 'puni/shared-records/RecordBodyRefused',
   message: ({ problem }: { problem: string }) => `body ${problem}`,
@@ -64,7 +80,8 @@ export function isRecordRefusal(caught: unknown): caught is Error {
     caught instanceof PuniRecordExists ||
     caught instanceof PuniBodyFileMissing ||
     caught instanceof PuniSupersededRecordRefused ||
-    caught instanceof PuniRecordStatusRefused
+    caught instanceof PuniRecordStatusRefused ||
+    caught instanceof PuniRecordStatusMoveRefused
   );
 }
 
@@ -76,3 +93,13 @@ export function isRecordValuesRefusal(caught: unknown): boolean {
       ['title', 'topics', 'summary'].includes(caught.details.key))
   );
 }
+
+export const PuniReviewRecordInvalid = defineException({
+  tag: 'puni/shared-records/ReviewRecordInvalid',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniRunLinkMissing = defineException({
+  tag: 'puni/shared-records/RunLinkMissing',
+  message: ({ reason }: { reason: string }) => reason,
+});

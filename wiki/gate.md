@@ -13,7 +13,14 @@ the scripts, Nx targets and [ci.yml](../.github/workflows/ci.yml) jobs to each o
 
 ## When it fails
 
+- **`bun:check`**: this Bun is older than `.bun-version`, the Bun CI runs; install that one or a
+  newer one. A newer Bun passes and says so: `bun run bun:pin` adopts it, writing its version into
+  `.bun-version` and `bun-types`. It pins only a release, not a canary.
 - **`bun fmt --check`**: run `bun run fix`.
+- **`gate:dead-code`**: [knip](../knip.jsonc) found a file no entry reaches or an export no
+  other file imports. Delete the code, or drop the `export` of what only its own file uses; a
+  file run by path, not imported, is an entry in knip.jsonc. Tests are entries, so code only
+  tests reach counts as live: the gate does not find it.
 - **`puni burokrat check`**: do what the finding's remedy says. Its rule's id, message and remedy
   are in `libs/puni/burokrat/check/src/rules/`; limits are constants in
   `libs/puni/burokrat/check/src/budgets.ts`, but for the map's
@@ -24,6 +31,11 @@ the scripts, Nx targets and [ci.yml](../.github/workflows/ci.yml) jobs to each o
   removing it. Locally it needs `NX_BASE`: `NX_BASE=origin/main bun run gate:affected`.
 - **lint, test, typecheck or build**: Nx names the failed task. Re-run it alone to see its output:
   `bunx nx run <project>:<target> --output-style=static`.
+- **gate infra-lint**, a CI part only: `yamllint` and `ansible-lint` over `infra/ansible`, as
+  configured by its `.yamllint` and `.ansible-lint`, the linters every converge runs too. Re-run
+  it with `bun run infra:lint` after
+  `pip install --require-hashes -r infra/ansible/controller/requirements.txt` in a virtual
+  environment and `ansible-galaxy collection install -r infra/ansible/controller/collections.yml`.
 - **Exit code 3** is an unexpected failure: the `error:` line names a report file holding it.
 
 The pre-commit hook runs only `puni burokrat check --staged`; CI judges everything else.

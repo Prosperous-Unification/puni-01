@@ -376,7 +376,7 @@ describe('a build over git, on a test remote', () => {
     expect(first.report).toMatchObject({
       done: [],
       pending: ['010: pull request of puni/leaves/digest1/010'],
-      waiting: ['020'],
+      waiting: [{ number: '020', reason: 'needs', leaves: ['010'] }],
     });
     git(work, ['fetch', '-q', 'origin']);
     git(work, ['merge', '-q', '--no-ff', '-m', 'owner merges', 'origin/puni/leaves/digest1/010']);

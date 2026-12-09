@@ -13,12 +13,8 @@ export const workflowSyncParser = object({
 });
 
 function readEndpoint(url: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return refuseCall(`--wbs-mcp-url ${url} is not a URL`);
-  }
+  if (!URL.canParse(url)) return refuseCall(`--wbs-mcp-url ${url} is not a URL`);
+  const parsed = new URL(url);
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     return refuseCall(`--wbs-mcp-url ${url} is not an http or https URL`);
   }

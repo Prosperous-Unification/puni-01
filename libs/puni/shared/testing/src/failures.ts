@@ -23,3 +23,9 @@ export const PuniTemporaryDirectoryUnresolved = defineException({
   message: ({ temporaryDirectory, reason }: { temporaryDirectory: string; reason: string }) =>
     `the temporary directory ${JSON.stringify(temporaryDirectory)} cannot be resolved: ${reason}`,
 });
+
+/** Stands in for a Node file system error: `errnoOf` of shared-failures reads its `code`. */
+export const PuniMemoryFileFailed = defineException({
+  tag: 'puni/shared-testing/MemoryFileFailed',
+  message: ({ code, path }: { code: string; path: string }) => `${code}: ${path}`,
+});

@@ -3,6 +3,9 @@
 - name: Converge a bast node
   hosts: bast
   become: true
+  vars:
+    # The bastion alone reboots itself after an upgrade that needs it.
+    base_auto_reboot: true
   roles:
     - guard
     - base

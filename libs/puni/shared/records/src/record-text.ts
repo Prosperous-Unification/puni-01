@@ -108,11 +108,6 @@ export function withSupersededBy(text: string, path: string): string {
   return [...lines.slice(0, end), `superseded-by: ${path}${ending}`, ...lines.slice(end)].join('');
 }
 
-export interface PuniRecordChangeStamp {
-  readonly at: string;
-  readonly by: string;
-}
-
 export function changeFields(text: string, changes: Readonly<Record<string, string>>): string {
   const { lines, end } = splitFrontMatter(text);
   return lines

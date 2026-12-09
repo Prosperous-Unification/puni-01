@@ -1,11 +1,6 @@
 ---
 - name: Make Clawpatrol's user
-  ansible.builtin.user:
-    name: clawpatrol
-    system: true
-    home: /var/lib/clawpatrol
-    shell: /usr/sbin/nologin
-  register: clawpatrol_user
+  ansible.builtin.import_tasks: user.yml
 
 - name: Make Clawpatrol's data directory, which only it writes
   ansible.builtin.file:

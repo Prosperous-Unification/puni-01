@@ -24,28 +24,9 @@ function writeReport(reference: string, text: string): { path: string } | { lost
   return { path };
 }
 
-/** Bun's `ResolveMessage` hides `message` and `stack` behind getters a report never runs. */
-function readReportable(caught: unknown): unknown {
-  if (!(caught instanceof Error)) return caught;
-  const plain = (key: 'message' | 'stack'): boolean => {
-    const field = Object.getOwnPropertyDescriptor(caught, key);
-    return field !== undefined && 'value' in field;
-  };
-  if (plain('message') && plain('stack')) return caught;
-  try {
-    const snapshot = new Error(caught.message, { cause: caught });
-    snapshot.name = caught.name;
-    snapshot.stack = caught.stack ?? `${caught.name}: ${caught.message}`;
-    return snapshot;
-  } catch {
-    // A getter that throws leaves the error as it is: the report still names its constructor.
-    return caught;
-  }
-}
-
 function exitOnUnexpectedFailure(caught: unknown): void {
   process.exitCode = unexpectedFailureExitCode;
-  const reporting = reportFailure(readReportable(caught), { command: selected });
+  const reporting = reportFailure(caught, { command: selected });
   const line = (reference: string, where: string): void => {
     process.stderr.write(`error: unexpected failure, reference ${reference}, report ${where}\n`);
   };
