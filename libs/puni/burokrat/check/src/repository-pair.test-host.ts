@@ -30,7 +30,7 @@ export const fixtureAgentsRulesDigest = digestRulesSection(fixtureAgentsRules);
 
 export const fixturePurposes: ReadonlyMap<string, string> = new Map([['app', 'changing the app']]);
 
-export function formatFixtureRegistry(rules: number): string {
+function formatFixtureRegistry(rules: number): string {
   return formatRegistry(
     'system-state',
     fixtureRemotes,

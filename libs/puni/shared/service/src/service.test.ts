@@ -10,6 +10,7 @@ import {
   type PuniServiceHost,
   serviceOf,
 } from './service';
+import { PuniCallCloseFailed } from './failures';
 
 /** A container as untyped code sees it. */
 interface LooseContainer {
@@ -161,9 +162,10 @@ describe('[p10] callService', () => {
     await rejects(
       callService(host, (call) => call.resolve('fail'), { input: null, env: envAt('/work/a') }),
       (caught) =>
-        caught instanceof AggregateError &&
-        caught.errors[0] === failure &&
-        caught.errors[1] === closeFailure,
+        caught instanceof PuniCallCloseFailed &&
+        caught.cause instanceof AggregateError &&
+        caught.cause.errors[0] === failure &&
+        caught.cause.errors[1] === closeFailure,
     );
   });
 

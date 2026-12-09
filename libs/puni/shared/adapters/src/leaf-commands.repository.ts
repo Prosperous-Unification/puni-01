@@ -1,3 +1,4 @@
+import { errnoOf } from '@puni-monorepo/shared-failures';
 /** In milliseconds. */
 export const commandTimeLimit = 1_800_000;
 
@@ -19,8 +20,9 @@ export async function runCommand(
     ended.late = true;
     try {
       process.kill(-child.pid, 'SIGKILL');
-    } catch {
+    } catch (cause) {
       // The group ended between the limit and the kill.
+      if (errnoOf(cause) !== 'ESRCH') throw cause;
     }
   }, timeLimit);
   try {

@@ -1,7 +1,7 @@
 import type { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import type { PuniTaskAttempt } from './contract';
-import { PuniTaskVisitsSpent } from './failures';
+import { PuniTaskVisitsSpent, PuniWorkflowDefective } from './failures';
 
 /** The most times one run finishes the task between two of its visits blocks, which bounds a loop through it; rounds and retried attempts do not count. */
 export type PuniTaskVisits = number;
@@ -14,7 +14,9 @@ export function visitsMetadata(visits: PuniTaskVisits | undefined): {
   readonly visits?: PuniTaskVisits;
 } {
   if (visits !== undefined && !isTaskVisits(visits)) {
-    throw new Error(`visits must be a whole number from 1, not ${String(visits)}`);
+    throw new PuniWorkflowDefective({
+      details: { reason: `visits must be a whole number from 1, not ${String(visits)}` },
+    });
   }
   return visits === undefined ? {} : { visits };
 }

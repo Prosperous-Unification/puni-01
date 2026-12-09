@@ -1,6 +1,0 @@
----
-- name: Restart the time service
-  ansible.builtin.systemd_service:
-    name: chrony
-    state: restarted
-  when: not ansible_check_mode

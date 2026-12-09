@@ -3,6 +3,7 @@ import { isPercent, type PuniPercent } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import { type PuniRunLink, runLinkSchema } from './document-parts';
 import { slugPattern } from './records-schema';
+import { PuniReviewRecordInvalid } from './failures';
 
 export interface PuniReviewCriterion {
   readonly id: string;
@@ -46,7 +47,7 @@ export interface PuniReviewRecord {
 export type PuniReviewScale = 'percent' | 'tenths';
 
 function refuse(field: string, expected: string): never {
-  throw new Error(`${field} must ${expected}`);
+  throw new PuniReviewRecordInvalid({ details: { reason: `${field} must ${expected}` } });
 }
 
 function object(value: unknown, field: string): Readonly<Record<string, unknown>> {

@@ -4,35 +4,32 @@ import { describeValue, isRecord, parseJson, requireOnlyKeys } from './json';
 import { formatJson } from './json-format';
 import { isPartitionPath } from './partition-path';
 
-export const thisRepoTypeKey = 'this-repo-type';
+const thisRepoTypeKey = 'this-repo-type';
 
-export const allReposKey = 'all-repos';
+const allReposKey = 'all-repos';
 
 export const rulesVersionKey = 'rules-version';
 
-/**
- * The key older puni pinned the rules version under. A puni.json holding only it is read as if it
- * held `rules-version`; `puni burokrat repo upgrade` rewrites it, and holding both is refused.
- */
-export const legacyRulesVersionKey = 'rules';
+/** The older key, still in checkouts cut before `rules-version`: read alone, rewritten by `repo upgrade`. */
+const legacyRulesVersionKey = 'rules';
 
 export type PuniRulesVersionKey = typeof rulesVersionKey | typeof legacyRulesVersionKey;
 
-export const extensionKeyPrefix = 'x-';
+const extensionKeyPrefix = 'x-';
 /** Each partition path the map shows, to the phrase completing "Read this when …" that sends an agent there. */
-export const partitionReadWhenKey = 'this-repo-partition-read-when';
+const partitionReadWhenKey = 'this-repo-partition-read-when';
 
 /** Each listed once in `all-repos`, and all required. */
 export const repositoryTypes = ['system-state', 'system-records'] as const;
 
 export type PuniRepositoryType = (typeof repositoryTypes)[number];
 
-export const remoteTypes = ['github'] as const;
+const remoteTypes = ['github'] as const;
 
 export const githubUrlPattern =
   /^https:\/\/github\.com\/[A-Za-z0-9-]+\/(?![^/]*\.git$)[A-Za-z0-9._-]+$/u;
 
-export interface PuniRepositoryRemote {
+interface PuniRepositoryRemote {
   readonly type: (typeof remoteTypes)[number];
   readonly url: string;
 }

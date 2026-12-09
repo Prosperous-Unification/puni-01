@@ -1,0 +1,9 @@
+---
+# Its own task file, so a play can make the user before a firewall rule that names it loads.
+- name: Make Clawpatrol's user
+  ansible.builtin.user:
+    name: clawpatrol
+    system: true
+    home: /var/lib/clawpatrol
+    shell: /usr/sbin/nologin
+  register: clawpatrol_user

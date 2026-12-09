@@ -1,9 +1,4 @@
-import type {
-  PuniFileSystem,
-  PuniGit,
-  PuniGitIndexEntry,
-  PuniPathKind,
-} from '@puni-monorepo/shared-ports';
+import type { PuniGitIndexEntry, PuniPathKind } from '@puni-monorepo/shared-ports';
 import type { PuniMapProjectsReading } from './map-sources';
 import type { PuniCheckScope, PuniRepositoryProject, PuniProjectScope } from './ownership';
 import type { PuniRegisteredRepository, PuniRepositoryType } from './registry';
@@ -13,13 +8,7 @@ export type {
   PuniGit,
   PuniGitIndexEntry,
   PuniGitListing,
-  PuniPathKind,
 } from '@puni-monorepo/shared-ports';
-
-export interface PuniCheckoutRequirements {
-  readonly fileSystem: PuniFileSystem;
-  readonly git: PuniGit;
-}
 
 export interface PuniRepositoryRegistryResource {
   /** Throws PuniRegistryMissing when no `puni.json` exists at or above `cwd`, up to the file system root. */
@@ -109,7 +98,7 @@ export interface PuniProjectSource {
 }
 
 /** A half-open range `[start, end)` of character offsets. */
-export interface PuniSourceRange {
+interface PuniSourceRange {
   readonly start: number;
   readonly end: number;
 }
@@ -128,7 +117,7 @@ export interface PuniDocComment {
   readonly text: string;
 }
 
-export interface PuniDocCommentLink {
+interface PuniDocCommentLink {
   readonly target: string;
   /** 1-based. */
   readonly line: number;
@@ -185,10 +174,4 @@ export interface PuniMissingTypes {
 export interface PuniSourceRegistry {
   extensions(rulesVersion: number): readonly string[];
   readerOf(path: string, rulesVersion: number): PuniSourceReader | undefined;
-}
-
-export interface PuniCheckoutExports {
-  readonly checkoutRegistry: PuniRepositoryRegistryResource;
-  readonly checkoutFiles: PuniCheckoutFilesResource;
-  readonly checkoutProjectScope: PuniProjectScopeResource;
 }

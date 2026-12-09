@@ -14,7 +14,7 @@ export interface PuniSkillsInstalled {
   readonly created: readonly string[];
 }
 
-export type PuniSkillsInstallOutcome = PuniSkillsInstalled | PuniCallStop;
+type PuniSkillsInstallOutcome = PuniSkillsInstalled | PuniCallStop;
 
 export type PuniSkillsInstaller = (
   cwd: string,
@@ -30,7 +30,7 @@ export interface PuniSkillsRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
 }
 
-export type PuniSkillsInstallInput = Omit<PuniSkillsInstallRequest, 'kind'>;
+type PuniSkillsInstallInput = Omit<PuniSkillsInstallRequest, 'kind'>;
 
 export interface PuniSkillsCommandSignatures {
   readonly 'burokrat skills install': {

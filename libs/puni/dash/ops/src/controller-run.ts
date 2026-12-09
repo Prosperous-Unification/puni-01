@@ -72,7 +72,13 @@ export function playSshConfigText(play: {
     ...route,
     ...('testVms' in reach
       ? [`  IdentityFile ${join(reach.testVms, 'id_ed25519')}`, '  IdentitiesOnly yes']
-      : ['Host *', '  Include /home/controller/.ssh/config']),
+      : [
+          // An agentproxy node gets the user's config and known_hosts but no key file, so an
+          // alias naming one with IdentitiesOnly would offer no key; the agent's keys are offered.
+          ...('agent' in reach && reach.agent ? ['  IdentitiesOnly no'] : []),
+          'Host *',
+          '  Include /home/controller/.ssh/config',
+        ]),
   ];
   return `${lines.join('\n')}\n`;
 }
@@ -88,7 +94,7 @@ export function playSshArguments(sharing: boolean): string {
 }
 
 // The name in a play's ssh_config that reaches the node as the alias does, offering no key itself.
-export const loginAliasOf = (alias: string) => `${alias}.puni-login`;
+const loginAliasOf = (alias: string) => `${alias}.puni-login`;
 
 /**
  * `infra/ansible/controller/confirm` by the play's own SSH configuration: each login by the key
@@ -186,12 +192,3 @@ export function controllerArguments(run: {
     ...run.command,
   ];
 }
-
-export const sameTarget = (one: PuniAppliedMachine, other: PuniAppliedMachine) =>
-  one.address === other.address &&
-  one.port === other.port &&
-  one.user === other.user &&
-  one.hostKey === other.hostKey;
-
-export const describeTarget = (target: PuniAppliedMachine) =>
-  `${target.user}@${target.address}:${String(target.port)} (key ${target.hostKey.slice(0, 8)})`;

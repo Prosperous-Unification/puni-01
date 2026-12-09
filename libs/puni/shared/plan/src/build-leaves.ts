@@ -47,7 +47,7 @@ export interface PuniLeafDeliveries {
   find(leaf: PuniPlannedLeaf): Promise<string | { readonly owner: string } | undefined>;
 }
 
-export interface PuniTakenLeaves {
+interface PuniTakenLeaves {
   read(): Promise<ReadonlyMap<string, PuniTakenLeaf>>;
   write(leaf: PuniTakenLeaf): Promise<void>;
 }

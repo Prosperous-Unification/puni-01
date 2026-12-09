@@ -9,9 +9,14 @@ import type {
   PuniTraceSender,
 } from '@puni-monorepo/shared-ports';
 
+/** A worktree asked for is the workspace itself, so a test's rounds run where it set them up. */
 export function createWorkspaceSandboxes(): PuniRunSandboxes {
   return {
-    open: ({ root, kind }) => Promise.resolve({ kind, directory: root, environment: {} }),
+    open: ({ root, kind, opened }) => {
+      const directory = opened?.directory ?? root;
+      const asked = directory === root ? {} : { askedFrom: root };
+      return Promise.resolve({ kind, directory, ...asked, environment: {} });
+    },
     close: () => Promise.resolve(),
     headOf: () => Promise.resolve(undefined),
     remoteTips: () => Promise.resolve({}),

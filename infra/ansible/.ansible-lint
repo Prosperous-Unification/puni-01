@@ -1,0 +1,4 @@
+# ansible-lint over infra/ansible, in CI as `bun run infra:lint` and at every converge. It reads
+# .yamllint beside it for its yaml rule.
+profile: production
+offline: true

@@ -7,6 +7,7 @@ import { type } from 'arktype';
 import { parseEnv, type PuniRunContext } from '@puni-monorepo/shared-service';
 import {
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createPerformingHost,
   testEnv,
@@ -61,6 +62,7 @@ function open(outcomes: readonly PuniAdapterRoundOutcome[] = []) {
     runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.parse(startedAt) + 1000 * tick++) },
     timers: createManualTimers().timers,
+    ids: createCountingIds(),
     ...createPerformingHost({
       configuration: {
         profiles: {

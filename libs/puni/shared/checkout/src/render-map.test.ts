@@ -234,7 +234,7 @@ describe('[p30] renderRootMap', () => {
           ...content,
           pages: [{ name: 'Deploy', path: 'wiki/ops/deploy.md', readWhen: 'deploying' }],
         }),
-      /^Error: wiki\/ops\/deploy\.md lies in no section; readMapSources reports it as a defect$/u,
+      /^puni\/shared-checkout\/MapInconsistent: wiki\/ops\/deploy\.md lies in no section; readMapSources reports it as a defect$/u,
     );
   });
 });
@@ -383,10 +383,13 @@ describe('[p30] renderPartitionMap', () => {
   });
 
   test('a partition the map does not show, or one without a purpose, is refused', () => {
-    throws(() => renderPartitionMap(content, 'nope'), /^Error: the map shows no partition nope$/u);
+    throws(
+      () => renderPartitionMap(content, 'nope'),
+      /^puni\/shared-checkout\/MapInconsistent: the map shows no partition nope$/u,
+    );
     throws(
       () => renderPartitionMap({ ...content, purposes: new Map() }, 'app'),
-      /^Error: partition app has no purpose; judgePurposes reports it$/u,
+      /^puni\/shared-checkout\/MapInconsistent: partition app has no purpose; judgePurposes reports it$/u,
     );
   });
 

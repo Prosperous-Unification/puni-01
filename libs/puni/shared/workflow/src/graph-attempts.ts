@@ -11,6 +11,7 @@ import {
 } from './failures';
 import type { PuniGraphBlockage } from './graph-tasks';
 import type { PuniEndedAttempt } from './run-spans';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 export function isBlockage(value: unknown): value is PuniGraphBlockage {
   return (
@@ -103,7 +104,7 @@ export function recordTaskEvents(
         const blocked =
           error['name'] === PuniTaskBlocked.tag || error['name'] === PuniTaskVisitsSpent.tag;
         const timedOut = error['name'] === PuniRoundTimedOut.tag;
-        const reason = typeof error['message'] === 'string' ? error['message'] : 'the task failed';
+        const reason = describeCause(error);
         const outcome = blocked ? 'blocked' : timedOut ? 'timed_out' : 'failed';
         const ended = end(task, key, outcome, reason);
         const aborted = error['name'] === 'AbortError';

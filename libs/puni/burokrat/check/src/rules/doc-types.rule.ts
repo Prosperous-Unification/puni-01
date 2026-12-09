@@ -36,7 +36,7 @@ function isUninspected(path: string, repository: PuniRepositoryType): boolean {
   return repository === 'system-records' && path.startsWith('dash/');
 }
 
-export function judgeDocTypesOf(repository: PuniRepositoryType): PuniRepositoryRule {
+function judgeDocTypesOf(repository: PuniRepositoryType): PuniRepositoryRule {
   return {
     id: 'docs.type',
     since: docTypesRulesVersion,

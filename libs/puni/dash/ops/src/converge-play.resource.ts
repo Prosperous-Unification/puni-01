@@ -28,6 +28,7 @@ import {
   playSshConfigText,
 } from './controller-run';
 import type { PuniPinnedMachine } from './machine-pins.resource';
+import { refusedRoleConstant, roleConstantNames } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
 
 export interface PuniConvergePlayTools {
@@ -136,6 +137,20 @@ export function createConvergePlay(
       );
     }
     return tools.withTree(target.cwd, request.commit, async (directory, ansible) => {
+      const roles = join(ansible, 'roles');
+      // A tree with no roles has no constants to protect.
+      if (vars.vars !== undefined && fileSystem.exists(roles)) {
+        const constants = roleConstantNames(
+          fileSystem
+            .list(roles)
+            .filter((entry) => entry.kind === 'directory')
+            .map((entry) => `roles/${entry.name}/vars/main.yml`)
+            .filter((path) => fileSystem.exists(join(ansible, path)))
+            .map((path) => ({ path, text: fileSystem.readText(join(ansible, path)) })),
+        );
+        const refused = refusedRoleConstant(target.vars ?? '', vars.vars, constants);
+        if (refused !== undefined) refuse(refused);
+      }
       const image = ensureImage(
         { processRunner, fileSystem },
         'puni-ansible-controller',
@@ -187,7 +202,12 @@ export function createConvergePlay(
       fileSystem.write(join(files, 'known_hosts'), pinnedKnownHostsText(machine));
       fileSystem.write(
         join(files, 'inventory.yml'),
-        inventoryText({ name: read.name, type: read.type, host: read.ssh }),
+        inventoryText({
+          name: read.name,
+          type: read.type,
+          host: read.ssh,
+          test: read.isTestMachine,
+        }),
       );
       const connection = {
         ansible_host: read.ssh,

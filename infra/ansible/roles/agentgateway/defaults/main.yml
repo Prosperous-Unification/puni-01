@@ -5,6 +5,8 @@ agentgateway_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../ve
 # agentgateway_name, which this host's resolver points at loopback.
 agentgateway_port: 4000
 agentgateway_name: llm.puni.internal
+# Its admin, stats and readiness ports, on loopback too; they ask no key.
+agentgateway_admin_ports: [15000, 15020, 15021]
 # The address agentgateway's name points at: this server's own private address. Clawpatrol answers
 # a device's lookups with what this server resolves, so loopback would send a device to itself.
 # Caddy serves the name there, and the firewall keeps port 443 closed to everyone else.

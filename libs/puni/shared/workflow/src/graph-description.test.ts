@@ -498,6 +498,9 @@ describe('[p10] a workflow graph a run could not finish, or could loop in foreve
           .addConditionalEdges('a', () => END, ['a', END]),
     };
     expect(described(workflow).tasks).toMatchObject([{ id: 'a', visits: 2 }]);
-    throws(() => bounded('a', 0), /^Error: visits must be a whole number from 1, not 0$/u);
+    throws(
+      () => bounded('a', 0),
+      /^puni\/shared-workflow\/WorkflowDefective: visits must be a whole number from 1, not 0$/u,
+    );
   });
 });

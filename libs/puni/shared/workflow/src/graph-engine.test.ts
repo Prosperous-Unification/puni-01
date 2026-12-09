@@ -9,6 +9,7 @@ import type { PuniProfileName } from '@puni-monorepo/shared-ports';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createPerformingHost,
   testEnv,
@@ -120,6 +121,7 @@ function open() {
     runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1, 0, 0, tick++)) },
     timers: createManualTimers().timers,
+    ids: createCountingIds(),
     ...createPerformingHost(),
   });
   const as = (id: string) => testEnv(root, { actor: { kind: 'person', id } });
@@ -750,6 +752,7 @@ describe('[p20] the LangGraph engine refuses', () => {
       runStores: createHostRunStores(),
       clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
       timers: createManualTimers().timers,
+      ids: createCountingIds(),
       ...createPerformingHost({
         configuration: { profiles: { profiles: {}, hints: { deep: 'gone' } } },
       }),

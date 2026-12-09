@@ -5,6 +5,7 @@ import type {
   PuniStoredRunRecord,
 } from '@puni-monorepo/shared-ports';
 import type { Pool } from 'pg';
+import { PuniRunMissing, PuniRunLeaseLost, PuniRunRevisionStale, PuniRunExists } from './failures';
 
 /** PostgreSQL's driver answers a BIGINT as a string. */
 interface RunRow {
@@ -27,13 +28,11 @@ function refusedReplace(
   holder: string | undefined,
   now: { readonly revision: number; readonly lease_holder: string | null } | undefined,
 ): Error {
-  if (now === undefined) return new Error(`the store holds no run ${runId}`);
+  if (now === undefined) return new PuniRunMissing({ details: { runId } });
   if (holder !== undefined && now.lease_holder !== holder) {
-    return new Error(`the step ${holder} no longer holds the lease of the run ${runId}`);
+    return new PuniRunLeaseLost({ details: { holder, runId } });
   }
-  return new Error(
-    `the run ${runId} is at revision ${String(now.revision)}, not ${String(revision)}: another step changed it`,
-  );
+  return new PuniRunRevisionStale({ details: { runId, stored: now.revision, expected: revision } });
 }
 
 /** Epoch milliseconds. */
@@ -71,7 +70,7 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
       .run(runId, JSON.stringify(record));
     if (inserted.changes === 1) return Promise.resolve();
     return this.list().then(([held]) =>
-      Promise.reject(new Error(`the store already holds the run ${held ?? runId}`)),
+      Promise.reject(new PuniRunExists({ details: { runId: held ?? runId } })),
     );
   }
 
@@ -110,7 +109,7 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
       .query<LeaseRow, [string]>('SELECT lease_holder, lease_until FROM puni_runs WHERE run_id = ?')
       .get(runId);
     if (row?.lease_holder == null || row.lease_until == null) {
-      return Promise.reject(new Error(`the store holds no run ${runId}`));
+      return Promise.reject(new PuniRunMissing({ details: { runId } }));
     }
     return Promise.resolve({ heldBy: row.lease_holder, until: Number(row.lease_until) });
   }
@@ -182,7 +181,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     } finally {
       client.release();
     }
-    if (held !== undefined) throw new Error(`the store already holds the run ${held}`);
+    if (held !== undefined) throw new PuniRunExists({ details: { runId: held } });
   }
 
   async read(runId: string): Promise<PuniStoredRunRecord | undefined> {
@@ -231,7 +230,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     );
     const [row] = answer.rows;
     if (row?.lease_holder == null || row.lease_until == null)
-      throw new Error(`the store holds no run ${runId}`);
+      throw new PuniRunMissing({ details: { runId } });
     return { heldBy: row.lease_holder, until: Number(row.lease_until) };
   }
 

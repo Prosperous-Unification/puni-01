@@ -19,6 +19,7 @@ import {
 import type { PuniProcessWorkspace } from './contract';
 import { impedimentReason } from './impediments';
 import { checkedRoutes } from './task-routes';
+import { PuniWorkflowDefective } from './failures';
 
 export interface PuniTaskRoundRequest<Schema extends PuniReplySchema = PuniReplySchema> {
   readonly task: string;
@@ -53,7 +54,10 @@ function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
         };
       }
       const key = `${executionKeyOf(config)}/${request.key}`;
-      if (!isExecutionKey(key)) throw new Error(`the round ${request.key} has no key`);
+      if (!isExecutionKey(key))
+        throw new PuniWorkflowDefective({
+          details: { reason: `the round ${request.key} has no key` },
+        });
       const executionKey = key;
       const decision = await decideRound(context, {
         task: request.task,

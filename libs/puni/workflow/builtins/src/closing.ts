@@ -19,6 +19,7 @@ import {
   type PuniGraphChannelsState,
   createTask,
 } from '@puni-monorepo/shared-workflow';
+import { PuniRunStateMissing } from './failures';
 
 export type PuniWorkflowSdkCall<Input, Output> = (
   call: PuniServiceCall<Input>,
@@ -95,7 +96,8 @@ export function filedIn({ records }: PuniPlanningRunRepositories): PuniRecordsRe
 }
 
 export function requireKept<Value>(value: Value | undefined, name: string): Value {
-  if (value === undefined) throw new Error(`the run kept no ${name}`);
+  if (value === undefined)
+    throw new PuniRunStateMissing({ details: { reason: `the run kept no ${name}` } });
   return value;
 }
 

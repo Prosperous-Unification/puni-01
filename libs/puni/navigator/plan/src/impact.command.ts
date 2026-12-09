@@ -18,7 +18,7 @@ export const planImpactParser = object({
   }),
 });
 
-export function impactLines({ point, option, points, design, leaves, days }: PuniDecisionReach) {
+function impactLines({ point, option, points, design, leaves, days }: PuniDecisionReach) {
   const change = option === undefined ? `withdrawing ${point}` : `${point} taking ${option}`;
   const listed = (items: readonly string[]) => (items.length === 0 ? 'none' : items.join(', '));
   const by = (effect: 'reopen' | 'review') =>

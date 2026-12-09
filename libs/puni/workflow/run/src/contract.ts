@@ -19,12 +19,12 @@ import type {
   PuniWorkflowRunReport,
 } from '@puni-monorepo/shared-workflow';
 
-export interface PuniWorkflowListRequest {
+interface PuniWorkflowListRequest {
   readonly kind: 'workflow list';
   readonly json: boolean;
 }
 
-export interface PuniWorkflowRunRequest {
+interface PuniWorkflowRunRequest {
   readonly kind: 'workflow run';
   readonly name: string;
   readonly state: string;
@@ -38,7 +38,7 @@ export interface PuniWorkflowRunRequest {
   readonly sandbox?: 'worktree' | 'workspace' | undefined;
 }
 
-export interface PuniWorkflowNextRequest {
+interface PuniWorkflowNextRequest {
   readonly kind: 'workflow next';
   readonly state: string;
   readonly profile?: string | undefined;
@@ -47,7 +47,7 @@ export interface PuniWorkflowNextRequest {
 }
 
 /** Every reply names its ticket's `pause`, so a stale one is never taken for a later hand-out. */
-export interface PuniWorkflowSubmitRequest {
+interface PuniWorkflowSubmitRequest {
   readonly kind: 'workflow submit';
   readonly state: string;
   readonly task: string;
@@ -56,31 +56,31 @@ export interface PuniWorkflowSubmitRequest {
   readonly replyFile: string;
 }
 
-export interface PuniWorkflowSyncRequest {
+interface PuniWorkflowSyncRequest {
   readonly kind: 'workflow sync';
   readonly state: string;
   readonly mcpUrl: string;
 }
 
-export interface PuniWorkflowCancelRequest {
+interface PuniWorkflowCancelRequest {
   readonly kind: 'workflow cancel';
   readonly state: string;
   readonly reason: string;
 }
 
-export interface PuniWorkflowStatusRequest {
+interface PuniWorkflowStatusRequest {
   readonly kind: 'workflow status';
   readonly state: string;
 }
 
-export interface PuniWorkflowMatchRequest {
+interface PuniWorkflowMatchRequest {
   readonly kind: 'workflow match';
   readonly name: string;
   readonly stepManifest: string;
   readonly workItemType?: string | undefined;
 }
 
-export interface PuniWorkflowDescribeRequest {
+interface PuniWorkflowDescribeRequest {
   readonly kind: 'workflow describe';
   readonly name: string;
 }
@@ -91,7 +91,7 @@ export interface PuniListedWorkflow {
   readonly inputs: Readonly<Record<string, PuniWorkflowInputDeclaration>>;
 }
 
-export type PuniWorkflowListInput = Readonly<Record<string, never>>;
+type PuniWorkflowListInput = Readonly<Record<string, never>>;
 export interface PuniWorkflowRunInput {
   readonly name: string;
   readonly state: string;
@@ -104,14 +104,14 @@ export interface PuniWorkflowNextInput {
   readonly state: string;
   readonly profileChoice?: PuniProfileChoice | null | undefined;
 }
-export type PuniWorkflowSubmitInput = Omit<PuniWorkflowSubmitRequest, 'kind'>;
-export type PuniWorkflowSyncInput = Omit<PuniWorkflowSyncRequest, 'kind'>;
-export type PuniWorkflowCancelInput = Omit<PuniWorkflowCancelRequest, 'kind'>;
-export type PuniWorkflowStatusInput = Omit<PuniWorkflowStatusRequest, 'kind'>;
-export type PuniWorkflowDescribeInput = Omit<PuniWorkflowDescribeRequest, 'kind'>;
-export type PuniWorkflowMatchInput = Omit<PuniWorkflowMatchRequest, 'kind'>;
+type PuniWorkflowSubmitInput = Omit<PuniWorkflowSubmitRequest, 'kind'>;
+type PuniWorkflowSyncInput = Omit<PuniWorkflowSyncRequest, 'kind'>;
+type PuniWorkflowCancelInput = Omit<PuniWorkflowCancelRequest, 'kind'>;
+type PuniWorkflowStatusInput = Omit<PuniWorkflowStatusRequest, 'kind'>;
+type PuniWorkflowDescribeInput = Omit<PuniWorkflowDescribeRequest, 'kind'>;
+type PuniWorkflowMatchInput = Omit<PuniWorkflowMatchRequest, 'kind'>;
 
-export interface PuniRepositoryWorkflow {
+interface PuniRepositoryWorkflow {
   readonly heading: PuniWorkflowHeading;
   load(): PuniGraphWorkflow<unknown>;
 }

@@ -79,7 +79,7 @@ export const statusRecordKeys = {
 } as const;
 
 /** The moves a status may make, for every kind, each with why it is allowed; `changeStatus` refuses others and the records check names them. */
-export const statusMoves: {
+const statusMoves: {
   readonly [From in PuniRecordStatus]: { readonly [To in PuniRecordStatus]?: string };
 } = {
   '010-draft': {

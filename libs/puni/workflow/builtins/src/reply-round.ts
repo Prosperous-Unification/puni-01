@@ -52,11 +52,6 @@ function replaceTexts(value: unknown, isWithheld: (text: string) => boolean): un
   return read;
 }
 
-/** What a run kept before it was given a directory of its own was not checked for that one, and no reply can change it now. */
-export function withholdPaths<Value>(value: Value, roots: readonly string[]): Value {
-  return replaceTexts(value, (text) => leakIn({ text }, roots)?.code === 'host-path');
-}
-
 export function stampOf(
   node: string,
   reachedAt: string | undefined,

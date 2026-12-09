@@ -1,5 +1,6 @@
-import type { PuniTimers } from '@puni-monorepo/shared-ports';
+import type { PuniIds, PuniTimers } from '@puni-monorepo/shared-ports';
 
+/** A repeating call beats only on `beat`; a one-off call waits its real delay. */
 export function createManualTimers() {
   const beats = new Set<() => void>();
   const timers: PuniTimers = {
@@ -10,6 +11,14 @@ export function createManualTimers() {
       beats.add(own);
       return { stop: () => beats.delete(own) };
     },
+    after(delayMs, call) {
+      const timeout = setTimeout(call, delayMs);
+      return {
+        stop: () => {
+          clearTimeout(timeout);
+        },
+      };
+    },
   };
   return {
     timers,
@@ -17,5 +26,15 @@ export function createManualTimers() {
       for (const beat of [...beats]) beat();
     },
     running: (): number => beats.size,
+  };
+}
+
+export function createCountingIds(): PuniIds {
+  let count = 0;
+  return {
+    unique: () => {
+      count += 1;
+      return `00000000-0000-4000-8000-${String(count).padStart(12, '0')}`;
+    },
   };
 }

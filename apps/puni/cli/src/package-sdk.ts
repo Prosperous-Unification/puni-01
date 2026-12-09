@@ -7,3 +7,16 @@ export type {
   PuniServiceCallResult,
 } from '@puni-monorepo/shared-service';
 export type { PuniSdk, PuniSdkCall } from './sdk';
+// The named types the calls of PuniSdk take or return: its declarations can reference only exported names.
+export type { PuniCandidateVerdict, PuniRecordStatusInput } from '@puni-monorepo/burokrat-record';
+export type { PuniCheckVerdict, PuniTestPriorityListing } from '@puni-monorepo/burokrat-check';
+export type { PuniCreatedPair } from '@puni-monorepo/burokrat-repo';
+export type { PuniFiledReview, PuniReviewFileRequest } from '@puni-monorepo/burokrat-review';
+export type {
+  PuniListedWorkflow,
+  PuniWorkflowNextInput,
+  PuniWorkflowRunInput,
+} from '@puni-monorepo/workflow-run';
+export type { PuniPlanJudgeInput } from '@puni-monorepo/navigator-plan';
+export type { PuniSkillsInstalled } from '@puni-monorepo/burokrat-skills';
+export type { PuniWikiMapPrinted } from '@puni-monorepo/burokrat-wiki';

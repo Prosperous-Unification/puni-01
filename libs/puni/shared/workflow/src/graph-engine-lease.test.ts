@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createPerformingHost,
   testEnv,
@@ -79,6 +80,7 @@ function open() {
     runStores: createHostRunStores(),
     clock: { now: () => new Date(now) },
     timers: timers.timers,
+    ids: createCountingIds(),
     ...createPerformingHost(),
   });
   let opened: () => void = () => undefined;

@@ -4,7 +4,12 @@ import type {
   PuniSecretProvider,
   PuniServiceRequirements,
 } from './contract';
-import { PuniSecretNotDeclared, PuniSecretProviderUnknown } from './failures';
+import {
+  PuniSecretNotDeclared,
+  PuniSecretProviderUnknown,
+  PuniSecretLeasesUnreleased,
+} from './failures';
+import { causeList } from '@puni-monorepo/shared-failures';
 
 /** Keeps no value: each `get` asks the provider again; `release` tries every lease, throws every failure. */
 export function createCallSecrets({
@@ -42,10 +47,10 @@ export function createCallSecrets({
       );
       for (const { held: kept } of failures) if (kept !== undefined) leases.push(kept);
       if (failures.length > 0) {
-        throw new AggregateError(
-          failures.map(({ reason }) => reason),
-          `${String(failures.length)} of ${String(held.length)} secret leases were not released; they are kept for the next release`,
-        );
+        throw new PuniSecretLeasesUnreleased({
+          details: { unreleased: failures.length, held: held.length },
+          cause: causeList(failures.map(({ reason }) => reason)),
+        });
       }
     },
   };

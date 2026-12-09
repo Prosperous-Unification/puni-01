@@ -93,3 +93,13 @@ export function isRecordValuesRefusal(caught: unknown): boolean {
       ['title', 'topics', 'summary'].includes(caught.details.key))
   );
 }
+
+export const PuniReviewRecordInvalid = defineException({
+  tag: 'puni/shared-records/ReviewRecordInvalid',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniRunLinkMissing = defineException({
+  tag: 'puni/shared-records/RunLinkMissing',
+  message: ({ reason }: { reason: string }) => reason,
+});

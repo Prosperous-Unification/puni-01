@@ -14,6 +14,8 @@ import { isTaskVisits } from './task-visits';
 import { sortedJoins, sortedRoutes } from './graph-routes';
 import { sha256 } from './sha256';
 import { isObject, readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
+import { PuniWorkflowDefective } from './failures';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, member: unknown) =>
@@ -130,7 +132,7 @@ interface ReadGraph {
 }
 
 /** Refuses a static edge or branch out of a handed-out task, which LangGraph would follow on each of its rounds. */
-export function readGraph(
+function readGraph(
   graph: Omit<PuniWorkflowGraph, 'compile'>,
 ): ReadGraph | { readonly problem: string } {
   const tasks = new Map<string, PuniGraphTaskMetadata>();
@@ -371,7 +373,11 @@ const refusingSdk: unknown = new Proxy(
   {},
   {
     get(_target, member) {
-      throw new Error(`the workflow used the SDK (${String(member)}) while its graph was built`);
+      throw new PuniWorkflowDefective({
+        details: {
+          reason: `the workflow used the SDK (${String(member)}) while its graph was built`,
+        },
+      });
     },
   },
 );
@@ -388,7 +394,10 @@ export function readGraphWorkflow(
     ...heading.heading,
     build: (sdk) => {
       const graph: unknown = Reflect.apply(build, value, [sdk]);
-      if (!isWorkflowGraph(graph)) throw new Error(`workflow ${name} built no StateGraph`);
+      if (!isWorkflowGraph(graph))
+        throw new PuniWorkflowDefective({
+          details: { reason: `workflow ${name} built no StateGraph` },
+        });
       return graph;
     },
   };
@@ -397,7 +406,7 @@ export function readGraphWorkflow(
     return 'problem' in read ? read : { workflow };
   } catch (cause) {
     return {
-      problem: `workflow ${name} cannot be built: ${cause instanceof Error ? cause.message : String(cause)}`,
+      problem: `workflow ${name} cannot be built: ${describeCause(cause)}`,
     };
   }
 }

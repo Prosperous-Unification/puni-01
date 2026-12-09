@@ -1,4 +1,4 @@
-import type { PuniFailure, PuniOrFailure } from '@puni-monorepo/shared-failures';
+import { type PuniFailure, type PuniOrFailure, settled } from '@puni-monorepo/shared-failures';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ import { checkedEnvironment } from './agent-processes.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 import { hideCredentials, runGitAwaited } from './bun-git-run.repository';
 import type { PuniProcessExit } from './bun-process-runner.repository';
+import { PuniToolFailed, PuniWorktreeBroken } from './failures';
 
 export interface PuniGitLeaf {
   readonly number: string;
@@ -65,9 +66,9 @@ export interface PuniGitLeafBuildOptions {
   readonly commandTimeLimit?: number;
 }
 
-export const checksTimeLimit = 3_600_000;
+const checksTimeLimit = 3_600_000;
 
-export const checksPollMs = 30_000;
+const checksPollMs = 30_000;
 
 const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });
@@ -75,7 +76,12 @@ const git = (directory: string, args: readonly string[]): Promise<PuniProcessExi
 async function gitText(directory: string, args: readonly string[]): Promise<string> {
   const run = await git(directory, args);
   if (run.code !== 0) {
-    throw new Error(`git ${args.join(' ')} failed in ${directory}: ${run.stderr}`);
+    throw new PuniToolFailed({
+      details: {
+        tool: 'git',
+        reason: `git ${args.join(' ')} failed in ${directory}: ${run.stderr}`,
+      },
+    });
   }
   return run.stdout;
 }
@@ -150,7 +156,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
   /** A fetch reads every worktree's HEAD, which one being added has not written yet. */
   const inTurn = <Value>(step: () => Promise<Value>): Promise<Value> => {
     const next = turn.then(step, step);
-    turn = next.catch(() => undefined);
+    turn = settled(next);
     return next;
   };
   const fetchBase = (directory: string): Promise<string> =>
@@ -204,9 +210,11 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     );
     const { directory, baseCommit: base } = sandbox;
     if (base === undefined) {
-      throw new Error(
-        `the worktree ${directory} of leaf ${leaf.number} names no commit it was made from`,
-      );
+      throw new PuniWorktreeBroken({
+        details: {
+          reason: `the worktree ${directory} of leaf ${leaf.number} names no commit it was made from`,
+        },
+      });
     }
     const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
     const tips = await sandboxes.remoteTips(directory);
