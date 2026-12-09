@@ -20,7 +20,7 @@ import {
 import { ansibleDirectoryOf } from './ansible-directory';
 import type { PuniCertificatesResource } from './certificates';
 import type { PuniAttachedProcessExited } from '@puni-monorepo/shared-command';
-import type { PuniConvergeHost } from '@puni-monorepo/shared-converge';
+import { type PuniConvergeHost, refusalToApply } from '@puni-monorepo/shared-converge';
 import type {
   PuniConvergeControllerResource,
   PuniOpsConvergeInput,
@@ -139,6 +139,8 @@ export function createOpsServices({
         log: report.log,
       };
     }
+    const refusal = refusalToApply(node, { actor: env.actor.kind, given: input.yes });
+    if (refusal !== undefined) return refuseCall(refusal);
     const workflow = (await workflowCatalog.list(env)).find(({ name }) => name === 'converge');
     if (workflow === undefined) return defectCall('this host lists no converge workflow');
     const state =
@@ -162,11 +164,14 @@ export function createOpsServices({
         answer = await workflow.submit(env, {
           state,
           task: 'approve',
-          reply: { digest: run.digest },
+          reply: { digest: run.digest, given: true },
         });
         run = runStatusOf(answer);
       } else {
-        run = { ...run, yesIgnored: `${node.name} is not a test machine, so a person approves it` };
+        run = {
+          ...run,
+          yesIgnored: `${node.name} is a real node, so a person approves its preview by its digest`,
+        };
       }
     }
     return { kind: 'ran', node: node.name, state, run };

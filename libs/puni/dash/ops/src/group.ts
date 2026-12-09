@@ -57,7 +57,7 @@ export const opsParser = map(
         brief: message`Run kubectl on the node that runs the k3s server.`,
       }),
       command('converge', opsConvergeParser, {
-        brief: message`Preview a node's playbook, or apply it to a test machine.`,
+        brief: message`Preview a node's playbook, or apply it once it is released.`,
       }),
       command('vm', vmParser, { brief: message`Start and remove throwaway test VMs.` }),
       command('certs', certsParser, {
