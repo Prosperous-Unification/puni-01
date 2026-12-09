@@ -64,6 +64,39 @@
     quiet: true
   loop: '{{ bastion_forward_to }}'
 
+# A forward left out of bastion_forward_to by mistake would go with the hand-written drop-in, and
+# no probe would miss it, as each probes only the forwards listed. The forwards the jump user makes
+# today are those its SSH settings and keys allow.
+- name: Find the files that say where the jump user forwards today
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    get_checksum: false
+  loop: "{{ bastion_replaced_sshd_drop_ins + ['/etc/ssh/sshd_config.d/20-puni-jump.conf', '/home/jump/.ssh/authorized_keys'] }}"
+  register: bastion_forward_files
+
+- name: Read the files that say where the jump user forwards today
+  ansible.builtin.slurp:
+    src: '{{ item.stat.path }}'
+  loop: "{{ bastion_forward_files.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: '{{ item.stat.path }}'
+  register: bastion_forward_texts
+
+- name: Refuse to drop a forward the jump user makes today unless bastion_forward_removed names it
+  ansible.builtin.assert:
+    that: dropped | length == 0
+    fail_msg: >-
+      the jump user forwards today to {{ dropped | join(', ') }}, which bastion_forward_to
+      ({{ bastion_forward_to | join(', ') }}) leaves out; list each in bastion_forward_to to keep
+      it, or in bastion_forward_removed to drop it
+    quiet: true
+  vars:
+    texts: "{{ bastion_forward_texts.results | map(attribute='content') | map('b64decode') | join('\n') }}"
+    allowed: >-
+      {{ (texts | regex_findall('^[ \t]*PermitOpen[ \t]+(.+)$', multiline=True, ignorecase=True) | join(' ')).split()
+         + texts | regex_findall('permitopen="([^"]+)"', ignorecase=True) }}
+    dropped: "{{ allowed | unique | reject('in', bastion_forward_to + bastion_forward_removed + ['none']) | list }}"
+
 - name: Refuse a bastion with no jump keys, which would remove every key
   ansible.builtin.assert:
     that: bastion_jump_keys | length > 0
@@ -180,12 +213,14 @@
   when: ansible_check_mode
 
 # sshd keeps the first value it reads, so a Match block in a drop-in sorting before bastion's wins
-# over it. guard reads what SSH would run with once the staged change is in, while none of it is
-# live. A preview stages nothing, so only an apply reads back.
+# over it, and one that matches an address can change what one connection gets. guard reads what
+# SSH would run with once the staged change is in, while none of it is live, for the jump user on
+# the connection this run arrived on, as the controller's forwards do. A preview stages nothing, so
+# only an apply reads back.
 - name: Read back the SSH server's effective settings for the jump user, as staged
   ansible.builtin.command: >-
     /usr/local/sbin/puni-guard sshd-settings {{ guard_change_id }}
-    user=jump,host=puni-read-back,addr=192.0.2.1
+    user=jump,host={{ base_session.client }},addr={{ base_session.client }},laddr={{ base_session.address }},lport={{ base_session.port }}
   register: bastion_jump_sshd_effective
   changed_when: false
   when: not ansible_check_mode
@@ -195,7 +230,8 @@
     that: effective.get(item.key | lower) == item.value
     fail_msg: >-
       sshd would give the jump user {{ item.key | lower }} {{ effective.get(item.key | lower, '(unset)') }},
-      not {{ item.value }}; a file under /etc/ssh/sshd_config.d read before 20-puni-jump.conf sets it
+      not {{ item.value }}; a file under /etc/ssh/sshd_config.d read before 20-puni-jump.conf, or a
+      Match block for this connection, sets it
     quiet: true
   vars:
     effective: "{{ dict(bastion_jump_sshd_effective.stdout_lines | map('split', ' ', 1)) }}"

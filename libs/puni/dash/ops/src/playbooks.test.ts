@@ -88,6 +88,19 @@ describe('[p20] the playbooks', () => {
     ]);
   });
 
+  test("only the bastion's change owns a table besides puni's: the hand-made one its file deletes", () => {
+    const roles = join(playbooks, '..', 'roles');
+    const owners = readdirSync(roles, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.yml'))
+      .flatMap((path) =>
+        readFileSync(join(roles, path), 'utf8')
+          .split('\n')
+          .filter((line) => /^[a-z0-9_]+_guard_tables:/u.test(line))
+          .map((line) => `${path}: ${line}`),
+      );
+    expect(owners).toEqual(['bastion/defaults/main.yml: bastion_guard_tables: [inet filter]']);
+  });
+
   test('guard has SSH come up under the old firewall before it loads the new one', () => {
     const guard = readFileSync(
       join(playbooks, '..', 'roles', 'guard', 'files', 'puni-guard'),
