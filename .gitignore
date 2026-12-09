@@ -5,6 +5,8 @@ dist/
 coverage/
 .nx/
 *.tsbuildinfo
+# Python writes these beside the Ansible modules that infra:lint and a converge load.
+__pycache__/
 
 package-lock.json
 # The agent host installs its harnesses and OpenClaw with npm, from these locks.
