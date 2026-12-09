@@ -51,16 +51,17 @@
     content: "{{ {'name': inventory_hostname, 'type': puni_node_type} | to_nice_json }}\n"
   when: not (ansible_check_mode and base_directories is changed)
 
+# SSH and the firewall change only through guard, which reverts a change that locks people out.
 - name: Allow SSH by key only, and root by key only
   ansible.builtin.copy:
-    dest: /etc/ssh/sshd_config.d/10-puni.conf
+    dest: '{{ guard_next }}/etc/ssh/sshd_config.d/10-puni.conf'
     mode: '0644'
     content: |
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin prohibit-password
     validate: /usr/sbin/sshd -t -f %s
-  notify: Reload sshd
+  when: not (ansible_check_mode and '/etc/ssh/sshd_config.d' in guard_missing)
 
 - name: Refuse an SSH source that is not an IPv4 address
   ansible.builtin.assert:
@@ -78,60 +79,26 @@
   become: false
   when: base_ssh_from | length > 0
 
-# Nothing reverts a firewall that cuts the controller off, so one that would is never written: the
-# run's connection must come from an admitted address to the port the firewall admits.
-- name: Refuse a firewall that would refuse this run's own SSH connection
+# A firewall that cuts people off is reverted by guard, as no fresh login confirms it. This refuses
+# earlier, before anything changes: SSH is limited to these addresses only by a run that comes from
+# one of them, as the controller's run through the bastion does.
+- name: Refuse to limit SSH to addresses this run does not come from
   ansible.builtin.assert:
-    that:
-      - base_ssh_connection | length == 4
-      - base_ssh_connection[0] in base_ssh_from
-      - base_ssh_connection[3] == base_ssh_port | string
+    that: base_ssh_connection[0] | default('') in base_ssh_from
     fail_msg: >-
-      this run's SSH connection ({{ ansible_env.SSH_CONNECTION | default('which SSH does not name') }})
-      does not come from an address base_ssh_from ({{ base_ssh_from | join(', ') }}) admits to the
-      port the firewall admits ({{ base_ssh_port }}); the firewall would cut this run off, so it is
-      not written. Run it through the bastion, or correct the bastion's address or the SSH port
+      this run's SSH connection ({{ ansible_facts.env.SSH_CONNECTION | default('which SSH does not name') }})
+      does not come from an address base_ssh_from ({{ base_ssh_from | join(', ') }}) admits, so
+      limiting SSH to them would cut this run off. Run it through the bastion, or correct the
+      bastion's address
     quiet: true
   vars:
-    base_ssh_connection: "{{ ansible_env.SSH_CONNECTION | default('') | split(' ') }}"
+    base_ssh_connection: "{{ ansible_facts.env.SSH_CONNECTION | default('') | split(' ') }}"
   when: base_ssh_from | length > 0
 
 - name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
   ansible.builtin.template:
     src: nftables.conf.j2
-    dest: /etc/nftables.conf
+    dest: '{{ guard_next }}/etc/nftables.conf'
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
-  notify: Reload the firewall
-
-# Ubuntu's nftables service flushes every rule when it stops, so a restart, by hand or by an
-# upgrade, would leave the node open, and an agent host's SSH replies unmarked, until it starts
-# again. Stopping it leaves the rules in place; starting or reloading replaces puni's tables whole.
-- name: Make the directory for the firewall service's settings
-  ansible.builtin.file:
-    path: /etc/systemd/system/nftables.service.d
-    state: directory
-    mode: '0755'
-  register: base_firewall_unit_directory
-
-- name: Keep the firewall's rules when its service stops
-  ansible.builtin.copy:
-    dest: /etc/systemd/system/nftables.service.d/10-puni.conf
-    mode: '0644'
-    content: |
-      # Written by puni's base role. Do not edit.
-      [Service]
-      ExecStop=
-  register: base_firewall_unit
-  when: not (ansible_check_mode and base_firewall_unit_directory is changed)
-
-- name: Have systemd read the firewall service's settings
-  ansible.builtin.systemd_service:
-    daemon_reload: true
-  when: base_firewall_unit is changed and not ansible_check_mode
-
-- name: Run the firewall from boot
-  ansible.builtin.systemd_service:
-    name: nftables
-    enabled: true
-    state: started
+  when: not (ansible_check_mode and '/etc' in guard_missing)

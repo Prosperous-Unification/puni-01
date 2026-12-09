@@ -59,3 +59,11 @@ agent_host_time_server: ''
 # IPv4 and IPv6. They come with the node's facts from the records repository, as addresses may
 # not be written here.
 agent_host_openclaw_refused: []
+# A change to SSH or the firewall stays only once each operator can log in afresh, by key.
+agent_host_guard_paths: "{{ agent_host_operators | map(attribute='name') | map('regex_replace', '^', 'login ') | list }}"
+# The tunnel changes through guard with the firewall's marking it relies on: restarted when its
+# settings change, and on a revert put back as it was, its routes and rules with it.
+agent_host_guard_units:
+  - >-
+    wg-quick@wg0.service {{ 'started enabled' if agent_host_tunnel_up else 'stopped disabled' }}
+    /etc/wireguard/wg0.conf /etc/systemd/system/wg-quick@wg0.service.d/puni.conf

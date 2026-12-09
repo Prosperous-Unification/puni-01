@@ -22,6 +22,26 @@ const vmNetwork = 'puni-test-vms';
 
 const containerOf = (name: string) => `puni-vm-${name}`;
 
+/**
+ * A test VM's cloud-init: its user with sudo, and root, by the VMs' key, as on a real node, since
+ * a converge keeps a change to SSH or the firewall only once a fresh login as root works.
+ */
+export function userDataText(name: string, publicKey: string): string {
+  return [
+    '#cloud-config',
+    `hostname: ${name}`,
+    'disable_root: false',
+    'users:',
+    `  - name: ${vmUser}`,
+    '    shell: /bin/bash',
+    '    sudo: ALL=(ALL) NOPASSWD:ALL',
+    `    ssh_authorized_keys: ['${publicKey}']`,
+    '  - name: root',
+    `    ssh_authorized_keys: ['${publicKey}']`,
+    '',
+  ].join('\n');
+}
+
 export function sshConfigText(directory: string, ports: ReadonlyMap<string, string>): string {
   return [...ports]
     .map(
@@ -160,10 +180,7 @@ export function createTestVms({
         run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'puni-test-vm', '-f', key]);
       }
       const publicKey = fileSystem.readText(`${key}.pub`).trim();
-      fileSystem.write(
-        join(vm, 'user-data'),
-        `#cloud-config\nhostname: ${name}\nusers:\n  - name: ${vmUser}\n    shell: /bin/bash\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    ssh_authorized_keys:\n      - ${publicKey}\n`,
-      );
+      fileSystem.write(join(vm, 'user-data'), userDataText(name, publicKey));
       fileSystem.write(join(vm, 'meta-data'), `instance-id: ${name}\nlocal-hostname: ${name}\n`);
       // A VM with no disk yet is a new machine, whose host key SSH must learn afresh.
       if (!fileSystem.exists(join(vm, 'disk.qcow2'))) forgetHostKey(String(port));

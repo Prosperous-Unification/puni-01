@@ -63,11 +63,26 @@
     label: '{{ item.name }}'
   register: agent_host_operator_accounts
 
+- name: Make each operator's SSH directory, live and staged
+  ansible.builtin.file:
+    path: '{{ item[1] }}/home/{{ item[0].name }}/.ssh'
+    state: directory
+    owner: '{{ item[0].name }}'
+    group: '{{ item[0].name }}'
+    mode: '0700'
+  loop: "{{ agent_host_operators | product([''] + ([] if ansible_check_mode else [guard_next])) | list }}"
+  loop_control:
+    label: '{{ item[1] }}/home/{{ item[0].name }}/.ssh'
+  when: not (ansible_check_mode and agent_host_operator_accounts is changed)
+
+# The key files change through guard, so a change that locks an operator out is undone.
 - name: Give each operator exactly their keys
-  ansible.posix.authorized_key:
-    user: '{{ item.name }}'
-    key: "{{ item.ssh_keys | join('\n') }}"
-    exclusive: true
+  ansible.builtin.copy:
+    dest: '{{ guard_next }}/home/{{ item.name }}/.ssh/authorized_keys'
+    owner: '{{ item.name }}'
+    group: '{{ item.name }}'
+    mode: '0600'
+    content: "{{ item.ssh_keys | join('\n') }}\n"
   loop: '{{ agent_host_operators }}'
   loop_control:
     label: '{{ item.name }}'
@@ -106,13 +121,41 @@
          | map('regex_replace', '^puni-', '')
          | reject('in', agent_host_operators | map(attribute='name') | list) | list }}
 
-# An operator taken off the list keeps their account and home, but loses sudo, their keys and
-# their login. Nothing they own is deleted.
-- name: Take away sudo from operators no longer listed
-  ansible.builtin.file:
-    path: '/etc/sudoers.d/puni-{{ item }}'
-    state: absent
+- name: Read where the operators no longer listed have their homes
+  ansible.builtin.getent:
+    database: passwd
+    key: '{{ item }}'
   loop: '{{ agent_host_removed_operators }}'
+  register: agent_host_removed_passwd
+
+- name: Note their homes
+  ansible.builtin.set_fact:
+    agent_host_removed_homes: >-
+      {{ agent_host_removed_passwd.results | map(attribute='ansible_facts.getent_passwd')
+         | map('dict2items') | map('first') | map(attribute='value') | map(attribute=4) | list }}
+
+# An operator taken off the list keeps their account and home, but loses sudo, their keys and
+# their login. Their sudo and keys go through guard, staged as removals, so the change that takes
+# them away is the one a failed confirmation reverts. Nothing they own is deleted.
+- name: Make the staged directories the removals go in
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item }}'
+    state: directory
+    mode: '0755'
+  loop: >-
+    {{ (['/etc/sudoers.d'] if agent_host_removed_operators else [])
+       + agent_host_removed_homes | map('regex_replace', '$', '/.ssh') | list }}
+  # A preview stages nothing: these would be the live directories.
+  when: not ansible_check_mode
+
+- name: Stage taking away sudo, and the keys, from operators no longer listed
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item }}.puni-guard-absent'
+    state: touch
+    mode: '0600'
+  loop: >-
+    {{ agent_host_removed_operators | map('regex_replace', '^', '/etc/sudoers.d/puni-') | list
+       + agent_host_removed_homes | map('regex_replace', '$', '/.ssh/authorized_keys') | list }}
 
 - name: Lock out operators no longer listed
   ansible.builtin.user:
@@ -120,13 +163,6 @@
     groups: []
     append: false
     password_lock: true
-    expires: 1
-  loop: '{{ agent_host_removed_operators }}'
-
-- name: Remove the keys of operators no longer listed
-  ansible.builtin.file:
-    path: '/home/{{ item }}/.ssh/authorized_keys'
-    state: absent
   loop: '{{ agent_host_removed_operators }}'
 
 - name: Make OpenClaw's account, with no sudo and no extra groups
@@ -160,7 +196,7 @@
 # arrives for the tunnel's address from outside the tunnel, so the caller would wait again.
 - name: Keep OpenClaw's account away from private, link-local and metadata addresses
   ansible.builtin.copy:
-    dest: /etc/puni/nftables.d/agent-host.nft
+    dest: '{{ guard_next }}/etc/puni/nftables.d/agent-host.nft'
     mode: '0644'
     content: |
       # Written by puni's agent_host role. Do not edit.
@@ -183,14 +219,7 @@
         }
       }
     validate: /usr/sbin/nft -c -f %s
-  register: agent_host_openclaw_rules
-
-# Loaded now, not by the handler at the end: OpenClaw's own code runs below (its install and its
-# version check), and must already be kept from private addresses.
-- name: Load OpenClaw's refusal before anything runs as OpenClaw
-  ansible.builtin.command: /usr/sbin/nft -f /etc/puni/nftables.d/agent-host.nft
-  changed_when: true
-  when: agent_host_openclaw_rules is changed and not ansible_check_mode
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
 
 - name: Make the download directory
   ansible.builtin.file:
@@ -357,20 +386,20 @@
     mode: '0755'
   register: agent_host_openclaw_script
 
-# A preview lacking OpenClaw's account, its layout or this script has nothing to run.
-
-- name: Install the locked OpenClaw as its own account
+# The firewall's refusal of private addresses for OpenClaw's account is loaded only by guard's
+# change at the end of the play, after this. So the install, which runs OpenClaw's own code (its
+# packages' scripts and its version check), runs in a service of its own that the kernel keeps from
+# the same addresses, whatever the firewall has loaded. A preview lacking OpenClaw's account, its
+# layout or this script has nothing to run.
+- name: Install the locked OpenClaw as its own account, kept from the refused addresses
   ansible.builtin.command:
-    argv:
-      - /usr/local/lib/puni-openclaw-install
-      - '{{ agent_host_openclaw_stage }}'
-      - '{{ agent_host_openclaw_lock }}'
-      - '{{ agent_host_openclaw_packages.dependencies.openclaw }}'
-  become: true
-  become_user: '{{ agent_host_openclaw_user }}'
-  environment:
-    HOME: '{{ agent_host_openclaw_home }}'
-    PATH: /usr/local/bin:/usr/bin:/bin
+    argv: >-
+      {{ ['systemd-run', '--wait', '--pipe', '--quiet', '--collect',
+          '--uid=' ~ agent_host_openclaw_user, '--gid=' ~ agent_host_openclaw_user,
+          '--setenv=HOME=' ~ agent_host_openclaw_home, '--setenv=PATH=/usr/local/bin:/usr/bin:/bin',
+          '--property=IPAddressDeny=' ~ (agent_host_openclaw_refused | join(' ')),
+          '/usr/local/lib/puni-openclaw-install', agent_host_openclaw_stage, agent_host_openclaw_lock,
+          agent_host_openclaw_packages.dependencies.openclaw] }}
   register: agent_host_openclaw_install_run
   changed_when: "'changed' in agent_host_openclaw_install_run.stdout_lines"
   when: >-
@@ -553,10 +582,10 @@
 - name: Mark connections from outside the tunnel, and with the tunnel on, let nothing else out
   ansible.builtin.template:
     src: agent-tunnel.nft.j2
-    dest: /etc/puni/nftables.d/agent-tunnel.nft
+    dest: '{{ guard_next }}/etc/puni/nftables.d/agent-tunnel.nft'
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
-  notify: Reload the firewall
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
 
 # Root alone reads the tunnel's keys: OpenClaw's account must not (proxy plan decision 23).
 - name: Keep the tunnel's directory to root
@@ -568,51 +597,39 @@
     mode: '0700'
 
 # The tunnel's service loads the marking itself before wg-quick runs. Not from wg0.conf (PreUp):
-# Ubuntu confines wg-quick with an AppArmor profile whose nft may read no file of puni's.
-- name: Make the directory for the tunnel service's settings
+# Ubuntu confines wg-quick with an AppArmor profile whose nft may read no file of puni's. The
+# drop-in, wg0.conf and the service's state change through guard, with the firewall's marking, so
+# a revert takes the tunnel and its routes back down with the marking (agent_host_guard_units).
+- name: Make the directories for the tunnel's settings
   ansible.builtin.file:
-    path: /etc/systemd/system/wg-quick@wg0.service.d
+    path: '{{ guard_next }}{{ item.path }}'
     state: directory
-    mode: '0755'
-  register: agent_host_tunnel_unit_directory
+    mode: '{{ item.mode }}'
+  loop:
+    - { path: /etc/wireguard, mode: '0700' }
+    - { path: /etc/systemd, mode: '0755' }
+    - { path: /etc/systemd/system, mode: '0755' }
+    - { path: /etc/systemd/system/wg-quick@wg0.service.d, mode: '0755' }
+  loop_control:
+    label: '{{ guard_next }}{{ item.path }}'
+  register: agent_host_tunnel_directories
+  # A preview on a blank machine has no WireGuard yet, so /etc/wireguard is not there to compare.
+  when: not (ansible_check_mode and agent_host_packages is changed)
 
 - name: Make the tunnel's service load the firewall's marking before it starts
-  when: not (ansible_check_mode and agent_host_tunnel_unit_directory is changed)
   ansible.builtin.copy:
-    dest: /etc/systemd/system/wg-quick@wg0.service.d/puni.conf
+    dest: '{{ guard_next }}/etc/systemd/system/wg-quick@wg0.service.d/puni.conf'
     mode: '0644'
     content: |
       # Written by puni's agent_host role. Do not edit.
       [Service]
       ExecStartPre=/usr/sbin/nft -f /etc/puni/nftables.d/agent-tunnel.nft
-  register: agent_host_tunnel_unit
-  notify: Restart the tunnel
-
-# systemd takes the drop-in now, before wg0.conf loses its own hook below, so no start of the
-# tunnel ever runs with neither.
-- name: Have systemd read the tunnel service's settings
-  ansible.builtin.systemd_service:
-    daemon_reload: true
-  when: agent_host_tunnel_unit is changed and not ansible_check_mode
+  when: not (ansible_check_mode and (agent_host_packages is changed or agent_host_tunnel_directories is changed))
 
 - name: Write the tunnel to the proxy server
   ansible.builtin.template:
     src: wg0.conf.j2
-    dest: /etc/wireguard/wg0.conf
+    dest: '{{ guard_next }}/etc/wireguard/wg0.conf'
     mode: '0600'
   no_log: true
-  notify: Restart the tunnel
-
-# The firewall must mark connections before the tunnel takes the host's traffic, or SSH replies
-# would go into the tunnel and the host would be cut off.
-- name: Load the firewall's marking before the tunnel starts
-  ansible.builtin.meta: flush_handlers
-
-- name: Run the tunnel from boot once the proxy takes the host's traffic
-  ansible.builtin.systemd_service:
-    name: wg-quick@wg0
-    enabled: '{{ agent_host_tunnel_up }}'
-    state: "{{ 'started' if agent_host_tunnel_up else 'stopped' }}"
-    daemon_reload: true
-  # A preview on a blank machine has no WireGuard yet, so its service is not there to ask about.
-  when: not (ansible_check_mode and agent_host_packages is changed)
+  when: not (ansible_check_mode and (agent_host_packages is changed or agent_host_tunnel_directories is changed))
