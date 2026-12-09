@@ -6,12 +6,12 @@ from ansible.module_utils.basic import AnsibleModule
 
 DOCUMENTATION = r"""
 module: puni_ssh_loaded
-short_description: Say whether SSH last read its settings files after they last changed
+short_description: Say whether SSH runs with its settings files as they are on disk
 description:
-  - Asks `puni-guard ssh-loaded`, which compares when SSH last said it listens (each start and
-    reload) with when its settings files and their directory last changed. It changes nothing,
-    so it runs in a preview too, where settings files that are right on disk but not loaded show
-    as a change to make.
+  - Asks `puni-guard ssh-loaded`, which compares the digest of SSH's settings files with the one
+    guard recorded when it last had SSH read them, and the ports SSH's socket unit listens on
+    with those the settings name. It changes nothing, so it runs in a preview too, where settings
+    files that are right on disk but not loaded show as a change to make.
 options:
   guard:
     description: The puni-guard program to ask.
