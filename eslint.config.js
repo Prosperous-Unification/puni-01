@@ -471,7 +471,10 @@ const functionTypes = new Set([
 /** The type checker of a typed lint run, or `undefined` in an untyped one. */
 function readTypes(context) {
   const services = context.sourceCode.parserServices;
-  return services?.program === null || services?.program === undefined ? undefined : services;
+  const program = services?.program;
+  // A program that does not hold the file (a virtual one linted by text) cannot type it.
+  if (program === null || program === undefined) return undefined;
+  return program.getSourceFile(context.filename) === undefined ? undefined : services;
 }
 
 /** Whether `node` is a call that never returns, which only a typed lint run can tell. */
