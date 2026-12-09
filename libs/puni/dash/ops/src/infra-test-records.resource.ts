@@ -34,10 +34,11 @@ export function createInfraTestRecords({
     mustRun(processRunner, ['chmod', '0700', path]);
     return path;
   };
+  // A write replaces the file by a rename, so its mode is set after; the file lies in a directory
+  // only its owner enters, so it is never readable by another meanwhile.
   const writePrivate = (path: string, text: string) => {
-    fileSystem.write(path, '');
-    mustRun(processRunner, ['chmod', '0600', path]);
     fileSystem.write(path, text);
+    mustRun(processRunner, ['chmod', '0600', path]);
   };
   const stampOf = () => clock.now().toISOString().replaceAll(/[:.]/gu, '');
   return {

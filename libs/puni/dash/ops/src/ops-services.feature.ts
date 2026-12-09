@@ -285,7 +285,7 @@ export function createOpsServices({
           readAnsibleFile: read,
           writeVars: (scope, name, fixtures) => {
             const vars = filledTestVars(testVarsPath(scope), read(testVarsPath(scope)), fixtures);
-            const path = join(testVms.directory(), 'vms', name, 'test-vars.json');
+            const path = join(testVms.directory(), 'vms', name, 'fixtures', 'test-vars.json');
             infraTestRecords.writePrivate(path, JSON.stringify(vars));
             return { path, vars };
           },
@@ -313,15 +313,15 @@ export function createOpsServices({
           keep: input.keep,
         },
       );
-      // A commit made while the test ran would have the stamp name a tree it did not test.
-      const moved = convergeController.pin(root) !== commit;
+      // infra/ansible changed while the test ran: the stamp would name a tree it did not test.
+      const moved = convergeController.treeOf(root, convergeController.pin(root)) !== tree;
       const steps = moved
         ? [
             ...run.steps,
             {
-              step: 'the checkout stayed at the commit tested',
+              step: 'infra/ansible stayed at the tree tested',
               verdict: 'failed' as const,
-              detail: `HEAD moved from ${commit.slice(0, 12)} while the test ran`,
+              detail: `infra/ansible changed from ${commit.slice(0, 12)} while the test ran`,
             },
           ]
         : run.steps;

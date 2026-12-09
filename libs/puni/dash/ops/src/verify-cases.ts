@@ -437,6 +437,8 @@ export function readCaseFile(file: string, source: string, type: PuniCaseScope):
   }
   const top = record(parsed, 'the file', refuse);
   keysOf(top, ['cases', 'inventory', 'scenarios?', 'prepare?'], '', refuse);
+  if (type === 'common' && 'prepare' in top)
+    refuse("prepare is a type's own: the common file holds none");
   const listed = top['cases'];
   if (!Array.isArray(listed)) return refuse(`cases is ${describeValue(listed)}; expected a list`);
   if (listed.length === 0) return refuse('cases is empty; a case file holds at least one case');

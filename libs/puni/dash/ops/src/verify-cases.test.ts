@@ -113,6 +113,18 @@ prepare: tests/bast/prepare.sh
     throwsSaying(() => read(text), said);
   });
 
+  test('refuses a prepare script in the common file, which no single type runs', () => {
+    throwsSaying(
+      () =>
+        readCaseFile(
+          'tests/common/cases.yml',
+          `${oneCase(sshd).replace('bast.', 'common.')}prepare: tests/common/p.sh\n`,
+          'common',
+        ),
+      "prepare is a type's own: the common file holds none",
+    );
+  });
+
   test('takes a leaf of the proxy plan by its prefix', () => {
     const file = read(oneCase(sshd).replace("'040.2'", "'proxy:5.1'"));
     expect(file.cases[0]?.leaf).toBe('proxy:5.1');

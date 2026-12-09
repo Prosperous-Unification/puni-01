@@ -124,7 +124,8 @@ cases:
       matches:
         - 'chain input \{\s+type filter hook input priority filter; policy drop;'
         - '^\s*tcp dport {{ base_ssh_port }} accept$'
-    break: "nft delete rule inet puni input handle $(nft -a list chain inet puni input | awk '/tcp dport 22 accept/ { print $NF; exit }')"
+    # Narrows SSH to the controller's own address rather than dropping it, so the test still reaches the VM.
+    break: "h=$(nft -a list chain inet puni input | awk '/tcp dport 22 accept/ { print $NF; exit }') && nft insert rule inet puni input ip saddr ${SSH_CONNECTION%% *} tcp dport 22 accept && nft delete rule inet puni input handle $h"
 
   - id: bast.firewall.file
     leaf: '040.11'

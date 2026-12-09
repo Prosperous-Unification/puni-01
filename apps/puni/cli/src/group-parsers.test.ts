@@ -391,6 +391,11 @@ describe('[p20] dashParser', () => {
         json: true,
       },
     ],
+    ['ops test bast', { kind: 'dash ops test', types: ['bast'], keep: false, json: false }],
+    [
+      'ops test bast agentproxy --keep --json',
+      { kind: 'dash ops test', types: ['bast', 'agentproxy'], keep: true, json: true },
+    ],
     ['ops vm', { kind: 'help', path: ['ops', 'vm'] }],
     ['ops vm up t1bast1 2201', { kind: 'dash ops vm up', name: 't1bast1', port: 2201 }],
     ['ops vm down t1bast1', { kind: 'dash ops vm down', target: { name: 't1bast1' } }],

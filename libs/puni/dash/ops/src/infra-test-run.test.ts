@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import { createMemoryHost } from '@puni-monorepo/shared-testing';
 import type { PuniOpsVerifyOutcome } from './contract';
@@ -238,6 +239,12 @@ describe('[p10] what the test runs on a VM', () => {
       ),
     ).toContain('m1plat1 is not a test VM that puni dash ops vm up started');
     expect(ran).toEqual([]);
+    const vm = join(testVms.directory(), 'vms', 't9bast1');
+    host.services.fileSystem().makeDirectory(vm);
+    host.services.fileSystem().write(join(vm, 'port'), '22900\n');
+    await testVms.runAsRoot('t9bast1', 'true');
+    expect(ran[0]).toContain('-o HostName=127.0.0.1 -o Port=22900');
+    expect(ran[0]).toContain('-o ProxyJump=none -o ProxyCommand=none');
   });
 
   test('a type whose test file is missing fails loudly, naming it', () => {

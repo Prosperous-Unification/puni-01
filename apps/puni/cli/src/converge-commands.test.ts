@@ -19,7 +19,8 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 /**
  * A fake `docker`: it has every image and runs no container. `docker image` and `docker ps` each
- * first run and then remove `$FAKE/on-image` or `$FAKE/on-ps`, if there is one. In place of `ansible-playbook` it prints the report
+ * first run and then remove `$FAKE/on-image` or `$FAKE/on-ps`, if there is one, as a live play does
+ * `$FAKE/on-apply`. In place of `ansible-playbook` it prints the report
  * in `$FAKE/preview.json` for a play in check mode (`$FAKE/after.json` once something was
  * applied) and `$FAKE/apply-<n>.json` for the n-th live play. For each play it appends its mode,
  * inventory and connection settings to `$FAKE/runs.log`, and keeps the n-th play's SSH
@@ -54,6 +55,7 @@ case "$*" in
   *--check*) mode=check ;;
   *) mode=apply ;;
 esac
+if [ "$mode" = apply ] && [ -f "$FAKE/on-apply" ]; then sh "$FAKE/on-apply"; rm -f "$FAKE/on-apply"; fi
 n=$(( $(cat "$FAKE/runs.log" 2>/dev/null | wc -l) + 1 ))
 cp "$files/ssh_config" "$FAKE/ssh_config-$n"
 cp "$files/known_hosts" "$FAKE/known_hosts-$n"
@@ -758,6 +760,20 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       expect(line).not.toContain('SSH_AUTH_SOCK');
       expect(line).not.toContain('agent.sock');
     }
+  });
+
+  test('a test of its type started while a real node is applied does not stop its change being kept', async () => {
+    plays('m2bast1', [true, false]);
+    const state = join(fake, 'unproven.sqlite');
+    const started = await converge('m2bast1', '--apply', '--state', state);
+    writeFileSync(
+      join(fake, 'on-apply'),
+      `rm "${join(fake, 'cache', 'puni', 'infra-tests', 'bast.json')}"\n`,
+    );
+    const done = await approve(state, started.stdout);
+    expect(existsSync(join(fake, 'on-apply'))).toBe(false);
+    expect(done.stdout).toContain('"status":"done"');
+    expect(confirms()).toHaveLength(1);
   });
 
   /** The records' nodes.json with m2bast1's release withdrawn. */

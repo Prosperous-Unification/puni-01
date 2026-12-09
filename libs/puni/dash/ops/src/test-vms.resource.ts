@@ -96,10 +96,23 @@ export function createTestVms({
   const vms = () => join(directory(), 'vms');
   const run = (argv: readonly string[]) => mustRun(processRunner, argv);
   /** SSH as root to a VM by the VMs' own configuration, which names each at 127.0.0.1 alone. */
+  // Root's SSH reaches the VM on this host's loopback at the port its directory records, whatever
+  // the shared ssh_config, which side-by-side runs rewrite, says of its name.
   const rootSsh = (name: string) => [
     ...['ssh', '-F', join(directory(), 'ssh_config'), '-o', 'BatchMode=yes'],
+    ...['-o', 'HostName=127.0.0.1', '-o', `Port=${portOf(name)}`],
+    ...['-o', 'ProxyJump=none', '-o', 'ProxyCommand=none'],
     ...['-o', 'ControlMaster=no', '-o', 'ControlPath=none', '-l', 'root', name, '--'],
   ];
+  const portOf = (name: string): string => {
+    const port = ports().get(name);
+    if (port === undefined) {
+      throw new PuniConvergeRefused({
+        details: { reason: `${name} is not a test VM that puni dash ops vm up started` },
+      });
+    }
+    return port;
+  };
   const tryRun = (argv: readonly string[]) => processRunner.run(argv, { cwd: '/' });
 
   const ports = (): Map<string, string> => {

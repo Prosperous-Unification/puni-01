@@ -15,6 +15,8 @@ export const ownerOnlyNodeType = 'agentproxy';
  * so this catches mistakes only. An agentproxy node takes no approval given in advance and no caller
  * but a person; puni knows a person only by `PUNI_ACTOR_KIND`, which an agent can set, so what holds
  * it is the owner's SSH key, reaching the controller only through the owner's agent socket.
+ * `puni dash ops test` does not ask this: it applies an agentproxy test VM it started itself, with
+ * no person, through a play that mounts only the test VMs' keys and reaches only this host.
  */
 export function refusalToApply(node: PuniConvergeNode, ask: PuniApplyAsk): string | undefined {
   if (node.isTestMachine) {

@@ -57,7 +57,7 @@ export function withoutAddresses(text: string): string {
  * A value with every text in it, at any depth, {@link withoutAddresses}: scrubbed before it is
  * written as JSON, whose escaping would otherwise hide an address from the scrub.
  */
-function scrubbedDeep(value: unknown): unknown {
+export function scrubbedDeep(value: unknown): unknown {
   if (typeof value === 'string') return withoutAddresses(value);
   if (Array.isArray(value)) return value.map(scrubbedDeep);
   if (typeof value === 'object' && value !== null) {

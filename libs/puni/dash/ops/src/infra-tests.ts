@@ -86,6 +86,8 @@ function readInfraTestStamp(
  * Why a live apply of a real node is refused for want of a passing `puni dash ops test` of its
  * type at the tree it would apply, or undefined when one stands. A test machine needs no stamp:
  * the test itself applies to them. `stampText` is the stamp file's text, undefined when absent.
+ * The stamp lies in the caller's own cache, so this catches mistakes only, as the release does;
+ * what holds a real apply is the person who approves its preview by its digest.
  */
 export function stampRefusal(gate: {
   readonly node: { readonly name: string; readonly type: string; readonly isTestMachine: boolean };

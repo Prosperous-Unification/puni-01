@@ -102,7 +102,8 @@ export function createConvergePlay(
     }
     const { mode } = request;
     const approval = mode === 'preview' ? undefined : approvalOf(request, env);
-    const decide = () => {
+    /** Decides whether the node may be played; before a change is kept, its stamp is not re-read. */
+    const decide = (stage: 'start' | 'confirm' = 'start') => {
       const read = tools.node(target);
       if (approval === undefined) return read;
       const refusal = refusalToApply(read, { actor: env.actor.kind, given: approval.given });
@@ -119,7 +120,9 @@ export function createConvergePlay(
           `${read.name} was ${approval.isTestMachine ? 'a test machine' : 'a real node'} when previewed and is not now; start a new run`,
         );
       }
-      if (mode === 'apply') {
+      // A test of its type started mid-apply marks the type unproven; refusing the confirm then
+      // would have guard revert a change already made, so the stamp gates only what starts a play.
+      if (mode === 'apply' && stage === 'start') {
         const unstamped = tools.stampGate(target.cwd, request.commit, read);
         if (unstamped !== undefined) refuse(unstamped);
       }
@@ -167,6 +170,9 @@ export function createConvergePlay(
         decideAgain: () => {
           if (approval !== undefined) decide();
         },
+        decideBeforeConfirm: () => {
+          if (approval !== undefined) decide('confirm');
+        },
       });
       if (mode !== 'apply' || approval === undefined) {
         return play(mode === 'preview' || !approval?.isTestMachine ? 'check' : 'live', mode);
@@ -203,6 +209,8 @@ interface PuniPlayContext {
   readonly signal?: AbortSignal | undefined;
   /** Refuses, by throwing, when the node may no longer be played as it was decided. */
   readonly decideAgain: () => void;
+  /** {@link decideAgain} before a change is kept. */
+  readonly decideBeforeConfirm: () => void;
 }
 
 /**
@@ -213,6 +221,7 @@ function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
   const { fileSystem, refuse } = tools;
   const { directory, ansible, image, read, machine, files, mounts, connection } = context;
   const { socket, confirmKeys, vars, commit, telemetry, signal, decideAgain } = context;
+  const { decideBeforeConfirm } = context;
   return async (
     how: 'check' | 'live',
     what: string,
@@ -255,7 +264,7 @@ function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
             container: { image, node: read.name, ansible, files, mounts },
             play: { alias: read.ssh, changeId, agent: socket !== '', ...confirmKeys },
             playFailed: report.failed !== undefined,
-            beforeConfirm: decideAgain,
+            beforeConfirm: decideBeforeConfirm,
             run: (confirm) =>
               tools.runContainer(read.name, confirm, directory, signal, () => undefined),
             log: (confirmed) => tools.writeLog(read.name, `${what}-confirm`, confirmed),
@@ -332,6 +341,9 @@ export function createTestVmApply(tools: PuniConvergePlayTools) {
         ...{ confirmKeys: reach.confirmKeys, commit: request.commit, telemetry: request.telemetry },
         signal: request.signal,
         decideAgain: () => {
+          decide();
+        },
+        decideBeforeConfirm: () => {
           decide();
         },
       });

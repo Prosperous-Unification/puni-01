@@ -2,7 +2,7 @@ import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { argument, choice, constant, message, multiple, object, option } from '@optique/core';
 import type { PuniOpsCommandBindings, PuniOpsTestOutcome } from './contract';
 import { nodeTypes } from './nodes';
-import { withoutAddresses } from './verify.command';
+import { scrubbedDeep, withoutAddresses } from './verify.command';
 
 export const opsTestParser = object({
   kind: constant('dash ops test'),
@@ -34,7 +34,7 @@ export const opsTestCommandBinding: PuniOpsCommandBindings['dash ops test'] = {
   print(outcome, io, request) {
     io.stdout(
       request.json
-        ? withoutAddresses(`${JSON.stringify(outcome, null, 2)}\n`)
+        ? `${JSON.stringify(scrubbedDeep(outcome), null, 2)}\n`
         : lines(outcome)
             .map((line) => `${withoutAddresses(line)}\n`)
             .join(''),

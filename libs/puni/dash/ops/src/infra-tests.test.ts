@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { PuniConvergeNode } from '@puni-monorepo/shared-converge';
-import { createConvergePlay, type PuniConvergePlayTools } from './converge-play.resource';
+import {
+  createConvergePlay,
+  createTestVmApply,
+  type PuniConvergePlayTools,
+} from './converge-play.resource';
 import { type PuniInfraTestStamp, stampRefusal } from './infra-tests';
 import { createOpsServices } from './ops-services.feature';
 
@@ -265,7 +269,7 @@ describe('[p10] puni dash ops test, as a service', () => {
     });
     const said = await services['dash ops test']
       .run({
-        input: { types: ['plat'], keep: false, json: false },
+        input: { types: ['plat'], keep: false },
         env: { workspace: { root: '/repo' }, actor: { kind: 'agent' } } as never,
       })
       .then(
@@ -274,5 +278,41 @@ describe('[p10] puni dash ops test, as a service', () => {
       );
     expect(said).toContain('qemu died');
     expect(written.map((stamp) => stamp.passed)).toEqual([false]);
+  });
+});
+
+describe('[p10] the test apply, which no person approves', () => {
+  const testApply = (node: PuniConvergeNode, inventory: 'records' | 'test-vms') => {
+    const ran: string[] = [];
+    const apply = createTestVmApply({
+      ...playTools(node, undefined, ran),
+      varsOf: () => {
+        ran.push('vars');
+        return { sha256: '', vars: undefined };
+      },
+    });
+    return apply(
+      { node: node.name, inventory, cwd: '/w' },
+      { commit: 'c1', telemetry: { endpoint: 'e' } },
+      { actor: { kind: 'agent', id: 'a' } } as never,
+    ).then(
+      () => ({ said: 'applied', ran }),
+      (error: unknown) => ({ said: String(error), ran }),
+    );
+  };
+
+  test.each<[string, PuniConvergeNode, 'records' | 'test-vms', string]>([
+    ['a node of the records', real, 'records', "is not named from the test VMs' inventory"],
+    ['a real node, however named', real, 'test-vms', 'm1plat1 is not a test machine'],
+    [
+      'a test VM whose SSH goes elsewhere',
+      { ...testVm, addressRefusal: 't9plat1 resolves to 192.0.2.9, not this host' },
+      'test-vms',
+      'resolves to 192.0.2.9',
+    ],
+  ])('refuses %s before reading anything', async (_, node, inventory, said) => {
+    const { said: refused, ran } = await testApply(node, inventory);
+    expect(refused).toContain(said);
+    expect(ran).toEqual([]);
   });
 });
