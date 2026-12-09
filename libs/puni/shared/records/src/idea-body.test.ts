@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { judgeIdeaBody } from './idea-body';
+import { ideaRulesVersion, requiredKeysAt } from './records-schema';
 
 const whole =
   '# Run on NixOS\n\n## Idea\n\nInstall the nodes with nixos-anywhere.\n\n## Why not now\n\nConverges are rare.\n\n## When it is a go\n\n- Nodes are rebuilt weekly.\n';
@@ -60,5 +61,12 @@ describe('[p20] judgeIdeaBody', () => {
     ).toEqual([
       'has "## Why not now" out of order; the sections go Idea, Why not now, When it is a go',
     ]);
+  });
+});
+
+describe('[p20] the kind a record needs, by rules version', () => {
+  test('offers idea only from the rules version ideas arrive at', () => {
+    expect(requiredKeysAt(ideaRulesVersion - 1)['kind']).not.toContain('idea');
+    expect(requiredKeysAt(ideaRulesVersion)['kind']).toContain('nav/ideas → idea');
   });
 });

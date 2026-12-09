@@ -15,6 +15,7 @@ export { recordAddCommandBinding, createRecordAddParser } from './record-add.com
 export {
   PuniRecordExists,
   PuniRecordTitleUnsluggable,
+  PuniRecordKindUnpinned,
   PuniRecordValueRefused,
   isRecordRefusal,
   isRecordValuesRefusal,
@@ -87,6 +88,7 @@ export {
   recordKinds,
   kindRulesVersion,
   recordKindsAt,
+  requireKindAt,
   ideaRulesVersion,
   ideaSections,
   recordNamePattern,
