@@ -15,6 +15,8 @@ cases:
         - 'tcp dport {{ base_ssh_port }} ip saddr != [^\n]*{{ agent_proxy_bastion_address | regex_escape }}[^\n]* drop'
       excludes: ['^\s*tcp dport {{ base_ssh_port }} accept$']
 
+  # The base role writes one rule per family, each holding that family's senders, or dropping
+  # every sender of a family it lists none of. nft prints a set's members in its own order.
   - id: agentproxy.collectors.senders-only
     leaf: 'proxy:5.1'
     claim: Each collector port takes exactly the listed senders, and neither is open to everyone.
@@ -22,8 +24,14 @@ cases:
     expect:
       present: true
       matches:
-        - "tcp dport 4328 ip saddr != {% set __s = gateway_collectors_senders | map(attribute='address') | list %}{{ (__s[0] if __s | length == 1 else '{ ' ~ (__s | join(', ')) ~ ' }') | regex_escape }} drop$"
-        - "tcp dport 4338 ip saddr != {% set __s = gateway_collectors_senders | map(attribute='address') | list %}{{ (__s[0] if __s | length == 1 else '{ ' ~ (__s | join(', ')) ~ ' }') | regex_escape }} drop$"
+        - >-
+          ^\s*{% set a = gateway_collectors_senders | map(attribute='address') | reject('search', ':') | list %}{% if not a %}meta nfproto ipv4 tcp dport 4328{% elif a | length == 1 %}tcp dport 4328 ip saddr != {{ a[0] | regex_escape }}{% else %}tcp dport 4328 ip saddr != \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \}{% endif %} drop$
+        - >-
+          ^\s*{% set a = gateway_collectors_senders | map(attribute='address') | select('search', ':') | list %}{% if not a %}meta nfproto ipv6 tcp dport 4328{% elif a | length == 1 %}tcp dport 4328 ip6 saddr != {{ a[0] | regex_escape }}{% else %}tcp dport 4328 ip6 saddr != \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \}{% endif %} drop$
+        - >-
+          ^\s*{% set a = gateway_collectors_senders | map(attribute='address') | reject('search', ':') | list %}{% if not a %}meta nfproto ipv4 tcp dport 4338{% elif a | length == 1 %}tcp dport 4338 ip saddr != {{ a[0] | regex_escape }}{% else %}tcp dport 4338 ip saddr != \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \}{% endif %} drop$
+        - >-
+          ^\s*{% set a = gateway_collectors_senders | map(attribute='address') | select('search', ':') | list %}{% if not a %}meta nfproto ipv6 tcp dport 4338{% elif a | length == 1 %}tcp dport 4338 ip6 saddr != {{ a[0] | regex_escape }}{% else %}tcp dport 4338 ip6 saddr != \{ (?:(?:{{ a | map('regex_escape') | join('|') }})(?:, |(?= \}))){ {{- a | length -}} } \}{% endif %} drop$
       excludes: ['^\s*tcp dport (4328|4338) accept$']
     break: nft add rule inet puni input tcp dport 4328 accept
 
@@ -73,9 +81,10 @@ cases:
       argv:
         - bash
         - -c
+        # Refused is a connection refused (1) or timed out (124); any other exit stops the probe.
         - >-
-          for p in $1; do if timeout 5 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0"' "$p" 2>/dev/null;
-          then echo "reached $p"; else echo "refused $p"; fi; done
+          for p in $1; do timeout 5 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$0"' "$p" 2>/dev/null;
+          case $? in 0) echo "reached $p" ;; 1|124) echo "refused $p" ;; *) exit 3 ;; esac; done
         - ports
         - "{{ agent_proxy_model_gateway_admin_ports | join(' ') }}"
     expect:
@@ -86,8 +95,21 @@ cases:
   - id: agentproxy.caddy.no-http3
     leaf: 'proxy:5.1'
     claim: Caddy serves no HTTP/3, so no UDP port 443 skips the TCP limit.
-    probe: { kind: command, argv: [ss, -Hulnp, 'sport = :443'] }
+    probe: { kind: command, argv: [ss, -Huln, 'sport = :443'] }
     expect: { exit: 0, excludes: ['\S'] }
+
+  # systemd calls Caddy started though it cannot bind; the inventory allows the socket, this
+  # requires it. Which process holds it the inventory judges, outside the probe's own PIDs.
+  - id: agentproxy.caddy.serves-https
+    leaf: 'proxy:5.1'
+    claim: HTTPS is served at the proxy's private address.
+    probe: { kind: command, argv: [ss, -Htln, 'sport = :443'] }
+    expect:
+      exit: 0
+      stdout:
+        - >-
+          ^LISTEN .* {{ (('[' ~ agent_proxy_private_address ~ ']') if ':' in agent_proxy_private_address else agent_proxy_private_address) | regex_escape }}:443\s
+    break: systemctl stop caddy.service
 
   - id: agentproxy.time.agent-host
     leaf: 'proxy:5.1'
@@ -171,9 +193,25 @@ inventory:
         process: agentgateway,
         address: 127.0.0.1,
       }
-    - { protocol: tcp, port: 15000, process: agentgateway, address: 127.0.0.1 }
-    - { protocol: tcp, port: 15020, process: agentgateway, address: 127.0.0.1 }
-    - { protocol: tcp, port: 15021, process: agentgateway, address: 127.0.0.1 }
+    # Its admin, stats and readiness ports, as agentgateway binds them.
+    - {
+        protocol: tcp,
+        port: '{{ agentgateway_admin_ports[0] }}',
+        process: agentgateway,
+        address: 127.0.0.1,
+      }
+    - {
+        protocol: tcp,
+        port: '{{ agentgateway_admin_ports[1] }}',
+        process: agentgateway,
+        address: 127.0.0.1,
+      }
+    - {
+        protocol: tcp,
+        port: '{{ agentgateway_admin_ports[2] }}',
+        process: agentgateway,
+        address: 127.0.0.1,
+      }
     - { protocol: tcp, port: 443, process: caddy, address: '{{ agent_proxy_private_address }}' }
     - { protocol: tcp, port: 80, process: caddy, address: '{{ agent_proxy_private_address }}' }
     # The time service, for the agent host; the firewall admits it alone.

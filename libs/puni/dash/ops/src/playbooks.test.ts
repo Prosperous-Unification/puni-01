@@ -252,6 +252,20 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  // A preview runs the playbook with become, gathering facts before any task: facts the node computes
+  // itself (facts.d executables, facter, ohai) would run its own programs as root, in check mode too.
+  test("every play gathers no fact by running the node's own programs", () => {
+    for (const type of nodeTypes) {
+      const plays: unknown = parse(readFileSync(join(playbooks, `${type}.yml`), 'utf8'));
+      for (const play of Array.isArray(plays) ? plays : []) {
+        expect({ type, subset: (play as { gather_subset?: unknown }).gather_subset }).toEqual({
+          type,
+          subset: ['all', '!local', '!facter', '!ohai'],
+        });
+      }
+    }
+  });
+
   // The copy module refuses content that renders empty ("src (or content) is required"; a literal
   // '' passes), so a file written from a list must still hold something when the list is empty.
   test('every file a role copies from inline content holds a line outside its loops', () => {

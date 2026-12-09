@@ -4,6 +4,9 @@
 - name: Converge a plat node
   hosts: plat
   become: true
+  # No fact the node computes by running its own programs (facts.d, facter, ohai): a preview
+  # gathers facts as root too.
+  gather_subset: ['all', '!local', '!facter', '!ohai']
   vars:
     # platform_host owns this server's one inbound firewall.
     base_inbound_firewall: false

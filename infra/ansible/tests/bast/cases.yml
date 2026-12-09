@@ -24,6 +24,12 @@ cases:
         allowstreamlocalforwarding: '{{ bastion_jump_sshd_settings.AllowStreamLocalForwarding }}'
         permittunnel: '{{ bastion_jump_sshd_settings.PermitTunnel }}'
         forcecommand: '{{ bastion_jump_sshd_settings.ForceCommand }}'
+        # Its Match block may loosen nothing every account has.
+        passwordauthentication: '{{ base_sshd_settings.PasswordAuthentication }}'
+        kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
+        authorizedkeysfile: .ssh/authorized_keys .ssh/authorized_keys2
+        authorizedkeyscommand: none
+        trustedusercakeys: none
     break: printf 'Match User jump\n    PermitTTY yes\n' > /etc/ssh/sshd_config.d/15-break.conf
 
   - id: bast.jump.keys
@@ -38,6 +44,14 @@ cases:
       # A line that does not start with the options would open more than the forwards.
       excludes: ['^(?!{{ bastion_jump_key_options | regex_escape }} )\S']
     break: sed -i 's/^restrict,//' /home/jump/.ssh/authorized_keys
+
+  # sshd reads authorized_keys2 too, where a jump key could stand without its options.
+  - id: bast.jump.one-key-file
+    leaf: '040.10'
+    claim: The jump user has no second key file, so every jump key carries the forwarding options.
+    probe: { kind: file, path: /home/jump/.ssh/authorized_keys2 }
+    expect: { exists: false }
+    break: cp /home/jump/.ssh/authorized_keys /home/jump/.ssh/authorized_keys2
 
   - id: bast.jump.key-directory
     leaf: '040.10'

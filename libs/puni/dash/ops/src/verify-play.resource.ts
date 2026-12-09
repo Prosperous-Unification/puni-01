@@ -115,6 +115,8 @@ export function createNodeVerify(tools: PuniConvergePlayTools): PuniNodeVerify {
         readout: readVerifyRun(read.name, done, file, baseline),
         scenarios: file.scenarios,
         log,
+        varsSha256: vars.sha256,
+        machine: pinned.machine,
       };
     });
   };

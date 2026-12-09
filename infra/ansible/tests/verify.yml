@@ -1,48 +1,25 @@
 ---
 # The read-only half of `puni dash ops verify`: it runs every case's probe and reads what the
 # inventory's allow-lists judge, in normal mode, and changes nothing. Every task reads; a command
-# says changed_when: false, and a case's own command or port probe runs in a transient unit whose
-# file system is read-only and that holds no capability but reading. puni reads the JSON report and
-# gives the verdict; this play judges nothing.
+# says changed_when: false and is a reading one, and a case's own command or port probe runs in
+# verify_sandbox, the transient unit puni gives (verifySandbox in verify-inputs.ts). A sandboxed
+# probe first prints `verify: started`, so one whose sandbox never started reads as that. puni
+# reads the JSON report and gives the verdict; this play judges nothing.
 #
 # Its inputs, as extra vars: verify_cases and verify_inventory (the type's case file, its values
-# still templates), verify_role_files (the defaults and constants of the roles the type's playbook
-# runs, filled as the play would) and verify_play_vars_file (that playbook's own vars).
+# still templates), verify_sandbox, verify_role_files (the defaults and constants of the roles the
+# type's playbook runs, filled as the play would) and verify_play_vars_file (that playbook's own
+# vars).
 - name: Read a node for verify
   hosts: all
   become: true
   gather_facts: true
   # Facts the node computes itself (facts.d executables, facter, ohai) would run its own programs
-  # as root, outside the sandbox below.
+  # as root, outside the sandbox.
   gather_subset: ['all', '!local', '!facter', '!ohai']
   vars:
     # The versions infra/ansible locks, for cases that name one.
     verify_versions: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../versions.json') | from_json }}"
-    # A case's own command, read-only: no file system write, no capability but reading.
-    __verify_sandbox:
-      - systemd-run
-      - --quiet
-      - --wait
-      - --pipe
-      - --collect
-      - --service-type=exec
-      # A case's argv reaches it as written: systemd would fill ${NAME} from its environment.
-      - --expand-environment=no
-      - --property=ProtectSystem=strict
-      - --property=ProtectHome=read-only
-      - --property=PrivateTmp=yes
-      - --property=NoNewPrivileges=yes
-      - --property=ProtectKernelTunables=yes
-      - --property=ProtectKernelModules=yes
-      - --property=ProtectControlGroups=yes
-      - --property=CapabilityBoundingSet=CAP_DAC_READ_SEARCH
-      # No local socket: no container runtime, D-Bus or systemd's own, which could change state.
-      - --property=RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK
-      - --property=RestrictNamespaces=yes
-      - --property=RestrictSUIDSGID=yes
-      - --property=ProtectClock=yes
-      - --property=ProtectHostname=yes
-      - --property=ProtectKernelLogs=yes
   tasks:
     - name: 'verify: load the roles defaults'
       ansible.builtin.include_vars:
@@ -147,13 +124,16 @@
     - name: 'verify: try ports'
       ansible.builtin.command:
         argv: >-
-          {{ __verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
+          {{ verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
              + ['--', 'bash', '-c', __verify_try, item.probe.address | string, item.probe.port | string] }}
+        expand_argument_vars: false
       vars:
-        # Says reached or refused, and nothing when the probe itself cannot run.
+        # Says reached or refused: a connection made, refused (1) or timed out (124). Any other
+        # exit, such as no timeout program, is a probe that did not run.
         __verify_try: >-
-          if timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$0" "$1" 2>/dev/null;
-          then echo reached; else echo refused; fi
+          echo 'verify: started';
+          timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$0" "$1" 2>/dev/null;
+          case $? in 0) echo reached ;; 1|124) echo refused ;; *) exit 3 ;; esac
       loop: "{{ __verify_cases | selectattr('probe.kind', 'equalto', 'port') | list }}"
       loop_control:
         label: '{{ item.id }}'
@@ -163,8 +143,10 @@
     - name: 'verify: run commands'
       ansible.builtin.command:
         argv: >-
-          {{ __verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
-             + ['--'] + (item.probe.argv | map('string') | list) }}
+          {{ verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
+             + ['--', 'sh', '-c', 'echo "verify: started"; exec "$@"', 'sh']
+             + (item.probe.argv | map('string') | list) }}
+        expand_argument_vars: false
       loop: "{{ __verify_cases | selectattr('probe.kind', 'equalto', 'command') | list }}"
       loop_control:
         label: '{{ item.id }}'
@@ -217,13 +199,15 @@
         get_mime: false
         get_attributes: false
       loop: >-
-        {{ ansible_facts.getent_passwd.values() | map(attribute=4) | unique
+        {{ ansible_facts.getent_passwd.values() | map(attribute=4) | unique(case_sensitive=true)
            | product(['/.ssh/authorized_keys', '/.ssh/authorized_keys2']) | map('join') | list }}
       register: __verify_key_files
 
     - name: 'verify: read authorized keys'
       ansible.builtin.slurp:
         src: '{{ item.stat.path }}'
-      loop: "{{ __verify_key_files.results | selectattr('stat.exists') | list }}"
+      # A path that is not a regular file is not read: a FIFO would hang the read. The list
+      # names it.
+      loop: "{{ __verify_key_files.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}"
       loop_control:
         label: '{{ item.stat.path }}'

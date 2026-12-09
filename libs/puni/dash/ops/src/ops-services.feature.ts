@@ -205,10 +205,18 @@ export function createOpsServices({
     const checked = await convergeController.verify(target, { commit, telemetry }, env);
     const { readout } = checked;
     const { drift, upkeep } = driftOf(preview.changed);
+    // Each phase reads the vars file and the machine pin itself: they must have read the same.
+    const failed =
+      readout.failed ??
+      (checked.varsSha256 !== preview.varsSha256
+        ? 'the vars file changed between the preview and the probes'
+        : JSON.stringify(checked.machine) !== JSON.stringify(preview.machine)
+          ? 'the pinned machine changed between the preview and the probes'
+          : undefined);
     const justRight =
       preview.failed === undefined &&
       drift.length === 0 &&
-      readout.failed === undefined &&
+      failed === undefined &&
       readout.cases.every((one) => one.passed) &&
       readout.inventory.every((one) => one.passed);
     return {
@@ -222,7 +230,7 @@ export function createOpsServices({
       },
       cases: readout.cases,
       inventory: readout.inventory,
-      ...(readout.failed === undefined ? {} : { failed: readout.failed }),
+      ...(failed === undefined ? {} : { failed }),
       scenarios: checked.scenarios,
       log: checked.log,
     };

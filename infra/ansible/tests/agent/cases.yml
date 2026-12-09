@@ -41,13 +41,16 @@ cases:
 
   - id: agent.openclaw.no-sudo
     leaf: '040.6'
-    claim: OpenClaw's account is in no group but its own, and no sudoers file names it.
+    claim: OpenClaw's account is in no group but its own, and no sudoers rule names it or everyone.
     probe:
       kind: command
       argv:
         - bash
         - -c
-        - id -nG "$1"; grep -rlw -- "$1" /etc/sudoers /etc/sudoers.d | sed 's/^/sudoers /'; true
+        # A rule names it by name or #uid, through a group (id -nG) or as ALL, everyone.
+        - >-
+          id -nG "$1"; grep -rlw -- "$1" /etc/sudoers /etc/sudoers.d | sed 's/^/sudoers /';
+          grep -rlE "^[[:space:]]*(ALL|#$(id -u "$1"))[[:space:]]" /etc/sudoers /etc/sudoers.d | sed 's/^/sudoers /'; true
         - who
         - '{{ agent_host_openclaw_user }}'
     expect:
@@ -115,7 +118,9 @@ scenarios:
     claim: The tunnel carries the host's way out once joined, and a removed operator is locked out.
 
 inventory:
-  listening: []
+  listening:
+    # WireGuard's socket, once joined: the kernel's, on a port it picks, as wg0 names none.
+    - { protocol: udp, port: '*', process: '' }
   services:
     - "{{ ['wg-quick@.service'] if agent_host_tunnel_up else [] }}"
   users:

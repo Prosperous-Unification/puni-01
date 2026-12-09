@@ -46,6 +46,16 @@ describe('[p10] a case file', () => {
     expect(file.inventory.authorizedKeys['*']).toEqual(['{{ operator_keys }}']);
   });
 
+  test("reads a listener on any port, '*'", () => {
+    const file = read(
+      oneCase(sshd).replace(
+        '    - { protocol: tcp, port: 22, process: sshd }',
+        "    - { protocol: udp, port: '*', process: '' }",
+      ),
+    );
+    expect(file.inventory.listening[0]).toEqual({ protocol: 'udp', port: '*', process: '' });
+  });
+
   test('reads a case, its inventory and its scenarios', () => {
     const file = read(
       `${oneCase(`${sshd}\n    break: rm /etc/ssh/sshd_config.d/10-puni.conf`)}scenarios:

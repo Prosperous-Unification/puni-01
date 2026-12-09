@@ -89,3 +89,33 @@ describe('[p10] what verify says of a scenario', () => {
     );
   });
 });
+
+describe('[p10] what verify says of the preview', () => {
+  test('says the preview changes nothing but upkeep when it reports upkeep', () => {
+    let printed = '';
+    const io = { cwd: '/', stdout: (text: string) => (printed += text), stderr: () => undefined };
+    opsVerifyCommandBinding.print(
+      {
+        node: 't1bast1',
+        justRight: true,
+        preview: { changed: [], upkeep: ['base : refresh'], log: 'p' },
+        cases: [],
+        inventory: [],
+        scenarios: [],
+        log: 'v',
+      },
+      io,
+      { kind: 'dash ops verify', node: 't1bast1', inventory: 'test-vms', json: false },
+    );
+    expect(printed).toContain('ok    preview: the play would change nothing but upkeep\n');
+    expect(printed).toContain(
+      't1bast1 is configured just right: 0 cases and 0 lists pass, and the preview changes nothing but upkeep\n',
+    );
+  });
+});
+
+describe('[p10] what verify prints of a unit name', () => {
+  test('holds no address written right after an underscore', () => {
+    expect(withoutAddresses(`worker_${privateV4}.service`)).toBe('worker_<address>.service');
+  });
+});

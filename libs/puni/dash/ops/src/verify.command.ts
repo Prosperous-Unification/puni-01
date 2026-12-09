@@ -41,8 +41,9 @@ const keptAddress = /^(?:127\.|0\.0\.0\.0$|192\.0\.2\.|198\.51\.100\.|203\.0\.11
 export function withoutAddresses(text: string): string {
   return (
     text
-      // A case's pattern holds an address with its dots escaped.
-      .replaceAll(/\b\d{1,3}(?:\\?\.\d{1,3}){3}\b/gu, (address) =>
+      // A case's pattern holds an address with its dots escaped; a unit's name may hold one
+      // right after a word character, such as `_`.
+      .replaceAll(/(?<![\d.])\d{1,3}(?:\\?\.\d{1,3}){3}(?!\d)/gu, (address) =>
         keptAddress.test(address.replaceAll('\\', '')) ? address : '<address>',
       )
       .replaceAll(
@@ -69,10 +70,12 @@ function scrubbedDeep(value: unknown): unknown {
 
 function lines(outcome: PuniOpsVerifyOutcome): string[] {
   const { node, preview, cases, inventory } = outcome;
+  // Upkeep is a change the preview reports and verify does not count: see upkeepTasks.
+  const nothing = preview.upkeep.length === 0 ? 'nothing' : 'nothing but upkeep';
   const out = [
     preview.failed === undefined
       ? preview.changed.length === 0
-        ? 'ok    preview: the play would change nothing'
+        ? `ok    preview: the play would change ${nothing}`
         : `FAIL  preview: the play would change ${String(preview.changed.length)} tasks: ${preview.changed.join('; ')}`
       : `FAIL  preview: ${preview.failed}`,
     ...preview.upkeep.map((task) => `note  preview: upkeep, not drift: ${task}`),
@@ -101,7 +104,7 @@ function lines(outcome: PuniOpsVerifyOutcome): string[] {
   const lists = inventory.filter((one) => !one.passed).length;
   out.push(
     outcome.justRight
-      ? `${node} is configured just right: ${String(cases.length)} cases and ${String(inventory.length)} lists pass, and the preview changes nothing`
+      ? `${node} is configured just right: ${String(cases.length)} cases and ${String(inventory.length)} lists pass, and the preview changes ${nothing}`
       : `${node} is not configured just right: ${String(failed)} of ${String(cases.length)} cases and ${String(lists)} of ${String(inventory.length)} lists fail${preview.failed !== undefined || preview.changed.length > 0 ? ', and the preview fails' : ''}`,
   );
   return out;

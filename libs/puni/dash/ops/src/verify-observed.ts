@@ -100,17 +100,23 @@ export const namesOf = (value: unknown): string[] =>
 
 const escaped = (text: string) => text.replaceAll(/[.+?^${}()|[\]\\]/gu, '\\$&');
 
+/** A unit's instance, `name@instance.service`: everything from its first `@` to its suffix. */
+const unitInstance = /^([^@]+)@.+(\.[a-z]+)$/u;
+
 /**
  * `*` matches any text; a unit's instance matches its template's `name@.service`, whatever its
- * instance holds, dots too.
+ * instance holds, dots and `@` too.
  */
 export function allows(patterns: readonly string[], name: string): boolean {
-  const unit = name.replace(/@[^@/]+(\.[a-z]+)$/u, '@$1');
+  const unit = name.replace(unitInstance, '$1@$2');
   return patterns.some((pattern) => {
     const expression = new RegExp(`^${escaped(pattern).replaceAll('*', '.*')}$`, 'u');
     return expression.test(name) || expression.test(unit);
   });
 }
+
+/** A unit as verify names it: an instance's own text, which may name a host, withheld. */
+export const unitNamed = (name: string): string => name.replace(unitInstance, '$1@…$2');
 
 function regexOf(pattern: string): RegExp | string {
   try {
@@ -121,23 +127,51 @@ function regexOf(pattern: string): RegExp | string {
   }
 }
 
-/** Why `content` fails `matches` and `excludes`, or undefined. */
+/** A pattern list's items, a template that filled a list flattened into it; nothing stays null. */
+const patternItems = (value: unknown): readonly unknown[] =>
+  value === undefined ? [] : Array.isArray(value) ? value.flatMap(patternItems) : [value];
+
+/**
+ * Why `content` fails `matches` (or a command's `stdout`) and `excludes`, or undefined. A pattern
+ * that resolved to nothing fails, never passes. A failed pattern is named as `stated`, the case
+ * file, gives it, never as it resolved: a value it filled may be what is not printed.
+ */
 export function contentFails(
   content: string,
   expected: PuniJson,
   what: string,
+  stated: PuniJson,
 ): string | undefined {
-  for (const pattern of namesOf(expected['matches'] ?? expected['stdout'])) {
-    const expression = regexOf(pattern);
-    if (typeof expression === 'string') return expression;
-    if (!expression.test(content)) return `${what} does not match ${pattern}`;
-  }
-  for (const pattern of namesOf(expected['excludes'])) {
-    const expression = regexOf(pattern);
-    if (typeof expression === 'string') return expression;
-    if (expression.test(content)) return `${what} matches ${pattern}`;
+  const key = expected['matches'] === undefined ? 'stdout' : 'matches';
+  for (const [field, wanted] of [
+    [key, true],
+    ['excludes', false],
+  ] as const) {
+    const items = patternItems(expected[field]);
+    const given = patternItems(stated[field]);
+    for (const [index, pattern] of items.entries()) {
+      const where = `expect.${field}[${String(index)}]`;
+      if (pattern === null || pattern === '' || typeof pattern === 'object') {
+        return `its ${where} resolves to nothing, not a pattern`;
+      }
+      const named = given.length === items.length ? `${where}, ${textOf(given[index])}` : where;
+      const expression = regexOf(textOf(pattern));
+      if (typeof expression === 'string') return `its ${named} is not a regular expression`;
+      if (expression.test(content) !== wanted) {
+        return `${what} ${wanted ? 'does not match' : 'matches'} ${named}`;
+      }
+    }
   }
   return undefined;
+}
+
+/** What a sandboxed probe prints first, once its sandbox started it: see tests/verify.yml. */
+const startedLine = 'verify: started';
+
+/** What a sandboxed probe printed after it started, or undefined when its sandbox never started it. */
+export function startedOutput(ran: PuniJson): string | undefined {
+  const [first, ...rest] = textOf(ran['stdout']).split('\n');
+  return first?.trim() === startedLine ? rest.join('\n') : undefined;
 }
 
 /** A key type, as an authorized_keys line names it before the key's blob. */
@@ -167,9 +201,12 @@ function blobOf(line: string): string | undefined {
   return keyType.test(type) && /^[0-9A-Za-z+/]+=*$/u.test(blob) ? blob : undefined;
 }
 
-/** The SHA256 fingerprint of a public key line's blob, as ssh-keygen -l prints it. */
-export function fingerprintOf(line: string): string | undefined {
-  if (/^SHA256:/u.test(line.trim())) return line.trim();
+/**
+ * The SHA256 fingerprint of a key line, as ssh-keygen -l prints it: an allowed key may be given
+ * as its fingerprint alone, exactly; a line on the node is read for its key's blob alone.
+ */
+export function fingerprintOf(line: string, given: 'allowed' | 'found' = 'allowed'): string | undefined {
+  if (given === 'allowed' && /^SHA256:[0-9A-Za-z+/]{43}$/u.test(line.trim())) return line.trim();
   const blob = blobOf(line);
   if (blob === undefined) return undefined;
   const digest = Buffer.from(sha256OfBytes(Buffer.from(blob, 'base64')), 'hex').toString('base64');

@@ -75,10 +75,87 @@ export function verifyExtraVars(
     verify_inventory: Object.fromEntries(inventoryLists.map((list) => [list, lists[list]])),
     verify_role_files: roleFiles,
     verify_play_vars_file: playVarsFile,
+    verify_sandbox: verifySandbox,
   };
 }
 
-/** The only modules the verify play may run: each reads, and the command module only with changed_when: false. */
+/**
+ * The transient unit a case's own command or port probe runs in: no file system write, no
+ * capability but reading, no local socket (no container runtime, D-Bus or systemd's own) and its
+ * own PID namespace, so it can signal no process of the node. Given to the play as an extra var,
+ * which no var the play or a vars file sets can override.
+ */
+export const verifySandbox: readonly string[] = [
+  'systemd-run',
+  '--quiet',
+  '--wait',
+  '--pipe',
+  '--collect',
+  '--service-type=exec',
+  // A case's argv reaches it as written: systemd would fill ${NAME} from its environment.
+  '--expand-environment=no',
+  '--property=ProtectSystem=strict',
+  '--property=ProtectHome=read-only',
+  '--property=PrivateTmp=yes',
+  '--property=PrivatePIDs=yes',
+  '--property=NoNewPrivileges=yes',
+  '--property=ProtectKernelTunables=yes',
+  '--property=ProtectKernelModules=yes',
+  '--property=ProtectControlGroups=yes',
+  '--property=CapabilityBoundingSet=CAP_DAC_READ_SEARCH',
+  '--property=RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK',
+  '--property=RestrictNamespaces=yes',
+  '--property=RestrictSUIDSGID=yes',
+  '--property=ProtectClock=yes',
+  '--property=ProtectHostname=yes',
+  '--property=ProtectKernelLogs=yes',
+];
+
+/**
+ * The commands the verify play may run outside the sandbox, by their first words: each reads.
+ * `ss` only as the listening list runs it, since `ss --kill` closes sockets.
+ */
+const readingCommands: readonly (readonly string[])[] = [
+  ['systemctl', 'show'],
+  ['systemctl', 'list-unit-files'],
+  ['systemctl', 'list-units'],
+  ['/usr/sbin/sshd', '-T'],
+  ['nft', 'list'],
+  ['dpkg-query', '--show'],
+  ['apt-mark', 'showmanual'],
+  ['ss', '--no-header', '--tcp', '--udp', '--listening', '--numeric', '--processes'],
+];
+
+/**
+ * Why a command task's argv may change the node, or undefined: a literal list whose first words
+ * are a {@link readingCommands} entry (`ss` exactly), or a template that starts with the sandbox
+ * and sets none of its properties.
+ */
+function commandProblem(called: string, args: unknown): string | undefined {
+  const argv = isRecord(args) ? args['argv'] : undefined;
+  if (Array.isArray(argv)) {
+    const words = argv.map(String);
+    const known = readingCommands.find((prefix) => prefix.every((word, at) => words[at] === word));
+    if (known === undefined) {
+      return `the task "${called}" runs ${words.slice(0, 2).join(' ')}, which is not a reading command`;
+    }
+    if (known[0] === 'ss' && words.length !== known.length) {
+      return `the task "${called}" runs ss with more than the listening list's flags`;
+    }
+    return undefined;
+  }
+  if (typeof argv === 'string' && /^\{\{\s*verify_sandbox\s*\+/u.test(argv)) {
+    return /--property|(?:^|[\s'"[])-p\b/u.test(argv)
+      ? `the task "${called}" sets a property of the sandbox`
+      : undefined;
+  }
+  return `the task "${called}" runs no argv list of a reading command and no sandboxed one`;
+}
+
+/**
+ * The only modules the verify play may run: each reads, and the command module only with
+ * changed_when: false and a reading argv (see `commandProblem`).
+ */
 const readOnlyModules: readonly string[] = [
   'ansible.builtin.include_vars',
   'ansible.builtin.setup',
@@ -140,8 +217,12 @@ export function verifyPlayProblem(text: string): string | undefined {
         return `the task "${called}" runs ${unread}, which may change the node`;
       }
       if (modules.length !== 1) return `the task "${called}" names no one module`;
-      if (modules[0] === 'ansible.builtin.command' && task['changed_when'] !== false) {
-        return `the task "${called}" runs a command without changed_when: false`;
+      if (modules[0] === 'ansible.builtin.command') {
+        if (task['changed_when'] !== false) {
+          return `the task "${called}" runs a command without changed_when: false`;
+        }
+        const problem = commandProblem(called, task['ansible.builtin.command']);
+        if (problem !== undefined) return problem;
       }
     }
   }
@@ -155,6 +236,7 @@ const verifyOwnVars: ReadonlySet<string> = new Set([
   'verify_inventory',
   'verify_role_files',
   'verify_play_vars_file',
+  'verify_sandbox',
 ]);
 
 /** Why a vars file may not be given to verify, or undefined: it may not set verify's own vars. */

@@ -71,7 +71,7 @@ export interface PuniVerifyCase {
   readonly break?: string;
 }
 
-/** A listening socket a node may have: `address` left out allows any address. */
+/** A listening socket a node may have: `address` left out allows any address, `port` '*' any port. */
 export interface PuniAllowedListener {
   readonly protocol: 'tcp' | 'udp';
   readonly port: number | Templated;
@@ -345,7 +345,8 @@ function readListener(value: unknown, where: string, refuse: Refuse): PuniAllowe
   }
   return {
     protocol,
-    port: portOf(entry['port'], `${where}.port`, refuse),
+    // '*' is any port: a kernel socket whose port is picked as it opens, such as WireGuard's.
+    port: entry['port'] === '*' ? '*' : portOf(entry['port'], `${where}.port`, refuse),
     // '' is a socket the kernel holds, which ss shows with no process.
     process: entry['process'] === '' ? '' : text(entry['process'], `${where}.process`, refuse),
     ...(entry['address'] === undefined

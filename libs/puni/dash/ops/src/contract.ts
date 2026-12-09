@@ -9,6 +9,7 @@ import type { PuniNodeType } from './nodes';
 import type { PuniScenario } from './verify-cases';
 import type { PuniCaseVerdict, PuniInventoryVerdict, PuniVerifyReadout } from './verify-report';
 import type {
+  PuniAppliedMachine,
   PuniConvergeHost,
   PuniConvergeNode,
   PuniConvergePlayOptions,
@@ -111,6 +112,9 @@ interface PuniNodeVerifyRun {
   readonly scenarios: readonly PuniScenario[];
   /** Ansible's whole output, in a private file in puni's cache. */
   readonly log: string;
+  /** The vars file and pinned machine the probes read, which the preview's must equal. */
+  readonly varsSha256: string;
+  readonly machine: PuniAppliedMachine;
 }
 
 export type PuniNodeVerify = (

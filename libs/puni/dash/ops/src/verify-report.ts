@@ -2,7 +2,13 @@ import { describeValue, isRecord, requireOnlyKeys } from '@puni-monorepo/shared-
 import { isSyntaxError } from '@puni-monorepo/shared-failures';
 import { PuniCaseFileInvalid } from './failures';
 import { probeKinds, type PuniCaseFile, type PuniProbe, type PuniVerifyCase } from './verify-cases';
-import { inventorySources, judgeInventory, starKeysProblem } from './verify-inventory';
+import {
+  inventorySources,
+  judgeInventory,
+  readSomething,
+  starKeysProblem,
+  unreadKeyFile,
+} from './verify-inventory';
 import {
   contentFails,
   decoded,
@@ -14,6 +20,7 @@ import {
   linesOf,
   objectsOf,
   type PuniVerifyBaseline,
+  startedOutput,
   textOf,
   verifyTasks,
 } from './verify-observed';
@@ -175,6 +182,7 @@ const isProbe = (value: unknown): value is PuniProbe =>
 /** Why a case fails, or undefined when it holds. */
 function judgeCase(
   probed: PuniVerifyCase,
+  stated: PuniJson,
   tasks: ReadonlyMap<string, PuniJson>,
 ): string | undefined {
   const { id, probe } = probed;
@@ -211,7 +219,7 @@ function judgeCase(
       if (read === undefined || typeof read['content'] !== 'string') {
         return 'its content was not read; it is not a regular file';
       }
-      return contentFails(decoded(read['content']), expected, 'its content');
+      return contentFails(decoded(read['content']), expected, 'its content', stated);
     }
     case 'service': {
       const shown = byCase(tasks, verifyTasks.showServices).get(id);
@@ -244,6 +252,7 @@ function judgeCase(
         given.set(key, [...(given.get(key) ?? []), rest.join(' ')]);
       }
       const settings = isJson(expected['settings']) ? expected['settings'] : {};
+      if (Object.keys(settings).length === 0) return 'its expect.settings resolves to no setting';
       for (const [key, want] of Object.entries(settings)) {
         const got = (given.get(key) ?? []).join(' ');
         const norm = (text: string) => text.trim().replaceAll(/\s+/gu, ' ');
@@ -259,13 +268,15 @@ function judgeCase(
       const present = read['rc'] === 0;
       const table = `${probe.family} ${probe.table}`;
       // Only nft's own answer that the table is not there says it is absent.
-      if (!present && !textOf(read['stderr']).includes('No such file or directory')) {
+      const absent =
+        read['rc'] === 1 && linesOf(read['stderr'])[0] === 'Error: No such file or directory';
+      if (!present && !absent) {
         return `nft could not list it: ${firstLine(read['stderr'])}`;
       }
       if (expected['present'] === false)
         return present ? `the table ${table} is loaded` : undefined;
       if (!present) return `the table ${table} is not loaded`;
-      return contentFails(textOf(read['stdout']), expected, `the table ${table}`);
+      return contentFails(textOf(read['stdout']), expected, `the table ${table}`, stated);
     }
     case 'user': {
       const facts = tasks.get(verifyTasks.listAccounts)?.['ansible_facts'];
@@ -301,8 +312,10 @@ function judgeCase(
     case 'port': {
       const tried = byCase(tasks, verifyTasks.tryPorts).get(id);
       if (tried === undefined) return missing;
+      const output = startedOutput(tried);
+      if (output === undefined) return `its sandbox did not start it: ${firstLine(tried['stderr'])}`;
       // The probe ends by printing reached or refused; anything else is a probe that did not run.
-      const said = linesOf(tried['stdout']).at(-1);
+      const said = linesOf(output).at(-1);
       if (tried['rc'] !== 0 || (said !== 'reached' && said !== 'refused')) {
         return `the port probe did not run: ${firstLine(tried['stderr'])}`;
       }
@@ -313,9 +326,11 @@ function judgeCase(
     case 'command': {
       const ran = byCase(tasks, verifyTasks.runCommands).get(id);
       if (ran === undefined) return missing;
+      const output = startedOutput(ran);
+      if (output === undefined) return `its sandbox did not start it: ${firstLine(ran['stderr'])}`;
       const exit = typeof expected['exit'] === 'number' ? expected['exit'] : 0;
       if (ran['rc'] !== exit) return `it exits ${textOf(ran['rc'])}, not ${String(exit)}`;
-      return contentFails(textOf(ran['stdout']), expected, 'its output');
+      return contentFails(output, expected, 'its output', stated);
     }
   }
 }
@@ -349,16 +364,15 @@ export function readVerifyRun(
           ? 'the play reports no result for it'
           : typeof rendered === 'string'
             ? `its values do not resolve: ${rendered}`
-            : isProbe(rendered['probe'])
-              ? judgeCase(
-                  {
-                    ...stated,
-                    probe: rendered['probe'],
-                    expect: isJson(rendered['expect']) ? rendered['expect'] : {},
-                  },
-                  tasks,
-                )
-              : `its probe resolves to ${kindOf(rendered['probe'])}, not a probe`;
+            : !isProbe(rendered['probe'])
+              ? `its probe resolves to ${kindOf(rendered['probe'])}, not a probe`
+              : !isJson(rendered['expect'])
+                ? `its expect resolves to ${kindOf(rendered['expect'])}, not a mapping`
+                : judgeCase(
+                    { ...stated, probe: rendered['probe'], expect: rendered['expect'] },
+                    stated.expect,
+                    tasks,
+                  );
     return reason === undefined
       ? { id, leaf, claim, passed: true }
       : { id, leaf, claim, passed: false, reason };
@@ -384,12 +398,12 @@ export function readVerifyRun(
         ? 'the play reports no result for it'
         : typeof value === 'string'
           ? `its values do not resolve: ${value}`
-          : inventorySources[list].some((name) => !tasks.has(name))
+          : inventorySources[list].some((name) => !readSomething(tasks.get(name)))
             ? list === 'authorized_keys'
               ? 'the play reports no keys read'
               : 'the play reports nothing it reads'
             : list === 'authorized_keys'
-              ? starKeysProblem(value)
+              ? (starKeysProblem(value) ?? unreadKeyFile(tasks))
               : undefined;
     if (problem !== undefined) return { list, passed: false, found: [], reason: problem };
     const found = judgeInventory(list, value, baseline, tasks);

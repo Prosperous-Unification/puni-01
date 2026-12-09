@@ -31,15 +31,38 @@ cases:
         passwordauthentication: '{{ base_sshd_settings.PasswordAuthentication }}'
         kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
 
-  # The allow-list reads these two files alone, so SSH must read no other.
+  # The allow-list reads these two files alone, so SSH must read no other, and trust no
+  # certificate authority, which would let in a key no file lists.
   - id: common.ssh.key-files
     leaf: '040.2'
-    claim: SSH takes keys from each account's own two key files alone.
+    claim: SSH takes keys from each account's own two key files alone, and no certificate.
     probe: { kind: sshd, user: root }
     expect:
       settings:
         authorizedkeysfile: .ssh/authorized_keys .ssh/authorized_keys2
         authorizedkeyscommand: none
+        trustedusercakeys: none
+        authorizedprincipalsfile: none
+        authorizedprincipalscommand: none
+
+  # sshd -T reads the settings of the account a case names; a Match block could give any other
+  # account a password login or another key file. bastion's own block for its jump user is
+  # judged by bast.jump.sshd.
+  - id: common.ssh.no-other-match
+    leaf: '040.2'
+    claim: No Match block changes SSH for any account, but bastion's for its jump user.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          grep -rhiE '^[[:space:]]*Match[[:space:]]' /etc/ssh/sshd_config /etc/ssh/sshd_config.d
+          | sed -E 's/^[[:space:]]*/match /'; s=("${PIPESTATUS[@]}"); [ "${s[0]}" -le 1 ] && [ "${s[1]}" -eq 0 ]
+    expect:
+      exit: 0
+      excludes: ["{{ '^match (?!Match User jump$)' if puni_node_type == 'bast' else '^match ' }}"]
+    break: printf 'Match User ops\n    PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/05-break.conf
 
   - id: common.ssh.root-by-key
     leaf: '040.2'
@@ -99,7 +122,8 @@ cases:
       argv:
         - bash
         - -c
-        - for p in $1; do dpkg-query --show --showformat='${db:Status-Abbrev}' "$p" | grep -q '^ii' || echo "missing $p"; done
+        # Installed, whether held (hi) or not (ii).
+        - for p in $1; do dpkg-query --show --showformat='${db:Status-Abbrev}' "$p" | grep -q '^[ih]i' || echo "missing $p"; done
         - packages
         - "{{ base_packages | join(' ') }}"
     expect: { exit: 0, excludes: ['missing'] }

@@ -18,6 +18,9 @@ const blob = keyBlob('a-test-key');
 const fingerprint = `SHA256:${createHash('sha256').update(Buffer.from(blob, 'base64')).digest('base64').replace(/=+$/u, '')}`;
 const otherBlob = keyBlob('another-test-key');
 
+/** What a sandboxed probe prints first, once its sandbox started it. */
+const started = 'verify: started';
+
 const baseline: PuniVerifyBaseline = {
   image: 'ubuntu-26.04 release-20261129',
   packages: ['openssh-server'],
@@ -144,8 +147,11 @@ function goodTasks(): Record<string, unknown> {
       stdout:
         'table inet puni {\n  chain input {\n    type filter hook input priority filter; policy drop;\n  }\n}',
     })),
-    [verifyTasks.tryPorts]: looped('port', () => ({ rc: 0, stdout: 'refused' })),
-    [verifyTasks.runCommands]: looped('command', () => ({ rc: 0, stdout: 'uid=0(root)' })),
+    [verifyTasks.tryPorts]: looped('port', () => ({ rc: 0, stdout: `${started}\nrefused` })),
+    [verifyTasks.runCommands]: looped('command', () => ({
+      rc: 0,
+      stdout: `${started}\nuid=0(root)`,
+    })),
     [verifyTasks.listAccounts]: {
       ansible_facts: {
         getent_passwd: {
@@ -180,7 +186,7 @@ function goodTasks(): Record<string, unknown> {
       content: Buffer.from('# /etc/shells\n/bin/sh\n/bin/bash\n').toString('base64'),
     },
     [verifyTasks.statAuthorizedKeys]: {
-      results: [{ stat: { path: '/root/.ssh/authorized_keys', exists: true } }],
+      results: [{ stat: { path: '/root/.ssh/authorized_keys', exists: true, isreg: true } }],
     },
     [verifyTasks.readAuthorizedKeys]: {
       results: [
@@ -295,7 +301,7 @@ describe('[p10] reading a verify run', () => {
           Buffer.from('x').toString('base64'),
         );
       },
-      'bast.file: its content does not match ^Match User jump$',
+      'bast.file: its content does not match expect.matches[0], ^Match User jump$',
     ],
     [
       'a file holding what it must not',
@@ -306,7 +312,7 @@ describe('[p10] reading a verify run', () => {
           Buffer.from('Match User jump\nPermitTTY yes\n').toString('base64'),
         );
       },
-      'bast.file: its content matches PermitTTY yes',
+      'bast.file: its content matches expect.excludes[0], PermitTTY yes',
     ],
     [
       'a file that should be gone',
@@ -366,16 +372,16 @@ describe('[p10] reading a verify run', () => {
     [
       'a port that answers',
       (tasks: Fixture) => {
-        put(tasks, [verifyTasks.tryPorts, 'results', 0, 'stdout'], 'reached');
+        put(tasks, [verifyTasks.tryPorts, 'results', 0, 'stdout'], `${started}\nreached`);
       },
       'bast.port: it is reached',
     ],
     [
       'a command whose output differs',
       (tasks: Fixture) => {
-        put(tasks, [verifyTasks.runCommands, 'results', 0, 'stdout'], 'uid=1000(ops)');
+        put(tasks, [verifyTasks.runCommands, 'results', 0, 'stdout'], `${started}\nuid=1000(ops)`);
       },
-      'bast.cmd: its output does not match uid=0',
+      'bast.cmd: its output does not match expect.stdout[0], uid=0',
     ],
     [
       'a command that exits otherwise',
@@ -387,7 +393,7 @@ describe('[p10] reading a verify run', () => {
     [
       'a port probe that printed nothing',
       (tasks: Fixture) => {
-        put(tasks, [verifyTasks.tryPorts, 'results', 0, 'stdout'], '');
+        put(tasks, [verifyTasks.tryPorts, 'results', 0, 'stdout'], started);
       },
       'bast.port: the port probe did not run: it printed nothing',
     ],
@@ -401,7 +407,7 @@ describe('[p10] reading a verify run', () => {
           stderr: 'runuser: user nobody does not exist\nmore',
         });
       },
-      'bast.port: the port probe did not run: runuser: user nobody does not exist',
+      'bast.port: its sandbox did not start it: runuser: user nobody does not exist',
     ],
     [
       'an nft listing that failed otherwise',
@@ -704,6 +710,206 @@ describe('[p10] reading a verify run, guarding its verdict', () => {
     const process = /\("([^"]+)"/u.exec(line)?.[1] ?? '';
     const protocol = line.slice(0, 3);
     expect(listeningWith(line, [{ protocol, port, process, address }])?.found).toEqual([]);
+  });
+});
+
+describe('[p10] reading a verify run, round three', () => {
+  const failingWith = (change: (t: Fixture) => void) => failing(edit(change));
+  const listeningWith = (line: string, allowed: unknown) =>
+    verdictOf(
+      edit((t: Fixture) => {
+        append(t, [verifyTasks.listSockets, 'stdout'], `\n${line}`);
+        put(t, [verifyTasks.resolveInventory, 'results', 0, 'msg'], allowed);
+      }),
+    ).inventory.find((one) => one.list === 'listening');
+  const listOf = (tasks: Fixture, list: string) =>
+    verdictOf(tasks).inventory.find((one) => one.list === list);
+
+  test('fails a command whose sandbox never started it, whatever it exited', () => {
+    expect(
+      failingWith((t) => {
+        put(t, [verifyTasks.runCommands, 'results', 0], {
+          ['item']: cases[8],
+          rc: 1,
+          stdout: '',
+          stderr: 'Failed to start transient service unit: Access denied',
+        });
+        put(t, [verifyTasks.resolveCases, 'results', 8, 'msg'], {
+          ...cases[8],
+          expect: { exit: 1 },
+        });
+      }),
+    ).toContain(
+      'bast.cmd: its sandbox did not start it: Failed to start transient service unit: Access denied',
+    );
+  });
+
+  test('fails a port probe whose sandbox never started it, though it says refused', () => {
+    expect(
+      failingWith((t) => {
+        put(t, [verifyTasks.tryPorts, 'results', 0, 'stdout'], 'refused');
+      }),
+    ).toContain('bast.port: its sandbox did not start it: it printed nothing');
+  });
+
+  test('takes only nft saying the table is not there as absent', () => {
+    const absent = caseOf('bast.nft', { kind: 'nft', family: 'inet', table: 'puni' }, {
+      present: false,
+    });
+    const listed = (rc: number, stderr: string) => (t: Fixture) => {
+      put(t, [verifyTasks.resolveCases, 'results', 4, 'msg'], absent);
+      put(t, [verifyTasks.listNft, 'results', 0], { ['item']: absent, rc, stdout: '', stderr });
+    };
+    expect(
+      failingWith(listed(1, 'Error: No such file or directory\nlist table inet puni')),
+    ).not.toContain(expect.stringMatching(/^bast\.nft/u));
+    expect(
+      failingWith(
+        listed(
+          127,
+          'nft: error while loading shared libraries: libnftables.so.1: cannot open shared object file: No such file or directory',
+        ),
+      ),
+    ).toContain(
+      'bast.nft: nft could not list it: nft: error while loading shared libraries: libnftables.so.1: cannot open shared object file: No such file or directory',
+    );
+  });
+
+  test('fails a case whose expect resolves to no mapping, or whose sshd settings to none', () => {
+    expect(
+      failingWith((t) => {
+        put(t, [verifyTasks.resolveCases, 'results', 3, 'msg'], {
+          id: 'bast.sshd',
+          probe: { kind: 'sshd', user: 'jump' },
+        });
+      }),
+    ).toContain('bast.sshd: its expect resolves to nothing, not a mapping');
+    expect(
+      failingWith((t) => {
+        put(t, [verifyTasks.resolveCases, 'results', 3, 'msg'], {
+          id: 'bast.sshd',
+          probe: { kind: 'sshd', user: 'jump' },
+          expect: { settings: {} },
+        });
+      }),
+    ).toContain('bast.sshd: its expect.settings resolves to no setting');
+  });
+
+  test('fails a pattern that resolves to nothing, and names a failed one as the case file states it', () => {
+    const stated = caseOf('bast.file', { kind: 'file', path: '/etc/f' }, {
+      exists: true,
+      matches: ['{{ pattern }}'],
+    });
+    const fileWith = (pattern: unknown) =>
+      readVerifyRun(
+        node,
+        runOf(
+          edit((t) => {
+            put(t, [verifyTasks.resolveCases, 'results', 0, 'msg'], {
+              ...stated,
+              expect: { exists: true, matches: [pattern] },
+            });
+          }),
+        ),
+        { ...file, cases: [stated, ...cases.slice(1)] },
+        baseline,
+      ).cases[0];
+    expect(fileWith(null)?.reason).toBe('its expect.matches[0] resolves to nothing, not a pattern');
+    expect(fileWith('')?.reason).toBe('its expect.matches[0] resolves to nothing, not a pattern');
+    expect(fileWith('a-secret-key')?.reason).toBe(
+      'its content does not match expect.matches[0], {{ pattern }}',
+    );
+  });
+
+  test('lets only the system manager, pid 1, hold a socket beside its service', () => {
+    const allowed = [{ protocol: 'tcp', port: 80, process: 'caddy' }];
+    expect(
+      listeningWith(
+        'tcp LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("caddy",pid=5,fd=3),("systemd",pid=1,fd=9))',
+        allowed,
+      )?.found,
+    ).toEqual([]);
+    expect(
+      listeningWith(
+        'tcp LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("caddy",pid=5,fd=3),("systemd",pid=77,fd=9))',
+        allowed,
+      )?.found,
+    ).toEqual(['tcp 0.0.0.0:80 (caddy, systemd)']);
+  });
+
+  test("allows a kernel socket on any port where an entry's port is *", () => {
+    const line = 'udp UNCONN 0 0 0.0.0.0:51820 0.0.0.0:*';
+    expect(listeningWith(line, [{ protocol: 'udp', port: '*', process: '' }])?.found).toEqual([]);
+    expect(listeningWith(line, [{ protocol: 'udp', port: 51821, process: '' }])?.found).toEqual([
+      'udp 0.0.0.0:51820 ()',
+    ]);
+  });
+
+  test('allows an instance whose name holds @, and names an unallowed one without its instance', () => {
+    const services = (unit: string) =>
+      listOf(
+        edit((t) => {
+          append(t, [verifyTasks.listRunningServices, 'stdout'], `\n${unit} loaded active running W`);
+          put(
+            t,
+            [verifyTasks.resolveInventory, 'results', 1, 'msg'],
+            ['otelcol-contrib.service', 'worker@.service'],
+          );
+        }),
+        'services',
+      );
+    expect(services('worker@team@region.service')?.found).toEqual([]);
+    expect(services('other@node1.example.service')?.found).toEqual(['other@….service']);
+  });
+
+  test('names a key-file line that is no key without its text', () => {
+    const read = listOf(
+      edit((t) => {
+        put(
+          t,
+          [verifyTasks.readAuthorizedKeys, 'results', 0, 'content'],
+          Buffer.from(`ssh-ed25519 ${blob} owner\n${fingerprint} host.example\n`).toString('base64'),
+        );
+      }),
+      'authorized_keys',
+    );
+    expect(read?.found).toEqual(['root: a line that holds no key']);
+  });
+
+  test('fails the keys when a key file the play found was not read, or is no regular file', () => {
+    const unread = listOf(
+      edit((t) => {
+        put(t, [verifyTasks.statAuthorizedKeys, 'results'], [
+          { stat: { path: '/root/.ssh/authorized_keys', exists: true, isreg: true } },
+          { stat: { path: '/root/.ssh/authorized_keys2', exists: true, isreg: true } },
+        ]);
+      }),
+      'authorized_keys',
+    );
+    expect(unread).toMatchObject({
+      passed: false,
+      reason: 'the play reports a key file it did not read: /root/.ssh/authorized_keys2',
+    });
+    const fifo = listOf(
+      edit((t) => {
+        put(t, [verifyTasks.statAuthorizedKeys, 'results'], [
+          { stat: { path: '/root/.ssh/authorized_keys', exists: true, isreg: true } },
+          { stat: { path: '/root/.ssh/authorized_keys2', exists: true, isreg: false } },
+        ]);
+      }),
+      'authorized_keys',
+    );
+    expect(fifo?.found).toEqual(['root: /root/.ssh/authorized_keys2 is not a regular file']);
+  });
+
+  test('fails a list whose reading task failed or printed no output', () => {
+    const noOutput = edit((t) => {
+      put(t, [verifyTasks.listSockets], { failed: true, rc: 1, msg: 'ss: not found' });
+    });
+    expect(listOf(noOutput, 'listening')).toMatchObject({
+      passed: false,
+      reason: 'the play reports nothing it reads',
+    });
   });
 });
 

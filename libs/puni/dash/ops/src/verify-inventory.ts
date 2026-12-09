@@ -11,8 +11,44 @@ import {
   type PuniInventoryListName,
   type PuniVerifyBaseline,
   textOf,
+  unitNamed,
   verifyTasks,
 } from './verify-observed';
+
+/** What the play found at each authorized key path it looked at. */
+const keyFileStats = (tasks: ReadonlyMap<string, PuniJson>): readonly PuniJson[] =>
+  objectsOf(tasks.get(verifyTasks.statAuthorizedKeys)?.['results']).flatMap((outcome) =>
+    isJson(outcome['stat']) ? [outcome['stat']] : [],
+  );
+
+/** Why the key files fail: one the play found, a regular file, that it did not read. */
+export function unreadKeyFile(tasks: ReadonlyMap<string, PuniJson>): string | undefined {
+  const read = new Set(
+    objectsOf(tasks.get(verifyTasks.readAuthorizedKeys)?.['results']).flatMap((outcome) => {
+      const looped = outcome['item'];
+      const stat = isJson(looped) && isJson(looped['stat']) ? looped['stat'] : {};
+      return typeof outcome['content'] === 'string' ? [textOf(stat['path'])] : [];
+    }),
+  );
+  return keyFileStats(tasks)
+    .filter((stat) => stat['exists'] === true && stat['isreg'] === true)
+    .map((stat) => textOf(stat['path']))
+    .filter((path) => !read.has(path))
+    .map((path) => `the play reports a key file it did not read: ${path}`)[0];
+}
+
+/**
+ * Whether a task's outcome holds what it read: it neither failed nor was skipped, and it gave
+ * output, content, loop results or facts.
+ */
+export const readSomething = (outcome: PuniJson | undefined): boolean =>
+  outcome !== undefined &&
+  outcome['failed'] !== true &&
+  outcome['skipped'] !== true &&
+  (typeof outcome['stdout'] === 'string' ||
+    typeof outcome['content'] === 'string' ||
+    Array.isArray(outcome['results']) ||
+    isJson(outcome['ansible_facts']));
 
 /** A listener as ss prints it: protocol, address and port, and the processes that hold it. */
 function listenersOf(text: unknown) {
@@ -28,16 +64,20 @@ function listenersOf(text: unknown) {
       .replace(/%[^\]]*$/u, '')
       .replace(/^\[(.*)\]$/u, '$1')
       .replace(/%.*$/u, '');
-    const processes = [...line.matchAll(/\("([^"]+)",pid=/gu)].map((match) => match[1] ?? '');
+    const processes = [...line.matchAll(/\("([^"]+)",pid=(\d+)/gu)].map((match) => ({
+      name: match[1] ?? '',
+      pid: match[2] ?? '',
+    }));
     return [{ protocol, address, port: local.slice(at + 1), processes }];
   });
 }
 
 /**
  * Whether the lists allow a socket: every process that holds it must be allowed it by an entry of
- * its protocol, port and address. systemd, which holds a socket it activates a service by, may
- * hold any socket beside that service; a socket it holds alone needs its own entry, and one no
- * process holds, the kernel's, an entry whose process is '' or '*'.
+ * its protocol, port (`*` for any) and address. The system manager, systemd as pid 1, which holds
+ * a socket it activates a service by, may hold any socket beside that service; a socket it holds
+ * alone needs its own entry, and one no process holds, the kernel's, an entry whose process is ''
+ * or '*'.
  */
 function allowedListener(
   allowed: readonly PuniJson[],
@@ -46,15 +86,15 @@ function allowedListener(
   const entries = allowed.filter(
     (entry) =>
       textOf(entry['protocol']) === found.protocol &&
-      textOf(entry['port']) === found.port &&
+      allows([textOf(entry['port'])], found.port) &&
       (entry['address'] === undefined ||
         allows([textOf(entry['address']).replace(/^\[(.*)\]$/u, '$1')], found.address)),
   );
   if (found.processes.length === 0) {
     return entries.some((entry) => ['', '*'].includes(textOf(entry['process'])));
   }
-  const held = found.processes.filter((name) => name !== 'systemd');
-  return (held.length === 0 ? found.processes : held).every((name) =>
+  const held = found.processes.filter(({ name, pid }) => name !== 'systemd' || pid !== '1');
+  return (held.length === 0 ? found.processes : held).every(({ name }) =>
     entries.some((entry) => allows([textOf(entry['process'])], name)),
   );
 }
@@ -119,7 +159,7 @@ export function judgeInventory(
         .filter((found) => !allowedListener(entries, found))
         .map(
           ({ protocol, address, port, processes }) =>
-            `${protocol} ${address.includes(':') ? `[${address}]` : address}:${port} (${processes.join(', ')})`,
+            `${protocol} ${address.includes(':') ? `[${address}]` : address}:${port} (${processes.map(({ name }) => name).join(', ')})`,
         );
     }
     case 'services': {
@@ -128,7 +168,9 @@ export function judgeInventory(
         ...linesOf(tasks.get(verifyTasks.listEnabledUnits)?.['stdout']),
         ...linesOf(tasks.get(verifyTasks.listRunningServices)?.['stdout']),
       ].map((line) => line.split(/\s+/u)[0] ?? '');
-      return [...new Set(units)].filter((unit) => unit !== '' && !allows(patterns, unit));
+      return [...new Set(units)]
+        .filter((unit) => unit !== '' && !allows(patterns, unit))
+        .map(unitNamed);
     }
     case 'users': {
       const patterns = [...baseline.users, ...namesOf(allowed)];
@@ -156,14 +198,23 @@ export function judgeInventory(
       const accounts =
         isJson(facts) && isJson(facts['getent_passwd']) ? facts['getent_passwd'] : {};
       const found: string[] = [];
+      const usersOf = (path: string) => {
+        const home = path.replace(/\/\.ssh\/authorized_keys2?$/u, '');
+        return Object.entries(accounts)
+          .filter(([, entry]) => Array.isArray(entry) && textOf(entry[4]) === home)
+          .map(([user]) => user);
+      };
+      for (const stat of keyFileStats(tasks)) {
+        if (stat['exists'] === true && stat['isreg'] !== true) {
+          const path = textOf(stat['path']);
+          found.push(`${usersOf(path).join(', ') || path}: ${path} is not a regular file`);
+        }
+      }
       for (const outcome of objectsOf(tasks.get(verifyTasks.readAuthorizedKeys)?.['results'])) {
         const looped = outcome['item'];
         const stat = isJson(looped) && isJson(looped['stat']) ? looped['stat'] : {};
         const path = textOf(stat['path']);
-        const home = path.replace(/\/\.ssh\/authorized_keys2?$/u, '');
-        const users = Object.entries(accounts)
-          .filter(([, entry]) => Array.isArray(entry) && textOf(entry[4]) === home)
-          .map(([user]) => user);
+        const users = usersOf(path);
         const permitted = new Set(
           users
             .flatMap((user) => lists.get(user) ?? [])
@@ -171,7 +222,7 @@ export function judgeInventory(
         );
         for (const line of decoded(outcome['content']).split('\n')) {
           if (line.trim() === '' || line.trim().startsWith('#')) continue;
-          const key = fingerprintOf(line) ?? 'a line that holds no key';
+          const key = fingerprintOf(line, 'found') ?? 'a line that holds no key';
           if (!permitted.has(key)) found.push(`${users.join(', ') || path}: ${key}`);
         }
       }

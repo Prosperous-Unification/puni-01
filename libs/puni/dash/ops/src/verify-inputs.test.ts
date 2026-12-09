@@ -4,6 +4,7 @@ import {
   playbookRoles,
   playbookVars,
   verifyExtraVars,
+  verifySandbox,
   verifyPlayProblem,
   verifyVarsProblem,
 } from './verify-inputs';
@@ -99,7 +100,15 @@ describe('[p10] the verify play extra vars', () => {
       },
       verify_role_files: { defaults: ['/work/roles/base/defaults/main.yml'], vars: [] },
       verify_play_vars_file: '/puni/play-vars.json',
+      verify_sandbox: verifySandbox,
     });
+  });
+
+  test('give the sandbox its own PID namespace, so a case cannot signal a process of the node', () => {
+    expect(verifySandbox[0]).toBe('systemd-run');
+    expect(verifySandbox).toContain('--property=PrivatePIDs=yes');
+    expect(verifySandbox).toContain('--property=ProtectSystem=strict');
+    expect(verifySandbox).toContain('--property=CapabilityBoundingSet=CAP_DAC_READ_SEARCH');
   });
 });
 
@@ -147,7 +156,11 @@ const readingPlay = `---
       register: stats
     - name: 'verify: run commands'
       ansible.builtin.command:
-        argv: [id]
+        argv: '{{ verify_sandbox + ["--", "id"] }}'
+      changed_when: false
+    - name: 'verify: show services'
+      ansible.builtin.command:
+        argv: [systemctl, show, '{{ unit }}']
       changed_when: false
       failed_when: false
 `;
@@ -185,6 +198,26 @@ describe('[p10] the verify play a commit holds', () => {
       'its play "Verify" holds handlers, which verify does not run',
     ],
     ['no plays', 'not: a list', 'it is not a list of plays'],
+    [
+      'a command outside the sandbox that is not a reading one',
+      readingPlay.replace('[systemctl, show,', '[systemctl, restart,'),
+      'the task "verify: show services" runs systemctl restart, which is not a reading command',
+    ],
+    [
+      'a command given as one line',
+      readingPlay.replace("argv: [systemctl, show, '{{ unit }}']", 'cmd: systemctl show ssh'),
+      'the task "verify: show services" runs no argv list of a reading command and no sandboxed one',
+    ],
+    [
+      'a sandbox it widens',
+      readingPlay.replace('["--", "id"]', '["--property=PrivatePIDs=no", "--", "id"]'),
+      'the task "verify: run commands" sets a property of the sandbox',
+    ],
+    [
+      'a template that is not the sandbox',
+      readingPlay.replace('verify_sandbox + ', 'other + '),
+      'the task "verify: run commands" runs no argv list of a reading command and no sandboxed one',
+    ],
   ])('refuses %s, naming it', (_, text, problem) => {
     expect(verifyPlayProblem(text)).toBe(problem);
   });
@@ -201,6 +234,7 @@ describe('[p10] the vars file verify takes', () => {
     'verify_inventory',
     'verify_role_files',
     'verify_play_vars_file',
+    'verify_sandbox',
     '__verify_cases',
   ])('refuses %s, which verify sets', (name) => {
     expect(verifyVarsProblem({ [name]: {} })).toBe(
