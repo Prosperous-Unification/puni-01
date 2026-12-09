@@ -8,10 +8,10 @@ DOCUMENTATION = r"""
 module: puni_ssh_loaded
 short_description: Say whether SSH runs with its settings files as they are on disk
 description:
-  - Asks `puni-guard ssh-loaded`, which compares the digest of SSH's settings files with the one
-    guard recorded when it last had SSH read them, and the ports SSH's socket unit listens on
-    with those the settings name. It changes nothing, so it runs in a preview too, where settings
-    files that are right on disk but not loaded show as a change to make.
+  - Asks `puni-guard ssh-loaded`, which finds whether any of SSH's settings files changed since
+    sshd last read them (when it started, or when guard last had it reload), and compares the
+    addresses and ports SSH's socket unit listens on with those the settings ask for. It changes
+    nothing, so it runs in a preview too, which refuses the node as a change would.
 options:
   guard:
     description: The puni-guard program to ask.

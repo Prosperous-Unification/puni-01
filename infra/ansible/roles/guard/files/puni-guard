@@ -9,14 +9,13 @@
 # in one bounded operation, holding the lock throughout:
 #
 #   lock, save what it may change (each path, each loaded table the change owns, the firewall's
-#   and each declared service's state, SSH's listeners and how SSH is started, and the SSH
-#   settings a revert comes back to), arm a revert timer and enable a revert unit that runs at
-#   boot, write the marker, install the files, apply SSH's settings when they changed or SSH has
-#   not loaded its files, then load the firewall, set the services, and unlock.
+#   and each declared service's state, SSH's listeners and how SSH is started), arm a revert
+#   timer and enable a revert unit that runs at boot, write the marker, install the files, apply
+#   SSH's settings when they changed, then load the firewall, set the services, and unlock.
 #
-# SSH comes back, on a revert, to settings that let root log in: the ones before the change when
-# they do, otherwise the last ones a confirmed change left (a copy kept at each confirm). A change
-# with neither is not made.
+# A change is made only while SSH runs with its settings files as they are (none changed since
+# sshd read them, and its socket listens as they ask), and only when they let root log in: a revert
+# comes back to them.
 #
 # Each step of a change is a phase on disk: applying while it is made, applied once all of it
 # was, reverting once its revert began. `confirm` keeps only an applied change; one left applying
@@ -67,10 +66,8 @@ expiring=$state/expiring
 marker=$state/marker
 phase_file=$state/phase
 log=$state/log
-# The digest of SSH's settings files as SSH last read them, when guard had it read them.
+# The digest of SSH's settings files as SSH last read them, when guard had it read them, and when.
 ssh_record=$state/ssh-loaded
-# A copy of SSH's settings files as the last confirmed change left them.
-ssh_confirmed=$state/ssh-confirmed
 lock=/run/puni-guard.lock
 boot_unit=puni-guard-boot.service
 timer_prefix=puni-guard-revert
@@ -211,10 +208,20 @@ ssh_read_settings() {
 # Records that SSH runs with the settings whose digest is given, as of now.
 ssh_record_now() { echo "$1 $(date +%s.%N)" | write_synced "$ssh_record"; }
 
-# When an entry of SSH's settings last changed (its inode, so a file put back as it was counts),
-# as seconds since the epoch.
-ssh_settings_changed() {
-  (cd /etc/ssh && ssh_settings_entries | xargs -r -d '\n' stat -c %.9Z --) | sort -n | tail -n 1
+# The entries of SSH's settings that changed (their inode, so a file put back as it was counts)
+# after the time given, in seconds since the epoch, as /etc/ssh paths on one line.
+ssh_settings_newer() {
+  local since=$1 list
+  list=$(cd /etc/ssh && ssh_settings_entries | xargs -r -d '\n' stat -c '%.9Z %n' --) || return 1
+  awk -v since="$since" '$1 > since { $1 = ""; print "/etc/ssh/" substr($0, 2) }' <<<"$list" | paste -sd' '
+}
+
+# When the running sshd started, in seconds since the epoch: it read its settings then, and again
+# only when it reloads.
+sshd_started() {
+  local started
+  started=$(systemctl show -p ExecMainStartTimestamp --value --timestamp=us+utc ssh.service) && [ -n "$started" ] || return 1
+  date -d "${started#* }" +%s.%N
 }
 
 # The SSH server's listeners as sshd and its socket unit say them, to see whether a change moves
@@ -226,9 +233,32 @@ ssh_listeners() {
   } | tr '\n' ' '
 }
 
-# The ports SSH's settings name, and those its socket unit listens on, one a line.
+# The ports SSH's settings name, one a line.
 settings_ports() { bounded /usr/sbin/sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -un; }
-socket_ports() { systemctl show -p Listen --value ssh.socket | grep -oE ':[0-9]+ \(Stream\)' | tr -dc '0-9\n' | sort -un; }
+# The addresses and ports SSH's settings ask to listen on, and those its socket unit listens on, as
+# ADDRESS:PORT on one line. A socket on [::] that does not bind IPv6 alone takes IPv4 too.
+settings_listen() { bounded /usr/sbin/sshd -T 2>/dev/null | awk '$1 == "listenaddress" { print $2 }' | LC_ALL=C sort -u | paste -sd' '; }
+socket_listen() {
+  local listen dual=yes
+  listen=$(systemctl show -p Listen --value ssh.socket | sed -n 's/ (Stream)$//p') || return 1
+  [ "$(systemctl show -p BindIPv6Only --value ssh.socket)" != ipv6-only ] || dual=''
+  {
+    echo "$listen"
+    if [ -n "$dual" ]; then sed -n 's/^\[::\]:/0.0.0.0:/p' <<<"$listen"; fi
+  } | sed '/^$/d' | LC_ALL=C sort -u | paste -sd' '
+}
+
+# Fails, saying why, when ssh.socket runs and listens on other addresses or ports than SSH's
+# settings ask for: a reload would not move it, and a revert could not tell which is meant.
+socket_listens_as_set() {
+  local want have
+  unit_active ssh.socket || return 0
+  want=$(settings_listen) || want=''
+  have=$(socket_listen) || have=''
+  [ "$want" != "$have" ] || return 0
+  echo "ssh.socket listens on ${have:-nothing}, but SSH's settings ask for ${want:-nothing}"
+  return 1
+}
 
 # How SSH is started: by its socket, or as a service listening itself.
 ssh_mode() { if unit_active ssh.socket; then echo socket; else echo service; fi; }
@@ -305,9 +335,9 @@ root_admitted() {
     path=${path//%u/root}
     path=${path//%%/%}
     [[ $path == /* ]] || path=/root/$path
-    if grep -qE '^[[:space:]]*[^#[:space:]]' "$path" 2>/dev/null; then return 0; fi
+    if [ -f "$path" ] && ssh-keygen -l -f "$path" >/dev/null 2>&1; then return 0; fi
   done
-  echo "root has no key in ${key_files:-any authorized keys file}"
+  echo "root has no key that ssh-keygen reads in ${key_files:-any authorized keys file}"
   return 1
 }
 
@@ -335,6 +365,7 @@ ssh_up() {
       [ -n "$(ss -Htln "sport = :$port")" ] || why="nothing listens on port $port"
     done
   fi
+  if [ -z "${why:-}" ] && [ "$mode" = socket ]; then why=$(socket_listens_as_set) || true; fi
   if [ -z "${why:-}" ] && [ -n "$connection" ] && ! why=$(live_root_admitted "$connection"); then
     why="root could not log in: SSH's settings $why"
   fi
@@ -346,8 +377,10 @@ ssh_up() {
 
 # Binds SSH afresh in the mode given, from the settings on disk, and checks it is up. A socket
 # whose server runs is not bound again, so the server stops first; sessions stay, as each runs on
-# its own.
+# its own. systemd's count of the server's recent starts is cleared first: past its limit (5 in 10
+# seconds by default) the server is not started, and the socket stops listening.
 rebind_units() {
+  bounded systemctl reset-failed ssh.service ssh.socket 2>/dev/null || true
   if [ "$1" = socket ]; then
     bounded systemctl stop ssh.service || return 1
     bounded systemctl restart ssh.socket || return 1
@@ -378,38 +411,39 @@ apply_ssh() {
   ssh_up "$mode" "$connection"
 }
 
-# SSH reads its settings when it starts or reloads, not at each login, so a settings file written
-# without a reload (by another hand, or by a play whose reload never ran) is on disk but not live,
-# and `sshd -T` reads the disk. They are live when guard last had SSH read them (it records their
-# digest then, and when) and none of them has changed since, not even to be put back as it was
-# (another hand may have had SSH read them meanwhile), or when SSH does not run, as it reads them
-# when it starts. A socket unit must also listen on the ports they name. Prints why they are not
-# live, and fails, otherwise.
+# SSH reads its settings when sshd starts or reloads, not at each login (but the authorized keys,
+# read at each login), so a settings file written without a reload (by another hand, or by a play
+# whose reload never ran) is on disk but not live, and `sshd -T` reads the disk. They are live when
+# none of them changed since sshd last read them: since it started, or since guard last had it
+# reload them (guard records when), whichever is later; a reload by another hand is not seen, so
+# what it read counts as not live until sshd starts again. When sshd does not run they are live,
+# as it reads them when it starts. A socket unit must also listen on the addresses and ports they
+# ask for. Prints why they are not live, and fails, otherwise.
 ssh_settings_live() {
-  local why want have digest recorded changed
+  local why since recorded _digest newer
   why=$(ssh_settings_contained) || {
     echo "$why"
     return 1
   }
-  if unit_active ssh.socket; then
-    want=$(settings_ports | paste -sd' ') || want=''
-    have=$(socket_ports | paste -sd' ') || have=''
-    if [ "$want" != "$have" ]; then
-      echo "ssh.socket listens on port(s) ${have:-none}, but SSH's settings name ${want:-none}"
-      return 1
-    fi
-  fi
-  unit_active ssh.service || return 0
-  if ! read -r digest recorded <"$ssh_record" 2>/dev/null || [ -z "${recorded:-}" ]; then
-    echo "guard has not had SSH read its settings files yet"
+  why=$(socket_listens_as_set) || {
+    echo "$why"
     return 1
+  }
+  unit_active ssh.service || return 0
+  since=$(sshd_started) || {
+    echo "when sshd started cannot be read"
+    return 1
+  }
+  if [ -s "$ssh_record" ] && read -r _digest recorded <"$ssh_record" && [ -n "${recorded:-}" ] &&
+    awk -v recorded="$recorded" -v since="$since" 'BEGIN { exit !(recorded > since) }'; then
+    since=$recorded
   fi
-  changed=$(ssh_settings_changed) || changed=''
-  if [ "$digest" = "$(ssh_settings_digest)" ] && [ -n "$changed" ] &&
-    awk -v changed="$changed" -v recorded="$recorded" 'BEGIN { exit !(changed < recorded) }'; then
-    return 0
-  fi
-  echo "SSH's settings files changed since guard last had SSH read them"
+  newer=$(ssh_settings_newer "$since") || {
+    echo "SSH's settings files cannot be read"
+    return 1
+  }
+  [ -n "$newer" ] || return 0
+  echo "SSH's settings changed after sshd last read them ($(date -u -d "@$since" +%Y-%m-%dT%H:%M:%SZ)): $newer"
   return 1
 }
 
@@ -445,7 +479,9 @@ settings_of() (
       if [ "$kind" = absent ]; then
         rm -f "$tree/${path#/etc/ssh/}" || exit 1
       else
-        mkdir -p "$(dirname "$tree/${path#/etc/ssh/}")" && cp -a "$stage$path" "$tree/${path#/etc/ssh/}" || exit 1
+        # As a change installs it: renamed over the entry, so a link there is replaced, not
+        # written through.
+        mkdir -p "$(dirname "$tree/${path#/etc/ssh/}")" && replace_entry "$stage$path" "$tree/${path#/etc/ssh/}" || exit 1
       fi
     done < <(staged_entries "$stage")
   fi
@@ -459,81 +495,18 @@ settings_of() (
   bounded /usr/sbin/sshd -T -f "$tree/sshd_config" -C "$connection"
 )
 
-# Where SSH comes back to if a change is reverted, for root's login over CONNECTION: "before" when
-# the settings files now let root log in, else "confirmed" when the last confirmed change's do.
-# Prints it; fails, saying why, when neither does, as a revert would then lock root out.
-ssh_return_point() {
-  local connection=$1 before confirmed settings
-  if bounded /usr/sbin/sshd -t 2>/dev/null; then
-    before=$(live_root_admitted "$connection") && {
-      echo before
-      return 0
-    }
-  else
-    before='sshd cannot load them'
-  fi
-  if [ ! -d "$ssh_confirmed" ]; then
-    echo "SSH's settings files now would not let root log in if the change were reverted ($before), and no confirmed change left settings to come back to"
+# A revert comes back to SSH's settings as they are before the change, which are the ones SSH runs
+# with (a change is not made otherwise), and must find root's login over CONNECTION working then.
+# Fails, saying why, when those settings would not let root log in.
+ssh_return_admitted() {
+  local why
+  bounded /usr/sbin/sshd -t >/dev/null 2>&1 || {
+    echo "SSH's settings files now do not load"
     return 1
-  fi
-  if settings=$(settings_of "$ssh_confirmed" '' "user=root,$connection" 2>&1) && confirmed=$(root_admitted "$settings"); then
-    echo confirmed
-    return 0
-  fi
-  echo "SSH's settings files now would not let root log in if the change were reverted ($before), nor would the last confirmed ones (${confirmed:-$(tail -n 1 <<<"$settings")})"
+  }
+  why=$(live_root_admitted "$1") && return 0
+  echo "SSH's settings files now would not let root log in if the change were reverted ($why)"
   return 1
-}
-
-# Copies SSH's settings, as they are, to DEST: directories with their owner and mode, files and
-# links as they are.
-copy_ssh_settings() {
-  local dest=$1
-  rm -rf "$dest.new"
-  mkdir -p "$dest.new" || return 1
-  (
-    cd /etc/ssh || exit 1
-    ssh_settings_entries | while IFS= read -r path; do
-      if [ -d "$path" ] && [ ! -L "$path" ]; then
-        mkdir -p "$dest.new/$path" && chown --reference="$path" "$dest.new/$path" && chmod --reference="$path" "$dest.new/$path" || exit 1
-      else
-        cp -a --parents -- "$path" "$dest.new/" || exit 1
-      fi
-    done
-  ) || return 1
-  bounded sync -f "$dest.new" || return 1
-  rm -rf "$dest"
-  mv -T "$dest.new" "$dest"
-}
-
-# Makes SSH's settings those in FROM: each entry there is put in place, and each that is not there
-# is moved under ASIDE, so nothing of them is lost.
-put_ssh_settings() {
-  local from=$1 aside=$2 path failed=0
-  while IFS= read -r path; do
-    if [ -e "$from/$path" ] || [ -L "$from/$path" ]; then continue; fi
-    if [ -d "/etc/ssh/$path" ] && [ ! -L "/etc/ssh/$path" ]; then continue; fi
-    mkdir -p "$aside/$(dirname "$path")" && mv -T "/etc/ssh/$path" "$aside/$path" || failed=1
-  done < <(ssh_settings_entries)
-  while IFS= read -r path; do
-    if [ -d "$from/$path" ] && [ ! -L "$from/$path" ]; then
-      if [ ! -d "/etc/ssh/$path" ] || [ -L "/etc/ssh/$path" ]; then
-        rm -f "/etc/ssh/$path" && mkdir "/etc/ssh/$path" || failed=1
-      fi
-      chown --reference="$from/$path" "/etc/ssh/$path" && chmod --reference="$from/$path" "/etc/ssh/$path" || failed=1
-    else
-      replace_entry "$from/$path" "/etc/ssh/$path" || failed=1
-    fi
-  done < <(ssh_settings_entries "$from")
-  bounded sync || failed=1
-  return "$failed"
-}
-
-# Keeps a copy of SSH's settings as a confirmed change leaves them, when SSH runs with them: the
-# settings a later change's revert comes back to if those before it would not let root log in.
-keep_ssh_settings() {
-  ssh_settings_live >/dev/null || return 0
-  ssh_settings_contained >/dev/null || return 0
-  copy_ssh_settings "$ssh_confirmed"
 }
 
 # ---- the firewall ----------------------------------------------------------------------------
@@ -715,13 +688,12 @@ replace_entry() {
 
 # Saves, for each staged path, the live entry or that it was absent; the firewall's loaded tables;
 # which tables the change owns; whether the firewall ran and was enabled; each declared service's
-# state, a held one (given as held:NAME) marked "held"; SSH's listeners and how SSH is started; the
-# connection root's login is checked over; and, when SSH_RETURN is "confirmed", a copy of the last
-# confirmed SSH settings, which a revert then puts back. Fails, saving nothing, when any of it
-# cannot be read.
+# state, a held one (given as held:NAME) marked "held"; SSH's listeners and how SSH is started; and
+# the connection root's login is checked over. Fails, saving nothing, when any of it cannot be
+# read.
 save_state() {
-  local stage=$1 save=$2 connection=$3 ssh_return=$4
-  shift 4
+  local stage=$1 save=$2 connection=$3
+  shift 3
   rm -rf "$save.new"
   mkdir -p "$save.new/files" || return 1
   : >"$save.new/absent"
@@ -739,7 +711,6 @@ save_state() {
     if [ "${#dynamic_sets[@]}" -gt 0 ]; then printf 'set %s\n' "${dynamic_sets[@]}"; fi
   } >"$save.new/firewall-owner" || return 1
   echo "$connection" >"$save.new/connection" || return 1
-  if [ "$ssh_return" = confirmed ]; then cp -a "$ssh_confirmed" "$save.new/ssh-return" || return 1; fi
   local unit held
   for unit in nftables.service "$@"; do
     held=''
@@ -765,9 +736,13 @@ step() {
   if ! "$@"; then revert_failures+=("$what"); fi
 }
 
+# Puts back each saved entry that differs from the live one, and removes each path that was absent.
+# One that is as saved is left alone: rewriting SSH's settings files unchanged would mark them
+# changed since sshd read them, and no change would be taken after.
 restore_files() {
   local save=$1 path failed=0
   while IFS= read -r path; do
+    if [ ! -L "$save/files$path" ] && ! entry_pending "$save/files" "$path" file; then continue; fi
     if [ -e "$save/files$path" ] || [ -L "$save/files$path" ]; then
       make_parents "$save/files" "$path" && replace_entry "$save/files$path" "$path" || failed=1
     fi
@@ -836,14 +811,6 @@ restore_firewall_unit() {
   set_enabled "$unit" "$enabled" && bounded systemctl daemon-reload
 }
 
-# SSH's settings come back as the last confirmed change left them when the change saved those, as
-# the ones before it would not let root log in; any others are kept aside in the save.
-restore_ssh_files() {
-  local save=$1
-  [ -e "$save/ssh-applied" ] && [ -d "$save/ssh-return" ] || return 0
-  put_ssh_settings "$save/ssh-return" "$save/ssh-displaced"
-}
-
 # SSH is put back only when the change applied SSH's settings: then it is bound afresh in the way
 # it was started before, from the restored settings, every time a revert runs, and must let root
 # log in again over the connection the change was checked over.
@@ -875,7 +842,6 @@ restore_all() {
     # it); nothing that listens has started. The saved tables are loaded and checked, and systemd
     # reads the units again, so SSH's socket is generated from the restored sshd_config.
     step 'restore the files' restore_files "$save"
-    step "restore SSH's confirmed settings" restore_ssh_files "$save"
     step 'note the settings SSH starts with' record_boot_ssh "$save"
     step 'put back which services start' hold_boot_units "$save"
     step 'have systemd read the restored units and SSH settings' bounded systemctl daemon-reload
@@ -885,7 +851,6 @@ restore_all() {
   else
     step 'stop the services the change started' stop_started_units "$save"
     step 'restore the files' restore_files "$save"
-    step "restore SSH's confirmed settings" restore_ssh_files "$save"
     step 'load the saved firewall tables' load_saved_firewall "$save/firewall"
     step 'put the firewall service back' restore_firewall_unit "$save"
     step 'apply the restored SSH settings' restore_ssh "$save"
@@ -1006,10 +971,10 @@ cmd_change() {
   unit_active nftables.service || reasons+=('the firewall is not running')
   unit_enabled nftables.service || reasons+=('the firewall is not enabled')
   [ -z "$reload" ] || reasons+=('the loaded firewall differs from its files')
+  # A revert comes back to SSH's settings files as they are, so SSH must run with them.
   local unloaded
-  if [ -z "$ssh_changed" ] && ! unloaded=$(ssh_settings_live); then
-    ssh_changed=yes
-    reasons+=("$unloaded")
+  if ! unloaded=$(ssh_settings_live); then
+    die "SSH does not run with its settings files as they are: $unloaded; nothing was changed. Put them back as sshd read them, or, if it should run with them, restart ssh.service and run the change again"
   fi
   local spec name want enable unit_files_line unit_files=() restart_units=() unit_names=()
   for spec in "${units[@]}"; do
@@ -1041,17 +1006,15 @@ cmd_change() {
   # A play changes once: a second change under the same id would save over the first one's state.
   [ -z "$waiting" ] || die "the change $id is waiting already, and more is staged under it: ${reasons[*]}; a play stages everything before its change"
 
-  # Where SSH comes back to on a revert, which must let root log in, is settled before anything
-  # changes: a change that could not come back to such settings is not made.
-  local ssh_return='' why
+  # The settings a revert comes back to must let root log in, before anything changes.
+  local why
   if [ -n "$ssh_changed" ]; then
     [ -n "$connection" ] || die "the change $id changes SSH, but no connection is known to check root's login over (--connection, or SSH_CONNECTION); nothing was changed"
-    why=$(ssh_settings_contained) || die "$why, so the change $id could not keep or check them; nothing was changed"
-    ssh_return=$(ssh_return_point "$connection") || die "$ssh_return; the change $id was not made"
+    why=$(ssh_return_admitted "$connection") || die "$why; the change $id was not made"
   fi
 
   # Saved before anything is armed or changed: a change whose state cannot be saved is not made.
-  save_state "$stage" "$save" "$connection" "$ssh_return" "${unit_names[@]}" "${held[@]}" || die "could not save what the change $id would replace (its files, the loaded firewall tables or the services' state); nothing was changed"
+  save_state "$stage" "$save" "$connection" "${unit_names[@]}" "${held[@]}" || die "could not save what the change $id would replace (its files, the loaded firewall tables or the services' state); nothing was changed"
 
   # Arm next, so whatever happens after this point is undone. The timer's service runs again
   # while its revert is incomplete. No change waits, so a timer left by one that died before its
@@ -1259,7 +1222,6 @@ cmd_confirm() {
         return 3
       fi
       echo kept | write_synced "$outcomes/$id" || die "could not write that $id is kept; its timer reverts it"
-      keep_ssh_settings || note "could not keep a copy of SSH's settings as $id left them; the copy before stays"
       rm -f "$marker" "$phase_file"
       bounded sync "$state"
       disarm "$id" || note "the boot unit stayed enabled after keeping $id; it disables itself at boot"

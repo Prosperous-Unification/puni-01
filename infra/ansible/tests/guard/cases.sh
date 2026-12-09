@@ -32,9 +32,11 @@ link=/etc/ssh/sshd_config.d/95-guard-link.conf
 link_target=/etc/ssh/guard-link-target
 jump_conf=/etc/ssh/sshd_config.d/20-puni-jump.conf
 jump_keys=/home/jump/.ssh/authorized_keys
-# Hand-written drop-ins no play stages: one that refuses root, and one that quiets SSH's log.
+# A hand-written drop-in no play stages.
 stray=/etc/ssh/sshd_config.d/04-guard-test.conf
-quiet=/etc/ssh/sshd_config.d/01-guard-quiet.conf
+# A drop-in read early, and a later one that links to it.
+early=/etc/ssh/sshd_config.d/15-guard-early.conf
+later=/etc/ssh/sshd_config.d/30-guard-later.conf
 # Where the drop-in directory goes while /etc/ssh/sshd_config.d links to it.
 linked_dir=/etc/guard-test-sshd.d
 # What the bast play declares: the play user's login, the jump user's forward, and the meters
@@ -87,21 +89,27 @@ confirm_fails() {
   [ "$status" -ne 0 ] && grep -q "$2" <<<"$said"
 }
 # Puts the VM back as the bast playbook left it: no test files, nothing waiting.
+#
+# sshd starts again, when it may not run with the files as clean leaves them, rather than reloads
+# (guard takes no change while it might not).
 clean() {
-  root "chattr -i $drop_in 2>/dev/null; rm -f $drop_in $table $link $link_target $stray $quiet $guard/marker
+  root "chattr -i $drop_in 2>/dev/null; rm -f $drop_in $table $link $link_target $stray $early $later $guard/marker
         if [ -L /etc/ssh/sshd_config.d ]; then rm /etc/ssh/sshd_config.d && mv $linked_dir /etc/ssh/sshd_config.d; fi
         systemctl stop 'puni-guard-revert-*.timer' 'puni-guard-revert-*.service' 2>/dev/null
         systemctl disable --quiet puni-guard-boot.service
         nft destroy table inet puni-guard-test; nft destroy table inet puni-runtime-test
         nft destroy table inet k3s-guard-test; nft destroy table inet filter
-        systemctl enable --quiet --now nftables.service; systemctl reload ssh.service" >/dev/null 2>&1 || true
+        systemctl enable --quiet --now nftables.service" >/dev/null 2>&1 || true
   for saved in jump-conf jump-keys; do
     [ -e "$vms/guard-test-$saved" ] || continue
     local live=$jump_conf
     [ $saved = jump-conf ] || live=$jump_keys
-    root "cat >$live && systemctl reload ssh.service" <"$vms/guard-test-$saved"
+    root "cat >$live" <"$vms/guard-test-$saved"
     rm -f "$vms/guard-test-$saved"
   done
+  # Not one start more than it needs: past systemd's limit of 5 in 10 seconds sshd is not started,
+  # and its socket stops listening.
+  root 'puni-guard ssh-loaded >/dev/null || { systemctl reset-failed ssh.service ssh.socket; systemctl restart ssh.service; }' >/dev/null 2>&1 || true
 }
 wait_for_ssh() {
   local tries=0
@@ -259,42 +267,89 @@ refused() {
   [ "$status" -ne 0 ] && grep -q "$3" <<<"$said"
 }
 
-case_return_confirmed() {
-  echo "A change made while a drop-in no one loaded refuses root comes back to the last confirmed settings"
-  root "printf 'DenyUsers root\n' >$stray"
-  stage_harmless "return1-$run"
-  check 'the change is refused, naming root' refused "return1-$run" 60 'would not let root log in'
-  check 'root logs in' root true
-  check 'the drop-in that refused root is moved aside, not lost' \
-    root "test ! -e $stray && test -e $guard/saved/return1-$run/ssh-displaced/${stray#/etc/ssh/}"
-  check 'its outcome is reverted' outcome "return1-$run" reverted
+# A change guard refuses before it changes anything: it exits non-zero, saying why, and leaves
+# nothing armed.
+refused_untouched() {
+  local said status=0
+  said=$(root "puni-guard change $1 60 ${paths[*]@Q}" 2>&1) || status=$?
+  echo "    puni-guard said: $(tail -n 1 <<<"$said")"
+  [ "$status" -ne 0 ] && grep -q "$2" <<<"$said" && root "test ! -e $guard/marker && test ! -e $guard/saved/$1"
 }
 
-case_quiet_log() {
-  echo 'SSH settings that log nothing on a reload are seen as loaded once guard had SSH read them'
-  root "printf 'LogLevel ERROR\n' >$quiet"
-  stage "quiet1-$run"
-  local said
-  said=$(change "quiet1-$run" 60)
-  check "the settings no one loaded are applied ($said)" test "$said" = "changed quiet1-$run"
-  "$confirm" "$vm" "quiet1-$run" >/dev/null
-  stage "quiet2-$run"
-  said=$(change "quiet2-$run" 60)
-  check "the next change finds nothing to do ($said)" test "$said" = unchanged
-}
-
-case_hand_reload() {
-  echo 'Settings another hand had SSH read, then put back as they were, are not taken as loaded'
+case_unloaded() {
+  echo 'A drop-in sshd has not read, which refuses the jump user, refuses every change, naming it'
+  root "printf 'DenyUsers jump\n' >$stray"
+  stage_harmless "unloaded1-$run"
+  check 'the change is refused before anything changes' refused_untouched "unloaded1-$run" "changed after sshd last read them.*${stray}"
+  check 'nothing changed' reverted_live
+  check 'the forward works, as sshd never read the drop-in' jump_works
+  echo 'Settings another hand had sshd reload, then put back as they were, refuse every change'
+  root "rm $stray && systemctl reset-failed ssh.service ssh.socket && systemctl restart ssh.service"
   stage "hand0-$run"
   change "hand0-$run" 60 >/dev/null
   "$confirm" "$vm" "hand0-$run" >/dev/null
-  # SSH now runs with MaxSessions 3, which no file says.
+  # sshd now runs with MaxSessions 3, which no file says.
   root "printf 'MaxSessions 3\n' >$stray && systemctl reload ssh.service && rm $stray"
-  stage "hand1-$run"
+  stage_harmless "hand1-$run"
+  check 'the change is refused, naming the drop-in directory' refused_untouched "hand1-$run" 'changed after sshd last read them.*sshd_config.d'
+  check 'the preview check says so too' root "puni-guard ssh-loaded | grep -q '^not loaded: .*sshd_config.d'"
+}
+
+case_never_confirmed() {
+  echo 'A node guard never had reload SSH, whose sshd started after its settings last changed, takes a change'
+  root "rm -f $guard/ssh-loaded && systemctl reset-failed ssh.service ssh.socket && systemctl restart ssh.service"
+  check 'its settings are loaded' root 'puni-guard ssh-loaded | grep -qx loaded'
+  stage_harmless "never1-$run"
   local said
-  said=$(change "hand1-$run" 60)
-  check "the change has SSH read its settings again ($said)" test "$said" = "changed hand1-$run"
-  "$confirm" "$vm" "hand1-$run" >/dev/null
+  said=$(change "never1-$run" 60)
+  check "the change is made ($said)" test "$said" = "changed never1-$run"
+  "$confirm" "$vm" "never1-$run" >/dev/null
+  check 'and confirmed' outcome "never1-$run" kept
+  echo 'The same node with no sshd running yet (its socket starts one) takes a change'
+  root "rm -f $guard/ssh-loaded && printf 'MaxSessions 8\n' >$stray && systemctl stop ssh.service && systemctl is-active --quiet ssh.socket"
+  check 'its settings are loaded' root 'puni-guard ssh-loaded | grep -qx loaded'
+  stage_ssh "never2-$run" 'MaxAuthTries 4'
+  said=$(change "never2-$run" 60)
+  check "the change is made ($said)" test "$said" = "changed never2-$run"
+  "$confirm" "$vm" "never2-$run" >/dev/null
+  check 'and confirmed' outcome "never2-$run" kept
+}
+
+case_socket_mismatch() {
+  echo 'ssh.socket listening elsewhere than SSH asks refuses every change, naming both'
+  # sshd's settings ask for a port the socket lacks; nothing reloads, as an sshd started on a
+  # socket it does not ask for does not serve it.
+  root "printf 'Port 22\nPort 2222\n' >$stray"
+  stage_harmless "socket1-$run"
+  check 'the change is refused, naming what it listens on and what is asked' \
+    refused_untouched "socket1-$run" 'ssh.socket listens on 0.0.0.0:22 \[::\]:22, but SSH.s settings ask for 0.0.0.0:22 0.0.0.0:2222 \[::\]:22 \[::\]:2222'
+  check 'nothing changed' reverted_live
+}
+
+case_firewall_reverted() {
+  echo "A firewall change reverted leaves SSH's settings files as sshd read them, so the next change is taken"
+  stage "fwrevert1-$run"
+  root "printf 'table inet puni-guard-test {\n}\n' >$guard/stage/fwrevert1-$run$table"
+  check "the change carries SSH's files, staged before, unchanged" root "test -e $guard/stage/fwrevert1-$run$jump_conf"
+  change "fwrevert1-$run" 10 >/dev/null
+  sleep 18
+  check 'its outcome is reverted' outcome "fwrevert1-$run" reverted
+  check "SSH runs with its settings files" root 'puni-guard ssh-loaded | grep -qx loaded'
+  stage_harmless "fwrevert2-$run"
+  local said
+  said=$(change "fwrevert2-$run" 60)
+  check "the next change is made ($said)" test "$said" = "changed fwrevert2-$run"
+  "$confirm" "$vm" "fwrevert2-$run" >/dev/null
+}
+
+case_staged_over_link() {
+  echo 'Staged SSH settings are read as a change installs them: over a link, not through it'
+  root "printf 'MaxSessions 7\n' >$early && ln -s ${early##*/} $later"
+  stage "overlink1-$run"
+  root "printf 'MaxSessions 4\n' >$guard/stage/overlink1-$run$later"
+  check 'the earlier drop-in, which the change leaves alone, still says 7' \
+    root "puni-guard sshd-settings overlink1-$run user=root,host=192.0.2.1,addr=192.0.2.1 | grep -qx 'maxsessions 7'"
+  check 'the live earlier drop-in is untouched' root "grep -qx 'MaxSessions 7' $early"
 }
 
 case_jump_rejected() {
@@ -483,7 +538,7 @@ case_foreign_marker() {
 
 case_symlink() {
   echo 'A change to a path that is a link replaces the link; a revert puts the link back, its target untouched'
-  root "printf 'MaxSessions 10\n' >$link_target && ln -s $link_target $link"
+  root "printf 'MaxSessions 10\n' >$link_target && ln -s $link_target $link && systemctl reset-failed ssh.service ssh.socket && systemctl restart ssh.service"
   stage "link1-$run"
   root "printf 'MaxSessions 9\n' >$guard/stage/link1-$run$link"
   change "link1-$run" 10 >/dev/null
@@ -599,8 +654,8 @@ all=(killed_before_login reboot_before_login confirm_changes_nothing killed_afte
   timer_before_marker timer_before_change forward_lost root_lost operator_lost forward_refused
   loaded_firewall service_state key_only listener listener_reboot revert_retried foreign_marker
   symlink revert_interrupted forward_host_key no_key unfinished play_failed snapshot_failed
-  ssh_untouched return_confirmed quiet_log hand_reload jump_rejected static_sets_kept settings_link
-  unowned_table snapshot_partial)
+  ssh_untouched unloaded never_confirmed socket_mismatch firewall_reverted staged_over_link jump_rejected static_sets_kept
+  settings_link unowned_table snapshot_partial)
 [ $# -gt 0 ] || set -- "${all[@]}"
 for name in "$@"; do
   clean

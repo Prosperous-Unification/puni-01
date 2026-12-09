@@ -55,19 +55,24 @@
   loop: '{{ guard_firewall.differs }}'
   when: ansible_check_mode and not guard_firewall.loaded
 
-# Nor do SSH settings files that are right on disk make SSH run with them: SSH reads them when it
-# starts or reloads. A live change finds this itself; a preview asks the guard the node runs, when
-# it is the one this play installs (a node without it shows every SSH file as a change anyway).
-- name: Read whether SSH last loaded its settings files as they are on disk, for a preview
+# SSH reads its settings files when sshd starts or reloads, so files that changed since may not be
+# what it runs with, and a revert, which comes back to them, could lock people out: guard makes no
+# change then. A live change refuses itself; a preview asks the guard the node runs, when it is the
+# one this play installs, and refuses the same.
+- name: Read whether SSH runs with its settings files as they are on disk, for a preview
   puni_ssh_loaded:
-  register: guard_ssh
+  register: __guard_ssh
   when: ansible_check_mode and guard_program is not changed
 
-- name: Say that the change would have SSH load its settings files
-  ansible.builtin.debug:
-    msg: 'the change would apply SSH settings, under a revert: {{ guard_ssh.why }}'
-  changed_when: true
-  when: ansible_check_mode and not (guard_ssh.loaded | default(true))
+- name: Refuse to change a node whose SSH does not run with its settings files as they are
+  ansible.builtin.assert:
+    that: __guard_ssh.loaded | default(true)
+    fail_msg: >-
+      SSH does not run with its settings files as they are: {{ __guard_ssh.why }}; guard would
+      make no change. Put them back as sshd read them, or, if it should run with them, restart
+      ssh.service
+    quiet: true
+  when: ansible_check_mode
 
 # The connection root's fresh login comes over is this run's own (base_session, which base reads
 # in every playbook): a change to SSH checks root's login over it before and after.
