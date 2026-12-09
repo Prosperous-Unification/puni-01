@@ -26,11 +26,14 @@
     quiet: true
   when: agent_host_tunnel_up
 
-- name: Refuse a tunnel with a missing part
+# Only a joined host has a tunnel. The proxy server's key comes from Clawpatrol there, which is
+# converged after the agent host, so a host not joined yet converges without any of these.
+- name: Refuse to bring the tunnel up with a missing part
   ansible.builtin.assert:
     that: lookup('ansible.builtin.vars', item) | length > 0
-    fail_msg: "the agent host's tunnel needs {{ item }}, which the owner gives"
+    fail_msg: "with agent_host_tunnel_up, the agent host's tunnel needs {{ item }}, which the owner gives"
     quiet: true
+  when: agent_host_tunnel_up
   loop:
     - agent_host_wireguard_private_key
     - agent_host_wireguard_address
@@ -614,9 +617,11 @@
     label: '{{ guard_next }}{{ item.path }}'
   register: agent_host_tunnel_directories
   # A preview on a blank machine has no WireGuard yet, so /etc/wireguard is not there to compare.
-  when: not (ansible_check_mode and agent_host_packages is changed)
+  when:
+    - agent_host_tunnel_up
+    - not (ansible_check_mode and agent_host_packages is changed)
 
-- name: Make the tunnel's service load the firewall's marking before it starts
+- name: Make the tunnel's service load the firewall's marking before it starts, once it is joined
   ansible.builtin.copy:
     dest: '{{ guard_next }}/etc/systemd/system/wg-quick@wg0.service.d/puni.conf'
     mode: '0644'
@@ -624,12 +629,63 @@
       # Written by puni's agent_host role. Do not edit.
       [Service]
       ExecStartPre=/usr/sbin/nft -f /etc/puni/nftables.d/agent-tunnel.nft
-  when: not (ansible_check_mode and (agent_host_packages is changed or agent_host_tunnel_directories is changed))
+  when:
+    - agent_host_tunnel_up
+    - not (ansible_check_mode and (agent_host_packages is changed or agent_host_tunnel_directories is changed))
 
-- name: Write the tunnel to the proxy server
+- name: Write the tunnel to the proxy server, once it is joined
   ansible.builtin.template:
     src: wg0.conf.j2
     dest: '{{ guard_next }}/etc/wireguard/wg0.conf'
     mode: '0600'
   no_log: true
-  when: not (ansible_check_mode and (agent_host_packages is changed or agent_host_tunnel_directories is changed))
+  when:
+    - agent_host_tunnel_up
+    - not (ansible_check_mode and (agent_host_packages is changed or agent_host_tunnel_directories is changed))
+
+# While the host is not joined, the tunnel's settings go, through guard. Not while the tunnel runs:
+# wg-quick takes it down by its settings, and guard stops the service only after it installed the
+# files, so a host taken back from a join stops its tunnel on one apply and loses the settings on
+# the next. A host never joined has none, and stages nothing.
+- name: Read the tunnel's settings and its service while the host is not joined
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop: [/etc/wireguard/wg0.conf, /etc/systemd/system/wg-quick@wg0.service.d/puni.conf]
+  register: agent_host_tunnel_files
+  when: not agent_host_tunnel_up
+
+- name: Read whether the tunnel runs while the host is not joined
+  ansible.builtin.systemd_service:
+    name: wg-quick@wg0
+  register: agent_host_tunnel_service
+  # A machine without WireGuard yet has no such service: no tunnel runs.
+  failed_when: false
+  when: not agent_host_tunnel_up
+
+- name: Make the staged directories those removals go in
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item.item | dirname }}'
+    state: directory
+    mode: "{{ '0700' if item.item.startswith('/etc/wireguard/') else '0755' }}"
+  loop: '{{ agent_host_tunnel_files.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item | dirname }}'
+  when:
+    - not agent_host_tunnel_up
+    # A preview stages nothing: these would be the live directories.
+    - not ansible_check_mode
+    - item.stat.exists
+    - agent_host_tunnel_service.status.ActiveState | default('inactive') != 'active'
+
+- name: Stage taking the tunnel's settings away while the host is not joined
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item.item }}.puni-guard-absent'
+    state: touch
+    mode: '0600'
+  loop: '{{ agent_host_tunnel_files.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item }}'
+  when:
+    - not agent_host_tunnel_up
+    - item.stat.exists
+    - agent_host_tunnel_service.status.ActiveState | default('inactive') != 'active'
