@@ -27,7 +27,9 @@ table inet puni-agent-proxy {
 
   chain clawpatrol {
     # Replies to what reached Clawpatrol: the agent host's tunnel, and the dashboard on loopback.
-    ct state established,related accept
+    # What Clawpatrol itself opened is judged packet by packet below, so a destination these
+    # rules stop admitting is cut off on a connection already open too.
+    ct direction reply accept
     ip daddr 127.0.0.53 meta l4proto { tcp, udp } th dport 53 accept
     ip daddr 127.0.0.1 tcp dport {{ agent_proxy_collector_port }} accept
     ip{{ '6' if ':' in agent_proxy_private_address else '' }} daddr {{ agent_proxy_private_address }} tcp dport 443 accept

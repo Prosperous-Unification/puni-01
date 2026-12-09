@@ -14,7 +14,7 @@
     base_open_ports_from:
       - protocol: udp
         port: '{{ agent_proxy_wireguard_port | default(51820) }}'
-        from: ['{{ agent_proxy_agent_host_address }}']
+        from: '{{ [agent_proxy_agent_host_address] + (agent_proxy_wireguard_senders | default([])) }}'
       - protocol: udp
         port: 123
         from: ['{{ agent_proxy_agent_host_address }}']

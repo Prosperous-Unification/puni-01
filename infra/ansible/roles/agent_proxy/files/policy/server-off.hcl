@@ -2,6 +2,7 @@
 # logs in to it, and its endpoint still ends in an explicit refusal.
 endpoint "ssh" "@NAME@" {
   hosts = ["@HOST@"]
+  @TUNNEL@
 }
 
 credential "ssh_key" "@NAME@-root" {

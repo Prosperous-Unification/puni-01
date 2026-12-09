@@ -2,6 +2,7 @@
 # the owner's approval on the dashboard, and is refused when that times out.
 endpoint "ssh" "@NAME@" {
   hosts = ["@HOST@"]
+  @TUNNEL@
 }
 
 credential "ssh_key" "@NAME@-root" {

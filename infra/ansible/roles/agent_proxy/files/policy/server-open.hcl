@@ -3,6 +3,7 @@
 # logged. No rule reads ssh.stdin, which would refuse long or paused input.
 endpoint "ssh" "@NAME@" {
   hosts = ["@HOST@"]
+  @TUNNEL@
 }
 
 credential "ssh_key" "@NAME@-root" {

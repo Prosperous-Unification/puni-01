@@ -14,6 +14,12 @@ endpoint "https" "model-gateway" {
   hosts = ["@MODEL_GATEWAY@"]
 }
 
+# Injects nothing: agents send their own agentgateway key. In the agents' profile, it makes the
+# model gateway's name dispatch to this endpoint.
+credential "passthrough" "model-gateway" {
+  endpoint = https.model-gateway
+}
+
 rule "model-gateway" {
   endpoint  = https.model-gateway
   condition = "true"
