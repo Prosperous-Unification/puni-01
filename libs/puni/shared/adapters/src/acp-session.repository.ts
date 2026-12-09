@@ -48,7 +48,7 @@ const cancelGraceMs = 3000;
 export const afterDenialMs = 2 * 60 * 1000;
 
 /** The last fenced `json` block, else `last` (the text after its last tool call) as JSON. */
-export function replyIn(text: string, last: string): { readonly reply: unknown } | undefined {
+function replyIn(text: string, last: string): { readonly reply: unknown } | undefined {
   const blocks = [...text.matchAll(/```json[^\S\n]*\n([\s\S]*?)```/gu)];
   for (const candidate of [blocks.at(-1)?.[1], last]) {
     if (candidate === undefined || candidate.trim() === '') continue;

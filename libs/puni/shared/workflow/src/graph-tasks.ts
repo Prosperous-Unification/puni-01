@@ -26,7 +26,7 @@ type RefusalCode =
   | { readonly code: 'judge'; readonly judged?: string | undefined };
 
 /** The refusal's reason is not kept: it may quote the agent or name a path of the host. */
-export type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
+type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
 
 export interface PuniReplyStamp {
   readonly made: PuniReplyOrigin;

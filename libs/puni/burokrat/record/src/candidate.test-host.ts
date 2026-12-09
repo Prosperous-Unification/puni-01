@@ -57,7 +57,7 @@ const run = (id: string) => ({ id, startedAt: at, endedAt: at });
 const values = { title: 'A title', topics: 'fixtures', summary: 'What it says.' };
 const by = { kind: 'person', id: 'owner' } as const;
 
-export const reviewStamp = {
+const reviewStamp = {
   id: 'S1',
   node: 'review',
   startedAt: at,

@@ -2,7 +2,6 @@ export { testEnv, testEnvServices } from './call-env';
 export { closeAfterEach } from './containers';
 export { PuniFixtureGitFailed } from './failures';
 export {
-  fixedInstant,
   type PuniMemoryHost,
   memoryHome,
   type PuniMemoryHostOptions,

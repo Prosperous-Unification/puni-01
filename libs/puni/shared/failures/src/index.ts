@@ -1,10 +1,6 @@
 export { holdsAddress, isPrivateAddress } from './address-shapes';
 export { describeCause } from './cause';
-export {
-  configuredCredential,
-  type PuniCredentialShape,
-  credentialShapes,
-} from './credential-shapes';
+export { configuredCredential, credentialShapes } from './credential-shapes';
 export {
   type PuniDefectRemedy,
   type PuniRuleFinding,

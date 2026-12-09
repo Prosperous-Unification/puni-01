@@ -132,7 +132,7 @@ export const forbidStateAddresses = forbidAddresses(
   "move the address to the operator's SSH configuration or the records repository and name the host by its SSH alias; a test uses 192.0.2.0/24",
 );
 
-export const recordsOperationsDirectory = 'dash/';
+const recordsOperationsDirectory = 'dash/';
 
 /** Work item numbers of four parts look like addresses. */
 function withoutWorkItems(path: string, lines: readonly string[]): readonly string[] {

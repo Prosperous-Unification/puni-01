@@ -28,7 +28,7 @@ export type PuniMemoryNode = string | { readonly symlink: string } | { readonly 
 
 export type PuniMemoryTree = Readonly<Record<string, PuniMemoryNode>>;
 
-export type PuniMemoryStagedTexts = Readonly<Record<string, string>>;
+type PuniMemoryStagedTexts = Readonly<Record<string, string>>;
 
 export interface PuniMemoryHostOptions {
   readonly gitFailure?: string;
@@ -178,7 +178,7 @@ export function createMemoryFileSystem(
 }
 
 /** Reading, making and pushing a commit, and adding a detached worktree, always fail. */
-export function createMemoryGit(
+function createMemoryGit(
   fileSystem: ReturnType<typeof createMemoryFileSystem>,
   failure?: string,
   staged: PuniMemoryStagedTexts = {},

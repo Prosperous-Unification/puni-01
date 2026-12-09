@@ -5,7 +5,7 @@ import { buildReportSchema, buildReportV3Schema } from './build-report';
 import { planForm2DataSchema, planForm2V6DataSchema } from './plan-form-2';
 
 /** The data schemas of one record kind. */
-export interface PuniRecordKindDataSchemas {
+interface PuniRecordKindDataSchemas {
   /** Whether a record of the kind must hold a data block, or may. */
   readonly presence: 'required' | 'optional';
   /** The schema of each version, by its number: the highest, and each one a filed record holds. */

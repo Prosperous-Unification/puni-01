@@ -5,7 +5,7 @@
   "tags": ["scope:shared", "type:shared"],
   "metadata": {
     "readWhen": "changing what a plan document keeps of its draft: the digest, review, waiver and settings",
-    "readFirst": "src/review.ts"
+    "readFirst": "src/acceptance.ts"
   },
   "sourceRoot": "libs/puni/shared/drafting/src",
   "targets": {

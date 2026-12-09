@@ -33,11 +33,6 @@ export const PuniRoundTimedOut = defineException({
     `the round ran out of time after ${String(afterMs)} ms`,
 });
 
-/** By its tag, so one thrown by a repository workflow's own copy of puni's package is known too. */
-export function isTaskBlocked(cause: unknown): boolean {
-  return cause instanceof Error && '_tag' in cause && cause._tag === PuniTaskBlocked.tag;
-}
-
 export function blockTask(reason: string): never {
   throw new PuniTaskBlocked({ details: { reason } });
 }

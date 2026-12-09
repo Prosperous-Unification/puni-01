@@ -1,4 +1,4 @@
-export interface PuniFrontMatterField {
+interface PuniFrontMatterField {
   readonly key: string;
   readonly value: string;
 }

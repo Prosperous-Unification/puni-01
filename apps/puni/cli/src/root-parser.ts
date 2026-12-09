@@ -113,7 +113,7 @@ export const burokratParser = map(
   (parsed) => parsed ?? groupHelp,
 );
 
-export const puniParser = or(
+const puniParser = or(
   command('navigator', object({ group: constant('navigator'), request: navigatorParser }), {
     aliases: ['nav', 'n'],
     brief: message`Plan: decide what to do.`,

@@ -282,7 +282,7 @@ export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'a
  * A review filed before its scores were percentages, `Impact: 7` and `Confidence: 0.55` with no `%`,
  * reads with them as percentages: an impact `n` as `n × 10`, a confidence as the nearest percentage.
  */
-export function readReviewBody(body: string): PuniReviewRecord {
+function readReviewBody(body: string): PuniReviewRecord {
   return parseBody(body.replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
 }
 

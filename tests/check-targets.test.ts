@@ -501,6 +501,21 @@ test('[p30] prettier is not a dependency', () => {
   expect(field(manifest, 'dependencies', 'prettier')).toBeUndefined();
 });
 
+/** knip judges the whole repository in about a second, so the affected gate runs all of it too. */
+test('[p20] the checks part, whole and affected, runs the dead-code gate', () => {
+  const scripts = field(readJson('package.json'), 'scripts');
+  for (const part of ['gate:checks', 'gate:checks:affected']) {
+    const steps = String(field(scripts, part)).split(' && ');
+    expect([part, steps.includes('bun run gate:dead-code')]).toEqual([part, true]);
+  }
+  expect(field(scripts, 'gate:dead-code')).toStartWith('knip ');
+});
+
+/** knip.jsonc ignores lefthook as unused, so this test, not knip, keeps the hook's runner installed. */
+test('[p20] lefthook, which runs the pre-commit hook, stays a devDependency', () => {
+  expect(field(readJson('package.json'), 'devDependencies', 'lefthook')).toBeString();
+});
+
 /**
  * The pre-commit hook runs only the one check whose breach cannot be undone once pushed: the
  * staged secrets check. CI judges everything else, the commits of a pull request included.

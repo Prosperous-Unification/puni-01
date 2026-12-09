@@ -42,7 +42,7 @@ export function formatMapCommand(invocation: string, argument?: string): string 
   return argument === undefined ? command : `${command} ${argument}`;
 }
 
-export function projectPlaceOf(project: PuniMapProject): string {
+function projectPlaceOf(project: PuniMapProject): string {
   return project.index.join('/');
 }
 

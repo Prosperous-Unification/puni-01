@@ -73,7 +73,7 @@ export function scanPlaybooks(
   return undefined;
 }
 
-export const roleConstantsFile = /^roles\/[^/]+\/vars\/main\.ya?ml$/u;
+const roleConstantsFile = /^roles\/[^/]+\/vars\/main\.ya?ml$/u;
 
 /** What roles enforce (their `vars/main.yml`), which an extra var would outrank. */
 export function roleConstantNames(

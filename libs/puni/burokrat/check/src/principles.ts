@@ -10,7 +10,7 @@ export const principles = {
   'fail-loudly': 'Fail loudly',
 } as const;
 
-export type PuniPrincipleId = keyof typeof principles;
+type PuniPrincipleId = keyof typeof principles;
 
 /**
  * What a check backs: a principle; `public`, the line of AGENTS.md that every commit here is
@@ -90,7 +90,7 @@ export function listBackedPrinciples(): readonly PuniBackedPrinciple[] {
  * the order of {@link listBackedPrinciples}. An id no rule set holds, such as a finding about the
  * checkout itself, backs nothing and is left out.
  */
-export function listBrokenPrinciples(broken: Iterable<string>): readonly PuniBackedPrinciple[] {
+function listBrokenPrinciples(broken: Iterable<string>): readonly PuniBackedPrinciple[] {
   const ids = new Set(broken);
   return listBackedPrinciples()
     .map((backed) => ({ ...backed, rules: backed.rules.filter((rule) => ids.has(rule)) }))

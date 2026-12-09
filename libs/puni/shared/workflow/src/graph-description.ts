@@ -124,7 +124,7 @@ interface ReadGraph {
 }
 
 /** Refuses a static edge or branch out of a handed-out task, which LangGraph would follow on each of its rounds. */
-export function readGraph(
+function readGraph(
   graph: Omit<PuniWorkflowGraph, 'compile'>,
 ): ReadGraph | { readonly problem: string } {
   const tasks = new Map<string, PuniGraphTaskMetadata>();

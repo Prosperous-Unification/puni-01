@@ -8,10 +8,10 @@ export type PuniPlanDraftProblemCode =
   | PuniPlanLimitProblemCode
   | PuniPlanForm2ProblemCode;
 
-export type PuniPlanNumberProblemCode =
+type PuniPlanNumberProblemCode =
   'malformed-number' | 'repeated-number' | 'missing-parent' | 'out-of-tree-order';
 
-export type PuniPlanLeafProblemCode =
+type PuniPlanLeafProblemCode =
   | 'leaf-without-evidence'
   | 'missing-estimate'
   | 'repeated-estimate'
@@ -23,12 +23,12 @@ export type PuniPlanLeafProblemCode =
   | 'parent-estimate';
 
 /** `related-dependency` is one on itself, an ancestor or a descendant. */
-export type PuniPlanDependencyProblemCode =
+type PuniPlanDependencyProblemCode =
   'unknown-dependency' | 'repeated-dependency' | 'related-dependency' | 'dependency-cycle';
 
-export type PuniPlanStepProblemCode = 'step-code' | 'repeated-step-code' | 'repeated-step-title';
+type PuniPlanStepProblemCode = 'step-code' | 'repeated-step-code' | 'repeated-step-title';
 
-export type PuniPlanLimitProblemCode = 'blank-name' | 'token-count' | 'priority' | 'pert-weights';
+type PuniPlanLimitProblemCode = 'blank-name' | 'token-count' | 'priority' | 'pert-weights';
 
 export type PuniPlanDraftProblem = PuniDraftProblem<PuniPlanDraftProblemCode>;
 
@@ -44,7 +44,7 @@ export function repeatedIn(values: readonly string[]): readonly string[] {
   return [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
 }
 
-export type PuniPlanForm2ProblemCode =
+type PuniPlanForm2ProblemCode =
   | 'point-without-options'
   | 'point-without-score'
   | 'point-forecast'

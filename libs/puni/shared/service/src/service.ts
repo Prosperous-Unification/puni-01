@@ -93,7 +93,7 @@ export function serviceOf<Input, Output>(
   };
 }
 
-export interface PuniServiceSignature {
+interface PuniServiceSignature {
   readonly input: unknown;
   readonly output: unknown;
 }

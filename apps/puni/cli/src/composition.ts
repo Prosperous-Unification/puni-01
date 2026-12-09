@@ -209,7 +209,7 @@ export const puniGraph = DiBag.createBuilder()
 let served = false;
 
 /** Idempotent; every module loaded afterwards builds on the LangGraph this puni runs. */
-export function serveWorkflowAuthoring(): void {
+function serveWorkflowAuthoring(): void {
   if (served) return;
   served = true;
   Bun.plugin({
@@ -295,7 +295,7 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
 }
 
 /** Its opener closes it. */
-export function openPuniCall(container: PuniContainer, env: PuniServiceCallEnv) {
+function openPuniCall(container: PuniContainer, env: PuniServiceCallEnv) {
   return container.createChildContainer(['serviceEnv', 'workflowCatalog'], {
     serviceEnv: () => env,
     workflowCatalog: () => catalogOf(container),
