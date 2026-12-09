@@ -41,6 +41,7 @@ export function readInvocation<Value>(
       help: 'both',
       version: { value: program.version, option: true },
       completion: 'command',
+      ...(program.footer === undefined ? {} : { footer: program.footer }),
     });
     return { kind: 'command', command: parsed };
   } catch (cause) {

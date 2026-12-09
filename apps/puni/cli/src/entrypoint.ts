@@ -2,12 +2,18 @@
 import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { isatty } from 'node:tty';
 import { unexpectedFailureExitCode } from '@puni-monorepo/shared-command';
-import { describeCause, reportFailure } from '@puni-monorepo/shared-failures';
+import {
+  describeCause,
+  type PuniWrittenReport,
+  reportUnexpectedFailure,
+} from '@puni-monorepo/shared-failures';
 
 let selected = 'unparsed';
 
-function writeReport(reference: string, text: string): { path: string } | { lost: string } {
+/** Writes the report to a file only this user can open, under the temporary directory. */
+function writeReportFile(reference: string, text: string): PuniWrittenReport {
   const { uid } = userInfo();
   const directory = join(tmpdir(), `puni-failures-${String(uid)}`);
   const path = join(directory, `${reference}.json`);
@@ -24,25 +30,17 @@ function writeReport(reference: string, text: string): { path: string } | { lost
   return { path };
 }
 
+/** Exit code 3, the report where `PUNI_FAILURE_REPORT` sends it; see `reportUnexpectedFailure`. */
 function exitOnUnexpectedFailure(caught: unknown): void {
   process.exitCode = unexpectedFailureExitCode;
-  const reporting = reportFailure(caught, { command: selected });
-  const line = (reference: string, where: string): void => {
-    process.stderr.write(`error: unexpected failure, reference ${reference}, report ${where}\n`);
-  };
-  if (!reporting.reported) {
-    line(reporting.occurrenceId, `lost: ${reporting.reason}`);
-    return;
-  }
-  const { occurrence_id: reference, diagnostic } = reporting.reports;
-  const text = `${JSON.stringify(diagnostic)}\n`;
-  if (process.env['PUNI_FAILURE_REPORT'] === 'stderr') {
-    process.stderr.write(text);
-    line(reference, 'above');
-    return;
-  }
-  const written = writeReport(reference, text);
-  line(reference, 'path' in written ? written.path : `lost: ${written.lost}`);
+  reportUnexpectedFailure(caught, selected, {
+    mode: process.env['PUNI_FAILURE_REPORT'],
+    stderrIsTerminal: isatty(2),
+    stderr: (text) => {
+      process.stderr.write(text);
+    },
+    writeReport: writeReportFile,
+  });
 }
 
 process.on('unhandledRejection', exitOnUnexpectedFailure);

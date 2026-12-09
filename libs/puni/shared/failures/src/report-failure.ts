@@ -1,21 +1,21 @@
 import {
+  makeRedactionPolicy,
   makeReportPair,
   type PublicReportCorjOptions,
   type ReportPair,
 } from 'application-exception';
-import type { CorjInspection } from 'caught-object-report-json';
 import { describeCause } from './cause';
-import { createFailureRedaction } from './redaction';
+import { corj } from './corj';
 
-const inspection: CorjInspection = 'no-invoke';
+/** {@link corj}'s limits, as application-exception takes them for both reports. */
+const corjLimits: PublicReportCorjOptions = {
+  inspection: corj.options.inspection,
+  maxDepth: corj.options.maxDepth,
+  maxChildren: corj.options.maxChildren,
+};
 
-const failureReportLimits = {
-  maxDepth: 4,
-  maxChildren: 16,
-  inspection,
-} as const satisfies PublicReportCorjOptions;
-
-export const failureReportMaxBytes = 16_384;
+/** {@link corj}'s redaction, as application-exception takes it; `null` is corj's "no policy". */
+const redact = makeRedactionPolicy(corj.options.redact ?? {});
 
 export type PuniFailureReporting =
   | { readonly reported: true; readonly reports: ReportPair }
@@ -53,15 +53,14 @@ export function reportFailure(
   context: Readonly<Record<string, string>> = {},
 ): PuniFailureReporting {
   try {
-    const redact = createFailureRedaction();
     const reports = makeReportPair(readReportable(caught), {
       diagnostic: {
         redact,
-        corj: failureReportLimits,
-        maxReportBytes: failureReportMaxBytes,
+        corj: corjLimits,
+        maxReportBytes: corj.options.maxReportSize,
         context,
       },
-      public: { redact, corj: failureReportLimits },
+      public: { redact, corj: corjLimits },
     });
     return { reported: true, reports };
   } catch (cause) {

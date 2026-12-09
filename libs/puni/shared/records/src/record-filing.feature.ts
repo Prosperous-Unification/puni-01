@@ -42,7 +42,7 @@ export function createRecordFiling({
         }
         const reason = explainDefect(caught);
         if (reason === undefined) throw caught;
-        return { kind: 'defective', reason };
+        return { kind: 'defective', reason, cause: caught };
       }
     },
     service: (addCommand) => ({
@@ -56,7 +56,7 @@ export function createRecordFiling({
             case 'refused':
               return refuseCall(outcome.reason, undefined, outcome.repair);
             case 'defective':
-              return defectCall(outcome.reason);
+              return defectCall(outcome.reason, outcome.cause);
           }
         }),
     }),

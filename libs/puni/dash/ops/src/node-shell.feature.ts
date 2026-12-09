@@ -38,7 +38,7 @@ export function createNodeShell({
       if (caught instanceof PuniNodeUnknown) return { kind: 'refused', reason: caught.message };
       const reason = explainDefect(caught, opsDefects);
       if (reason === undefined) throw caught;
-      return { kind: 'defective', reason };
+      return { kind: 'defective', reason, cause: caught };
     }
     return remoteShell.run(node.ssh, command, cwd);
   };

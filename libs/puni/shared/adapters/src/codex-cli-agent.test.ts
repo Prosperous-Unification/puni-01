@@ -526,3 +526,17 @@ describe('[p20] an agent command that cannot run', () => {
     });
   });
 });
+
+describe('[p10] the Codex CLI agent redacts', () => {
+  test('a failure that quotes a credential is a reason with the credential redacted', async () => {
+    const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    const codex = fakeCodex();
+    codex.fail(`refused ${token}`);
+    const { round } = roundOf(profileOf(codex.command));
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(JSON.stringify(outcome)).not.toContain(token);
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'codex: refused [redacted]' });
+  });
+});

@@ -1,5 +1,5 @@
 import {
-  defectCall,
+  defectToolUnstarted,
   type PuniServiceTable,
   serviceOf,
   unlessStopped,
@@ -27,7 +27,7 @@ export function createResourcesServices({
     'dash resources exec': serviceOf('dash resources exec', (root, input) => {
       const ran = answer(resources.exec(root, input.name, input.command));
       if (ran.kind === 'exited') return ran;
-      return defectCall(`${input.command[0] ?? ''} could not start: ${ran.reason}`);
+      return defectToolUnstarted(input.command[0] ?? '', ran.reason);
     }),
     'dash resources remove': serviceOf('dash resources remove', (root, input) =>
       answer(resources.remove(root, input.name, input.force)),

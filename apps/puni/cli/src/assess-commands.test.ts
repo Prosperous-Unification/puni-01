@@ -138,7 +138,7 @@ describe('[p20] burokrat assess outcomes in process, over a repository with a me
     });
   });
 
-  test('a period that is none exits 2; no repository exits 1, each with one error line', async () => {
+  test('a period that is none exits 2; no repository exits 10, each with one error line', async () => {
     const refused = await runPuni(
       [
         'b',
@@ -158,7 +158,7 @@ describe('[p20] burokrat assess outcomes in process, over a repository with a me
         'error: the period is refused: 2026-11-21T00:00:00Z is not after 2026-11-22T00:00:00Z\n',
     });
     const nowhere = await assess(logs);
-    expect([nowhere.code, nowhere.stdout]).toEqual([1, '']);
+    expect([nowhere.code, nowhere.stdout]).toEqual([10, '']);
     expect(nowhere.stderr).toStartWith(`error: no puni.json in ${logs} or any directory above it`);
   });
 });

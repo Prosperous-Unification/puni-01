@@ -121,9 +121,9 @@ describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fak
     });
   });
 
-  test('an ssh missing from PATH is one error line and exit 1', () => {
+  test('an ssh missing from PATH is one error line and exit 12, a tool unusable', () => {
     const run = runPuni(['d', 'ops', 'ssh', 'alpha'], 0, join(dirname(state), 'empty'));
-    expect([run.code, run.stdout]).toEqual([1, '']);
+    expect([run.code, run.stdout]).toEqual([12, '']);
     expect(run.stderr).toMatch(/^error: ssh could not start: [^\n]+\n$/u);
   });
 });

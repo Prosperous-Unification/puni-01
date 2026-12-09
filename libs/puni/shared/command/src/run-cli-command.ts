@@ -6,13 +6,19 @@ import {
   type PuniServiceCallResult,
 } from '@puni-monorepo/shared-service';
 import type { PuniCommandBinding, PuniCommandExitCode, PuniCommandIo } from './command';
+import { puniExitCodes } from './exit-codes';
 
+/**
+ * A refusal exits `refused`, a defect or an explained failure exits with `codeOf` it (`failed`
+ * unless the failure has a code of its own); anything else is thrown on, to crash.
+ */
 export async function runCliCommand<Request, Input, Output>(
   command: PuniCommandBinding<Request, Input, Output>,
   call: (input: Input) => Promise<PuniServiceCallResult<Output> | { readonly output: Output }>,
   request: Request,
   io: PuniCommandIo,
   explain: (cause: unknown) => string | undefined = () => undefined,
+  codeOf: (cause: unknown) => PuniCommandExitCode = () => puniExitCodes.failed.code,
 ): Promise<PuniCommandExitCode> {
   let output: Output;
   try {
@@ -20,12 +26,12 @@ export async function runCliCommand<Request, Input, Output>(
   } catch (cause) {
     if (cause instanceof PuniServiceCallRefused) {
       io.stderr(`error: ${cause.message}\n`);
-      return 2;
+      return puniExitCodes.refused.code;
     }
     const reason = cause instanceof PuniServiceCallDefective ? cause.message : explain(cause);
     if (reason === undefined) throw cause;
     io.stderr(`error: ${reason}\n`);
-    return 1;
+    return codeOf(cause);
   }
   return command.print(output, io, request);
 }

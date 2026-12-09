@@ -2,7 +2,8 @@ import { describe, expect, mock, test } from 'bun:test';
 import * as appex from 'application-exception';
 import { decodePublicReport, defineException } from 'application-exception';
 import { findDefect, remedyDefect } from './defect';
-import { failureReportMaxBytes, reportFailure } from './report-failure';
+import { corj } from './corj';
+import { reportFailure } from './report-failure';
 
 const Broken = defineException({
   tag: 'puni/test/Broken',
@@ -117,17 +118,18 @@ describe('[p10] reportFailure', () => {
   });
 
   test('bounds the diagnostic report', () => {
-    const reporting = reportFailure(new Error('x'.repeat(failureReportMaxBytes * 2)));
+    const maxBytes = corj.options.maxReportSize ?? 0;
+    const reporting = reportFailure(new Error('x'.repeat(maxBytes * 2)));
     if (!reporting.reported) throw new Error(reporting.reason);
-    expect(JSON.stringify(reporting.reports.diagnostic).length).toBeLessThanOrEqual(
-      failureReportMaxBytes,
-    );
+    expect(JSON.stringify(reporting.reports.diagnostic).length).toBeLessThanOrEqual(maxBytes);
   });
 
   test('a failure while reporting is a lost report naming the occurrence', () => {
     const failure = new Broken({ details: { rule: 'test.rule', path: 'a.md' } });
+    // Bun updates the module namespace in place, so the real exports are copied before the mock.
+    const real = { ...appex };
     void mock.module('application-exception', () => ({
-      ...appex,
+      ...real,
       makeReportPair: () => {
         throw new Error('the reporter broke');
       },
@@ -140,7 +142,7 @@ describe('[p10] reportFailure', () => {
       });
       expect(reportFailure('a string')).toMatchObject({ occurrenceId: 'UNREPORTED' });
     } finally {
-      void mock.module('application-exception', () => appex);
+      void mock.module('application-exception', () => real);
     }
   });
 });
