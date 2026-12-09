@@ -1,0 +1,43 @@
+---
+# The firewall mark on what keeps the main route with the tunnel up: replies on connections that
+# came in from outside the tunnel, such as SSH to the host, and the collector's and the clock's
+# packets to the proxy server. It is WireGuard's own mark (FwMark in wg0.conf, 51820), which
+# wg-quick's policy rule keeps off the tunnel as it puts its routes in place and as it takes them
+# away, so no reply ever takes the tunnel, and no rule of puni's competes with wg-quick's. It is
+# fixed here: the firewall and WireGuard must agree on it at every moment.
+agent_host_reply_mark: '0xca6c'
+
+# The agents' host-wide settings puni writes once the host is joined, each file with its content.
+# A file is removed while the host is not joined only when it holds exactly this content.
+# Claude Code's managed settings turn telemetry on for every session on this host, puni's or not,
+# with all content (logs are full). They set no resource attributes: those would override the
+# run's own, which puni gives each round. The collector labels everything with the host. They
+# also keep Claude Code from startup calls to api.anthropic.com, which Clawpatrol refuses and
+# which would stall every session. Codex reads /etc/codex/config.toml for every user, OpenClaw
+# included, below each user's own settings and puni's -c options, so a puni round still sends to
+# the collector puni names.
+agent_host_agent_settings:
+  - path: /etc/claude-code/managed-settings.json
+    content: "{{ {'env': agent_host_claude_telemetry} | to_nice_json }}\n"
+  - path: /etc/codex/config.toml
+    content: |
+      # Written by puni's agent_host role. Do not edit.
+      [otel]
+      log_user_prompt = true
+      exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/logs", protocol = "binary" } }
+      trace_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/traces", protocol = "binary" } }
+      metrics_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/metrics", protocol = "binary" } }
+agent_host_claude_telemetry:
+  CLAUDE_CODE_ENABLE_TELEMETRY: '1'
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+  CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1'
+  OTEL_METRICS_EXPORTER: otlp
+  OTEL_LOGS_EXPORTER: otlp
+  OTEL_TRACES_EXPORTER: otlp
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_EXPORTER_OTLP_ENDPOINT: '{{ agent_host_telemetry_endpoint }}'
+  OTEL_LOG_USER_PROMPTS: '1'
+  OTEL_LOG_ASSISTANT_RESPONSES: '1'
+  OTEL_LOG_TOOL_DETAILS: '1'
+  OTEL_LOG_TOOL_CONTENT: '1'
+  OTEL_LOG_RAW_API_BODIES: '1'

@@ -63,7 +63,8 @@ case $case_name in
     check 'the tunnel is down' root '! systemctl is-active --quiet wg-quick@wg0.service && ! ip link show wg0 >/dev/null 2>&1'
     check 'the tunnel no longer starts at boot' root '! systemctl is-enabled --quiet wg-quick@wg0.service'
     check 'its settings are gone, as before' root '! test -e /etc/wireguard/wg0.conf'
-    check 'its routing rule is gone' root '! ip rule show | grep -q "^100:"'
+    check "wg-quick's routing rules are gone, IPv4 and IPv6" \
+      root '! ip rule show | grep -qE "lookup 51820|suppress_prefixlength" && ! ip -6 rule show | grep -qE "lookup 51820|suppress_prefixlength"'
     check 'no route is left in its table' root '! ip route show table all | grep -q "dev wg0"'
     check 'the marking that kept SSH out of the tunnel is gone with it, as it was before' \
       root '! nft list table inet puni-agent-tunnel 2>/dev/null | grep -q "chain leaving"'

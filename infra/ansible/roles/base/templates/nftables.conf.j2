@@ -1,6 +1,8 @@
 #!/usr/sbin/nft -f
 # Written by puni's base role for {{ inventory_hostname }} ({{ puni_node_type }}). Do not edit.
 # Only puni's own table is replaced, so rules that k3s and its network add are kept.
+{# SSH limited to base_ssh_from is one more port opened to some senders only. #}
+{% set ports_from = base_open_ports_from + ([{'protocol': 'tcp', 'port': base_ssh_port, 'from': base_ssh_from}] if base_ssh_from else []) %}
 table inet puni
 delete table inet puni
 
@@ -9,7 +11,7 @@ table inet puni {
   chain input {
     type filter hook input priority filter; policy drop;
     iif "lo" accept
-{% for port in base_open_ports_from %}
+{% for port in ports_from %}
 {% set v4 = port['from'] | reject('search', ':') | list %}
 {% set v6 = port['from'] | select('search', ':') | list %}
     # {{ port.protocol }} {{ port.port }} takes only its senders, before any earlier flow is kept.
@@ -19,7 +21,9 @@ table inet puni {
     ct state established,related accept
     ct state invalid drop
     meta l4proto { icmp, ipv6-icmp } accept
+{% if not base_ssh_from %}
     tcp dport {{ base_ssh_port }} accept
+{% endif %}
     # A DHCPv4 server's replies, which conntrack does not match to the broadcast that asked.
     meta nfproto ipv4 udp sport 67 udp dport 68 accept
 {% if base_open_tcp_ports %}
@@ -28,7 +32,7 @@ table inet puni {
 {% if base_open_udp_ports %}
     udp dport { {{ base_open_udp_ports | join(', ') }} } accept
 {% endif %}
-{% for port in base_open_ports_from %}
+{% for port in ports_from %}
 {% set v4 = port['from'] | reject('search', ':') | list %}
 {% set v6 = port['from'] | select('search', ':') | list %}
 {% if v4 %}

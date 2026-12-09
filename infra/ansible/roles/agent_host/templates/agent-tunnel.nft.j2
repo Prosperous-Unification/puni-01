@@ -2,47 +2,97 @@
 # The tunnel's service loads this file before it comes up (wg-quick@wg0.service.d/puni.conf), and
 # the firewall loads it at boot, so the tunnel never runs without it.
 {% set collector_targets = [otel_collector_gateway | default(''), otel_collector_sessions_gateway | default('')] | select | list %}
+{% set ssh_port = base_ssh_port | default(22) %}
+{% set ssh_from = base_ssh_from | default([]) %}
+{% set ssh_peer = ('ip saddr { ' ~ (ssh_from | join(', ')) ~ ' } ') if ssh_from else '' %}
+{% set ssh_client = ('ip daddr { ' ~ (ssh_from | join(', ')) ~ ' } ') if ssh_from else '' %}
+{% set endpoint_address = agent_host_proxy_endpoint | regex_replace(':[0-9]+$', '') %}
+{% set endpoint_port = agent_host_proxy_endpoint | regex_replace('^.*:', '') %}
+{% set mark = agent_host_reply_mark %}
 table inet puni-agent-tunnel
 delete table inet puni-agent-tunnel
 table inet puni-agent-tunnel {
-  # Mark each connection by where its packets come in: through the tunnel, or from outside it,
-  # such as SSH to the host. The mark goes on as the packet arrives, before the kernel checks its
-  # return route, so that check passes too. This does not rely on which side opened the
-  # connection: on a fresh machine, the kernel starts tracking connections only once the first
-  # firewall rule loads, and then may take an SSH session already open for one this host opened.
+  # Mark each connection opened from outside the tunnel, such as SSH to the host, so its replies
+  # keep the main route (the reply mark is WireGuard's own, which wg-quick's policy rule keeps off
+  # the tunnel), and each opened through the tunnel. Only a connection opened from outside gets the
+  # reply mark, never one this host opened whose replies arrive from outside, so nothing this host
+  # opened before the join keeps the direct way out after it. The mark goes on as the packet
+  # arrives, before the kernel checks its return route, so that check passes too.
   chain arriving {
     type filter hook prerouting priority mangle; policy accept;
-    ct mark 0 iifname "wg0" ct mark set {{ agent_host_tunnel_mark }}
-    ct mark 0 iifname != { "lo", "wg0" } ct mark set {{ agent_host_reply_mark }}
-    ct mark {{ agent_host_reply_mark }} meta mark set {{ agent_host_reply_mark }}
+    ct mark 0 ct direction original iifname "wg0" ct mark set {{ agent_host_tunnel_mark }}
+    # SSH from the bastion gets the reply mark whatever mark it has, so a session marked before
+    # keeps its route. On a fresh machine the kernel starts tracking connections only once the
+    # first firewall rule loads, and may then take an SSH session already open for one this host
+    # opened, which this also covers.
+    iifname != { "lo", "wg0" } {{ ssh_peer }}tcp dport {{ ssh_port }} ct mark set {{ mark }}
+    ct state new ct direction original iifname != { "lo", "wg0" } ct mark set {{ mark }}
+    ct mark {{ mark }} meta mark set {{ mark }}
+{% if agent_host_tunnel_up %}
+    # With the tunnel on, nothing this host opened is answered from outside it, except what may
+    # leave without it (the reply mark, set on the way out for the collector and the clock),
+    # WireGuard's own packets, and the network's leases.
+    ip saddr {{ endpoint_address }} udp sport {{ endpoint_port }} return
+    iifname != { "lo", "wg0" } ct direction reply ct mark != {{ mark }} meta l4proto tcp drop
+    iifname != { "lo", "wg0" } ct direction reply ct mark != {{ mark }} udp sport != { 67, 547 } drop
+{% endif %}
   }
 
-  # Packets carrying the reply mark keep the main route (a rule in wg0.conf), not the tunnel.
+  # Packets carrying the reply mark keep the main route, not the tunnel.
   chain marking {
     type route hook output priority mangle; policy accept;
     # An SSH session open before this loaded, such as the one applying it, may have no mark yet,
-    # if this host sends on it before anything arrives. SSH comes only from outside the tunnel.
-    ct mark 0 tcp sport {{ base_ssh_port | default(22) }} ct mark set {{ agent_host_reply_mark }}
-    ct mark {{ agent_host_reply_mark }} meta mark set {{ agent_host_reply_mark }}
+    # or an older one, if this host sends on it before anything arrives.
+    {{ ssh_client }}tcp sport {{ ssh_port }} ct mark set {{ mark }}
+    ct mark {{ mark }} meta mark set {{ mark }}
 {% for target in collector_targets %}
     # The collector sends its telemetry to the proxy server directly, and only it, only there.
-    meta skuid "otelcol-contrib" ip daddr {{ target | regex_replace(':[0-9]+$', '') }} tcp dport {{ target | regex_replace('^.*:', '') }} meta mark set {{ agent_host_reply_mark }}
+    meta skuid "otelcol-contrib" ip daddr {{ target | regex_replace(':[0-9]+$', '') }} tcp dport {{ target | regex_replace('^.*:', '') }} meta mark set {{ mark }} ct mark set {{ mark }}
 {% endfor %}
+{% if agent_host_time_server %}
+    # The clock asks the proxy server's time service directly, and only chrony, only there.
+    meta skuid "_chrony" ip daddr {{ agent_host_time_server }} udp dport 123 meta mark set {{ mark }} ct mark set {{ mark }}
+{% endif %}
   }
 {% if agent_host_tunnel_up %}
 
   # With the tunnel on, nothing else leaves: not to the local network, and not by the normal route
-  # if the tunnel is down or failed to start. What may leave without the tunnel: what the reply
-  # mark keeps on the main route (replies, and the collector's telemetry), WireGuard's own packets
-  # (which carry its mark, 51820), and what the network itself needs (DHCP, and IPv6 neighbour
-  # and router discovery).
+  # if the tunnel is down or failed to start. What may leave without the tunnel: replies to SSH
+  # from the bastion and to pings; the collector's telemetry and the clock's questions to the proxy
+  # server; WireGuard's own packets to the proxy server; and what the network itself needs (DHCP,
+  # and IPv6 neighbour and router discovery). The interface this chain sees is the one chosen
+  # before the reply mark moved a packet off the tunnel, so marked packets pass only by the rules
+  # after the second line, and a connection that kept a mark it should not have is stopped.
+  # OpenClaw's refused addresses are refused before this chain runs (agent-host.nft), so OpenClaw
+  # is told at once rather than left waiting.
   chain leaving {
     type filter hook output priority filter; policy drop;
-    oifname { "lo", "wg0" } accept
-    meta mark { {{ agent_host_reply_mark }}, 51820 } accept
+    oifname "lo" accept
+    meta mark != {{ mark }} oifname "wg0" accept
+    meta mark {{ mark }} ip daddr {{ endpoint_address }} udp dport {{ endpoint_port }} accept
+    # By port, not by state: on a blank machine the kernel starts tracking connections only once
+    # the first rule loads, and takes the open SSH session of the play that loads it as new.
+    # Only root binds SSH's port.
+    meta mark {{ mark }} {{ ssh_client }}tcp sport {{ ssh_port }} accept
+    meta mark {{ mark }} ct direction reply icmp type echo-reply accept
+    meta mark {{ mark }} ct direction reply icmpv6 type echo-reply accept
+{% for target in collector_targets %}
+    meta mark {{ mark }} meta skuid "otelcol-contrib" ip daddr {{ target | regex_replace(':[0-9]+$', '') }} tcp dport {{ target | regex_replace('^.*:', '') }} accept
+{% endfor %}
+{% if agent_host_time_server %}
+    meta mark {{ mark }} meta skuid "_chrony" ip daddr {{ agent_host_time_server }} udp dport 123 accept
+{% endif %}
+    # DHCP and DHCPv6 clients send from privileged ports, which only the system binds.
     udp sport 68 udp dport 67 accept
-    ip6 daddr ff02::1:2 udp dport 547 accept
+    ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
     icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept
+  }
+
+  # A packet the reply mark moved off the tunnel still carries the address chosen for the tunnel;
+  # it leaves with the address of the interface it does leave by, so its answer comes back.
+  chain direct-source {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname != { "lo", "wg0" } meta mark {{ mark }} masquerade
   }
 {% endif %}
 }

@@ -3,3 +3,9 @@
   ansible.builtin.command: /usr/sbin/update-ca-certificates
   changed_when: true
   when: not ansible_check_mode
+
+- name: Restart the clock
+  ansible.builtin.systemd_service:
+    name: chrony
+    state: restarted
+  when: not ansible_check_mode

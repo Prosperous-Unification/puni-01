@@ -16,3 +16,7 @@ base_ssh_port: '{{ ansible_port | default(22) }}'
 # Whether unattended upgrades reboot the node at 03:30 when an upgrade needs it. Only the bastion
 # does, which its playbook sets; on other nodes base removes the setting.
 base_auto_reboot: false
+# The IPv4 addresses SSH is admitted from, set by a type that admits SSH from the bastion only:
+# SSH's port is then opened to them only, as a port in base_open_ports_from is, and a play is
+# refused unless it comes from one of them. Empty, SSH is admitted from anywhere.
+base_ssh_from: []
