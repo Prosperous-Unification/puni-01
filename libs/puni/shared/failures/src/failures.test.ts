@@ -126,8 +126,10 @@ describe('[p10] reportFailure', () => {
 
   test('a failure while reporting is a lost report naming the occurrence', () => {
     const failure = new Broken({ details: { rule: 'test.rule', path: 'a.md' } });
+    // Bun updates the module namespace in place, so the real exports are copied before the mock.
+    const real = { ...appex };
     void mock.module('application-exception', () => ({
-      ...appex,
+      ...real,
       makeReportPair: () => {
         throw new Error('the reporter broke');
       },
@@ -140,7 +142,7 @@ describe('[p10] reportFailure', () => {
       });
       expect(reportFailure('a string')).toMatchObject({ occurrenceId: 'UNREPORTED' });
     } finally {
-      void mock.module('application-exception', () => appex);
+      void mock.module('application-exception', () => real);
     }
   });
 });
