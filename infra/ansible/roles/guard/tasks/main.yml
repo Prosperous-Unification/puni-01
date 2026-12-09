@@ -1,0 +1,84 @@
+---
+# Installs what guards changes to SSH and the firewall, and gives a live play its own staging tree.
+# The roles after it write the files they want into guard_next; the play ends with
+# tasks_from: change, which installs them under a revert that only fresh logins from the
+# controller stop.
+- name: Refuse a live play without the id the controller confirms its change by
+  ansible.builtin.assert:
+    that: guard_change_id | default('') is match('^[A-Za-z0-9][A-Za-z0-9-]{0,63}$')
+    fail_msg: >-
+      a live play needs guard_change_id (letters, digits and -): it stages SSH and firewall files
+      under it, and the controller confirms the change by it after the play, or it is reverted
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Make guard's directory
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0700'
+  loop: [/var/lib/puni, /var/lib/puni/guard]
+
+- name: Install the program that changes SSH and the firewall and reverts what is not confirmed
+  ansible.builtin.copy:
+    src: puni-guard
+    dest: /usr/local/sbin/puni-guard
+    mode: '0755'
+
+- name: Install the unit that reverts an unconfirmed change at boot, enabled only while one waits
+  ansible.builtin.copy:
+    src: puni-guard-boot.service
+    dest: /etc/systemd/system/puni-guard-boot.service
+    mode: '0644'
+  register: guard_boot_unit
+
+- name: Make the directory for the firewall service's settings
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    mode: '0755'
+  register: guard_firewall_unit_directory
+
+# Debian's unit flushes the whole ruleset when it stops, k3s's tables too. A revert that stops the
+# firewall it started puts puni's own tables back itself.
+- name: Keep the firewall's tables when its service stops
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/puni-guard.conf
+    mode: '0644'
+    content: |
+      # Written by puni's guard role. Do not edit.
+      [Service]
+      ExecStop=
+  register: guard_firewall_unit
+  when: not (ansible_check_mode and guard_firewall_unit_directory is changed)
+
+- name: Let systemd read guard's units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: (guard_boot_unit is changed or guard_firewall_unit is changed) and not ansible_check_mode
+
+# A copy of the live files staged before, so a role staging what is already live changes nothing.
+- name: Start this play's staging tree from the live files
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/puni-guard, stage, '{{ guard_change_id }}']
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Make the directories the roles write SSH and firewall files into
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item }}'
+    state: directory
+    mode: '0755'
+  loop:
+    - /etc
+    - /etc/ssh
+    - /etc/ssh/sshd_config.d
+    - /etc/puni
+    - /etc/puni/nftables.d
+  register: guard_directories
+
+# A preview writes nothing, so a role cannot compare a file whose directory is missing yet with
+# anything: it skips that file, and only that one, as the directory's creation shows the change.
+- name: Note which of these directories a preview found missing
+  ansible.builtin.set_fact:
+    guard_missing: "{{ guard_directories.results | selectattr('changed') | map(attribute='item') | list if ansible_check_mode else [] }}"

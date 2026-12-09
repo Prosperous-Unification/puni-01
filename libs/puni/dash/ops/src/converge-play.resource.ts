@@ -20,7 +20,9 @@ import { ensureImage } from './container-images.resource';
 import type { PuniConvergeControllerResource } from './contract';
 import {
   agentSocketInContainer,
+  changeIdOf,
   controllerArguments,
+  keptOrWhy,
   pinnedKnownHostsText,
   playSshArguments,
   playSshConfigText,
@@ -60,6 +62,7 @@ export interface PuniConvergePlayTools {
     lastCheck: () => void,
   ) => Promise<PuniProcessOutcome>;
   readonly writeLog: (node: string, what: string, done: PuniProcessOutcome) => string;
+  readonly stamp: () => string;
 }
 
 /**
@@ -206,12 +209,34 @@ export function createConvergePlay(
         ansible_user: machine.user,
         ansible_ssh_args: playSshArguments(!ownerOnly),
       };
-      fileSystem.write(join(files, 'connection.json'), JSON.stringify(connection));
+      // The confirmation's keys and the forward targets' host keys: the test VMs' own, or the
+      // user's (an agentproxy node's keys are the agent's).
+      const confirmKeys = read.isTestMachine
+        ? { keys: [vms], jumpKnownHosts: join(vms, 'jump_known_hosts') }
+        : ownerOnly
+          ? { keys: [], jumpKnownHosts: '/home/controller/.ssh/known_hosts' }
+          : {
+              keys: ['/home/controller/.ssh'],
+              jumpKnownHosts: '/home/controller/.ssh/known_hosts',
+            };
       if (vars.vars !== undefined) {
         fileSystem.write(join(files, 'vars.json'), JSON.stringify(vars.vars));
       }
       const { telemetry } = request;
       const play = async (how: 'check' | 'live', what: string) => {
+        // A live play's change to SSH or the firewall is kept only once confirm, run after it
+        // by this id, has made fresh logins.
+        const changeId =
+          how === 'live'
+            ? changeIdOf(read.name, `${tools.stamp()}-${request.commit.slice(0, 8)}`)
+            : '';
+        fileSystem.write(
+          join(files, 'connection.json'),
+          JSON.stringify({
+            ...connection,
+            ...(changeId === '' ? {} : { guard_change_id: changeId }),
+          }),
+        );
         const argv = controllerArguments({
           ...{ image, node: read.name, ansible, files, mounts },
           env: {
@@ -238,11 +263,36 @@ export function createConvergePlay(
           commit: request.commit,
           varsSha256: vars.sha256,
         });
+        const unkept =
+          changeId === ''
+            ? undefined
+            : await keptOrWhy({
+                container: { image, node: read.name, ansible, files, mounts },
+                play: { alias: read.ssh, changeId, agent: socket !== '', ...confirmKeys },
+                playFailed: report.failed !== undefined,
+                // The release and approval are decided again right before a change is kept.
+                beforeConfirm: () => {
+                  if (approval !== undefined) decide();
+                },
+                run: (confirm) =>
+                  tools.runContainer(
+                    read.name,
+                    confirm,
+                    directory,
+                    request.signal,
+                    () => undefined,
+                  ),
+                log: (done) => tools.writeLog(read.name, `${what}-confirm`, done),
+              });
+        const failed = [
+          ...(report.failed === undefined
+            ? []
+            : [`${report.failed}; Ansible's whole output is in ${log}`]),
+          ...(unkept === undefined ? [] : [unkept]),
+        ];
         return {
           ...report,
-          ...(report.failed === undefined
-            ? {}
-            : { failed: `${report.failed}; Ansible's whole output is in ${log}` }),
+          ...(failed.length === 0 ? {} : { failed: failed.join('; and ') }),
           log,
           varsSha256: vars.sha256,
           isTestMachine: read.isTestMachine,

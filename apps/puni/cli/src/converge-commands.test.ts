@@ -23,7 +23,9 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
  * in `$FAKE/preview.json` for a play in check mode (`$FAKE/after.json` once something was
  * applied) and `$FAKE/apply-<n>.json` for the n-th live play. For each play it appends its mode,
  * inventory and connection settings to `$FAKE/runs.log`, and keeps the n-th play's SSH
- * configuration and known hosts as `$FAKE/ssh_config-<n>` and `$FAKE/known_hosts-<n>`.
+ * configuration and known hosts as `$FAKE/ssh_config-<n>` and `$FAKE/known_hosts-<n>`. In place
+ * of `confirm` it appends its arguments to `$FAKE/confirms.log` and confirms the change, or fails
+ * as confirm does when `$FAKE/unconfirmed` exists; `confirm --revert` says it reverted.
  */
 const fakeDocker = `#!/bin/sh
 echo "$*" >> "$FAKE/docker.log"
@@ -40,6 +42,13 @@ for arg in "$@"; do
 done
 case "$*" in
   *--syntax-check*|*ansible-lint*) exit 0 ;;
+esac
+case "$*" in
+  *controller/confirm*)
+    echo "$*" >> "$FAKE/confirms.log"
+    case "$*" in *--revert*) echo 'reverted c1: the node put back what the play changed'; exit 0 ;; esac
+    if [ -f "$FAKE/unconfirmed" ]; then echo 'not confirmed: a fresh login as root failed'; exit 1; fi
+    echo 'confirmed'; exit 0 ;;
 esac
 case "$*" in
   *--check*) mode=check ;;
@@ -223,6 +232,7 @@ beforeEach(() => {
   );
   writeFileSync(join(cache, 'puni', 'test-vms', 'ssh_config'), '');
   writeFileSync(join(cache, 'puni', 'test-vms', 'known_hosts'), '');
+  writeFileSync(join(cache, 'puni', 'test-vms', 'jump_ed25519'), '');
   mkdirSync(join(fake, 'config'));
   writeFileSync(
     join(fake, 'config', 'telemetry.json'),
@@ -262,8 +272,8 @@ function plays(node: string, applies: readonly boolean[], after = 'new') {
   }
 }
 
-/** Each playbook run the fake docker saw: its mode, inventory and connection. */
-function runs() {
+/** Each playbook run the fake docker saw: its mode, inventory, connection and change id. */
+function playsSeen() {
   const path = join(fake, 'runs.log');
   if (!existsSync(path)) return [];
   return readFileSync(path, 'utf8')
@@ -271,13 +281,28 @@ function runs() {
     .split('\n')
     .map((line) => {
       const [mode, inventory, connection] = line.split('|');
+      const { guard_change_id: changeId, ...rest } = JSON.parse(connection ?? '') as Record<
+        string,
+        unknown
+      >;
       return {
         mode,
         inventory: JSON.parse(inventory ?? '') as unknown,
-        connection: JSON.parse(connection ?? '') as unknown,
+        connection: rest,
+        changeId: typeof changeId === 'string' ? changeId : '',
       };
     });
 }
+
+/** Each playbook run the fake docker saw: its mode, inventory and connection. */
+const runs = () =>
+  playsSeen().map(({ mode, inventory, connection }) => ({ mode, inventory, connection }));
+
+/** The arguments of each confirm the fake docker ran, one line each. */
+const confirms = () => {
+  const path = join(fake, 'confirms.log');
+  return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n') : [];
+};
 
 /** The SSH configuration and known hosts of the n-th play, counted from 1. */
 const sshOf = (n: number) => ({
@@ -470,9 +495,53 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       );
       expect(sshOf(n).config).toContain(`  IdentityFile ${vms}/id_ed25519\n  IdentitiesOnly yes\n`);
     }
+    const ids = playsSeen().map(({ changeId }) => changeId);
+    expect(ids.map((id) => /^t1bast1-[0-9A-Za-z-]+$/u.test(id))).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(confirms()).toHaveLength(2);
+    confirms().forEach((line, index) => {
+      expect(line).toContain('--env PUNI_SSH_ARGS=-F /puni/ssh_config');
+      expect(line).toContain('--env PUNI_LOGIN_HOST=t1bast1.puni-login');
+      expect(line).toContain(
+        `--env PUNI_KEYS=${vms} --env PUNI_JUMP_KNOWN_HOSTS=${vms}/jump_known_hosts`,
+      );
+      expect(line.endsWith(` controller/confirm t1bast1 ${ids[index + 2] ?? ''}`)).toBe(true);
+    });
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
     expect(log).not.toContain('/home/controller/.ssh');
     expect(log.match(/--env TRACEPARENT=00-[0-9a-f]{32}-[0-9a-f]{16}-01/gu)).toHaveLength(4);
+  });
+
+  test('fails the apply when its change to SSH or the firewall is not confirmed, saying why', async () => {
+    plays('t1bast1', [true, false]);
+    writeFileSync(join(fake, 'unconfirmed'), '');
+    const run = await applyVm();
+    expect(run.code).not.toBe(0);
+    expect(run.stdout + run.stderr).toContain(
+      'the change to SSH or the firewall was not kept: not confirmed: a fresh login as root failed',
+    );
+    expect(confirms()).toHaveLength(1);
+  });
+
+  test('a live play that fails has the node revert its change instead of confirming it', async () => {
+    plays('t1bast1', [true]);
+    const failing = JSON.parse(report('t1bast1', true)) as {
+      plays: { tasks: { hosts: Record<string, Record<string, unknown>> }[] }[];
+    };
+    const task = failing.plays[0]?.tasks[0]?.hosts['t1bast1'];
+    if (task !== undefined) task['failed'] = true;
+    writeFileSync(join(fake, 'apply-1.json'), JSON.stringify(failing));
+    const run = await applyVm();
+    expect(run.code).not.toBe(0);
+    expect(run.stdout + run.stderr).toContain(
+      'its change to SSH or the firewall is not kept (reverted c1: the node put back what the play changed)',
+    );
+    expect(confirms()).toHaveLength(1);
+    expect(confirms()[0]).toContain(' controller/confirm --revert t1bast1 ');
   });
 
   test.each([
@@ -608,7 +677,7 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       expect(sshOf(n).knownHosts).toBe('puni-pinned ssh-ed25519 AAAAfirst\n');
       expect(sshOf(n).config).toContain('  ForwardAgent no\n');
       expect(sshOf(n).config).toContain(
-        '  IdentityAgent none\nHost m2bast1\n  HostName 127.0.0.1\n',
+        '  IdentitiesOnly yes\nHost m2bast1\n  HostName 127.0.0.1\n',
       );
       expect(sshOf(n).config).toContain('Host *\n  Include /home/controller/.ssh/config\n');
     }
@@ -752,7 +821,7 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     expect(sshOf(1).config).toContain('  IdentityAgent none\n');
     for (const n of [2, 3, 4]) {
       expect(sshOf(n).config).toContain(
-        '  IdentityAgent /run/puni/ssh-agent.sock\nHost m1agentproxy1\n',
+        '  IdentityAgent /run/puni/ssh-agent.sock\nHost m1agentproxy1.puni-login\n',
       );
     }
     const lines = playLines();

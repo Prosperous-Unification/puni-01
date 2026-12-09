@@ -51,6 +51,7 @@ function changeOf(outcome: Json): unknown {
   return {
     args: invocation['module_args'] ?? null,
     diff: outcome['diff'] ?? null,
+    looped: outcome['item'] ?? null,
     ...(outcome['ping'] === undefined ? {} : { ping: outcome['ping'] }),
   };
 }

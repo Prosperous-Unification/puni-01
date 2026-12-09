@@ -7,3 +7,5 @@ bastion_forward_to: []
 # network, which admits nothing new. Both must be set and present on the bastion.
 bastion_public_interface: ''
 bastion_private_interface: ''
+# A change to SSH or the firewall stays only once each forward works again from outside.
+bastion_guard_paths: "{{ bastion_forward_to | map('regex_replace', '^', 'jump ') | list }}"

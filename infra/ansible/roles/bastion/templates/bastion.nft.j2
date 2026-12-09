@@ -4,6 +4,11 @@
 # both accept it: an accept here does not overrule a drop there, nor the other way round.
 table inet puni_bastion
 delete table inet puni_bastion
+# The bastion's firewall before puni's, set up by hand in the table Ubuntu's own /etc/nftables.conf
+# loads. guard loads this file in the same transaction as base's, so the old rules go only as these
+# replace them, and a revert loads the old table again.
+table inet filter
+delete table inet filter
 
 table inet puni_bastion {
   # Each source that opens SSH connections, so each is limited on its own: an IPv4 address, or an

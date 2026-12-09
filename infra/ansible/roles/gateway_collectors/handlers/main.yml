@@ -8,9 +8,3 @@
   loop: '{{ gateway_collectors_list }}'
   loop_control:
     label: '{{ item.name }}'
-
-- name: Reload the firewall
-  ansible.builtin.systemd_service:
-    name: nftables
-    state: reloaded
-  when: not ansible_check_mode
