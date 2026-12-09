@@ -339,6 +339,34 @@
     validate: /usr/sbin/nft -c -f %s
   notify: Reload the firewall
 
+# The tunnel's service loads the marking itself before wg-quick runs. Not from wg0.conf (PreUp):
+# Ubuntu confines wg-quick with an AppArmor profile whose nft may read no file of puni's.
+- name: Make the directory for the tunnel service's settings
+  ansible.builtin.file:
+    path: /etc/systemd/system/wg-quick@wg0.service.d
+    state: directory
+    mode: '0755'
+  register: agent_host_tunnel_unit_directory
+
+- name: Make the tunnel's service load the firewall's marking before it starts
+  when: not (ansible_check_mode and agent_host_tunnel_unit_directory is changed)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wg-quick@wg0.service.d/puni.conf
+    mode: '0644'
+    content: |
+      # Written by puni's agent_host role. Do not edit.
+      [Service]
+      ExecStartPre=/usr/sbin/nft -f /etc/puni/nftables.d/agent-tunnel.nft
+  register: agent_host_tunnel_unit
+  notify: Restart the tunnel
+
+# systemd takes the drop-in now, before wg0.conf loses its own hook below, so no start of the
+# tunnel ever runs with neither.
+- name: Have systemd read the tunnel service's settings
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: agent_host_tunnel_unit is changed and not ansible_check_mode
+
 - name: Write the tunnel to the proxy server
   ansible.builtin.template:
     src: wg0.conf.j2
@@ -357,5 +385,6 @@
     name: wg-quick@wg0
     enabled: '{{ agent_host_tunnel_up }}'
     state: "{{ 'started' if agent_host_tunnel_up else 'stopped' }}"
+    daemon_reload: true
   # A preview on a blank machine has no WireGuard yet, so its service is not there to ask about.
   when: not (ansible_check_mode and agent_host_packages is changed)

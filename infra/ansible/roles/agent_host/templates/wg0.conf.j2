@@ -3,14 +3,14 @@
 # reply mark (see agent-tunnel.nft): replies on connections that came in from outside the tunnel,
 # such as SSH to the host, and the collector's telemetry to the proxy server. A rule here keeps
 # those on the main route. This holds whatever the host's address is, and after a reboot.
-# The tunnel loads the firewall's marking itself before it comes up, so it never runs without it.
+# The tunnel's service loads the firewall's marking before it comes up
+# (wg-quick@wg0.service.d/puni.conf), so it never runs without it.
 # Name lookups go through the tunnel too, where Clawpatrol answers them. With the tunnel on, the
 # firewall lets nothing else leave, so a failed start blocks traffic rather than letting it out by
 # the normal route.
 [Interface]
 PrivateKey = {{ agent_host_wireguard_private_key }}
 Address = {{ agent_host_wireguard_address }}
-PreUp = nft -f /etc/puni/nftables.d/agent-tunnel.nft
 # A rule left by a failed start is removed first, so starting never fails on it.
 PostUp = ip rule del priority 100 2>/dev/null || true; ip rule add fwmark {{ agent_host_reply_mark }} table main priority 100
 PostUp = ip -6 rule del priority 100 2>/dev/null || true; ip -6 rule add fwmark {{ agent_host_reply_mark }} table main priority 100

@@ -1,0 +1,22 @@
+---
+# Run from a playbook's post_tasks, after the handlers that restart Caddy. systemd calls Caddy
+# started even when it can't bind a site's address: Caddy reports ready first, then exits and
+# restarts in a loop. So the run fails unless Caddy itself, not another program, listens on
+# HTTPS at every address its sites bind: each of an internal site's bind addresses, and every
+# address for a public site.
+- name: Fail unless Caddy itself listens on each site's addresses
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      listeners=$(ss -Htlnp 'sport = :443')
+      for address in {% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) | quote }}:443 {% endfor %}{% else %}'*:443' {% endif %}{% endfor %}; do
+        printf '%s\n' "$listeners" | awk -v want="$address" '$4 == want && /"caddy"/ { found = 1 } END { exit !found }' \
+          || { echo "Caddy does not listen on $address"; exit 1; }
+      done
+    executable: /bin/bash
+  register: caddy_listening
+  until: caddy_listening.rc == 0
+  retries: 10
+  delay: 3
+  changed_when: false
+  when: not ansible_check_mode
