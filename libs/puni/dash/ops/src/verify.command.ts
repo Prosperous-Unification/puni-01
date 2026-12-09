@@ -95,7 +95,7 @@ function lines(outcome: PuniOpsVerifyOutcome): string[] {
     ...(outcome.failed === undefined ? [] : [`FAIL  the verify play: ${outcome.failed}`]),
     ...outcome.scenarios.map(
       (one) =>
-        `note  scenario ${one.path} (${one.leaf}) is not a probe; run it by hand on a test VM, as its header says`,
+        `note  scenario ${one.path} (${one.leaf}) is not a probe; ${one.manual === undefined ? 'puni dash ops test runs it on a test VM' : `a person runs it by hand on a test VM: ${one.manual}`}`,
     ),
     `the preview's whole output: ${preview.log}`,
     `the verify play's whole output: ${outcome.log}`,

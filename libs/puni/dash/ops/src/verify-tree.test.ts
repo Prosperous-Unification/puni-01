@@ -3,7 +3,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { nodeTypes } from './nodes';
-import { caseFilePath, joinCaseFiles, readCaseFile, type PuniCaseScope } from './verify-cases';
+import { joinCaseFiles } from './case-files';
+import { caseFilePath, readCaseFile, type PuniCaseScope } from './verify-cases';
 import { playbookRoles, verifyPlayProblem } from './verify-inputs';
 import { baselinePath, readBaseline, verifyTasks } from './verify-report';
 

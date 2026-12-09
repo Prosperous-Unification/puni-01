@@ -25,7 +25,8 @@ import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
 import { createNodeInventory } from './node-inventory.resource';
 import type { PuniOpsNode } from './contract';
-import { testInventoryText } from './nodes';
+import { infraTestStampPath } from './infra-tests';
+import { puniCacheDirectory, testInventoryText } from './nodes';
 import { readVars, refusedRoleConstant, roleConstantNames, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
 import { isLoopbackAddress, readKnownHost, readKnownHostLines, readSshTarget } from './ssh-target';
@@ -637,9 +638,23 @@ describe('[p10] the apply service', () => {
       readonly behind?: string;
       readonly fetch?: string;
     } = {},
+    stamped = true,
   ) => {
     const host = createMemoryHost({});
     const fileSystem = host.services.fileSystem();
+    if (stamped) {
+      fileSystem.write(
+        infraTestStampPath(puniCacheDirectory({}, fileSystem.homeDirectory()), node.type ?? ''),
+        JSON.stringify({
+          type: node.type,
+          tree: 'tree1',
+          commit: 'c1',
+          at: 'now',
+          passed: true,
+          steps: [],
+        }),
+      );
+    }
     const sshG = 'user ops\nhostname 192.0.2.4\nport 22\nuserknownhostsfile /h/known_hosts\n';
     const ran: string[] = [];
     const exited = (stdout: string, exitCode = 0) =>
@@ -647,6 +662,7 @@ describe('[p10] the apply service', () => {
     const run = (argv: readonly string[]) => {
       ran.push(argv.join(' '));
       if (argv[0] === 'ssh' && argv[1] === '-G') return exited(sshG);
+      if (argv[3] === 'rev-parse') return exited('tree1\n');
       if (argv[3] === 'fetch') {
         return git.fetch === undefined
           ? exited('')
@@ -847,11 +863,26 @@ describe('[p10] the apply service', () => {
     expect(await controllerOf(released, git).play()).toContain(said);
   });
 
+  test('refuses a released real node with no passing test of its type, before its release is read', async () => {
+    const { ran, play } = controllerOf(released, {}, false);
+    expect(await play()).toContain(
+      "m1bast1 is a real node, applied only once its type's test has passed",
+    );
+    expect(await play()).toContain('run puni dash ops test bast at this commit first');
+    expect(ran).toEqual([
+      'ssh -G alias',
+      'git -C /w/demo rev-parse --verify c1:infra/ansible',
+      'ssh -G alias',
+      'git -C /w/demo rev-parse --verify c1:infra/ansible',
+    ]);
+  });
+
   test('lets a released node with its approval past, on to reading the playbooks', async () => {
     const { ran, play } = controllerOf(released);
     expect(await play()).toContain(reachedTree);
     expect(ran).toEqual([
       'ssh -G alias',
+      'git -C /w/demo rev-parse --verify c1:infra/ansible',
       'git -C /w/demo-records fetch --quiet',
       'git -C /w/demo-records status --porcelain -- dash/ops/nodes.json',
       'git -C /w/demo-records rev-list --count @{upstream}..HEAD -- dash/ops/nodes.json',
@@ -1104,6 +1135,7 @@ describe('[p20] the test VMs', () => {
 
   test('a VM that does not start is one error line, exit 1', async () => {
     const services = createOpsServices({
+      infraTestRecords: {} as never,
       nodeShell: {} as never,
       dashOpsConvergeHost: {} as never,
       convergeController: {} as never,
@@ -1116,6 +1148,9 @@ describe('[p20] the test VMs', () => {
         },
         down: () => undefined,
         downAll: () => [],
+        names: () => [],
+        runAsRoot: () => Promise.reject(new Error('not here')),
+        fixtures: () => ({}),
       },
       checkoutRegistry: {
         locate: () => ({ root: '/repo', type: 'system-state' }),

@@ -107,7 +107,7 @@ export function setUpReach(
     // The confirmation's keys and the forward targets' host keys: the test VMs' own, or the
     // user's (an agentproxy node's keys are the agent's).
     confirmKeys: read.isTestMachine
-      ? { keys: [vms], jumpKnownHosts: join(vms, 'jump_known_hosts') }
+      ? { keys: [vms], jumpKnownHosts: join(vms, 'vms', read.name, 'jump_known_hosts') }
       : ownerOnly
         ? { keys: [], jumpKnownHosts: '/home/controller/.ssh/known_hosts' }
         : { keys: ['/home/controller/.ssh'], jumpKnownHosts: '/home/controller/.ssh/known_hosts' },

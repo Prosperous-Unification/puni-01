@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { CorjReportBase } from 'caught-object-report-json';
 import { describeCause } from './cause';
-import { corj } from './corj';
+import { corj, longTextCorj } from './corj';
 import { reportFailure } from './report-failure';
 
 /** Credential-shaped samples, built when the tests run so that no file holds one. */
@@ -71,5 +71,36 @@ describe('[p10] the one corj maker', () => {
     const huge = { text: 'x'.repeat(maxBytes * 2) };
     expect(Buffer.byteLength(JSON.stringify(corj.makeReport(huge)))).toBeLessThanOrEqual(maxBytes);
     expect(Buffer.byteLength(describeCause(huge))).toBeLessThan(maxBytes);
+  });
+});
+
+describe('[p10] scrubbing a long text', () => {
+  const filler = 'ok: [node] => task done\n'.repeat(60_000);
+
+  test('scrubs text past corj input limit whole, warning of nothing', () => {
+    const warned: unknown[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => warned.push(args);
+    try {
+      const text = `${filler}${githubToken}\n${filler}`;
+      expect(text.length).toBeGreaterThan(1_000_000);
+      const out = longTextCorj.scrubText(text);
+      expect(out).not.toContain(githubToken);
+      expect(out.length).toBeGreaterThan(1_000_000);
+      expect(out.startsWith('ok: [node]')).toBe(true);
+      expect(warned).toEqual([]);
+      // corj alone withholds it whole, and warns: the noise a long play's log printed.
+      expect(corj.scrubText(text)).toBe('[redacted]');
+      expect(String(warned[0])).toContain('[caught-object-report-json] stage=limit');
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  test('scrubs a key whose value is on the next line, wherever the chunks fall', () => {
+    for (let pad = 0; pad < 40; pad += 1) {
+      const text = `${'x'.repeat(262_100 + pad)}\n${['pass', 'word'].join('')}:\n  ${'hunter2'.repeat(2)}\n${filler}`;
+      expect(longTextCorj.scrubText(text)).not.toContain('hunter2hunter2');
+    }
   });
 });

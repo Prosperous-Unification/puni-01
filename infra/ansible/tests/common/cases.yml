@@ -20,7 +20,7 @@ cases:
         pubkeyauthentication: '{{ base_sshd_settings.PubkeyAuthentication }}'
         passwordauthentication: '{{ base_sshd_settings.PasswordAuthentication }}'
         kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
-    break: printf 'PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/05-break.conf
+    break: "sed -i 's/^PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-reload-or-restart ssh.service"
 
   # The allow-list reads these two files alone, so SSH must read no other, and trust no
   # certificate authority, which would let in a key no file lists.
@@ -35,6 +35,7 @@ cases:
         trustedusercakeys: none
         authorizedprincipalsfile: none
         authorizedprincipalscommand: none
+    break: 'printf ''AuthorizedKeysFile .ssh/other_keys\n'' >> /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-reload-or-restart ssh.service'
 
   # sshd -T gives one account's settings, Match blocks applied, wherever they are included from.
   # Each account's, for a connection from a documentation address: no Match block may give any
@@ -64,7 +65,7 @@ cases:
         - '^\S+ kbdinteractiveauthentication (?!{{ base_sshd_settings.KbdInteractiveAuthentication }}$)'
         - '^\S+ authorizedkeysfile (?!\.ssh/authorized_keys \.ssh/authorized_keys2$)'
         - '^\S+ (?:authorizedkeyscommand|trustedusercakeys|authorizedprincipalsfile|authorizedprincipalscommand) (?!none$)'
-    break: printf 'Match User ops\n    PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/05-break.conf
+    break: 'printf ''Match User ops\n    PasswordAuthentication yes\n'' >> /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-reload-or-restart ssh.service'
 
   - id: common.ssh.root-by-key
     leaf: '040.2'
@@ -73,6 +74,7 @@ cases:
     expect:
       settings:
         permitrootlogin: '{{ base_sshd_settings.PermitRootLogin }}'
+    break: "sed -i 's/^PermitRootLogin .*/PermitRootLogin yes/' /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-reload-or-restart ssh.service"
 
   - id: common.ssh.limits
     leaf: '040.2'
@@ -87,6 +89,7 @@ cases:
         x11forwarding: '{{ base_sshd_settings.X11Forwarding }}'
         permittunnel: '{{ base_sshd_settings.PermitTunnel }}'
         allowagentforwarding: '{{ base_sshd_settings.AllowAgentForwarding }}'
+    break: "sed -i 's/^MaxAuthTries .*/MaxAuthTries 9/' /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-reload-or-restart ssh.service"
 
   - id: common.ssh.base-drop-in
     leaf: '040.2'
@@ -97,24 +100,28 @@ cases:
       mode: '0644'
       owner: root
       matches: ["^# Written by puni's base role"]
+    break: 'chmod 0640 /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-reload-or-restart ssh.service'
 
   - id: common.ssh.hand-drop-ins-gone
     leaf: '040.2'
     claim: The hand-written key-only drop-in base replaces is gone.
     probe: { kind: file, path: '{{ base_replaced_sshd_drop_ins[0] }}' }
     expect: { exists: false }
+    break: 'printf ''# hand-written\n'' > /etc/ssh/sshd_config.d/00-puni-key-only.conf && systemctl try-reload-or-restart ssh.service'
 
   - id: common.ssh.hardening-drop-in-gone
     leaf: '040.2'
     claim: The hand-written hardening drop-in base replaces is gone.
     probe: { kind: file, path: '{{ base_replaced_sshd_drop_ins[1] }}' }
     expect: { exists: false }
+    break: 'printf ''# hand-written\n'' > /etc/ssh/sshd_config.d/05-puni-hardening.conf && systemctl try-reload-or-restart ssh.service'
 
   - id: common.ssh.serves
     leaf: '040.2'
     claim: SSH runs, started by its socket from boot.
     probe: { kind: service, unit: ssh.socket }
     expect: { active: true, enabled: true }
+    no_break: No role enables ssh.socket (the image does), so converge would not repair it; disabling it risks the VM's only way in.
 
   - id: common.packages
     leaf: '040.2'
@@ -136,6 +143,7 @@ cases:
     claim: Unattended upgrades run from boot.
     probe: { kind: service, unit: unattended-upgrades.service }
     expect: { active: true, enabled: true }
+    no_break: No role enables unattended-upgrades (the image does), so converge would not repair it.
 
   - id: common.journal.persistent
     leaf: '040.2'
@@ -154,12 +162,14 @@ cases:
     expect:
       exists: true
       matches: ['"name": "{{ inventory_hostname }}"', '"type": "{{ puni_node_type }}"']
+    break: 'printf ''{}\n'' > /etc/puni/node.json'
 
   - id: common.firewall.from-boot
     leaf: '040.2'
     claim: The firewall loads from boot.
     probe: { kind: service, unit: nftables.service }
     expect: { active: true, enabled: true }
+    break: 'systemctl disable nftables.service'
 
   - id: common.firewall.loads-puni
     leaf: '040.2'
@@ -169,30 +179,35 @@ cases:
       exists: true
       matches: ["^# Written by puni's base role", '^include "/etc/puni/nftables.d/\*\.nft"$']
       excludes: ['^flush ruleset']
+    break: "sed -i '/^include/d' /etc/nftables.conf"
 
   - id: common.guard.installed
     leaf: '040.4'
     claim: The program that reverts an unconfirmed change to SSH or the firewall is installed.
     probe: { kind: file, path: /usr/local/sbin/puni-guard }
     expect: { exists: true, mode: '0755', owner: root }
+    break: 'chmod 0700 /usr/local/sbin/puni-guard'
 
   - id: common.guard.nothing-waits
     leaf: '040.4'
     claim: No change to SSH or the firewall waits unconfirmed.
     probe: { kind: file, path: /var/lib/puni/guard/marker }
     expect: { exists: false }
+    no_break: A waiting change is guard's own state, which the next apply reverts or refuses on; tests/bast/guard.sh proves it.
 
   - id: common.guard.disarmed
     leaf: '040.4'
     claim: The boot revert is off while no change waits.
     probe: { kind: service, unit: puni-guard-boot.service }
     expect: { enabled: false }
+    no_break: guard arms the boot revert around a change and confirm disarms it; tests/bast/guard.sh proves it.
 
   - id: common.guard.firewall-kept-on-stop
     leaf: '040.4'
     claim: Stopping the firewall's service keeps its tables, k3s's too.
     probe: { kind: file, path: /etc/systemd/system/nftables.service.d/puni-guard.conf }
     expect: { exists: true, matches: ['^ExecStop=$'] }
+    break: 'rm /etc/systemd/system/nftables.service.d/puni-guard.conf && systemctl daemon-reload'
 
   - id: common.collector.runs
     leaf: '070.4'
@@ -208,12 +223,14 @@ cases:
       kind: command
       argv: [dpkg-query, --show, '--showformat=${Version}', otelcol-contrib]
     expect: { stdout: ['^{{ verify_versions.otelcolContrib.version | regex_escape }}$'] }
+    no_break: Another version of the package is not on the test VM to install in its place.
 
   - id: common.collector.config-private
     leaf: '070.4'
     claim: The collector's configuration is readable by root and the collector's group alone.
     probe: { kind: file, path: /etc/otelcol-contrib/config.yaml }
     expect: { exists: true, mode: '0640', owner: root, group: otelcol-contrib }
+    break: 'chmod 0644 /etc/otelcol-contrib/config.yaml'
 
 inventory:
   listening:
@@ -228,6 +245,9 @@ inventory:
     # Started on demand by D-Bus: by apt, and by a firmware check.
     - packagekit.service
     - fwupd.service
+    # The provider's cloud-init installs and runs its QEMU guest agent on every real node, for the
+    # provider to manage the VM; the owner keeps it. A test VM has none.
+    - qemu-guest-agent.service
   # The test VMs' own login user, which puni dash ops vm up makes, on a test machine alone.
   users: ["{{ ['ops'] if puni_test_machine else [] }}"]
   authorized_keys:
@@ -236,4 +256,8 @@ inventory:
     root: ['{{ verify_root_keys }}']
     ops: ['{{ verify_root_keys if puni_test_machine else [] }}']
   nft_tables: [inet puni]
-  packages: ['{{ base_packages }}', otelcol-contrib]
+  packages:
+    - '{{ base_packages }}'
+    - otelcol-contrib
+    # The provider's guest agent, as under services.
+    - qemu-guest-agent

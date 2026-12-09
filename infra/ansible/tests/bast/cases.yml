@@ -30,7 +30,7 @@ cases:
         authorizedkeysfile: .ssh/authorized_keys .ssh/authorized_keys2
         authorizedkeyscommand: none
         trustedusercakeys: none
-    break: printf 'Match User jump\n    PermitTTY yes\n' > /etc/ssh/sshd_config.d/15-break.conf
+    break: "sed -i 's/PermitTTY no/PermitTTY yes/' /etc/ssh/sshd_config.d/20-puni-jump.conf && systemctl try-reload-or-restart ssh.service"
 
   - id: bast.jump.keys
     leaf: '040.10'
@@ -59,18 +59,21 @@ cases:
     claim: The jump user's key directory is its own alone.
     probe: { kind: file, path: /home/jump/.ssh }
     expect: { exists: true, mode: '0700', owner: jump, group: jump }
+    break: 'chmod 0755 /home/jump/.ssh'
 
   - id: bast.jump.drop-in
     leaf: '040.10'
     claim: bastion's jump drop-in is in place.
     probe: { kind: file, path: /etc/ssh/sshd_config.d/20-puni-jump.conf }
     expect: { exists: true, mode: '0644', matches: ['^Match User jump$'] }
+    break: 'chmod 0600 /etc/ssh/sshd_config.d/20-puni-jump.conf && systemctl try-reload-or-restart ssh.service'
 
   - id: bast.jump.hand-drop-in-gone
     leaf: '040.10'
     claim: The hand-written jump drop-in, which would win over bastion's, is gone.
     probe: { kind: file, path: '{{ bastion_replaced_sshd_drop_ins[0] }}' }
     expect: { exists: false }
+    break: 'printf ''# hand-written\n'' > /etc/ssh/sshd_config.d/10-puni-jump.conf && systemctl try-reload-or-restart ssh.service'
 
   - id: bast.firewall.public-only
     leaf: '040.11'
@@ -96,18 +99,21 @@ cases:
         - 'update @ssh_sources_v6 \{ ip6 saddr & ffff:ffff:ffff:ffff:: limit rate 60/minute burst 20 packets \} accept'
         - 'set ssh_sources_v4 \{[^}]*size 65536'
         - 'set ssh_sources_v6 \{[^}]*size 65536'
+    break: "nft delete rule inet puni_bastion input handle $(nft -a list chain inet puni_bastion input | awk '/ssh_sources_v6/ && /accept/ { print $NF; exit }')"
 
   - id: bast.firewall.dhcp
     leaf: '040.11'
     claim: A DHCPv4 server's replies are admitted on both interfaces.
     probe: { kind: nft, family: inet, table: puni_bastion }
     expect: { present: true, matches: ['meta nfproto ipv4 udp sport 67 udp dport 68 accept'] }
+    break: "nft delete rule inet puni_bastion input handle $(nft -a list chain inet puni_bastion input | awk '/udp sport 67/ { print $NF; exit }')"
 
   - id: bast.firewall.hand-table-gone
     leaf: '040.11'
     claim: The hand-made firewall table that bastion's replaces is not loaded.
     probe: { kind: nft, family: inet, table: filter }
     expect: { present: false }
+    break: 'nft add table inet filter'
 
   - id: bast.firewall.base-admits-ssh
     leaf: '040.2'
@@ -118,12 +124,14 @@ cases:
       matches:
         - 'chain input \{\s+type filter hook input priority filter; policy drop;'
         - '^\s*tcp dport {{ base_ssh_port }} accept$'
+    break: "nft delete rule inet puni input handle $(nft -a list chain inet puni input | awk '/tcp dport 22 accept/ { print $NF; exit }')"
 
   - id: bast.firewall.file
     leaf: '040.11'
     claim: bastion's firewall file is where base's includes it.
     probe: { kind: file, path: /etc/puni/nftables.d/bastion.nft }
     expect: { exists: true, mode: '0644', matches: ['^table inet puni_bastion \{'] }
+    break: 'chmod 0600 /etc/puni/nftables.d/bastion.nft'
 
   - id: bast.auto-reboot
     leaf: '040.2'
@@ -134,16 +142,23 @@ cases:
       matches: ['^Unattended-Upgrade::Automatic-Reboot "true";$', 'Automatic-Reboot-Time "03:30";']
     break: rm /etc/apt/apt.conf.d/52puni-auto-reboot
 
+# Run as root on a fresh test VM before its first apply: gives it the bastion's private interface.
+prepare: tests/bast/prepare.sh
+
 scenarios:
-  - path: tests/bast/guard.sh
-    leaf: '040.4'
-    claim: A change to SSH or the firewall that locks out, or is never confirmed, is reverted.
   - path: tests/bast/firewall.sh
     leaf: '040.11'
     claim: The loaded rule set admits public SSH within its limit and nothing new from the private side.
+    args: ['{{ vm }}', '{{ bastion_public_interface }}', '{{ bastion_private_interface }}']
   - path: tests/bast/jump.sh
     leaf: '040.10'
     claim: The jump key gets no shell and forwards only to the listed servers' SSH.
+    args: ['{{ vm }}', '{{ bastion_forward_to[0] }}']
+  # Last: it reboots the VM, which takes the prepared private interface away.
+  - path: tests/bast/guard.sh
+    leaf: '040.4'
+    claim: A change to SSH or the firewall that locks out, or is never confirmed, is reverted.
+    args: ['{{ vm }}']
 
 inventory:
   listening: []

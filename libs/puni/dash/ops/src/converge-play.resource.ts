@@ -10,6 +10,7 @@ import {
   type PuniConvergeApproval,
   type PuniConvergeNode,
   type PuniConvergePlayOptions,
+  type PuniConvergePlayReport,
   type PuniConvergeTarget,
   convergePlayModes,
   refusalToApply,
@@ -19,7 +20,7 @@ import { ensureImage } from './container-images.resource';
 import type { PuniConvergeControllerResource } from './contract';
 import { changeIdOf, controllerArguments, keptOrWhy } from './controller-run';
 import type { PuniPinnedMachine } from './machine-pins.resource';
-import { refuseRoleConstants, setUpReach } from './play-reach.resource';
+import { type PuniPlayReach, refuseRoleConstants, setUpReach } from './play-reach.resource';
 import { readPlayReport } from './play-report';
 
 export interface PuniConvergePlayTools {
@@ -54,13 +55,19 @@ export interface PuniConvergePlayTools {
   ) => Promise<PuniProcessOutcome>;
   readonly writeLog: (node: string, what: string, done: PuniProcessOutcome) => string;
   readonly stamp: () => string;
+  /**
+   * Why a live apply of `read` at `commit` is refused for want of a passing
+   * `puni dash ops test` of its type at that tree of infra/ansible; undefined when one stands.
+   */
+  readonly stampGate: (cwd: string, commit: string, read: PuniConvergeNode) => string | undefined;
 }
 
 /**
  * A play of one node. Apply and verify run only as those tasks of the converge run whose
  * approval they carry, with the approved vars, against the approved machine and host keys; the
- * release, and whether the node is the kind of machine the preview reached, are decided again just
- * before each container starts, and an apply first previews and stops unless the digest is the
+ * release, the stamp of a passing `puni dash ops test` a real node's apply needs, and whether the
+ * node is the kind of machine the preview reached, are decided again just before each container
+ * starts, and an apply first previews and stops unless the digest is the
  * approved one.
  */
 export function createConvergePlay(
@@ -112,6 +119,10 @@ export function createConvergePlay(
           `${read.name} was ${approval.isTestMachine ? 'a test machine' : 'a real node'} when previewed and is not now; start a new run`,
         );
       }
+      if (mode === 'apply') {
+        const unstamped = tools.stampGate(target.cwd, request.commit, read);
+        if (unstamped !== undefined) refuse(unstamped);
+      }
       if (target.inventory === 'records') tools.releaseCommitted(target);
       return read;
     };
@@ -147,84 +158,16 @@ export function createConvergePlay(
         // eslint-disable-next-line puni/scrubbed-writes -- the owner's Ansible variables, which hold no failure text and are written as given
         fileSystem.write(join(files, 'vars.json'), JSON.stringify(vars.vars));
       }
-      const { telemetry } = request;
-      const play = async (how: 'check' | 'live', what: string) => {
-        // A live play's change to SSH or the firewall is kept only once confirm, run after it
-        // by this id, has made fresh logins.
-        const changeId =
-          how === 'live'
-            ? changeIdOf(read.name, `${tools.stamp()}-${request.commit.slice(0, 8)}`)
-            : '';
-        fileSystem.write(
-          join(files, 'connection.json'),
-          // eslint-disable-next-line puni/scrubbed-writes -- how the controller reaches the node, which holds no failure text
-          JSON.stringify({
-            ...connection,
-            ...(changeId === '' ? {} : { guard_change_id: changeId }),
-          }),
-        );
-        const argv = controllerArguments({
-          ...{ image, node: read.name, ansible, files, mounts },
-          env: {
-            ANSIBLE_STDOUT_CALLBACK: 'ansible.posix.json',
-            PUNI_ANSIBLE_TRACING: 'true',
-            OTEL_EXPORTER_OTLP_ENDPOINT: telemetry.endpoint,
-            OTEL_SERVICE_NAME: 'puni-converge',
-            ...(telemetry.traceparent === undefined ? {} : { TRACEPARENT: telemetry.traceparent }),
-          },
-          command: [
-            ...['ansible-playbook', '--inventory', '/puni/inventory.yml'],
-            ...(how === 'check' ? ['--check', '--diff'] : []),
-            `playbooks/${read.type}.yml`,
-            ...(vars.vars === undefined ? [] : ['--extra-vars', '@/puni/vars.json']),
-            ...['--extra-vars', '@/puni/connection.json'],
-          ],
-        });
-        const done = await tools.runContainer(read.name, argv, directory, request.signal, () => {
+      const play = playerOf(tools, {
+        ...{ directory, ansible, image, read, machine, files, mounts, connection, socket },
+        ...{ confirmKeys, vars, commit: request.commit, telemetry: request.telemetry },
+        signal: request.signal,
+        // The release and approval are decided again right before each container, and before a
+        // change is kept.
+        decideAgain: () => {
           if (approval !== undefined) decide();
-        });
-        const log = tools.writeLog(read.name, what, done);
-        if (done.kind === 'unstarted') return refuse(`docker could not start; see ${log}`);
-        const report = readPlayReport(read.name, done, {
-          commit: request.commit,
-          varsSha256: vars.sha256,
-        });
-        const unkept =
-          changeId === ''
-            ? undefined
-            : await keptOrWhy({
-                container: { image, node: read.name, ansible, files, mounts },
-                play: { alias: read.ssh, changeId, agent: socket !== '', ...confirmKeys },
-                playFailed: report.failed !== undefined,
-                // The release and approval are decided again right before a change is kept.
-                beforeConfirm: () => {
-                  if (approval !== undefined) decide();
-                },
-                run: (confirm) =>
-                  tools.runContainer(
-                    read.name,
-                    confirm,
-                    directory,
-                    request.signal,
-                    () => undefined,
-                  ),
-                log: (done) => tools.writeLog(read.name, `${what}-confirm`, done),
-              });
-        const failed = [
-          ...(report.failed === undefined
-            ? []
-            : [`${report.failed}; Ansible's whole output is in ${log}`]),
-          ...(unkept === undefined ? [] : [unkept]),
-        ];
-        return {
-          ...report,
-          ...(failed.length === 0 ? {} : { failed: failed.join('; and ') }),
-          log,
-          varsSha256: vars.sha256,
-          isTestMachine: read.isTestMachine,
-          machine,
-        };
-      };
+        },
+      });
       if (mode !== 'apply' || approval === undefined) {
         return play(mode === 'preview' || !approval?.isTestMachine ? 'check' : 'live', mode);
       }
@@ -238,6 +181,161 @@ export function createConvergePlay(
         );
       }
       return { ...(await play('live', 'apply')), applied: machine };
+    });
+  };
+}
+
+/** What one node's plays share once its tree, image, machine and reach are settled. */
+interface PuniPlayContext {
+  readonly directory: string;
+  readonly ansible: string;
+  readonly image: string;
+  readonly read: PuniConvergeNode;
+  readonly machine: PuniAppliedMachine;
+  readonly files: string;
+  readonly mounts: PuniPlayReach['mounts'];
+  readonly connection: PuniPlayReach['connection'];
+  readonly socket: string;
+  readonly confirmKeys: PuniPlayReach['confirmKeys'];
+  readonly vars: ReturnType<PuniConvergePlayTools['varsOf']>;
+  readonly commit: string;
+  readonly telemetry: PuniConvergePlayOptions['telemetry'];
+  readonly signal?: AbortSignal | undefined;
+  /** Refuses, by throwing, when the node may no longer be played as it was decided. */
+  readonly decideAgain: () => void;
+}
+
+/**
+ * Runs the node's playbook once: a check, or a live play whose change to SSH or the firewall is
+ * kept only once confirm, run after it by its change id, has made fresh logins.
+ */
+function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
+  const { fileSystem, refuse } = tools;
+  const { directory, ansible, image, read, machine, files, mounts, connection } = context;
+  const { socket, confirmKeys, vars, commit, telemetry, signal, decideAgain } = context;
+  return async (
+    how: 'check' | 'live',
+    what: string,
+  ): Promise<PuniConvergePlayReport & { readonly changeId: string }> => {
+    const changeId =
+      how === 'live' ? changeIdOf(read.name, `${tools.stamp()}-${commit.slice(0, 8)}`) : '';
+    fileSystem.write(
+      join(files, 'connection.json'),
+      // eslint-disable-next-line puni/scrubbed-writes -- how the controller reaches the node, which holds no failure text
+      JSON.stringify({
+        ...connection,
+        ...(changeId === '' ? {} : { guard_change_id: changeId }),
+      }),
+    );
+    const argv = controllerArguments({
+      ...{ image, node: read.name, ansible, files, mounts },
+      env: {
+        ANSIBLE_STDOUT_CALLBACK: 'ansible.posix.json',
+        PUNI_ANSIBLE_TRACING: 'true',
+        OTEL_EXPORTER_OTLP_ENDPOINT: telemetry.endpoint,
+        OTEL_SERVICE_NAME: 'puni-converge',
+        ...(telemetry.traceparent === undefined ? {} : { TRACEPARENT: telemetry.traceparent }),
+      },
+      command: [
+        ...['ansible-playbook', '--inventory', '/puni/inventory.yml'],
+        ...(how === 'check' ? ['--check', '--diff'] : []),
+        `playbooks/${read.type}.yml`,
+        ...(vars.vars === undefined ? [] : ['--extra-vars', '@/puni/vars.json']),
+        ...['--extra-vars', '@/puni/connection.json'],
+      ],
+    });
+    const done = await tools.runContainer(read.name, argv, directory, signal, decideAgain);
+    const log = tools.writeLog(read.name, what, done);
+    if (done.kind === 'unstarted') return refuse(`docker could not start; see ${log}`);
+    const report = readPlayReport(read.name, done, { commit, varsSha256: vars.sha256 });
+    const unkept =
+      changeId === ''
+        ? undefined
+        : await keptOrWhy({
+            container: { image, node: read.name, ansible, files, mounts },
+            play: { alias: read.ssh, changeId, agent: socket !== '', ...confirmKeys },
+            playFailed: report.failed !== undefined,
+            beforeConfirm: decideAgain,
+            run: (confirm) =>
+              tools.runContainer(read.name, confirm, directory, signal, () => undefined),
+            log: (confirmed) => tools.writeLog(read.name, `${what}-confirm`, confirmed),
+          });
+    const failed = [
+      ...(report.failed === undefined
+        ? []
+        : [`${report.failed}; Ansible's whole output is in ${log}`]),
+      ...(unkept === undefined ? [] : [unkept]),
+    ];
+    return {
+      ...report,
+      ...(failed.length === 0 ? {} : { failed: failed.join('; and ') }),
+      log,
+      varsSha256: vars.sha256,
+      isTestMachine: read.isTestMachine,
+      machine,
+      changeId,
+    };
+  };
+}
+
+/**
+ * A live apply of a test VM's playbook through guard, with no converge run or approval: the
+ * apply `puni dash ops test` makes. It refuses, before and again just before each container, any
+ * node that is not a test machine of the test VMs' inventory reached straight at loopback, so it
+ * never reaches a real node; a test VM of any type, agentproxy too, holds no owner's secret.
+ */
+export function createTestVmApply(tools: PuniConvergePlayTools) {
+  const { processRunner, fileSystem, refuse } = tools;
+  return async (
+    target: PuniConvergeTarget,
+    request: Pick<PuniConvergePlayOptions, 'commit' | 'telemetry' | 'signal'>,
+    env: PuniServiceCallEnv,
+  ): Promise<PuniConvergePlayReport & { readonly changeId: string; readonly image: string }> => {
+    const decide = () => {
+      if (target.inventory !== 'test-vms') {
+        refuse(
+          `${target.node} is not named from the test VMs' inventory; only a test VM is applied without a converge run`,
+        );
+      }
+      const read = tools.node(target);
+      if (!read.isTestMachine)
+        refuse(
+          `${read.name} is not a test machine; only a test VM is applied without a converge run`,
+        );
+      if (read.addressRefusal !== undefined) refuse(read.addressRefusal);
+      return read;
+    };
+    decide();
+    const vars = tools.varsOf(target);
+    return tools.withTree(target.cwd, request.commit, async (directory, ansible) => {
+      refuseRoleConstants(tools, target, vars.vars, ansible);
+      const image = ensureImage(
+        { processRunner, fileSystem },
+        'puni-ansible-controller',
+        join(ansible, 'controller'),
+      );
+      const read = decide();
+      const pinned = tools.machineOf(read, target.inventory);
+      if ('refused' in pinned) return refuse(pinned.refused);
+      const files = join(directory, 'puni');
+      const reach = setUpReach(tools, {
+        ...{ read, machine: pinned.machine, files, actor: env.actor.kind },
+        applying: true,
+      });
+      if (vars.vars !== undefined) {
+        // eslint-disable-next-line puni/scrubbed-writes -- the test VM's Ansible variables, which hold no failure text and are written as given
+        fileSystem.write(join(files, 'vars.json'), JSON.stringify(vars.vars));
+      }
+      const play = playerOf(tools, {
+        ...{ directory, ansible, image, read, machine: pinned.machine, files, vars },
+        ...{ mounts: reach.mounts, connection: reach.connection, socket: reach.socket },
+        ...{ confirmKeys: reach.confirmKeys, commit: request.commit, telemetry: request.telemetry },
+        signal: request.signal,
+        decideAgain: () => {
+          decide();
+        },
+      });
+      return { ...(await play('live', 'test-apply')), image };
     });
   };
 }

@@ -85,7 +85,7 @@ describe('[p10] what verify says of a scenario', () => {
       { kind: 'dash ops verify', node: 't1bast1', inventory: 'test-vms', json: false },
     );
     expect(printed).toContain(
-      'note  scenario tests/bast/jump.sh (040.10) is not a probe; run it by hand on a test VM, as its header says',
+      'note  scenario tests/bast/jump.sh (040.10) is not a probe; puni dash ops test runs it on a test VM',
     );
   });
 });

@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path';
 import { isRecord } from '@puni-monorepo/shared-checkout';
+import { corj } from '@puni-monorepo/shared-failures';
 import type {
   PuniAmbientEnvironment,
   PuniFileSystem,
@@ -8,7 +9,13 @@ import type {
 import { ensureImage, mustRun } from './container-images.resource';
 import type { PuniTestVmsResource } from './contract';
 import { PuniConvergeRefused, PuniTestVmFailed } from './failures';
-import { nodeNamePattern, puniCacheDirectory, testInventoryFile, testInventoryText } from './nodes';
+import {
+  nodeNamePattern,
+  puniCacheDirectory,
+  quoteForPosixShell,
+  testInventoryFile,
+  testInventoryText,
+} from './nodes';
 
 export interface PuniTestVmsRequirements {
   readonly processRunner: PuniProcessRunner;
@@ -88,6 +95,11 @@ export function createTestVms({
     );
   const vms = () => join(directory(), 'vms');
   const run = (argv: readonly string[]) => mustRun(processRunner, argv);
+  /** SSH as root to a VM by the VMs' own configuration, which names each at 127.0.0.1 alone. */
+  const rootSsh = (name: string) => [
+    ...['ssh', '-F', join(directory(), 'ssh_config'), '-o', 'BatchMode=yes'],
+    ...['-o', 'ControlMaster=no', '-o', 'ControlPath=none', '-l', 'root', name, '--'],
+  ];
   const tryRun = (argv: readonly string[]) => processRunner.run(argv, { cwd: '/' });
 
   const ports = (): Map<string, string> => {
@@ -212,6 +224,87 @@ export function createTestVms({
           },
         });
       }
+      // A forward a converge confirms goes to the VM's own SSH, at loopback inside it.
+      const hostKey = run([...rootSsh(name), 'cat', '/etc/ssh/ssh_host_ed25519_key.pub'])
+        .trim()
+        .split(/\s+/u)
+        .slice(0, 2)
+        .join(' ');
+      fileSystem.write(join(vm, 'jump_known_hosts'), `127.0.0.1 ${hostKey}\n`);
+    },
+    names: () => [...ports().keys()],
+    async runAsRoot(name, script) {
+      if (!ports().has(name)) {
+        throw new PuniConvergeRefused({
+          details: { reason: `${name} is not a test VM that puni dash ops vm up started` },
+        });
+      }
+      const done = await processRunner.runAwaited(
+        [...rootSsh(name), 'bash', '-c', quoteForPosixShell(script)],
+        { cwd: '/' },
+      );
+      if (done.kind === 'unstarted') return { exitCode: null, lastError: done.reason };
+      return {
+        exitCode: done.exitCode,
+        lastError: corj.scrubText(done.stderr.trim().split('\n').at(-1) ?? ''),
+      };
+    },
+    fixtures(name) {
+      const fixtures = join(vms(), name, 'fixtures');
+      fileSystem.makeDirectory(fixtures);
+      run(['chmod', '0700', fixtures]);
+      const jump = join(directory(), 'jump_ed25519');
+      if (!fileSystem.exists(jump)) {
+        run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'puni-test-jump', '-f', jump]);
+      }
+      const connection = run([...rootSsh(name), 'echo "$SSH_CONNECTION"'])
+        .trim()
+        .split(' ');
+      const [source, , address] = connection;
+      if (source === undefined || address === undefined) {
+        throw new PuniTestVmFailed({
+          details: { reason: `${name} did not say the addresses of its SSH connection` },
+        });
+      }
+      const pem = (file: string) => fileSystem.readText(join(fixtures, file));
+      const openssl = (argv: readonly string[]) => run(['openssl', ...argv]);
+      const key = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes'];
+      openssl([
+        ...['req', '-x509', ...key, '-keyout', join(fixtures, 'ca.key')],
+        ...['-out', join(fixtures, 'ca.pem'), '-days', '30', '-subj', '/CN=puni test CA'],
+        ...['-addext', 'basicConstraints=critical,CA:TRUE'],
+        ...['-addext', 'keyUsage=critical,keyCertSign,cRLSign'],
+      ]);
+      for (const use of ['server', 'client'] as const) {
+        const extensions = join(fixtures, `${use}.ext`);
+        fileSystem.write(
+          extensions,
+          `basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=${use}Auth\nsubjectAltName=DNS:${name},IP:${address},IP:127.0.0.1\n`,
+        );
+        openssl([
+          ...['req', ...key, '-keyout', join(fixtures, `${use}.key`)],
+          ...['-out', join(fixtures, `${use}.csr`), '-subj', `/CN=${name}-${use}`],
+        ]);
+        openssl([
+          ...['x509', '-req', '-in', join(fixtures, `${use}.csr`), '-CA', join(fixtures, 'ca.pem')],
+          ...['-CAkey', join(fixtures, 'ca.key'), '-CAcreateserial', '-days', '30'],
+          ...['-out', join(fixtures, `${use}.pem`), '-extfile', extensions],
+        ]);
+      }
+      const wireguard = () => run(['openssl', 'rand', '-base64', '32']).trim();
+      return {
+        vm_key: fileSystem.readText(join(directory(), 'id_ed25519.pub')).trim(),
+        jump_key: fileSystem.readText(`${jump}.pub`).trim(),
+        ssh_source: source,
+        vm_address: address,
+        wg_private_key: wireguard(),
+        wg_public_key: wireguard(),
+        tls_ca: pem('ca.pem'),
+        tls_server_cert: pem('server.pem'),
+        tls_server_key: pem('server.key'),
+        tls_client_cert: pem('client.pem'),
+        tls_client_key: pem('client.key'),
+      };
     },
     down,
     downAll() {

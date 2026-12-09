@@ -2,6 +2,7 @@ import { parse } from 'yaml';
 import { describeValue, isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { PuniCaseFileInvalid } from './failures';
+import { scenarioArgumentPattern } from './infra-test-run';
 import type { PuniNodeType } from './nodes';
 
 /**
@@ -60,7 +61,8 @@ type PuniExpectation = Readonly<Record<string, unknown>>;
 /**
  * One named, read-only claim about a node: `leaf` is the plan leaf it proves, `040.11` for the
  * infrastructure plan's, `proxy:5.1` for the proxy plan's. `break` is a shell command, run as root
- * on a test VM only, after which this case must fail.
+ * on a test VM only by `puni dash ops test`, after which this case must fail and an apply must
+ * make it pass again; `noBreak` (`no_break` in the file) says why a case has none.
  */
 export interface PuniVerifyCase {
   readonly id: string;
@@ -69,6 +71,7 @@ export interface PuniVerifyCase {
   readonly probe: PuniProbe;
   readonly expect: PuniExpectation;
   readonly break?: string;
+  readonly noBreak?: string;
 }
 
 /** A listening socket a node may have: `address` left out allows any address, `port` '*' any port. */
@@ -98,19 +101,25 @@ interface PuniInventoryLists {
 }
 
 /**
- * A test that cannot be a probe, kept as a script under `tests/` and run by the test command.
- * Its key is `path`: the playbook scan refuses a `script:` key anywhere in the tree.
+ * A test that cannot be a probe, kept as a script under `tests/`. Its key is `path`: the playbook
+ * scan refuses a `script:` key anywhere in the tree. `puni dash ops test` runs it on this machine
+ * with `args`, each a {@link scenarioArgumentPattern}, once the cases have passed; `manual` says instead
+ * why a person runs it by hand.
  */
 export interface PuniScenario {
   readonly path: string;
   readonly leaf: string;
   readonly claim: string;
+  readonly args?: readonly string[];
+  readonly manual?: string;
 }
 
 export interface PuniCaseFile {
   readonly cases: readonly PuniVerifyCase[];
   readonly inventory: PuniInventoryLists;
   readonly scenarios: readonly PuniScenario[];
+  /** A script under `tests/` run as root on a fresh test VM before its first apply. */
+  readonly prepare?: string;
 }
 
 /** The keys each kind's probe holds, those after `?` optional. */
@@ -312,7 +321,9 @@ function readExpect(kind: PuniProbeKind, value: unknown, where: string, refuse: 
 
 function readCase(value: unknown, where: string, type: PuniCaseScope, refuse: Refuse) {
   const entry = record(value, where, refuse);
-  keysOf(entry, ['id', 'leaf', 'claim', 'probe', 'expect', 'break?'], where, refuse);
+  keysOf(entry, ['id', 'leaf', 'claim', 'probe', 'expect', 'break?', 'no_break?'], where, refuse);
+  if ('break' in entry && 'no_break' in entry)
+    refuse(`${where} has a break and says why it has none (no_break); keep one`);
   const id = text(entry['id'], `${where}.id`, refuse);
   if (!new RegExp(`^${type}(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)+$`, 'u').test(id)) {
     refuse(`${where}.id is ${id}; expected ${type}. and dotted words, as ${type}.ssh.key-only`);
@@ -333,6 +344,9 @@ function readCase(value: unknown, where: string, type: PuniCaseScope, refuse: Re
     ...(entry['break'] === undefined
       ? {}
       : { break: text(entry['break'], `${where}.break`, refuse) }),
+    ...('no_break' in entry
+      ? { noBreak: text(entry['no_break'], `${where}.no_break`, refuse) }
+      : {}),
   };
 }
 
@@ -386,13 +400,27 @@ function readInventory(value: unknown, refuse: Refuse): PuniInventoryLists {
 
 function readScenario(value: unknown, where: string, refuse: Refuse): PuniScenario {
   const entry = record(value, where, refuse);
-  keysOf(entry, ['path', 'leaf', 'claim'], where, refuse);
+  keysOf(entry, ['path', 'leaf', 'claim', 'args?', 'manual?'], where, refuse);
   const leaf = text(entry['leaf'], `${where}.leaf`, refuse);
   if (!leafPattern.test(leaf)) refuse(`${where}.leaf is ${leaf}; expected a plan leaf`);
+  if ((entry['args'] === undefined) === (entry['manual'] === undefined)) {
+    refuse(
+      `${where} says neither, or both, how puni dash ops test runs it (args) and why a person does (manual)`,
+    );
+  }
+  const args = entry['args'] === undefined ? [] : texts(entry['args'], `${where}.args`, refuse);
+  for (const [index, arg] of args.entries()) {
+    if (isTemplate(arg) && !scenarioArgumentPattern.test(arg)) {
+      refuse(`${where}.args[${String(index)}] is ${arg}; expected {{ NAME }} or {{ NAME[N] }}`);
+    }
+  }
   return {
     path: text(entry['path'], `${where}.path`, refuse),
     leaf,
     claim: text(entry['claim'], `${where}.claim`, refuse),
+    ...(entry['manual'] === undefined
+      ? { args }
+      : { manual: text(entry['manual'], `${where}.manual`, refuse) }),
   };
 }
 
@@ -408,7 +436,7 @@ export function readCaseFile(file: string, source: string, type: PuniCaseScope):
     return refuse(`is not valid YAML: ${describeCause(cause).split('\n')[0] ?? ''}`);
   }
   const top = record(parsed, 'the file', refuse);
-  keysOf(top, ['cases', 'inventory', 'scenarios?'], '', refuse);
+  keysOf(top, ['cases', 'inventory', 'scenarios?', 'prepare?'], '', refuse);
   const listed = top['cases'];
   if (!Array.isArray(listed)) return refuse(`cases is ${describeValue(listed)}; expected a list`);
   if (listed.length === 0) return refuse('cases is empty; a case file holds at least one case');
@@ -431,27 +459,6 @@ export function readCaseFile(file: string, source: string, type: PuniCaseScope):
     scenarios: scenarios.map((entry: unknown, index) =>
       readScenario(entry, `scenarios[${String(index)}]`, refuse),
     ),
-  };
-}
-
-/** The common file's cases, lists and scenarios, then the type's. */
-export function joinCaseFiles(common: PuniCaseFile, own: PuniCaseFile): PuniCaseFile {
-  const keys = (file: PuniCaseFile) => file.inventory.authorizedKeys;
-  return {
-    cases: [...common.cases, ...own.cases],
-    inventory: {
-      listening: [...common.inventory.listening, ...own.inventory.listening],
-      services: [...common.inventory.services, ...own.inventory.services],
-      users: [...common.inventory.users, ...own.inventory.users],
-      authorizedKeys: Object.fromEntries(
-        [...new Set([...Object.keys(keys(common)), ...Object.keys(keys(own))])].map((user) => [
-          user,
-          [...(keys(common)[user] ?? []), ...(keys(own)[user] ?? [])],
-        ]),
-      ),
-      nftTables: [...common.inventory.nftTables, ...own.inventory.nftTables],
-      packages: [...common.inventory.packages, ...own.inventory.packages],
-    },
-    scenarios: [...common.scenarios, ...own.scenarios],
+    ...('prepare' in top ? { prepare: text(top['prepare'], 'prepare', refuse) } : {}),
   };
 }

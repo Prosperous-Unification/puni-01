@@ -1,0 +1,7 @@
+{
+  "bastion_jump_keys": ["${puni:jump_key}"],
+  "bastion_forward_to": ["127.0.0.1:22"],
+  "bastion_public_interface": "ens3",
+  "bastion_private_interface": "vpriv",
+  "verify_root_keys": ["${puni:vm_key}"]
+}

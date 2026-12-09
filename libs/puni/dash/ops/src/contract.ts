@@ -6,6 +6,8 @@ import type {
 } from '@puni-monorepo/shared-service';
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { PuniNodeType } from './nodes';
+import type { PuniInfraTestStamp } from './infra-tests';
+import type { PuniInfraTestRun, PuniScriptRun } from './infra-test-run';
 import type { PuniScenario } from './verify-cases';
 import type { PuniCaseVerdict, PuniInventoryVerdict, PuniVerifyReadout } from './verify-report';
 import type {
@@ -68,6 +70,13 @@ interface PuniOpsVerifyRequest {
   readonly json: boolean;
 }
 
+interface PuniOpsTestRequest {
+  readonly kind: 'dash ops test';
+  readonly types: readonly PuniNodeType[];
+  readonly keep: boolean;
+  readonly json: boolean;
+}
+
 interface PuniOpsVmUpRequest {
   readonly kind: 'dash ops vm up';
   readonly name: string;
@@ -105,6 +114,19 @@ export interface PuniTestVmsResource {
   up(ansible: string, name: string, port: number): void;
   down(name: string): void;
   downAll(): readonly string[];
+  /** The VMs that are up. */
+  names(): readonly string[];
+  /** Runs a bash script as root on one of the VMs, refusing any other name: its exit and error. */
+  runAsRoot(
+    name: string,
+    script: string,
+  ): Promise<{ readonly exitCode: number | null; readonly lastError: string }>;
+  /**
+   * The values a type's test vars name as `${puni:NAME}`, made for one VM: the VMs' and the jump
+   * key's public halves, the addresses of its SSH connection (`ssh_source`, `vm_address`),
+   * WireGuard keys and a test authority's TLS certificates and keys.
+   */
+  fixtures(name: string): Readonly<Record<string, string>>;
 }
 
 interface PuniNodeVerifyRun {
@@ -139,8 +161,21 @@ export interface PuniConvergeControllerResource {
     env: PuniServiceCallEnv,
   ): Promise<PuniConvergePlayReport>;
   newRunState(node: string): string;
+  /** `git rev-parse COMMIT:infra/ansible`: the tree a test stamp is written for and read at. */
+  treeOf(cwd: string, commit: string): string;
+  /**
+   * Why a live apply of a real node at `commit` is refused for want of a passing
+   * `puni dash ops test` of its type at that tree; undefined when one stands, or for a test VM.
+   */
+  stampGate(cwd: string, commit: string, node: PuniConvergeNode): string | undefined;
   /** Reads a node with the verify play, changing nothing, and judges it by its type's cases. */
   verify: PuniNodeVerify;
+  /** A live apply of a test VM through guard, with no converge run: see createTestVmApply. */
+  testApply(
+    target: PuniConvergeTarget,
+    run: Pick<PuniConvergePlayOptions, 'commit' | 'telemetry' | 'signal'>,
+    env: PuniServiceCallEnv,
+  ): Promise<PuniConvergePlayReport & { readonly changeId: string; readonly image: string }>;
 }
 
 export interface PuniRemoteShellResource {
@@ -219,6 +254,37 @@ export interface PuniOpsVerifyOutcome {
   readonly log: string;
 }
 
+export type PuniOpsTestInput = Omit<PuniOpsTestRequest, 'kind' | 'json'>;
+
+/** Each type's test, the stamp it wrote and its progress file. */
+export interface PuniOpsTestOutcome {
+  readonly runs: readonly (PuniInfraTestRun & {
+    readonly stamp: string;
+    readonly progress: string;
+    readonly commit: string;
+    readonly tree: string;
+  })[];
+}
+
+/** Where `puni dash ops test` keeps its stamps, progress and scripts' output. */
+export interface PuniInfraTestRecordsResource {
+  stampPath(type: PuniNodeType): string;
+  writeStamp(stamp: PuniInfraTestStamp): string;
+  /** Starts a type's progress file afresh; each line written to it is stamped with the time. */
+  progress(type: PuniNodeType): { readonly path: string; readonly write: (line: string) => void };
+  /** Runs `bash PATH ARGS...` of `infra/ansible`, its whole output kept in a private log. */
+  runScript(
+    ansible: string,
+    path: string,
+    args: readonly string[],
+    what: string,
+  ): Promise<PuniScriptRun>;
+  readAnsibleFile(ansible: string, path: string): string;
+  /** Writes a file only its owner reads, such as test vars holding a test VM's keys. */
+  writePrivate(path: string, text: string): void;
+  now(): Date;
+}
+
 type PuniOpsVmUpInput = Omit<PuniOpsVmUpRequest, 'kind'>;
 
 type PuniOpsVmDownInput = Omit<PuniOpsVmDownRequest, 'kind'>;
@@ -247,6 +313,11 @@ export interface PuniOpsCommandSignatures {
     readonly request: PuniOpsVerifyRequest;
     readonly input: PuniOpsVerifyInput;
     readonly output: PuniOpsVerifyOutcome;
+  };
+  readonly 'dash ops test': {
+    readonly request: PuniOpsTestRequest;
+    readonly input: PuniOpsTestInput;
+    readonly output: PuniOpsTestOutcome;
   };
   readonly 'dash ops vm up': {
     readonly request: PuniOpsVmUpRequest;
