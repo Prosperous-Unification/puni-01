@@ -97,7 +97,7 @@
       {% endfor %}
         }
       }
-  when: not (ansible_check_mode and guard_directories is changed)
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
 
 - name: Write each collector's service
   ansible.builtin.template:

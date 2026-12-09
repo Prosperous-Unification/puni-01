@@ -76,3 +76,9 @@
     - /etc/puni
     - /etc/puni/nftables.d
   register: guard_directories
+
+# A preview writes nothing, so a role cannot compare a file whose directory is missing yet with
+# anything: it skips that file, and only that one, as the directory's creation shows the change.
+- name: Note which of these directories a preview found missing
+  ansible.builtin.set_fact:
+    guard_missing: "{{ guard_directories.results | selectattr('changed') | map(attribute='item') | list if ansible_check_mode else [] }}"

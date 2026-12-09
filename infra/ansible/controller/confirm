@@ -3,27 +3,38 @@
 # controller, with fresh logins: new SSH connections that share nothing with the play's (no
 # ControlMaster, no ControlPersist), by public key only. It logs in as root, by the play's own SSH
 # configuration, and holds that session while it makes every other login the node lists, all at
-# once: each user's ("login USER"), and each of the bastion's forwards ("jump HOST:PORT up|down",
-# as the node found it before the change). Only when all of them work does it tell the node to
-# keep the change; when one fails it tells the node to revert at once. If this program dies first,
-# the node's timer reverts the change.
-#
-# A forward that was up must bring the target's SSH banner back. One that was down already passes
-# when the bastion admits it and only the target cannot be reached.
+# once, each by a key the node lists for it:
+#   "login USER FINGERPRINT...": a login as USER by one of USER's keys;
+#   "jump HOST:PORT FINGERPRINT...": the jump user's forward to HOST:PORT, by one of the jump
+#   user's keys, which must reach the SSH server whose host key PUNI_JUMP_KNOWN_HOSTS has for it.
+# Only when every login ended well and said so does it tell the node to keep the change; when one
+# fails it tells the node to revert at once. If this program dies first, the node's timer reverts
+# the change.
 #
 # Usage: confirm HOST CHANGE_ID
-#   PUNI_SSH_ARGS   SSH options that reach HOST as the play did, such as -F /puni/ssh_config
-#   PUNI_JUMP_ARGS  further SSH options for the jump user's logins, such as a test VM's jump key
-# Exit 0: confirmed, or the play changed nothing. Exit 1: not confirmed; the last line says why.
-# Exit 3: the node knows no change by this id, as when the play stopped before it got to one.
+#        confirm --revert HOST CHANGE_ID   (after a play that failed: the node reverts its change)
+#   PUNI_SSH_ARGS          SSH options that reach HOST as the play did, such as -F /puni/ssh_config
+#   PUNI_LOGIN_HOST        the name that reaches HOST the same way but offers no key of its own, so
+#                          each login uses only the key chosen for it (default: HOST)
+#   PUNI_KEYS              directories, separated by ':', whose key pairs the logins may use; the
+#                          SSH agent's keys count too when SSH_AUTH_SOCK is set
+#   PUNI_JUMP_KNOWN_HOSTS  a known_hosts file with the host key of each forward's target
+# Exit 0: confirmed, the play changed nothing, or (with --revert) nothing of the change is left.
+# Exit 1: not confirmed, or not reverted; the last line says why. Exit 3: the node knows no change
+# by this id, as when the play stopped before it got to one.
 set -euo pipefail
+revert=''
+if [ "${1:-}" = --revert ]; then
+  revert=yes
+  shift
+fi
 [ $# -eq 2 ] || {
-  echo 'usage: confirm HOST CHANGE_ID' >&2
+  echo 'usage: confirm [--revert] HOST CHANGE_ID' >&2
   exit 2
 }
 host=$1 id=$2
+login_host=${PUNI_LOGIN_HOST:-$host}
 read -r -a ssh_args <<<"${PUNI_SSH_ARGS:-}"
-read -r -a jump_args <<<"${PUNI_JUMP_ARGS:-}"
 fresh=(-o ControlMaster=no -o ControlPath=none -o ControlPersist=no -o BatchMode=yes
   -o PreferredAuthentications=publickey -o ConnectTimeout=15
   -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "${ssh_args[@]}")
@@ -35,46 +46,111 @@ fail() {
   exit 1
 }
 
-# A login as USER that runs a command and ends.
-login_works() {
-  timeout 30 ssh "${fresh[@]}" -l "$1" "$host" true </dev/null 2>"$2"
-}
-
-# The jump user's forward to TARGET: the first bytes back, with stdin closed once they are read
-# (or once SSH gives up), so the probe ends as soon as the banner is in.
-jump_banner() {
-  local target=$1 out=$2 errors=$3 fifo=$4
-  mkfifo "$fifo"
-  # shellcheck disable=SC2094 # ssh reads the fifo; the reader closes its own end to end the probe
-  timeout 20 ssh "${fresh[@]}" "${jump_args[@]}" -l jump -W "$target" "$host" <"$fifo" 2>"$errors" | {
-    exec 3>"$fifo"
-    head -c 7 >"$out"
-    exec 3>&-
-    cat >/dev/null
-  }
-}
-
-# Runs one probe in the background; its verdict lands in $work/N.verdict.
-probe() {
-  local n=$1 path=$2
-  case $path in
-    'login '*)
-      if login_works "${path#login }" "$work/$n.errors"; then echo ok; else echo "a fresh login as ${path#login } failed"; fi
+if [ -n "$revert" ]; then
+  said=$(timeout 900 ssh "${fresh[@]}" -l root "$host" /usr/local/sbin/puni-guard revert "$id" </dev/null 2>"$work/node.errors") || true
+  last=$(tail -n 1 <<<"$said")
+  case $last in
+    "reverted $id")
+      echo "reverted $id: the node put back what the play changed"
+      exit 0
       ;;
-    'jump '*' up' | 'jump '*' down')
-      local rest=${path#jump } target status
-      target=${rest% *} status=${rest##* }
-      jump_banner "$target" "$work/$n.banner" "$work/$n.errors" "$work/$n.fifo" || true
-      if [ "$(cat "$work/$n.banner")" = SSH-2.0 ]; then
-        echo ok
-      elif [ "$status" = down ] && grep -q 'open failed: connect failed' "$work/$n.errors"; then
-        echo ok
+    'nothing to revert' | 'the change waiting is '*)
+      echo "nothing of $id to revert: $last"
+      exit 0
+      ;;
+  esac
+  sed 's/^/  /' "$work/node.errors" >&2
+  echo "not reverted: the node answered '${last:-nothing}'; its timer reverts the change $id"
+  exit 1
+fi
+
+# Every key pair a login may use, as "FINGERPRINT IDENTITY" lines: a private key beside its .pub,
+# or, for a key the agent holds, its public half, which ssh then asks the agent to use.
+index_keys() {
+  local dir pub n=0
+  IFS=: read -r -a dirs <<<"${PUNI_KEYS:-}"
+  for dir in "${dirs[@]}"; do
+    for pub in "$dir"/*.pub; do
+      if [ ! -f "$pub" ] || [ ! -f "${pub%.pub}" ]; then continue; fi
+      echo "$(ssh-keygen -l -f "$pub" | awk '{ print $2 }') ${pub%.pub}"
+    done
+  done
+  if [ -S "${SSH_AUTH_SOCK:-}" ]; then
+    while IFS= read -r pub; do
+      n=$((n + 1))
+      echo "$pub" >"$work/agent-$n.pub"
+      echo "$(ssh-keygen -l -f "$work/agent-$n.pub" | awk '{ print $2 }') $work/agent-$n.pub"
+    done < <(ssh-add -L 2>/dev/null || true)
+  fi
+}
+index_keys >"$work/keys"
+
+# The identity held for one of the fingerprints given, if any.
+key_for() {
+  local fingerprint
+  for fingerprint in "$@"; do
+    awk -v fp="$fingerprint" '$1 == fp { print $2; exit }' "$work/keys"
+  done | head -n 1
+}
+
+# A login as USER by KEY alone, that runs a command and ends.
+login_works() {
+  timeout 30 ssh "${fresh[@]}" -o IdentitiesOnly=yes -i "$2" -l "$1" "$login_host" true </dev/null 2>"$3"
+}
+
+# The jump user's forward to TARGET, by KEY alone: SSH over the forward must find the host key the
+# known_hosts file has for TARGET. It offers no key there, so the server refusing it is the end.
+forward_works() {
+  local target=$1 key=$2 errors=$3 proxy=$4
+  # shellcheck disable=SC2016 # the proxy expands its own arguments
+  printf '#!/bin/bash\nexec ssh %s -o IdentitiesOnly=yes -i %q -l jump -W "$1:$2" %q\n' \
+    "$(printf '%q ' "${fresh[@]}")" "$key" "$login_host" >"$proxy"
+  chmod +x "$proxy"
+  local status=0
+  timeout 30 ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+    -o UserKnownHostsFile="$PUNI_JUMP_KNOWN_HOSTS" -o GlobalKnownHostsFile=/dev/null \
+    -o UpdateHostKeys=no -o CheckHostIP=no -o IdentityAgent=none -o PreferredAuthentications=none \
+    -o ProxyCommand="$proxy %h %p" -p "${target##*:}" -l puni-forward-probe "${target%:*}" true \
+    </dev/null 2>"$errors" || status=$?
+  [ "$status" -eq 0 ] || grep -q 'Permission denied' "$errors"
+}
+
+# Runs one probe; its verdict, written whole at the end, lands in $work/N.verdict.
+probe() {
+  local n=$1 kind=$2 what=$3
+  shift 3
+  local key verdict
+  key=$(key_for "$@")
+  case $kind in
+    login)
+      if [ $# -eq 0 ]; then
+        verdict="$what has no key on the node to log in by"
+      elif [ -z "$key" ]; then
+        verdict="no key of $what's ($*) is held here, so their login cannot be made"
+      elif login_works "$what" "$key" "$work/$n.errors"; then
+        verdict=ok
       else
-        echo "the jump user's forward to $target, $status before the change, failed"
+        verdict="a fresh login as $what by their key failed"
       fi
       ;;
-    *) echo "a login of a kind this program does not know: $path" ;;
-  esac >"$work/$n.verdict"
+    jump)
+      local lookup="[${what%:*}]:${what##*:}"
+      if [ "${what##*:}" = 22 ]; then lookup=${what%:*}; fi
+      if [ $# -eq 0 ]; then
+        verdict="the jump user has no key on the node to forward to $what by"
+      elif [ -z "$key" ]; then
+        verdict="no key of the jump user's ($*) is held here, so the forward to $what cannot be made"
+      elif [ -z "${PUNI_JUMP_KNOWN_HOSTS:-}" ] || ! ssh-keygen -F "$lookup" -f "$PUNI_JUMP_KNOWN_HOSTS" >/dev/null 2>&1; then
+        verdict="no host key is known for $what (PUNI_JUMP_KNOWN_HOSTS: ${PUNI_JUMP_KNOWN_HOSTS:-none}), so the forward to it cannot be checked"
+      elif forward_works "$what" "$key" "$work/$n.errors" "$work/$n.proxy"; then
+        verdict=ok
+      else
+        verdict="the jump user's forward to $what did not reach the SSH server with its known host key"
+      fi
+      ;;
+    *) verdict="a login of a kind this program does not know: $kind" ;;
+  esac
+  echo "$verdict" >"$work/$n.verdict.new" && mv "$work/$n.verdict.new" "$work/$n.verdict"
 }
 
 coproc NODE { ssh "${fresh[@]}" -l root "$host" /usr/local/sbin/puni-guard confirm "$id" 2>"$work/node.errors"; }
@@ -99,7 +175,11 @@ case $line in
     echo "$host knows no change $id"
     exit 3
     ;;
-  "reverted $id" | "expired $id") fail "the change $id was reverted before it was confirmed (${line%% *})" ;;
+  "unfinished $id")
+    read_line line || line='no answer'
+    fail "the change $id was not whole when its operation stopped, so the node reverted it ($line)"
+    ;;
+  "reverted $id" | "expired $id" | "reverting $id") fail "the change $id was reverted before it was confirmed (${line%% *})" ;;
   "pending $id") ;;
   *) fail "puni-guard answered: $line" ;;
 esac
@@ -115,25 +195,30 @@ done
 n=0
 probes=()
 for path in "${paths[@]}"; do
-  probe "$n" "$path" &
+  # shellcheck disable=SC2086 # the kind, the user or target and the fingerprints are words
+  probe "$n" $path &
   probes+=($!)
   n=$((n + 1))
 done
-# The probes only: a bare wait would wait for the node's session too.
-for pid in "${probes[@]}"; do wait "$pid" || true; done
+# Each probe must end well and leave a verdict of exactly "ok". The probes only: a bare wait
+# would wait for the node's session too.
 broken=''
 for ((n = 0; n < ${#paths[@]}; n++)); do
-  verdict=$(cat "$work/$n.verdict")
-  if [ "$verdict" != ok ]; then
+  status=0
+  wait "${probes[$n]}" || status=$?
+  verdict=$(cat "$work/$n.verdict" 2>/dev/null || true)
+  if [ "$status" -ne 0 ] || [ "$verdict" != ok ]; then
     sed 's/^/  /' "$work/$n.errors" >&2 2>/dev/null || true
+    [ -n "$verdict" ] && [ "$status" -eq 0 ] || verdict="the probe of '${paths[$n]%% SHA256:*}' ended without a verdict (exit $status)"
     broken=${broken:+$broken; }$verdict
   fi
 done
 
 if [ -n "$broken" ]; then
   echo "revert $id" >&"$to_node"
-  read_line line || true
-  fail "$broken after the change, so the node reverted it ($line)"
+  read_line line || line='no answer'
+  [ "$line" = "reverted $id" ] || fail "$broken after the change, and the node's revert did not finish ($line); its timer tries again"
+  fail "$broken after the change, so the node reverted it"
 fi
 echo "confirm $id" >&"$to_node"
 read_line line || fail "the node did not say it kept the change $id; its timer reverts it"

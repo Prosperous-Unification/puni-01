@@ -61,7 +61,7 @@
       KbdInteractiveAuthentication no
       PermitRootLogin prohibit-password
     validate: /usr/sbin/sshd -t -f %s
-  when: not (ansible_check_mode and guard_directories is changed)
+  when: not (ansible_check_mode and '/etc/ssh/sshd_config.d' in guard_missing)
 
 - name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
   ansible.builtin.template:
@@ -69,4 +69,4 @@
     dest: '{{ guard_next }}/etc/nftables.conf'
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
-  when: not (ansible_check_mode and guard_directories is changed)
+  when: not (ansible_check_mode and '/etc' in guard_missing)
