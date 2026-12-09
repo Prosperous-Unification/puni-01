@@ -699,7 +699,15 @@ export const namedFailureRule = {
       // With types, only a `new`, a bare call or Reflect.construct can make a built-in error:
       // a method call never does, and asking the checker of every call is the cost of the lint.
       const target = reflected ? node.arguments[0] : node.callee;
-      const asked = node.type === 'NewExpression' || reflected || target.type === 'Identifier';
+      // An imported name is no built-in error, so the checker is not asked of it.
+      const imported =
+        target?.type === 'Identifier' &&
+        context.sourceCode
+          .getScope(node)
+          .references.find((reference) => reference.identifier === target)
+          ?.resolved?.defs.some((definition) => definition.type === 'ImportBinding') === true;
+      const asked =
+        !imported && (node.type === 'NewExpression' || reflected || target?.type === 'Identifier');
       const name = asked ? builtin(target, node) : readBuiltinErrorName(context, target, node);
       if (name === undefined) return;
       context.report({
