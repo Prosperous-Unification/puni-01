@@ -1,21 +1,11 @@
 import { join, posix } from 'node:path';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
-import plan from './bundled/puni-plan/SKILL.md' with { type: 'text' };
-import build from './bundled/puni-build/SKILL.md' with { type: 'text' };
-import review from './bundled/puni-review/SKILL.md' with { type: 'text' };
-import converge from './bundled/puni-converge/SKILL.md' with { type: 'text' };
-import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
+import router from './bundled/puni/SKILL.md' with { type: 'text' };
 import type { PuniCallStop } from '@puni-monorepo/shared-service';
 import type { PuniSkillFilesResource, PuniSkillsInstallRequest } from './contract';
 import { errnoOf } from '@puni-monorepo/shared-failures';
 
-const bundledSkills = [
-  { name: 'puni-plan', text: plan },
-  { name: 'puni-build', text: build },
-  { name: 'puni-review', text: review },
-  { name: 'puni-converge', text: converge },
-  { name: 'puni-workflow', text: workflow },
-] as const;
+const retiredSkills = ['puni-plan', 'puni-build', 'puni-review', 'puni-converge', 'puni-workflow'];
 
 function skillDirectories(platform: PuniSkillsInstallRequest['platform']): readonly string[] {
   if (platform === undefined) return ['.agents/skills', '.claude/skills'];
@@ -58,14 +48,13 @@ export function createSkillFiles({
 }: PuniSkillFilesRequirements): PuniSkillFilesResource {
   return {
     install(root, platform) {
+      const directories = skillDirectories(platform);
       const missing: SkillFile[] = [];
-      for (const directory of skillDirectories(platform)) {
-        for (const { name, text } of bundledSkills) {
-          const file = { path: `${directory}/${name}/SKILL.md`, text };
-          const status = destination(fileSystem, root, file);
-          if (typeof status !== 'string') return { kind: 'defective', reason: status.conflict };
-          if (status === 'missing') missing.push(file);
-        }
+      for (const directory of directories) {
+        const file = { path: `${directory}/puni/SKILL.md`, text: router };
+        const status = destination(fileSystem, root, file);
+        if (typeof status !== 'string') return { kind: 'defective', reason: status.conflict };
+        if (status === 'missing') missing.push(file);
       }
 
       const created: string[] = [];
@@ -74,7 +63,10 @@ export function createSkillFiles({
         if (outcome === 'written') created.push(file.path);
         else if (outcome !== 'current') return outcome;
       }
-      return { kind: 'installed', created };
+      const legacy = directories
+        .flatMap((directory) => retiredSkills.map((name) => `${directory}/${name}`))
+        .filter((path) => fileSystem.stat(join(root, path), 'no-follow') !== 'absent');
+      return { kind: 'installed', created, legacy };
     },
   };
 }

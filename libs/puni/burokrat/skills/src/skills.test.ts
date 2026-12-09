@@ -6,7 +6,7 @@ import {
   ideaSections,
   recordDirectories,
 } from '@puni-monorepo/shared-checkout';
-import planSkill from './bundled/puni-plan/SKILL.md' with { type: 'text' };
+import routerSkill from './bundled/puni/SKILL.md' with { type: 'text' };
 import {
   closeAfterEach,
   runTestCliCommand,
@@ -21,12 +21,9 @@ import { burokratSkillsModule } from './module';
 
 const track = closeAfterEach();
 const root = '/work/demo';
-const findings = '.agents/skills/puni-review/SKILL.md';
-const assessment = '.agents/skills/puni-build/SKILL.md';
-const claudeFindings = '.claude/skills/puni-review/SKILL.md';
-const claudeAssessment = '.claude/skills/puni-build/SKILL.md';
-const plan = '.agents/skills/puni-plan/SKILL.md';
-const claudePlan = '.claude/skills/puni-plan/SKILL.md';
+const router = '.agents/skills/puni/SKILL.md';
+const claudeRouter = '.claude/skills/puni/SKILL.md';
+const legacy = '.agents/skills/puni-plan';
 
 function open(tree: PuniMemoryTree = {}) {
   const host = createMemoryHost({
@@ -55,23 +52,29 @@ function open(tree: PuniMemoryTree = {}) {
 }
 
 describe('[p20] skills install', () => {
-  test('installs every skill at the repository root in both discovery directories by default', async () => {
+  test('installs the router at the repository root in both discovery directories by default', async () => {
     const repo = open();
-    const run = await repo.run();
-    expect(run.code).toBe(0);
-    expect(run.stderr).toBe('');
-    expect(run.stdout).toContain(findings);
-    expect(run.stdout).toContain(claudeAssessment);
-    expect(repo.get(findings)).toMatch(/^---\nname: puni-review\n/u);
-    expect(repo.get(assessment)).toMatch(/^---\nname: puni-build\n/u);
-    expect(repo.get(claudeFindings)).toBe(repo.get(findings));
-    expect(repo.get(claudeAssessment)).toBe(repo.get(assessment));
-    expect(repo.get(plan)).toMatch(/^---\nname: puni-plan\n/u);
-    expect(repo.get(claudePlan)).toBe(repo.get(plan));
-    expect(repo.get('.agents/skills/puni-workflow/SKILL.md')).toMatch(
-      /^---\nname: puni-workflow\n/u,
-    );
-    expect(repo.get(`sub/${findings}`)).toBeUndefined();
+    expect(await repo.run()).toEqual({
+      code: 0,
+      stdout: `installed: ${router}\ninstalled: ${claudeRouter}\n`,
+      stderr: '',
+    });
+    expect(repo.get(router)).toBe(routerSkill);
+    expect(repo.get(claudeRouter)).toBe(routerSkill);
+    expect(repo.get(`sub/${router}`)).toBeUndefined();
+  });
+
+  test('identifies older skills and preserves local edits on repeated installation', async () => {
+    const file = `${legacy}/SKILL.md`;
+    const repo = open({ [`${root}/${file}`]: 'local edit' });
+    for (const firstLine of [`installed: ${router}`, 'PUNI skills are current.']) {
+      expect(await repo.run('codex')).toEqual({
+        code: 0,
+        stdout: `${firstLine}\nretired skill kept: ${legacy}\n`,
+        stderr: '',
+      });
+      expect(repo.get(file)).toBe('local edit');
+    }
   });
 
   test.each(['codex', 'gemini', 'copilot', 'cursor'] as const)(
@@ -79,40 +82,37 @@ describe('[p20] skills install', () => {
     async (platform) => {
       const repo = open();
       expect((await repo.run(platform)).code).toBe(0);
-      expect(repo.get(findings)).toBeDefined();
-      expect(repo.get(assessment)).toBeDefined();
-      expect(repo.get(claudeFindings)).toBeUndefined();
+      expect(repo.get(router)).toBeDefined();
+      expect(repo.get(claudeRouter)).toBeUndefined();
     },
   );
 
   test('installs only in .claude for Claude Code', async () => {
     const repo = open();
     expect((await repo.run('claude')).code).toBe(0);
-    expect(repo.get(claudeFindings)).toBeDefined();
-    expect(repo.get(claudeAssessment)).toBeDefined();
-    expect(repo.get(findings)).toBeUndefined();
+    expect(repo.get(claudeRouter)).toBeDefined();
+    expect(repo.get(router)).toBeUndefined();
   });
 
   test('can be rerun and reports that nothing needed to be installed', async () => {
     const repo = open();
     expect((await repo.run()).code).toBe(0);
-    const prior = repo.get(findings);
+    const prior = repo.get(router);
     expect(await repo.run()).toEqual({ code: 0, stdout: 'PUNI skills are current.\n', stderr: '' });
-    expect(repo.get(findings)).toBe(prior);
+    expect(repo.get(router)).toBe(prior);
   });
 
   test('reports an edited skill without partially installing elsewhere', async () => {
-    const repo = open({ [`${root}/${claudeAssessment}`]: 'local edit' });
+    const repo = open({ [`${root}/${claudeRouter}`]: 'local edit' });
     const run = await repo.run();
     expect(run.code).toBe(1);
     expect(run.stdout).toBe('');
-    expect(run.stderr).toContain(claudeAssessment);
-    expect(repo.get(claudeAssessment)).toBe('local edit');
-    expect(repo.get(findings)).toBeUndefined();
-    expect(repo.get(claudeFindings)).toBeUndefined();
+    expect(run.stderr).toContain(claudeRouter);
+    expect(repo.get(claudeRouter)).toBe('local edit');
+    expect(repo.get(router)).toBeUndefined();
   });
 
-  test.each(['.agents', '.agents/skills/puni-review', findings])(
+  test.each(['.agents', '.agents/skills/puni', router])(
     'refuses to install through a symlink at %s',
     async (path) => {
       const target = { symlink: '/work/other' };
@@ -121,7 +121,7 @@ describe('[p20] skills install', () => {
       expect(run.code).toBe(1);
       expect(run.stderr).toContain(path);
       expect(repo.get(path)).toEqual(target);
-      expect(repo.get(claudeFindings)).toBeUndefined();
+      expect(repo.get(claudeRouter)).toBeUndefined();
     },
   );
 
@@ -130,7 +130,7 @@ describe('[p20] skills install', () => {
     const run = await repo.run();
     expect(run.code).toBe(1);
     expect(run.stderr).toContain('.claude/skills');
-    expect(repo.get(findings)).toBeUndefined();
+    expect(repo.get(router)).toBeUndefined();
   });
 
   test('requires a governed system-state repository', async () => {
@@ -138,17 +138,17 @@ describe('[p20] skills install', () => {
       [`${root}/puni.json`]: formatRegistry('system-records', fixtureRemotes, 1),
     });
     expect((await records.run()).stderr).toContain('system-state');
-    expect(records.get(findings)).toBeUndefined();
+    expect(records.get(router)).toBeUndefined();
     expect((await open().run(undefined, '/outside')).stderr).toContain('puni.json');
   });
 });
 
-describe('[p20] the puni-plan skill on ideas', () => {
+describe('[p20] the puni router on ideas', () => {
   test('names every idea section, the ideas directory and the command that files one', () => {
-    for (const section of ideaSections) expect(planSkill).toContain(`\`## ${section}\``);
-    expect(planSkill).toContain(`\`${recordDirectories.idea}/${firstStatuses.idea}/\``);
-    expect(planSkill).toContain('`puni navigator idea add ');
-    expect(planSkill).toContain('`puni navigator idea due`');
-    expect(planSkill).toContain('--due DATE --condition TEXT');
+    for (const section of ideaSections) expect(routerSkill).toContain(`\`## ${section}\``);
+    expect(routerSkill).toContain(`\`${recordDirectories.idea}/${firstStatuses.idea}/\``);
+    expect(routerSkill).toContain('`puni navigator idea add ');
+    expect(routerSkill).toContain('`puni navigator idea due`');
+    expect(routerSkill).toContain('--due DATE --condition TEXT');
   });
 });

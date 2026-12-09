@@ -26,25 +26,19 @@ beforeEach(() => {
   root = makeStateRepository(scratchDirectories);
 });
 
-test('[p20] installs the bundled skills for both project discovery directories', async () => {
+test('[p20] installs only the puni router in both project discovery directories', async () => {
   const installed = await puni.run(['burokrat', 'skills', 'install'], root);
   expect([installed.code, installed.stderr]).toEqual([0, '']);
-  for (const skill of [
-    'puni-plan',
-    'puni-build',
-    'puni-review',
-    'puni-converge',
-    'puni-workflow',
-  ]) {
-    const portablePath = `.agents/skills/${skill}/SKILL.md`;
-    const claudePath = `.claude/skills/${skill}/SKILL.md`;
-    const text = readFileSync(join(root, portablePath), 'utf8');
-    expect(text).toStartWith(`---\nname: ${skill}\n`);
-    expect(readDocType(text)).toEqual({ kind: 'declared', type: 'product' });
-    expect(readFileSync(join(root, claudePath), 'utf8')).toBe(text);
-    expect(installed.stdout).toContain(portablePath);
-    expect(installed.stdout).toContain(claudePath);
-  }
+  const portable = '.agents/skills';
+  const claude = '.claude/skills';
+  const path = 'puni/SKILL.md';
+  const text = readFileSync(join(root, portable, path), 'utf8');
+  expect(text).toStartWith('---\nname: puni\n');
+  expect(readDocType(text)).toEqual({ kind: 'declared', type: 'product' });
+  expect(readFileSync(join(root, claude, path), 'utf8')).toBe(text);
+  expect(readdirSync(join(root, portable))).toEqual(['puni']);
+  expect(readdirSync(join(root, claude))).toEqual(['puni']);
+  expect(installed.stdout).toBe(`installed: ${portable}/${path}\ninstalled: ${claude}/${path}\n`);
   expect(await puni.run(['burokrat', 'skills', 'install'], root)).toEqual({
     code: 0,
     stdout: 'PUNI skills are current.\n',
@@ -59,7 +53,7 @@ test('[p20] selects a harness and refuses to replace an edited skill', async () 
   );
   expect([onlyClaude.code, onlyClaude.stderr]).toEqual([0, '']);
 
-  const path = '.claude/skills/puni-review/SKILL.md';
+  const path = '.claude/skills/puni/SKILL.md';
   writeFileSync(join(root, path), 'authored locally\n');
   const conflicted = await puni.run(['burokrat', 'skills', 'install'], root);
   expect(conflicted.code).toBe(1);
@@ -129,7 +123,7 @@ test('[p20] every puni command and flag a skill or a workflow step prompt names 
   expect(unknown).toEqual([]);
 });
 
-test('[p30] every workflow puni ships is started by a skill of at most 300 words that leaves driving it to puni-workflow', async () => {
+test('[p30] the sole skill routes every shipped workflow and exposes a standalone prompt', async () => {
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const listed = await puni.run(['workflow', 'list', '--json'], root);
   const workflows = [...listed.stdout.matchAll(/"name":\s*"([a-z-]+)","description"/gu)].map(
@@ -141,22 +135,15 @@ test('[p30] every workflow puni ships is started by a skill of at most 300 words
       .map(([, workflow]) => (workflow as { name: string }).name)
       .toSorted(),
   );
-  const wrappers = readdirSync(join(root, '.claude/skills'))
-    .filter((skill) => skill !== 'puni-workflow')
-    .map((skill) => ({
-      skill,
-      text: readFileSync(join(root, '.claude/skills', skill, 'SKILL.md'), 'utf8'),
-    }));
-  for (const { skill, text } of wrappers) {
-    expect([skill, text.includes('activate the installed `puni-workflow` skill')]).toEqual([
-      skill,
-      true,
-    ]);
-    expect([skill, text.split(/\s+/u).length <= 300]).toEqual([skill, true]);
-  }
-  expect(
-    workflows.filter((name) => !wrappers.some(({ text }) => text.includes(`\`${name}\``))),
-  ).toEqual([]);
+  const text = readFileSync(join(root, '.claude/skills/puni/SKILL.md'), 'utf8');
+  const core = /^## Routing protocol\n([\s\S]+?)^## PUNI CLI/mu.exec(text)?.[1]?.trim();
+  expect(core).toBeDefined();
+  expect(core).toContain('catalog');
+  expect(core).toContain('existing run');
+  expect(core).toContain('owner');
+  expect(core).not.toMatch(/puni|SKILL\.md|\bsqlite\b|--state|\/puni/iu);
+  expect(core?.split(/\s+/u).length).toBeLessThanOrEqual(220);
+  expect(workflows.filter((name) => !text.includes(`\`${name}\``))).toEqual([]);
 });
 
 test('[p30] no installed skill holds a step prompt a workflow carries: each paragraph has one home', async () => {

@@ -29,8 +29,8 @@ An idea taken up moves to `020-confirmed`, and a plan run names it as its `idea`
 accepted plan moves the idea to `040-completed` in the same commit
 (the `completes` of [`PuniRunFiling`](../../libs/puni/shared/records/src/run-candidate.ts#PuniRunFiling)).
 
-An idea starts as a draft and waits there for its conditions. The `puni-plan` skill
-([SKILL.md](../../libs/puni/burokrat/skills/src/bundled/puni-plan/SKILL.md)) tells agents how to
+An idea starts as a draft and waits there for its conditions. The `puni` skill
+([SKILL.md](../../libs/puni/burokrat/skills/src/bundled/puni/SKILL.md)) tells agents how to
 file one, report which are a go, and move one through its [statuses](record-status.md) once the
 owner takes it up or drops it. `records.agents-kinds` keeps the records AGENTS.md naming the ideas directory,
 and `puni burokrat repo upgrade` names it there on reaching this rules version.

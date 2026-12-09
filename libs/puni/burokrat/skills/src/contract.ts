@@ -12,6 +12,8 @@ export interface PuniSkillsInstallRequest {
 export interface PuniSkillsInstalled {
   readonly kind: 'installed';
   readonly created: readonly string[];
+  /** Paths to retired skills found during installation and left for the owner to inspect. */
+  readonly legacy: readonly string[];
 }
 
 type PuniSkillsInstallOutcome = PuniSkillsInstalled | PuniCallStop;
