@@ -1,3 +1,4 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
 import { describeValue, isRecord } from '@puni-monorepo/shared-checkout';
 import { PuniCaseFileInvalid } from './failures';
 import type { PuniNodeType } from './nodes';
@@ -41,8 +42,8 @@ export function filledTestVars(
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
-    return refuse('is not JSON');
+  } catch (cause) {
+    return refuse(`is not JSON (${describeCause(cause)})`);
   }
   if (!isRecord(parsed)) return refuse(`holds ${describeValue(parsed)}, not a JSON object`);
   const fill = (value: unknown): unknown => {

@@ -17,8 +17,8 @@ headers say their format.
 2. Commit: the test runs only committed playbooks.
 3. Run `bun run puni dash ops test TYPE...` for each type the change touches. It applies the type
    on a fresh test VM through guard, applies again, verifies, breaks each case and repairs it, runs
-   the scenarios, and writes a stamp for the type at the tree of `infra/ansible`. Paste each type's
-   summary into the pull request.
+   the scenarios, and writes a stamp for the type at the tree of `infra/ansible`. The pull request carries
+   the summary it prints for each type.
 4. A real node's live apply (`puni dash ops converge NODE --apply`) refuses without a passing
    stamp for its type at the tree it applies.
 5. After a real apply, and to check a real node at any time, run
