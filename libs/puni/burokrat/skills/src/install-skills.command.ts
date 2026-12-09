@@ -13,11 +13,13 @@ export const skillsInstallParser = object({
 
 export const skillsInstallCommandBinding: PuniSkillsCommandBindings['burokrat skills install'] = {
   input: ({ platform }) => ({ platform }),
-  print({ created }, io) {
-    io.stdout(
+  print({ created, legacy }, io) {
+    const installed =
       created.length === 0
-        ? 'PUNI skills are current.\n'
-        : `${created.map((path) => `installed: ${path}`).join('\n')}\n`,
+        ? ['PUNI skills are current.']
+        : created.map((path) => `installed: ${path}`);
+    io.stdout(
+      `${[...installed, ...legacy.map((path) => `retired skill kept: ${path}`)].join('\n')}\n`,
     );
     return puniExitCodes.done.code;
   },
