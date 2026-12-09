@@ -16,7 +16,7 @@ import type {
   PuniAdapterRoundOutcome,
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
-import { settled, isSyntaxError, describeCause } from '@puni-monorepo/shared-failures';
+import { corj, settled, isSyntaxError, describeCause } from '@puni-monorepo/shared-failures';
 import {
   afterRepositoryInstructions,
   agentEnvironment,
@@ -405,7 +405,7 @@ export async function performAcpRound(
     const message = describeCause(cause);
     return {
       kind: 'failed',
-      reason: `${name}: ${message}${stderrTail.trim() === '' ? '' : `; its stderr ends: ${stderrTail.trim()}`}`,
+      reason: `${name}: ${message}${stderrTail.trim() === '' ? '' : `; its stderr ends: ${corj.scrubText(stderrTail.trim())}`}`,
     };
   } finally {
     signal.removeEventListener('abort', onAbort);

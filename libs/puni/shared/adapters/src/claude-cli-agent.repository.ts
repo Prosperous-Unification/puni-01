@@ -30,7 +30,7 @@ import {
 import { claudeTelemetryVariables } from './agent-telemetry.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
-import { isSyntaxError } from '@puni-monorepo/shared-failures';
+import { corj, isSyntaxError } from '@puni-monorepo/shared-failures';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
@@ -133,7 +133,10 @@ function erroredWith(text: string, profile: PuniAgentProfile): PuniAdapterRoundO
   if (/usage limit|rate limit|limit reached|overloaded/iu.test(text)) {
     return { kind: 'blocked', by: { kind: 'quota' } };
   }
-  return { kind: 'failed', reason: `claude: ${text.slice(0, 500)} (model ${profile.model.model})` };
+  return {
+    kind: 'failed',
+    reason: `claude: ${corj.scrubText(text.slice(0, 500))} (model ${profile.model.model})`,
+  };
 }
 
 function isAborted(signal: AbortSignal): boolean {

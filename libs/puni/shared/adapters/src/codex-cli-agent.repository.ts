@@ -1,4 +1,4 @@
-import { isMissingPath, isSyntaxError } from '@puni-monorepo/shared-failures';
+import { corj, isMissingPath, isSyntaxError } from '@puni-monorepo/shared-failures';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -75,9 +75,9 @@ function erroredWith(text: string): PuniAdapterRoundOutcome {
   if (/usage limit|rate limit|429|quota/iu.test(text))
     return { kind: 'blocked', by: { kind: 'quota' } };
   if (/invalid_json_schema|response_format/iu.test(text)) {
-    return { kind: 'unsupported', what: 'replySchema', reason: text.slice(0, 500) };
+    return { kind: 'unsupported', what: 'replySchema', reason: corj.scrubText(text.slice(0, 500)) };
   }
-  return { kind: 'failed', reason: `codex: ${text.slice(0, 500)}` };
+  return { kind: 'failed', reason: `codex: ${corj.scrubText(text.slice(0, 500))}` };
 }
 
 interface CodexRun {
