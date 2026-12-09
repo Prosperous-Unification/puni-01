@@ -102,6 +102,8 @@ function pathProblem(reply: object, env: PuniServiceCallEnv): string | undefined
     : `the reply names ${path}; name a file by its path in its repository, not on this host`;
 }
 
+export const findVisits = 100;
+
 /** The workflow enters at `find` and draws the edge out of `settle`; a discovery that finds no point goes to `none`. */
 export function createFindingTasks<State extends PuniWorkflowPointState>(
   spec: PuniWorkflowPointSubject<State> & {
@@ -124,6 +126,7 @@ export function createFindingTasks<State extends PuniWorkflowPointState>(
   return {
     find: createAgentTask<State, PuniWorkflowPointUpdate, typeof findReplySchema>('find', {
       ...performPoints.find,
+      visits: findVisits,
       input: (state) => findInput(subject(state), criteria(state), state.added),
       reply: {
         schema: findReplySchema,
@@ -256,6 +259,8 @@ export function createResolutionTask<State extends PuniWorkflowPointState>(
 ): PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>> {
   return createAgentTask<State, PuniWorkflowPointUpdate, typeof resolveReply>('resolve', {
     performer: 'person',
+    // The owner may decide a few points per ticket; a hundred tickets end the run.
+    visits: 100,
     instructions:
       'Decide the points in needsYou: choose an option, give another answer, dismiss it or defer it, each with a reason. You may decide some now and the rest on the next ticket, and overrule any in resolved.',
     input: ({ points }) => ({

@@ -51,8 +51,8 @@ export {
   type PuniReplyVerdict,
   type PuniReplyStamp,
   createTask,
-  createSubgraphTask,
 } from './graph-tasks';
+export { createSubgraphTask } from './graph-subgraph-task';
 export {
   canonicalJson,
   describeGraphWorkflow,

@@ -219,6 +219,8 @@ export interface PuniDescribedTask {
   readonly performer?: PuniTaskPerformer | undefined;
   readonly needs: readonly string[];
   readonly step?: PuniTaskWbsStep | undefined;
+  /** See `PuniTaskVisits`; left out of the run digest, so a run in flight keeps going when a bound changes. */
+  readonly visits?: number | undefined;
   readonly instructionsSha256?: string | undefined;
   readonly replySchema?: Readonly<Record<string, unknown>> | undefined;
   readonly pin?: PuniTaskPin | undefined;

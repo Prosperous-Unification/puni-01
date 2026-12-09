@@ -18,6 +18,7 @@ import {
 } from './graph-tasks';
 import type { PuniProcessWorkspace } from './contract';
 import { impedimentReason } from './impediments';
+import { checkedRoutes } from './task-routes';
 import { PuniWorkflowDefective } from './failures';
 
 export interface PuniTaskRoundRequest<Schema extends PuniReplySchema = PuniReplySchema> {
@@ -137,7 +138,8 @@ export function createRoundsTask<State extends PuniGraphChannelsState, Update>(
 ): PuniGraphTask<State, Update> {
   return [
     id,
-    (state, config) => spec.run(state, envOf(config), roundsOf(config)),
+    async (state, config) =>
+      checkedRoutes(id, await spec.run(state, envOf(config), roundsOf(config)), []),
     { metadata: { puni: { kind: 'run' } } },
   ];
 }

@@ -15,6 +15,57 @@ export function refuseWorkflow(reason: string): never {
   throw new PuniWorkflowRefused({ details: { reason } });
 }
 
+export const PuniWorkflowGraphUnsound = defineException({
+  tag: 'puni/shared-workflow/WorkflowGraphUnsound',
+  message: ({
+    flaw,
+    tasks,
+  }: {
+    readonly flaw: 'unreached' | 'endless' | 'unbounded';
+    readonly tasks: readonly string[];
+  }) => {
+    const named = tasks.join(', ');
+    if (flaw === 'unreached') {
+      return `no route from START reaches the tasks ${named}; route to them or remove them`;
+    }
+    if (flaw === 'endless') {
+      return `no route from the tasks ${named} reaches END, so a run that enters them never finishes`;
+    }
+    return `the tasks ${named} form a loop no task on it bounds; give one of them visits, the most times one run finishes it`;
+  },
+});
+
+/** Its attempt ends `blocked`; the step after it lets the task finish `visits` more times. */
+export const PuniTaskVisitsSpent = defineException({
+  tag: 'puni/shared-workflow/TaskVisitsSpent',
+  message: ({
+    task,
+    made,
+    visits,
+  }: {
+    readonly task: string;
+    readonly made: number;
+    readonly visits: number;
+  }) =>
+    `the task ${task} was finished ${String(made)} times, the most its visits allow until the next step, which lets it finish ${String(visits)} more`,
+});
+
+export const PuniTaskRouteUndeclared = defineException({
+  tag: 'puni/shared-workflow/TaskRouteUndeclared',
+  message: ({
+    task,
+    to,
+    declared,
+  }: {
+    readonly task: string;
+    readonly to: string;
+    readonly declared: readonly string[];
+  }) =>
+    declared.length === 0
+      ? `the task ${task} routed itself to ${to}; only an agent task routes itself, to a target its then names`
+      : `the task ${task} routed itself to ${to}, which its then does not name; it names ${declared.join(', ')}`,
+});
+
 /** Nothing of the sync is recorded. */
 export const PuniWbsSyncFailed = defineException({
   tag: 'puni/shared-workflow/WbsSyncFailed',

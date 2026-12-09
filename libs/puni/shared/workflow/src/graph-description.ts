@@ -7,8 +7,10 @@ import type {
   PuniDescribedTask,
   PuniWorkflowDescription,
 } from './contract';
+import { judgeGraphShape } from './graph-shape';
 import type { PuniGraphTaskMetadata } from './graph-tasks';
 import { isStepCode } from './definition';
+import { isTaskVisits } from './task-visits';
 import { sortedJoins, sortedRoutes } from './graph-routes';
 import { sha256 } from './sha256';
 import { isObject, readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
@@ -97,7 +99,9 @@ function taskMetadataOf(value: unknown): PuniGraphTaskMetadata | undefined {
     isObject(step) && typeof step['code'] === 'string' && typeof step['title'] === 'string'
       ? { step: { code: step['code'], title: step['title'] } }
       : {};
-  if (puni['kind'] === 'run') return { kind: 'run', ...stepPart };
+  const visits = puni['visits'];
+  const visitsPart = isTaskVisits(visits) ? { visits } : {};
+  if (puni['kind'] === 'run') return { kind: 'run', ...stepPart, ...visitsPart };
   if (puni['kind'] === 'subgraph' && isInside(puni['inside']))
     return { kind: 'subgraph', ...stepPart, inside: puni['inside'] };
   if (
@@ -112,6 +116,8 @@ function taskMetadataOf(value: unknown): PuniGraphTaskMetadata | undefined {
       ...stepPart,
       ...(puni['pin'] === 'handOut' || puni['pin'] === 'perform' ? { pin: puni['pin'] } : {}),
       ...(typeof puni['profileHint'] === 'string' ? { profileHint: puni['profileHint'] } : {}),
+      ...visitsPart,
+      ...(puni['thenItself'] === true ? { thenItself: true } : {}),
       instructions: puni['instructions'],
       replySchema: puni['replySchema'],
     };
@@ -200,7 +206,9 @@ function readGraph(
       };
     }
   }
-  return { tasks, routes: sortedRoutes(routes), joins: sortedJoins(graph.waitingEdges) };
+  const read = { tasks, routes: sortedRoutes(routes), joins: sortedJoins(graph.waitingEdges) };
+  const unsound = judgeGraphShape(read);
+  return unsound === undefined ? read : { problem: unsound.message };
 }
 
 function orderTasks(read: ReadGraph): string[] {
@@ -296,7 +304,8 @@ function describeTasks(read: ReadGraph): PuniDescribedTask[] {
         ? []
         : [{ id, kind: 'subgraph', needs, ...step, inside: metadata.inside }];
     }
-    if (metadata.kind === 'run') return [{ id, kind: metadata.kind, needs, ...step }];
+    const visits = metadata.visits === undefined ? {} : { visits: metadata.visits };
+    if (metadata.kind === 'run') return [{ id, kind: metadata.kind, needs, ...step, ...visits }];
     return [
       {
         id,
@@ -304,6 +313,7 @@ function describeTasks(read: ReadGraph): PuniDescribedTask[] {
         performer: metadata.performer,
         needs,
         ...step,
+        ...visits,
         instructionsSha256: sha256(metadata.instructions),
         replySchema: metadata.replySchema,
         ...(metadata.pin === undefined ? {} : { pin: metadata.pin }),

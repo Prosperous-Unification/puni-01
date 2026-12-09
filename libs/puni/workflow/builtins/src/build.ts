@@ -224,6 +224,9 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
       )
       .addNode(
         ...createTask<Shape, Update>('review', {
+          // The gate sends the build back to review when the revision moved since the last one; a
+          // base that keeps moving blocks the run at the bound, and the next step reviews again.
+          visits: 100,
           run: async (state, env) => {
             const { document } = await planOf(puni, state, env);
             const review = await puni.build.review(document, env);

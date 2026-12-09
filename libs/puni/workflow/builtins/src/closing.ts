@@ -1,6 +1,10 @@
 import { Annotation } from '@langchain/langgraph';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
-import type { PuniPlanningLook, PuniPlanningRunRepositories } from '@puni-monorepo/shared-planning';
+import {
+  type PuniPlanningLook,
+  type PuniPlanningRunRepositories,
+  publishRetriesLimit,
+} from '@puni-monorepo/shared-planning';
 import type {
   PuniPublishOutcome,
   PuniRecordCandidate,
@@ -161,6 +165,8 @@ export function createClosingTasks<State extends PuniClosingState>(
       },
     }),
     publish: createTask<State, ClosingUpdate>('publish', {
+      // A step publishes once more than its retries, and once more when it files again first.
+      visits: publishRetriesLimit + 2,
       run: async (state, env) => {
         await look(state, env, { branches: false });
         const candidate = requireKept(state.candidate, 'candidate');

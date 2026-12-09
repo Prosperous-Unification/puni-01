@@ -42,3 +42,9 @@ export function refuseInput(reason: string): never {
 export function refusePlan(reason: string): never {
   throw new PuniPlanRefused({ details: { reason } });
 }
+
+export const PuniReviewRunsExceeded = defineException({
+  tag: 'puni/workflow-builtins/ReviewRunsExceeded',
+  message: ({ asked, most }: { readonly asked: number; readonly most: number }) =>
+    `the review asks for ${String(asked)} discovery runs; a review run makes at most ${String(most)}`,
+});
