@@ -294,7 +294,7 @@ export function createConvergeController({
     },
     play: createConvergePlay({
       ...{ processRunner, fileSystem, ambientEnvironment, home, refuse, node, machineOf },
-      ...{ releaseCommitted, varsOf, withTree, runContainer, writeLog },
+      ...{ releaseCommitted, varsOf, withTree, runContainer, writeLog, stamp },
       testVmsDirectory: () => testVms.directory(),
     }),
     newRunState(name) {

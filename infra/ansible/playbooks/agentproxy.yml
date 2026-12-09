@@ -13,6 +13,7 @@
         bind: '{{ agentgateway_address | default(ansible_facts.default_ipv4.address) }}'
         upstream: '127.0.0.1:{{ agentgateway_port | default(4000) }}'
   roles:
+    - guard
     - base
     - otel_collector
     - gateway_collectors
@@ -24,3 +25,8 @@
       ansible.builtin.include_role:
         name: caddy
         tasks_from: listening
+    # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
+    - name: Change SSH and the firewall under a revert
+      ansible.builtin.import_role:
+        name: guard
+        tasks_from: change

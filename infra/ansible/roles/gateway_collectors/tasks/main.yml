@@ -83,7 +83,7 @@
 
 - name: Let only agentgateway, Clawpatrol and root write the first collector's local port
   ansible.builtin.copy:
-    dest: /etc/puni/nftables.d/gateway-collectors.nft
+    dest: '{{ guard_next }}/etc/puni/nftables.d/gateway-collectors.nft'
     mode: '0644'
     content: |
       # Written by puni's gateway_collectors role. Do not edit.
@@ -97,7 +97,7 @@
       {% endfor %}
         }
       }
-  notify: Reload the firewall
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
 
 - name: Write each collector's service
   ansible.builtin.template:

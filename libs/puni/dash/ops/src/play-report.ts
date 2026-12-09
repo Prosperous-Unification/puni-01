@@ -44,7 +44,11 @@ function changeOf(outcome: Json): unknown {
     return { censored: sha256(JSON.stringify(outcome)) };
   }
   const invocation = isJson(outcome['invocation']) ? outcome['invocation'] : {};
-  return { args: invocation['module_args'] ?? null, diff: outcome['diff'] ?? null };
+  return {
+    args: invocation['module_args'] ?? null,
+    diff: outcome['diff'] ?? null,
+    looped: outcome['item'] ?? null,
+  };
 }
 
 function changesOf(outcome: Json): readonly unknown[] {
