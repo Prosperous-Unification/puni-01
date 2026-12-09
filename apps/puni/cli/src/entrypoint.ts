@@ -24,6 +24,16 @@ function writeReport(reference: string, text: string): { path: string } | { lost
   return { path };
 }
 
+/** Where the full redacted report of an unexpected failure is printed: stderr, always. */
+function printReport(text: string): void {
+  process.stderr.write(text);
+}
+
+/**
+ * Exit code 3. The full redacted diagnostic report is printed (see `printReport`), then the report
+ * file is written, unless `PUNI_FAILURE_REPORT=stderr` says stderr is enough, then the `error:`
+ * line names the reference and where the report is. Stdout gets nothing.
+ */
 function exitOnUnexpectedFailure(caught: unknown): void {
   process.exitCode = unexpectedFailureExitCode;
   const reporting = reportFailure(caught, { command: selected });
@@ -36,8 +46,8 @@ function exitOnUnexpectedFailure(caught: unknown): void {
   }
   const { occurrence_id: reference, diagnostic } = reporting.reports;
   const text = `${JSON.stringify(diagnostic)}\n`;
+  printReport(text);
   if (process.env['PUNI_FAILURE_REPORT'] === 'stderr') {
-    process.stderr.write(text);
     line(reference, 'above');
     return;
   }

@@ -132,7 +132,7 @@ describe('entrypoint', () => {
     describe('an unexpected failure', () => {
       let reports = '';
       let ownReports = '';
-      const line = /^error: unexpected failure, reference (\S+), report (\S+)\n$/u;
+      const line = /^(\{[^\n]*\})\nerror: unexpected failure, reference (\S+), report (\S+)\n$/u;
       const token = ['sk', 'live', 'x9'.repeat(12)].join('-');
 
       beforeEach(() => {
@@ -149,12 +149,13 @@ describe('entrypoint', () => {
         if (existsSync(join(state, 'locked'))) chmodSync(join(state, 'locked'), 0o700);
       });
 
-      test('exits 3 with one error line naming the reference and a private report file', () => {
+      test('exits 3 with the report on stderr, then one error line naming the reference and a private report file', () => {
         const run = runPuni(['burokrat', 'check', '--project', token], state, { TMPDIR: reports });
         expect([run.code, run.stdout]).toEqual([3, '']);
-        const [, reference = '', path = ''] = line.exec(run.stderr) ?? [];
+        const [, printed = '', reference = '', path = ''] = line.exec(run.stderr) ?? [];
         expect(path).toBe(join(ownReports, `${reference}.json`));
         const text = readFileSync(path, 'utf8');
+        expect(text).toBe(`${printed}\n`);
         const report: unknown = JSON.parse(text);
         expect(report).toMatchObject({ occurrence_id: reference, v: 'corj/v0.15' });
         expect(report).toHaveProperty('context', { command: 'burokrat check' });
@@ -170,20 +171,18 @@ describe('entrypoint', () => {
         const run = runPuni(['burokrat', 'check'], state, { TMPDIR: reports });
         expect(run.code).toBe(3);
         expect(run.stderr).toMatch(
-          /^error: unexpected failure, reference \S+, report lost: \S+ is not a directory only this user can open\n$/u,
+          /^\{[^\n]*\}\nerror: unexpected failure, reference \S+, report lost: \S+ is not a directory only this user can open\n$/u,
         );
         expect(readdirSync(ownReports)).toEqual([]);
       });
 
-      test('with PUNI_FAILURE_REPORT=stderr the report is printed above the error line instead', () => {
+      test('with PUNI_FAILURE_REPORT=stderr the report above the error line is all, no file', () => {
         const run = runPuni(['burokrat', 'check'], state, {
           TMPDIR: reports,
           PUNI_FAILURE_REPORT: 'stderr',
         });
-        expect(run.code).toBe(3);
-        const [report = '', error = '', ...rest] = run.stderr.split('\n');
-        expect(rest).toEqual(['']);
-        const [, reference = '', where = ''] = line.exec(`${error}\n`) ?? [];
+        expect([run.code, run.stdout]).toEqual([3, '']);
+        const [, report = '', reference = '', where = ''] = line.exec(run.stderr) ?? [];
         expect(where).toBe('above');
         expect(JSON.parse(report)).toMatchObject({ occurrence_id: reference });
         expect(existsSync(ownReports)).toBe(false);
@@ -194,7 +193,7 @@ describe('entrypoint', () => {
         const run = runPuni(['burokrat', 'check'], state, { TMPDIR: reports });
         expect(run.code).toBe(3);
         expect(run.stderr).toMatch(
-          /^error: unexpected failure, reference \S+, report lost: [^\n]*EEXIST[^\n]*\n$/u,
+          /^\{[^\n]*\}\nerror: unexpected failure, reference \S+, report lost: [^\n]*EEXIST[^\n]*\n$/u,
         );
       });
 
@@ -341,6 +340,52 @@ describe('entrypoint', () => {
         stderr:
           'error: the map has no section or partition "dash"; its sections: none; its partitions: app\n',
       });
+    });
+  });
+
+  describe('[p10] an unhandled failure prints its whole report, redacted, on stderr', () => {
+    const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    const failing: readonly (readonly [string, string])[] = [
+      [
+        'a failure of the awaited command',
+        `export async function runProcess() { throw new Error('refused ${token}'); }`,
+      ],
+      [
+        'an unhandled rejection',
+        `export async function runProcess() { setTimeout(() => { void Promise.reject(new Error('refused ${token}')); }, 0); }`,
+      ],
+      [
+        'an uncaught exception',
+        `export async function runProcess() { setTimeout(() => { throw new Error('refused ${token}'); }, 0); }`,
+      ],
+    ];
+
+    test.each(failing)('%s exits 3 with stdout clean', (_name, main) => {
+      const parent = scratchDirectories.createDirectory('puni-unhandled-');
+      const preload = join(parent, 'failing-main.ts');
+      writeFileSync(
+        preload,
+        [
+          "import { plugin } from 'bun';",
+          'plugin({',
+          "  name: 'failing-main',",
+          '  setup(build) {',
+          `    build.onLoad({ filter: /[\\/]main\\.ts$/ }, () => ({ loader: 'ts', contents: ${JSON.stringify(main)} }));`,
+          '  },',
+          '});',
+          '',
+        ].join('\n'),
+      );
+      const run = runPuni(['--version'], parent, { TMPDIR: parent }, ['--preload', preload]);
+      expect([run.code, run.stdout]).toEqual([3, '']);
+      const [report = '', error = '', ...rest] = run.stderr.split('\n');
+      expect(rest).toEqual(['']);
+      const [, reference = ''] =
+        /^error: unexpected failure, reference (\S+), report \S+$/u.exec(error) ?? [];
+      expect(JSON.parse(report)).toMatchObject({ occurrence_id: reference });
+      expect(reference).not.toBe('');
+      expect(report).toContain('refused [redacted]');
+      expect(run.stderr).not.toContain(token);
     });
   });
 });

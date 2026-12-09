@@ -36,7 +36,9 @@ the scripts, Nx targets and [ci.yml](../.github/workflows/ci.yml) jobs to each o
   it with `bun run infra:lint` after
   `pip install --require-hashes -r infra/ansible/controller/requirements.txt` in a virtual
   environment and `ansible-galaxy collection install -r infra/ansible/controller/collections.yml`.
-- **Exit code 3** is an unexpected failure: the `error:` line names a report file holding it.
+- **Exit code 3** is an unexpected failure: stderr holds its whole redacted report as one JSON
+  line, then an `error:` line naming its reference and the report file holding it too, unless
+  `PUNI_FAILURE_REPORT=stderr` skips the file. Stdout gets nothing from it.
 
 The pre-commit hook runs only `puni burokrat check --staged`; CI judges everything else.
 
