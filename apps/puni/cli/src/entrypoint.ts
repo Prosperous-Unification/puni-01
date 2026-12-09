@@ -12,11 +12,11 @@ import {
 
 let selected = 'unparsed';
 
-/** Writes the report to a file only this user can open, under the temporary directory. */
-function writeReportFile(reference: string, text: string): PuniWrittenReport {
+/** Writes a report to a file only this user can open, under the temporary directory. */
+function writeReportFile(name: string, text: string): PuniWrittenReport {
   const { uid } = userInfo();
   const directory = join(tmpdir(), `puni-failures-${String(uid)}`);
-  const path = join(directory, `${reference}.json`);
+  const path = join(directory, name);
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     const described = lstatSync(directory);
@@ -35,11 +35,13 @@ function exitOnUnexpectedFailure(caught: unknown): void {
   process.exitCode = unexpectedFailureExitCode;
   reportUnexpectedFailure(caught, selected, {
     mode: process.env['PUNI_FAILURE_REPORT'],
+    unredacted: process.env['PUNI_FAILURE_UNREDACTED'],
     stderrIsTerminal: isatty(2),
     stderr: (text) => {
       process.stderr.write(text);
     },
-    writeReport: writeReportFile,
+    writeReport: (reference, text) => writeReportFile(`${reference}.json`, text),
+    writeUnredactedReport: (reference, text) => writeReportFile(`${reference}.raw.json`, text),
   });
 }
 
