@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createSystemClock } from '@puni-monorepo/shared-adapters';
-import { fixedInstant, createMemoryHost } from './memory-host';
+import { fixedInstant } from './memory-file-system';
+import { createMemoryHost } from './memory-host';
 
 describe('[p10] the Clock contract', () => {
   test('the system clock reads the current instant', () => {
