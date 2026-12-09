@@ -2,7 +2,10 @@ import type { PuniConvergePlayReport } from '@puni-monorepo/shared-converge';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 
 /** A reason never holds what a module printed, which can hold secrets. */
-export type PuniPlayReport = Omit<PuniConvergePlayReport, 'log' | 'applied'>;
+export type PuniPlayReport = Pick<
+  PuniConvergePlayReport,
+  'changed' | 'recapChanged' | 'digest' | 'failed'
+>;
 
 export interface PuniDigestInputs {
   readonly commit: string;

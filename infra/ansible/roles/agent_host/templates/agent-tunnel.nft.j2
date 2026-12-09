@@ -1,6 +1,6 @@
 # Written by puni's agent_host role. Do not edit.
-# The tunnel loads this file itself before it comes up (PreUp in wg0.conf), and the firewall loads
-# it at boot, so the tunnel never runs without it.
+# The tunnel's service loads this file before it comes up (wg-quick@wg0.service.d/puni.conf), and
+# the firewall loads it at boot, so the tunnel never runs without it.
 {% set collector_targets = [otel_collector_gateway | default(''), otel_collector_sessions_gateway | default('')] | select | list %}
 table inet puni-agent-tunnel
 delete table inet puni-agent-tunnel

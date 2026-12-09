@@ -19,3 +19,8 @@
     - agentgateway
     - caddy
     - clawpatrol
+  post_tasks:
+    - name: Check that Caddy serves every site
+      ansible.builtin.include_role:
+        name: caddy
+        tasks_from: listening
