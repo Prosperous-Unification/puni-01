@@ -141,10 +141,10 @@ jobs:
           python-version: '3.13'
       - name: the Ansible controller's linters
         if: matrix.part == 'infra-lint'
+        # Galaxy's version listing no longer has the shape ansible-galaxy caches, so a cached read
+        # fails; reading it uncached works.
         run: |
           python -m pip install --require-hashes --requirement infra/ansible/controller/requirements.txt
-          # Galaxy's version listing no longer has the shape ansible-galaxy caches (2026-12-09), so
-          # a cached read fails; reading it uncached works.
           ansible-galaxy collection install --no-cache --requirements-file infra/ansible/controller/collections.yml
       - name: the PostgreSQL service
         if: matrix.part == 'postgres'
