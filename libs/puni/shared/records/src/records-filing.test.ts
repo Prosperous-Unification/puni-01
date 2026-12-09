@@ -18,6 +18,7 @@ import { authorOf, isAuthor } from './record-author';
 import {
   PuniBodyFileMissing,
   PuniRecordStatusRefused,
+  PuniRecordStatusMoveRefused,
   PuniRecordExists,
   PuniRecordTitleUnsluggable,
   PuniRecordValueRefused,
@@ -628,7 +629,7 @@ describe('records from rules version 7', () => {
   test('[p20] a superseded plan is stamped where it lies, and both name each other without a status', () => {
     const { host, file, changeStatus } = open({}, { now });
     file(stamped);
-    const moved = changeStatus({ record: name, status: '030-in-progress', author: other });
+    const moved = changeStatus({ record: name, status: '020-confirmed', author: other });
     const newer = file({ ...stamped, title: 'New', author: other, supersedes: moved.path });
     expect(host.nodes.get(`/r/${newer}`)).toContain(`\nsupersedes: ${name}\n`);
     const older = textAt(host, `/r/${moved.path}`);
@@ -667,6 +668,38 @@ describe('records from rules version 7', () => {
         .replace(`status-changed-by: ${author}`, `status-changed-by: ${other}`)
         .replace(`updated-by: ${author}`, `updated-by: ${other}`),
     );
+  });
+
+  test('[p10] a move statusMoves does not allow is refused and leaves the record where it lies', () => {
+    const { host, file, changeStatus } = open({}, { now });
+    file(stamped);
+    const before = textAt(host, `/r/${draftPath}`);
+    throws(
+      () => changeStatus({ record: draftPath, status: '030-in-progress', author: other }),
+      (caught) =>
+        caught instanceof PuniRecordStatusMoveRefused &&
+        caught.message ===
+          `${draftPath} cannot move from 010-draft to 030-in-progress; from 010-draft a record moves only to 020-confirmed or 040-completed`,
+    );
+    expect(textAt(host, `/r/${draftPath}`)).toBe(before);
+    expect(
+      host.nodes.get(`/r/${name.replace('plans/', 'plans/030-in-progress/')}`),
+    ).toBeUndefined();
+  });
+
+  test('[p20] a completed record is reopened, and goes on to completed again', () => {
+    const { file, changeStatus } = open({}, { now });
+    file(stamped);
+    for (const status of [
+      '020-confirmed',
+      '040-completed',
+      '030-in-progress',
+      '040-completed',
+    ] as const) {
+      expect(changeStatus({ record: name, status, author: other }).path).toBe(
+        name.replace('plans/', `plans/${status}/`),
+      );
+    }
   });
 
   test('[p30] a move that stopped after its new copy is finished by the same move', () => {

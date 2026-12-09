@@ -6,6 +6,7 @@ import { PuniRecordDirectoryInvalid } from './failures';
 import { slugifyTitle } from './record-text';
 import {
   isRecordStatus,
+  isStatusMove,
   optionalRecordKeys,
   recordPlaceOf,
   statusRecordKeys,
@@ -16,6 +17,7 @@ import {
   recordTopicLimit,
   requiredRecordKeys,
   slugPattern,
+  statusMovesFrom,
 } from './records-schema';
 
 export function isCalendarDate(text: string): boolean {
@@ -129,12 +131,19 @@ export function judgeRecordValue(
 
 export function judgeStatusFields(fields: ReadonlyMap<string, string>): readonly string[] {
   const of = (key: keyof typeof statusRecordKeys) => fields.get(key) ?? '';
-  const [created, changed, updated] = [of('created-at'), of('status-changed-at'), of('updated-at')];
-  if (![created, changed, updated].every(isInstant)) return [];
   const problems: string[] = [];
+  const [from, to] = [of('prev-status'), of('status')];
+  if (to !== '' && from === to) problems.push('prev-status is the status it has now');
+  else if (isRecordStatus(from) && isRecordStatus(to) && !isStatusMove(from, to)) {
+    const allowed = statusMovesFrom(from).join(' or ');
+    problems.push(
+      `moved from ${from} to ${to}, which no record may; from ${from} it moves to ${allowed}`,
+    );
+  }
+  const [created, changed, updated] = [of('created-at'), of('status-changed-at'), of('updated-at')];
+  if (![created, changed, updated].every(isInstant)) return problems;
   if (changed < created) problems.push('status-changed-at is before created-at');
   if (updated < changed) problems.push('updated-at is before status-changed-at');
-  if (of('prev-status') === of('status')) problems.push('prev-status is the status it has now');
   return problems;
 }
 

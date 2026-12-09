@@ -8,7 +8,7 @@ export const recordStatusParser = object({
     description: message`The record's path in the records repository; its status's directory may be left out.`,
   }),
   status: argument(choice(recordStatuses, { metavar: 'STATUS' }), {
-    description: message`The status the record is to have.`,
+    description: message`The status the record is to have: one the status it has may move to.`,
   }),
 });
 
