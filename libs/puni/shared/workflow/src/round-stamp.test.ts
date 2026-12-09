@@ -94,6 +94,7 @@ function open(outcomes: readonly PuniAdapterRoundOutcome[] = []) {
         )
         .addNode(
           ...createAgentTask<Shape, Update, typeof replySchema>('write', {
+            visits: 2,
             instructions: 'Write a text.',
             input: () => null,
             reply: {

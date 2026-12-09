@@ -18,8 +18,9 @@ import {
   triesOf,
 } from './agent-rounds';
 import type { PuniDescribedSubgraph, PuniTaskPerformer, PuniTaskWbsStep } from './contract';
-import { describeInside, type PuniWorkflowGraph } from './graph-description';
+
 import { PuniRoundTimedOut } from './failures';
+import { type PuniTaskVisits, visitsMade, visitsMetadata } from './task-visits';
 
 type RefusalCode =
   | { readonly code: 'unreadable' | 'schema' }
@@ -52,15 +53,24 @@ export const puniChannels = {
     reducer: (current, update) => ({ ...current, ...update }),
     default: () => ({}),
   }),
+  puniVisits: Annotation<Readonly<Record<string, number>>>({
+    reducer: (current, update) => ({ ...current, ...update }),
+    default: () => ({}),
+  }),
 };
 
 export interface PuniGraphChannelsState {
   readonly puniInputs: Readonly<Record<string, string>>;
   readonly puniTurns: Readonly<Record<string, PuniTaskTurn>>;
+  readonly puniVisits?: Readonly<Record<string, number>> | undefined;
 }
 
 export type PuniGraphTaskMetadata =
-  | { readonly kind: 'run'; readonly step?: PuniTaskWbsStep | undefined }
+  | {
+      readonly kind: 'run';
+      readonly step?: PuniTaskWbsStep | undefined;
+      readonly visits?: PuniTaskVisits | undefined;
+    }
   | {
       readonly kind: 'subgraph';
       readonly step?: PuniTaskWbsStep | undefined;
@@ -72,6 +82,8 @@ export type PuniGraphTaskMetadata =
       readonly step?: PuniTaskWbsStep | undefined;
       readonly pin?: PuniTaskPin | undefined;
       readonly profileHint?: string | undefined;
+      readonly visits?: PuniTaskVisits | undefined;
+      readonly thenItself?: true | undefined;
       readonly instructions: string;
       readonly replySchema: Readonly<Record<string, unknown>>;
     };
@@ -116,15 +128,27 @@ export function createTask<State extends PuniGraphChannelsState, Update>(
   id: string,
   spec: {
     readonly step?: PuniTaskWbsStep | undefined;
+    readonly visits?: PuniTaskVisits | undefined;
     readonly run: (state: State, env: PuniServiceCallEnv, signal: AbortSignal) => Promise<Update>;
   },
 ): PuniGraphTask<State, Update> {
+  const { visits } = spec;
+  const bound = visitsMetadata(visits);
   return [
     id,
-    (state, config) =>
-      spec.run(state, taskEnvOf(config, id), config.signal ?? new AbortController().signal),
+    async (state, config) => {
+      const made = visitsMade(state, id, visits);
+      const update = await spec.run(
+        state,
+        taskEnvOf(config, id),
+        config.signal ?? new AbortController().signal,
+      );
+      return visits === undefined ? update : { ...update, puniVisits: { [id]: made + 1 } };
+    },
     {
-      metadata: { puni: { kind: 'run', ...(spec.step === undefined ? {} : { step: spec.step }) } },
+      metadata: {
+        puni: { kind: 'run', ...(spec.step === undefined ? {} : { step: spec.step }), ...bound },
+      },
     },
   ];
 }
@@ -179,6 +203,7 @@ export function createAgentTask<
   id: string,
   spec: PuniAgentTaskPerforming & {
     readonly step?: PuniTaskWbsStep | undefined;
+    readonly visits?: PuniTaskVisits | undefined;
     readonly instructions: string;
     readonly input: (state: State) => unknown;
     readonly reply: {
@@ -202,6 +227,9 @@ export function createAgentTask<
   const pin: PuniTaskPin | undefined = performer === 'person' ? 'handOut' : spec.pin;
   const step = spec.step === undefined ? {} : { step: spec.step };
   const schema = replySchemaOf(id, spec.reply.schema);
+  const { visits } = spec;
+  const bound = visitsMetadata(visits);
+  const thenTargets = typeof spec.then === 'string' ? [spec.then] : spec.then.targets;
   const again = (turn: PuniTaskTurn) =>
     new Command({ goto: id, update: { puniTurns: { [id]: turn } } });
   const blocked = (impediment: PuniRoundImpediment): never => {
@@ -211,6 +239,7 @@ export function createAgentTask<
   return [
     id,
     async (state, config) => {
+      const finished = visitsMade(state, id, visits);
       const turn = state.puniTurns[id] ?? {};
       const input = turn.nextInput === undefined ? spec.input(state) : turn.nextInput.value;
       const context = roundContextOf(config);
@@ -345,7 +374,14 @@ export function createAgentTask<
       }
       const goto =
         typeof spec.then === 'string' ? spec.then : spec.then.route(verdict.update, state);
-      return new Command({ goto, update: { ...verdict.update, puniTurns: { [id]: {} } } });
+      return new Command({
+        goto,
+        update: {
+          ...verdict.update,
+          puniTurns: { [id]: {} },
+          ...(visits === undefined ? {} : { puniVisits: { [id]: finished + 1 } }),
+        },
+      });
     },
     {
       metadata: {
@@ -355,46 +391,13 @@ export function createAgentTask<
           ...step,
           ...(pin === undefined ? {} : { pin }),
           ...(spec.profileHint === undefined ? {} : { profileHint: spec.profileHint }),
+          ...bound,
+          ...(thenTargets.includes(id) ? { thenItself: true } : {}),
           instructions: spec.instructions,
           replySchema: schema,
         },
       },
-      ends: [id, ...(typeof spec.then === 'string' ? [spec.then] : spec.then.targets)],
-    },
-  ];
-}
-
-/** Runs the subgraph inside a node rather than adding it as one, so the parent's appending channels are never appended twice. `input` must be pure. */
-export function createSubgraphTask<
-  State extends PuniGraphChannelsState,
-  Update,
-  ChildInput,
-  ChildState,
->(
-  id: string,
-  spec: {
-    readonly step?: PuniTaskWbsStep | undefined;
-    readonly graph: Omit<PuniWorkflowGraph, 'compile'> & {
-      compile(): {
-        invoke(input: ChildInput, config: LangGraphRunnableConfig): Promise<ChildState>;
-      };
-    };
-    readonly input: (state: State) => ChildInput;
-    readonly output: (child: ChildState, state: State) => Update;
-  },
-): PuniGraphTask<State, Update> {
-  const compiled = spec.graph.compile();
-  return [
-    id,
-    async (state, config) => spec.output(await compiled.invoke(spec.input(state), config), state),
-    {
-      metadata: {
-        puni: {
-          kind: 'subgraph',
-          ...(spec.step === undefined ? {} : { step: spec.step }),
-          inside: describeInside(spec.graph),
-        },
-      },
+      ends: [id, ...thenTargets],
     },
   ];
 }

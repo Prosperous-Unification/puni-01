@@ -306,6 +306,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       )
       .addNode(
         ...createTask<Shape, Update>('file', {
+          // A refused filing asks for the record's values again; ten refusals end the run.
+          visits: 10,
           run: (state, env) => {
             const values = recordValuesOf(state);
             if (!isStress(state.puniInputs)) {

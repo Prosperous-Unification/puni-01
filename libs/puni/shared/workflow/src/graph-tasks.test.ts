@@ -10,8 +10,9 @@ import {
   puniChannels,
   type PuniReplyVerdict,
   createTask,
-  createSubgraphTask,
 } from './graph-tasks';
+import { createSubgraphTask } from './graph-subgraph-task';
+import { PuniTaskVisitsSpent } from './failures';
 
 const State = Annotation.Root({
   ...puniChannels,
@@ -90,13 +91,40 @@ describe('[p20] puni tasks on LangGraph', () => {
       },
     });
     await action(
-      { puniInputs: {}, puniTurns: {}, log: [], verdict: '' },
+      { puniInputs: {}, puniTurns: {}, puniVisits: {}, log: [], verdict: '' },
       {
         configurable: { [envKey]: testEnv('/w') },
         signal: stop.signal,
       },
     );
     expect(seen?.aborted).toBe(true);
+  });
+
+  test('a task finished as many times as its visits fails the run, naming its bound', async () => {
+    let runs = 0;
+    const graph = new StateGraph(State)
+      .addNode(
+        ...createTask<Shape, Update>('spin', {
+          visits: 3,
+          run: () => {
+            runs += 1;
+            return Promise.resolve({ log: ['spin'] });
+          },
+        }),
+      )
+      .addEdge(START, 'spin')
+      .addConditionalEdges('spin', () => 'spin', ['spin', END])
+      .compile({ checkpointer: new MemorySaver() });
+    const config = { configurable: { thread_id: 'run-1', [envKey]: testEnv('/w') } };
+    await rejects(graph.invoke({}, config), (caught) => {
+      expect(caught).toBeInstanceOf(PuniTaskVisitsSpent);
+      expect(String(caught)).toContain(
+        'the task spin was finished 3 times, the most its visits allow in one run',
+      );
+      return true;
+    });
+    expect(runs).toBe(3);
+    expect((await graph.getState(config)).values).toMatchObject({ puniVisits: { spin: 3 } });
   });
 
   test('a reply schema no JSON schema can hold is refused naming its task', () => {

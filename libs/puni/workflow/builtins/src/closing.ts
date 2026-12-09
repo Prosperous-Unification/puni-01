@@ -159,6 +159,8 @@ export function createClosingTasks<State extends PuniClosingState>(
       },
     }),
     publish: createTask<State, ClosingUpdate>('publish', {
+      // Each step allows `retries` moves; fifty in all end the run rather than retry forever.
+      visits: 50,
       run: async (state, env) => {
         await look(state, env, { branches: false });
         const candidate = requireKept(state.candidate, 'candidate');

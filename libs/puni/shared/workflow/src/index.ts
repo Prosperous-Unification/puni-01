@@ -92,6 +92,8 @@ export {
   blockTask,
   PuniRoundTimedOut,
   PuniTaskBlocked,
+  PuniTaskVisitsSpent,
+  PuniWorkflowGraphUnsound,
   PuniWbsSyncFailed,
   PuniWorkflowRefused,
   PuniWorkflowStateFailed,
@@ -121,9 +123,9 @@ export {
   type PuniReplyVerdict,
   type PuniReplyStamp,
   createTask,
-  createSubgraphTask,
   type PuniTaskTurn,
 } from './graph-tasks';
+export { createSubgraphTask } from './graph-subgraph-task';
 export {
   canonicalJson,
   type PuniCompiledWorkflowGraph,
@@ -139,6 +141,7 @@ export { Annotation, Command, END, Send, START, StateGraph } from './authoring';
 export * as workflowAuthoring from './authoring';
 export { sha256 } from './sha256';
 export { isStepCode } from './definition';
+export { isTaskVisits, type PuniTaskVisits } from './task-visits';
 export { readTelemetryFile, type PuniTelemetrySettings } from './round-telemetry';
 export {
   attemptSpanIds,

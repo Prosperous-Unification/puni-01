@@ -14,6 +14,32 @@ export function refuseWorkflow(reason: string): never {
   throw new PuniWorkflowRefused({ details: { reason } });
 }
 
+export const PuniWorkflowGraphUnsound = defineException({
+  tag: 'puni/shared-workflow/WorkflowGraphUnsound',
+  message: ({
+    flaw,
+    tasks,
+  }: {
+    readonly flaw: 'unreached' | 'endless' | 'unbounded';
+    readonly tasks: readonly string[];
+  }) => {
+    const named = tasks.join(', ');
+    if (flaw === 'unreached') {
+      return `no route from START reaches the tasks ${named}; route to them or remove them`;
+    }
+    if (flaw === 'endless') {
+      return `no route from the tasks ${named} reaches END, so a run that enters them never finishes`;
+    }
+    return `the tasks ${named} form a loop no task on it bounds; give one of them visits, the most times one run finishes it`;
+  },
+});
+
+export const PuniTaskVisitsSpent = defineException({
+  tag: 'puni/shared-workflow/TaskVisitsSpent',
+  message: ({ task, visits }: { readonly task: string; readonly visits: number }) =>
+    `the task ${task} was finished ${String(visits)} times, the most its visits allow in one run`,
+});
+
 /** Nothing of the sync is recorded. */
 export const PuniWbsSyncFailed = defineException({
   tag: 'puni/shared-workflow/WbsSyncFailed',

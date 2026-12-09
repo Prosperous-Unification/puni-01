@@ -26,6 +26,7 @@ const settingsOf = (values: typeof planSettings.defaults) => ({
 const begun: PuniPlanRunState = {
   puniInputs: { goal: 'Brew tea.' },
   puniTurns: {},
+  puniVisits: {},
   points: [],
   candidates: [],
   added: [],

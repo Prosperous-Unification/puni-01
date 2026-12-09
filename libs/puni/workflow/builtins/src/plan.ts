@@ -321,6 +321,8 @@ function contextTask(puni: PuniPlanSdk) {
 }
 
 const routeTask = createTask<PuniPlanRunState, PuniPlanRunUpdate>('route', {
+  // Every stage of the plan returns here; its review limits end the run long before this.
+  visits: 1000,
   run: () => Promise.resolve({}),
 });
 

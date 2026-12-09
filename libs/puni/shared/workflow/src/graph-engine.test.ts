@@ -15,13 +15,8 @@ import {
 } from '@puni-monorepo/shared-testing';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import {
-  createAgentTask,
-  puniChannels,
-  type PuniReplyVerdict,
-  createTask,
-  createSubgraphTask,
-} from './graph-tasks';
+import { createAgentTask, puniChannels, type PuniReplyVerdict, createTask } from './graph-tasks';
+import { createSubgraphTask } from './graph-subgraph-task';
 import { blockTask, PuniWorkflowRefused } from './failures';
 
 const directories: string[] = [];

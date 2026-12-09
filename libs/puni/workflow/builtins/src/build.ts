@@ -201,6 +201,8 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
       )
       .addNode(
         ...createTask<Shape, Update>('review', {
+          // The gate sends the build back to review only when the revision moved since the last one.
+          visits: 10,
           run: async (state, env) => {
             const { document } = await planOf(puni, state, env);
             const review = await puni.build.review(document, env);

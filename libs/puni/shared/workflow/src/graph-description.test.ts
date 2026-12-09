@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { throws } from 'node:assert/strict';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
 import type { PuniDescribedRoute } from './contract';
@@ -7,13 +8,8 @@ import {
   type PuniGraphWorkflow,
   readGraphWorkflow,
 } from './graph-description';
-import {
-  createAgentTask,
-  puniChannels,
-  type PuniReplyVerdict,
-  createTask,
-  createSubgraphTask,
-} from './graph-tasks';
+import { createAgentTask, puniChannels, type PuniReplyVerdict, createTask } from './graph-tasks';
+import { createSubgraphTask } from './graph-subgraph-task';
 import { matchSteps } from './step-manifest';
 
 const State = Annotation.Root({
@@ -388,5 +384,120 @@ describe('[p20] a workflow on LangGraph that puni cannot read is refused', () =>
     expect(read(1.5)).toEqual({
       problem: 'workflow change has a revision that is not a whole number',
     });
+  });
+});
+
+describe('[p10] a workflow graph a run could not finish, or could loop in forever, is refused', () => {
+  const refusal = (build: () => unknown) => {
+    const read = readGraphWorkflow({ name: 'odd', description: 'Odd.', inputs: {}, build });
+    return 'problem' in read ? read.problem : 'read';
+  };
+  const bounded = (id: string, visits: number) =>
+    createTask<Shape, Update>(id, { visits, run: () => Promise.resolve({}) });
+  const unbounded = (tasks: string) =>
+    `workflow odd: the tasks ${tasks} form a loop no task on it bounds; give one of them visits, the most times one run finishes it`;
+
+  test('a task no route from START reaches', () => {
+    expect(
+      refusal(() =>
+        new StateGraph(State)
+          .addNode(...run('a'))
+          .addNode(...run('b'))
+          .addNode(...run('c'))
+          .addEdge(START, 'a')
+          .addEdge('a', END)
+          .addEdge('c', 'b'),
+      ),
+    ).toBe(
+      'workflow odd: no route from START reaches the tasks b, c; route to them or remove them',
+    );
+  });
+
+  test('tasks no route from reaches END', () => {
+    expect(
+      refusal(() =>
+        new StateGraph(State)
+          .addNode(...bounded('a', 3))
+          .addNode(...run('b'))
+          .addEdge(START, 'a')
+          .addEdge('a', 'b')
+          .addEdge('b', 'a'),
+      ),
+    ).toBe(
+      'workflow odd: no route from the tasks a, b reaches END, so a run that enters them never finishes',
+    );
+  });
+
+  test('a loop no task on it bounds, and a run task that routes to itself', () => {
+    const loop = (first: (id: string) => ReturnType<typeof run>) => () =>
+      new StateGraph(State)
+        .addNode(...first('a'))
+        .addNode(...run('b'))
+        .addEdge(START, 'a')
+        .addEdge('a', 'b')
+        .addConditionalEdges('b', () => END, ['a', END]);
+    expect(refusal(loop(run))).toBe(unbounded('a, b'));
+    expect(refusal(loop((id) => bounded(id, 2)))).toBe('read');
+    expect(
+      refusal(() =>
+        new StateGraph(State)
+          .addNode(...run('a'))
+          .addEdge(START, 'a')
+          .addConditionalEdges('a', () => END, ['a', END]),
+      ),
+    ).toBe(unbounded('a'));
+  });
+
+  test("an agent task's rounds are no loop, but a then that names it is", () => {
+    const routed = (targets: string[]) => () =>
+      new StateGraph(State)
+        .addNode(
+          ...createAgentTask<Shape, Update>('qa', {
+            instructions: 'Test it.',
+            input: () => null,
+            reply: { schema: type('object'), judge: accept },
+            then: { route: () => END, targets },
+          }),
+        )
+        .addEdge(START, 'qa');
+    expect(refusal(routed([END]))).toBe('read');
+    expect(refusal(routed(['qa', END]))).toBe(unbounded('qa'));
+  });
+
+  test('a task with no route out ends the run, and a loop inside a subgraph is judged too', () => {
+    const inner = (first: (id: string) => ReturnType<typeof run>) => () =>
+      new StateGraph(State)
+        .addNode(
+          ...createSubgraphTask<Shape, Update, object, Shape>('sub', {
+            graph: new StateGraph(State)
+              .addNode(...first('a'))
+              .addNode(...run('b'))
+              .addEdge(START, 'a')
+              .addConditionalEdges('a', () => 'b', ['b', END])
+              .addConditionalEdges('b', () => END, ['a', END]),
+            input: () => ({}),
+            output: () => ({}),
+          }),
+        )
+        .addEdge(START, 'sub');
+    expect(refusal(inner((id) => bounded(id, 1)))).toBe('read');
+    expect(refusal(inner(run))).toBe(
+      `workflow odd: in the subgraph sub, ${unbounded('a, b').slice('workflow odd: '.length)}`,
+    );
+  });
+
+  test('visits are described, and must be a whole number from 1', () => {
+    const workflow: PuniGraphWorkflow<null> = {
+      name: 'loop',
+      description: 'Loop.',
+      inputs: {},
+      build: () =>
+        new StateGraph(State)
+          .addNode(...bounded('a', 2))
+          .addEdge(START, 'a')
+          .addConditionalEdges('a', () => END, ['a', END]),
+    };
+    expect(described(workflow).tasks).toMatchObject([{ id: 'a', visits: 2 }]);
+    throws(() => bounded('a', 0), /^Error: visits must be a whole number from 1, not 0$/u);
   });
 });

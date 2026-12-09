@@ -21,14 +21,14 @@ import type {
 import type { PuniCompiledWorkflowGraph } from './graph-description';
 import { isBlockage, recordTaskEvents } from './graph-attempts';
 import { isTicket } from './graph-run-record';
-import { envKey } from './graph-tasks';
+import { envKey, puniChannels } from './graph-tasks';
 import { refuseWorkflow } from './failures';
 import { impedimentReason } from './impediments';
 
 /** A performed task's rounds run in one LangGraph step, whose default limit of 25 would stop an honest task with many rounds. */
 const stepRoundLimit = 1000;
 
-const puniChannelNames = new Set(['puniInputs', 'puniTurns']);
+const puniChannelNames = new Set(Object.keys(puniChannels));
 
 export function attemptsAt(
   attempts: Readonly<Record<string, readonly PuniTaskAttempt[]>>,
