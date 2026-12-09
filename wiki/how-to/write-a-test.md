@@ -30,5 +30,7 @@ refuses a test under no level or under two.
   [`writeProject`](../../libs/puni/shared/testing/src/repository-files.ts#writeProject) in a
   directory from
   [`removeScratchDirectoriesAfterEach`](../../libs/puni/shared/testing/src/scratch-directories.ts#removeScratchDirectoriesAfterEach).
+- **A property test**, with `fast-check`, when a rule must hold over every input and examples
+  would miss a case, as `libs/puni/shared/plan/src/leaf-schedule.test.ts`.
 - **A port contract**: the `*-contract.test.ts` suites of `libs/puni/shared/testing/src` run every
   implementation of a port that has one.
