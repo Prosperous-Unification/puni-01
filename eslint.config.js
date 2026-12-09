@@ -618,9 +618,16 @@ function readBuiltinErrorType(types, node) {
   const made = types
     .getTypeAtLocation(node)
     .getConstructSignatures()
-    .map((signature) => signature.getReturnType().getSymbol()?.getName())
-    .find((name) => name !== undefined && builtinErrors.has(name));
-  return made;
+    .map((signature) => signature.getReturnType().getSymbol())
+    .find(
+      (symbol) =>
+        symbol !== undefined &&
+        builtinErrors.has(symbol.getName()) &&
+        symbol.declarations?.some(
+          (declaration) => declaration.getSourceFile().isDeclarationFile,
+        ) === true,
+    );
+  return made?.getName();
 }
 
 const namedFailureRemedy =
@@ -634,12 +641,10 @@ function isTextAbort(types, node) {
   }
   const [reason] = node.arguments;
   if (reason === undefined) return false;
-  if (types === undefined) {
-    return (
-      reason.type === 'TemplateLiteral' ||
-      (reason.type === 'Literal' && typeof reason.value === 'string')
-    );
-  }
+  const text =
+    reason.type === 'TemplateLiteral' ||
+    (reason.type === 'Literal' && typeof reason.value === 'string');
+  if (types === undefined || text) return text;
   const owner = types.getTypeAtLocation(callee.object).getSymbol()?.getName();
   return (
     owner === 'AbortController' &&
