@@ -159,6 +159,7 @@ function approvalOf(state: Shape, env: PuniServiceCallEnv, node: string): PuniCo
   if (
     previewed?.machine === undefined ||
     previewed.varsSha256 === undefined ||
+    previewed.isTestMachine === undefined ||
     approved === undefined ||
     commit === undefined ||
     runId === undefined
@@ -167,7 +168,8 @@ function approvalOf(state: Shape, env: PuniServiceCallEnv, node: string): PuniCo
   }
   return {
     ...{ runId, node, digest: approved, commit, varsSha256: previewed.varsSha256 },
-    ...{ machine: previewed.machine, given: state.approvedInAdvance === true },
+    ...{ machine: previewed.machine, isTestMachine: previewed.isTestMachine },
+    given: state.approvedInAdvance === true,
   };
 }
 

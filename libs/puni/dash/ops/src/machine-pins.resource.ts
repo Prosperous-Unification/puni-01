@@ -49,16 +49,40 @@ export function createMachinePins({
     return { entries: [...new Set(entries)].toSorted() };
   };
 
+  // One machine is one key: a certificate authority vouches for many, and a second key may be
+  // another machine's. A revoked key is never pinned, and its revocation goes with the pin.
   const pinOf = (
+    where: string,
     target: PuniSshTarget,
     jump: string | undefined,
-    knownHosts: readonly string[],
-  ): PuniAppliedMachine => ({
-    ...target,
-    ...(jump === undefined ? {} : { jump }),
-    knownHosts,
-    hostKey: sha256(knownHosts.join('\n')),
-  });
+    entries: readonly string[],
+  ): PuniPinnedMachine | undefined => {
+    const revoked = entries.filter((entry) => entry.startsWith('@revoked '));
+    const keys = entries.filter(
+      (entry) => !entry.startsWith('@') && !revoked.includes(`@revoked ${entry}`),
+    );
+    if (keys.length > 1) {
+      const named = keys.map((key) => `${key.slice(0, 40)}…`).join(', ');
+      return {
+        refused: `${where} hold ${String(keys.length)} host keys (${named}); converge pins one machine by one key, so keep only the node's own`,
+      };
+    }
+    const [key] = keys;
+    if (key === undefined) {
+      if (entries.length === 0) return undefined;
+      return {
+        refused: `${where} hold no host key of the node's own that is not revoked, only a certificate authority or revoked keys; add the node's own key`,
+      };
+    }
+    return {
+      machine: {
+        ...target,
+        ...(jump === undefined ? {} : { jump }),
+        knownHosts: [key, ...revoked],
+        hostKey: sha256(key),
+      },
+    };
+  };
 
   const machineOf = (
     node: PuniConvergeNode,
@@ -72,24 +96,23 @@ export function createMachinePins({
         target.port === 22 ? target.address : `[${target.address}]:${String(target.port)}`;
       const known = entriesOf(host, [join(testVms.directory(), 'known_hosts')]);
       if ('refused' in known) return known;
-      if (known.entries.length === 0) {
-        return {
+      return (
+        pinOf(`the test VMs' known hosts, for ${host},`, target, undefined, known.entries) ?? {
           refused: `the test VMs' known hosts hold no host key for ${host}; puni dash ops vm up learns it`,
-        };
-      }
-      return { machine: pinOf(target, undefined, known.entries) };
+        }
+      );
     }
     const read = readKnownHost(node.ssh, sshSettings(node.ssh, inventory));
     if ('refused' in read) return read;
     const known = entriesOf(read.host, read.files);
     if ('refused' in known) return known;
-    if (known.entries.length === 0) {
-      const { address, port } = read.target;
-      return {
+    const where = `your known hosts (${read.files.join(', ')}), for ${read.host},`;
+    const { address, port } = read.target;
+    return (
+      pinOf(where, read.target, read.jump, known.entries) ?? {
         refused: `your known hosts (${read.files.join(', ')}) hold no host key for ${read.host}, where the SSH alias ${node.ssh} leads; read it with ssh-keyscan -p ${String(port)} ${address}, check it out of band, and add it`,
-      };
-    }
-    return { machine: pinOf(read.target, read.jump, known.entries) };
+      }
+    );
   };
 
   return { machineOf };

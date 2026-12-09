@@ -207,8 +207,13 @@ const appliesOf = (plays: readonly string[]) =>
   plays.filter((play) => play.startsWith('apply') || play.startsWith('verify'));
 
 /** The approval a run `runId` gives its apply and verify plays of `node`, approved as `given`. */
-const approvalOf = (runId: string, node: string, given = false): PuniConvergeApproval => ({
-  ...{ runId, node, digest: 'd1', commit: 'c1', varsSha256: 'v1', machine, given },
+const approvalOf = (
+  runId: string,
+  node: PuniConvergeNode,
+  given = false,
+): PuniConvergeApproval => ({
+  ...{ runId, node: node.name, digest: 'd1', commit: 'c1', varsSha256: 'v1', machine, given },
+  isTestMachine: node.isTestMachine,
 });
 
 describe('[p20] converge', () => {
@@ -246,7 +251,7 @@ describe('[p20] converge', () => {
       `apply c1 ${traceparentOf('apply')}`,
       `verify c1 ${traceparentOf('verify')}`,
     ]);
-    const approval = approvalOf(paused.runId, 't1bast1');
+    const approval = approvalOf(paused.runId, testNode);
     expect(host.approvals).toEqual([approval, approval]);
     const attemptOf = (step: string) =>
       run.engineSpans().find(({ name }) => name === `${step} #1`)?.spanId;
@@ -340,7 +345,7 @@ describe('[p20] converge', () => {
       const run = openEngine(host.node.name);
       const paused = await run.start(puni);
       expect(await run.approve(puni, 'd1')).toMatchObject({ status: 'done' });
-      const approval = approvalOf(paused.runId, host.node.name);
+      const approval = approvalOf(paused.runId, host.node);
       expect(host.approvals).toEqual([approval, approval]);
     },
   );
@@ -397,7 +402,7 @@ describe('[p20] converge', () => {
       status: 'done',
       outputs: { approvedInAdvance: true },
     });
-    const approval = approvalOf(paused.runId, 't1bast1', true);
+    const approval = approvalOf(paused.runId, testNode, true);
     expect(host.approvals).toEqual([approval, approval]);
   });
 

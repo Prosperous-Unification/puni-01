@@ -18,8 +18,8 @@ callerIsAPerson();
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 /**
- * A fake `docker`: it has every image and runs no container. `docker image` first runs and then
- * removes `$FAKE/on-image`, if there is one. In place of `ansible-playbook` it prints the report
+ * A fake `docker`: it has every image and runs no container. `docker image` and `docker ps` each
+ * first run and then remove `$FAKE/on-image` or `$FAKE/on-ps`, if there is one. In place of `ansible-playbook` it prints the report
  * in `$FAKE/preview.json` for a play in check mode (`$FAKE/after.json` once something was
  * applied) and `$FAKE/apply-<n>.json` for the n-th live play. For each play it appends its mode,
  * inventory and connection settings to `$FAKE/runs.log`, and keeps the n-th play's SSH
@@ -28,8 +28,8 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
 const fakeDocker = `#!/bin/sh
 echo "$*" >> "$FAKE/docker.log"
 case "$1" in
-  image) if [ -f "$FAKE/on-image" ]; then sh "$FAKE/on-image"; rm -f "$FAKE/on-image"; fi; exit 0 ;;
-  build|ps|stop) exit 0 ;;
+  image|ps) if [ -f "$FAKE/on-$1" ]; then sh "$FAKE/on-$1"; rm -f "$FAKE/on-$1"; fi; exit 0 ;;
+  build|stop) exit 0 ;;
 esac
 files=""; prev=""
 for arg in "$@"; do
@@ -602,30 +602,53 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     }
   });
 
-  test('a release withdrawn while the apply prepares its image stops it before anything is applied', async () => {
-    plays('m2bast1', [true, false]);
-    const state = join(fake, 'withdrawn.sqlite');
-    const started = await converge('m2bast1', '--apply', '--state', state);
-    const nodes = join(recordsOf(), 'dash', 'ops', 'nodes.json');
-    const withdrawn = readFileSync(nodes, 'utf8').replace(
+  /** The records' nodes.json with m2bast1's release withdrawn. */
+  const withdrawnNodes = () =>
+    readFileSync(join(recordsOf(), 'dash', 'ops', 'nodes.json'), 'utf8').replace(
       '"name":"m2bast1","ssh":"m2bast1","roles":[],"type":"bast","released":true',
       '"name":"m2bast1","ssh":"m2bast1","roles":[],"type":"bast"',
     );
-    writeFileSync(join(fake, 'withdrawn.json'), withdrawn);
-    writeFileSync(
-      join(fake, 'on-image'),
-      [
-        `cp "${join(fake, 'withdrawn.json')}" "${nodes}"`,
-        `git -C "${recordsOf()}" -c user.name=t -c user.email=t@t commit -qam withdraw`,
-        `git -C "${recordsOf()}" push -q origin HEAD`,
-        '',
-      ].join('\n'),
-    );
+
+  test.each([
+    ['prepares its image', 'image'],
+    ['checks no other converge of the node runs', 'ps'],
+  ])(
+    'a release withdrawn while the apply %s stops it before anything is applied',
+    async (_, hook) => {
+      plays('m2bast1', [true, false]);
+      const state = join(fake, 'withdrawn.sqlite');
+      const started = await converge('m2bast1', '--apply', '--state', state);
+      const nodes = join(recordsOf(), 'dash', 'ops', 'nodes.json');
+      writeFileSync(join(fake, 'withdrawn.json'), withdrawnNodes());
+      writeFileSync(
+        join(fake, `on-${hook}`),
+        [
+          `cp "${join(fake, 'withdrawn.json')}" "${nodes}"`,
+          `git -C "${recordsOf()}" -c user.name=t -c user.email=t@t commit -qam withdraw`,
+          `git -C "${recordsOf()}" push -q origin HEAD`,
+          '',
+        ].join('\n'),
+      );
+      const refused = await approve(state, started.stdout);
+      expect(existsSync(join(fake, `on-${hook}`))).toBe(false);
+      expect(refused.stdout).toContain('"task":"apply"');
+      expect(refused.stdout).toContain('m2bast1 is a real node whose live apply is not released');
+      expect(runs().map(({ mode }) => mode)).toEqual(['check']);
+    },
+  );
+
+  test('a release withdrawn upstream, which the records clone has not pulled, is refused at apply', async () => {
+    plays('m2bast1', [true, false]);
+    const state = join(fake, 'behind.sqlite');
+    const started = await converge('m2bast1', '--apply', '--state', state);
+    const other = join(fake, 'other-records');
+    runGit(fake, ['clone', '-q', join(dirname(root), 'records-origin.git'), other]);
+    writeFileSync(join(other, 'dash', 'ops', 'nodes.json'), withdrawnNodes());
+    runGit(other, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'withdraw']);
+    runGit(other, ['push', '-q', 'origin', 'HEAD']);
     const refused = await approve(state, started.stdout);
-    expect(existsSync(join(fake, 'on-image'))).toBe(false);
-    expect(refused.stdout).toContain('"task":"apply"');
-    expect(refused.stdout).toContain('m2bast1 is a real node whose live apply is not released');
-    expect(runs().map(({ mode }) => mode)).toEqual(['check']);
+    expect(refused.stdout).toContain('is behind its upstream branch, which may withdraw a release');
+    expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
 
   test('a release not yet pushed to the records origin is refused at apply', async () => {

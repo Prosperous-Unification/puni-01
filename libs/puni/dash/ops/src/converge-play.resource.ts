@@ -55,6 +55,8 @@ export interface PuniConvergePlayTools {
     argv: readonly string[],
     cwd: string,
     signal: AbortSignal | undefined,
+    // Runs once nothing else stands between it and docker run.
+    lastCheck: () => void,
   ) => Promise<PuniProcessOutcome>;
   readonly writeLog: (node: string, what: string, done: PuniProcessOutcome) => string;
 }
@@ -62,8 +64,9 @@ export interface PuniConvergePlayTools {
 /**
  * A play of one node. Apply and verify run only as those tasks of the converge run whose
  * approval they carry, with the approved vars, against the approved machine and host keys; the
- * release is decided again just before each container starts, and an apply first previews and
- * stops unless the digest is the approved one.
+ * release, and whether the node is the kind of machine the preview reached, are decided again just
+ * before each container starts, and an apply first previews and stops unless the digest is the
+ * approved one.
  */
 export function createConvergePlay(
   tools: PuniConvergePlayTools,
@@ -109,6 +112,16 @@ export function createConvergePlay(
       if (refusal !== undefined) refuse(refusal);
       if (read.name !== approval.node)
         refuse(`the approval is for ${approval.node}, not ${read.name}`);
+      if (approval.given && !read.isTestMachine) {
+        refuse(
+          `${read.name} is a real node, so a person approves its preview by its digest; an approval given in advance (--yes) is refused`,
+        );
+      }
+      if (read.isTestMachine !== approval.isTestMachine) {
+        refuse(
+          `${read.name} was ${approval.isTestMachine ? 'a test machine' : 'a real node'} when previewed and is not now; start a new run`,
+        );
+      }
       if (target.inventory === 'records') tools.releaseCommitted(target);
       return read;
     };
@@ -184,7 +197,6 @@ export function createConvergePlay(
       }
       const { telemetry } = request;
       const play = async (how: 'check' | 'live', what: string) => {
-        if (approval !== undefined) decide();
         const argv = controllerArguments({
           ...{ image, node: read.name, ansible, files, mounts },
           env: {
@@ -202,7 +214,9 @@ export function createConvergePlay(
             ...['--extra-vars', '@/puni/connection.json'],
           ],
         });
-        const done = await tools.runContainer(read.name, argv, directory, request.signal);
+        const done = await tools.runContainer(read.name, argv, directory, request.signal, () => {
+          if (approval !== undefined) decide();
+        });
         const log = tools.writeLog(read.name, what, done);
         if (done.kind === 'unstarted') return refuse(`docker could not start; see ${log}`);
         const report = readPlayReport(read.name, done, {
@@ -221,7 +235,7 @@ export function createConvergePlay(
         };
       };
       if (mode !== 'apply' || approval === undefined) {
-        return play(mode === 'preview' || !read.isTestMachine ? 'check' : 'live', mode);
+        return play(mode === 'preview' || !approval?.isTestMachine ? 'check' : 'live', mode);
       }
       const before = await play('check', 'apply-preview');
       if (before.failed !== undefined) {

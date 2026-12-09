@@ -7,6 +7,8 @@ export function controllerContainerOf(node: string): string {
 
 export const agentSocketInContainer = '/run/puni/ssh-agent.sock';
 
+// SSH checks the pinned key under this alias, so a host certificate, which names the node's own
+// host, would not verify: converge pins plain keys only, and none of its nodes uses a certificate.
 const pinnedKeyAlias = 'puni-pinned';
 
 /** The only host keys a play trusts: those pinned when its run first reached the machine. */

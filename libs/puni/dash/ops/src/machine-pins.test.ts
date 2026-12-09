@@ -48,6 +48,39 @@ describe('[p10] machine pins', () => {
     });
   });
 
+  test.each([
+    [
+      'two keys, which may be two machines',
+      'h ssh-ed25519 AAAAnode\nh ssh-ed25519 AAAAother\n',
+      "your known hosts (/h/known_hosts, /h/gone), for [192.0.2.4]:2222, hold 2 host keys (ssh-ed25519 AAAAnode…, ssh-ed25519 AAAAother…); converge pins one machine by one key, so keep only the node's own",
+    ],
+    [
+      'only a certificate authority',
+      '@cert-authority h ssh-ed25519 AAAAca\n',
+      "your known hosts (/h/known_hosts, /h/gone), for [192.0.2.4]:2222, hold no host key of the node's own that is not revoked, only a certificate authority or revoked keys; add the node's own key",
+    ],
+    [
+      'only a revoked key',
+      'h ssh-ed25519 AAAAnode\n@revoked h ssh-ed25519 AAAAnode\n',
+      "your known hosts (/h/known_hosts, /h/gone), for [192.0.2.4]:2222, hold no host key of the node's own that is not revoked, only a certificate authority or revoked keys; add the node's own key",
+    ],
+  ])('refuses known hosts holding %s', (_, found, refused) => {
+    expect(pinWith(exited(0, found)).pinned).toEqual({ refused });
+  });
+
+  test("pins the one key that is not revoked, carrying the revocations, and leaves a CA's key out", () => {
+    const found = [
+      'h ssh-ed25519 AAAAnode',
+      'h ssh-rsa AAAAold',
+      '@revoked h ssh-rsa AAAAold',
+      '@cert-authority h ssh-ed25519 AAAAca',
+      '',
+    ].join('\n');
+    expect(pinWith(exited(0, found)).pinned).toMatchObject({
+      machine: { knownHosts: ['ssh-ed25519 AAAAnode', '@revoked ssh-rsa AAAAold'] },
+    });
+  });
+
   test('no match names how to read the key, with its port', () => {
     expect(pinWith(exited(1)).pinned).toEqual({
       refused:

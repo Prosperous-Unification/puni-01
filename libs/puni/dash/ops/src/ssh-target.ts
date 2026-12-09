@@ -90,8 +90,8 @@ export function readKnownHost(
 }
 
 /**
- * The entries of `ssh-keygen -F` output SSH would accept: each "[@cert-authority ]type key",
- * without the host pattern; a revoked key is left out, and a line it cannot read is an error.
+ * The entries of `ssh-keygen -F` output: each "[@cert-authority |@revoked ]type key", without
+ * the host pattern; a line it cannot read is an error.
  */
 export function readKnownHostLines(
   stdout: string,
@@ -101,10 +101,9 @@ export function readKnownHostLines(
     const fields = line.trim().split(/\s+/u);
     if (fields[0] === undefined || fields[0] === '' || fields[0].startsWith('#')) continue;
     const marker = fields[0].startsWith('@') ? fields.shift() : undefined;
-    if (marker === '@revoked') continue;
     const [, type, key] = fields;
     if (
-      (marker !== undefined && marker !== '@cert-authority') ||
+      (marker !== undefined && marker !== '@cert-authority' && marker !== '@revoked') ||
       type === undefined ||
       key === undefined
     ) {

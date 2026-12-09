@@ -27,7 +27,7 @@ export interface PuniSshTarget {
 export interface PuniAppliedMachine extends PuniSshTarget {
   // The jump host ssh -G named, if any: SSH still checks the node's own key, pinned below.
   readonly jump?: string | undefined;
-  // Each "[@cert-authority ]type key" SSH may accept; the only ones a run's plays trust.
+  // The one "type key" pinned, then each "@revoked type key" known for the host: all a run's plays trust.
   readonly knownHosts: readonly string[];
   readonly hostKey: string;
 }
@@ -40,6 +40,8 @@ export interface PuniConvergeApproval {
   readonly commit: string;
   readonly varsSha256: string;
   readonly machine: PuniAppliedMachine;
+  // Whether the preview reached a test machine; apply and verify refuse a node that is not so now.
+  readonly isTestMachine: boolean;
   readonly given: boolean;
 }
 

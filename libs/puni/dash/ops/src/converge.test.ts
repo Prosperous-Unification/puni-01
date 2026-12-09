@@ -306,7 +306,7 @@ describe('[p20] where an alias connects', () => {
     expect(readKnownHost('m1plat1', sshG)).toEqual({ refused });
   });
 
-  test('a known host is its key, a CA keeps its marker, and a revoked key is left out', () => {
+  test('a known host is its key, and a CA or a revoked key keeps its marker', () => {
     const found = [
       '# Host 192.0.2.4 found: line 3',
       '|1|aGFzaA==|c2FsdA== ssh-ed25519 AAAAnode',
@@ -315,7 +315,11 @@ describe('[p20] where an alias connects', () => {
       '',
     ].join('\n');
     expect(readKnownHostLines(found)).toEqual({
-      entries: ['ssh-ed25519 AAAAnode', '@cert-authority ssh-ed25519 AAAAca'],
+      entries: [
+        'ssh-ed25519 AAAAnode',
+        '@cert-authority ssh-ed25519 AAAAca',
+        '@revoked ssh-rsa AAAAold',
+      ],
     });
     expect(readKnownHostLines('@weird host ssh-ed25519 AAAA\n')).toEqual({
       refused: 'a known hosts line cannot be read: @weird host ssh-ed25519 AAAA',
@@ -399,6 +403,21 @@ describe('[p20] what a playbook may not hold', () => {
     );
   });
 
+  test.each([
+    ['- &t {name: x}\n- *t\n', 2],
+    ['- vars: &v\n    a: 1\n  tasks:\n    - name: x\n      *k : false\n', 5],
+  ])('refuses a YAML alias, which may hide a key or value: %j', (text, line) => {
+    expect(scanPlaybooks([{ path: 'a.yml', text }])).toBe(
+      `a.yml:${String(line)}: a YAML alias may hide a key or value the scan cannot see; write it out`,
+    );
+  });
+
+  test('refuses a key that is not plain text', () => {
+    expect(scanPlaybooks([{ path: 'a.yml', text: '- ? [check_mode]\n  : false\n' }])).toBe(
+      'a.yml:1: a key that is not plain text cannot be scanned',
+    );
+  });
+
   test('refuses a playbook that is not YAML', () => {
     expect(scanPlaybooks([{ path: 'a.yml', text: 'a: [1\n' }])).toMatch(
       /^a\.yml: is not valid YAML: /u,
@@ -469,7 +488,12 @@ describe('[p10] the apply service', () => {
    */
   const controllerOf = (
     node: PuniOpsNode,
-    git: { readonly status?: string; readonly ahead?: string | undefined } = {},
+    git: {
+      readonly status?: string;
+      readonly ahead?: string | undefined;
+      readonly behind?: string;
+      readonly fetch?: string;
+    } = {},
   ) => {
     const host = createMemoryHost({});
     const fileSystem = host.services.fileSystem();
@@ -480,7 +504,15 @@ describe('[p10] the apply service', () => {
     const run = (argv: readonly string[]) => {
       ran.push(argv.join(' '));
       if (argv[0] === 'ssh' && argv[1] === '-G') return exited(sshG);
+      if (argv[3] === 'fetch') {
+        return git.fetch === undefined
+          ? exited('')
+          : ({ kind: 'exited', exitCode: 1, stdout: '', stderr: git.fetch } as const);
+      }
       if (argv[3] === 'status') return exited(git.status ?? '');
+      if (argv[3] === 'rev-list' && argv[5] === 'HEAD..@{upstream}') {
+        return exited(git.behind ?? '0');
+      }
       if (argv[3] === 'rev-list') {
         return 'ahead' in git && git.ahead === undefined
           ? exited('', 128)
@@ -510,7 +542,7 @@ describe('[p10] the apply service', () => {
     });
     const approval: PuniConvergeApproval = {
       ...{ runId: 'r1', node: node.name, digest: 'd1', commit: 'c1', varsSha256: '' },
-      ...{ machine, given: false },
+      ...{ machine, isTestMachine: false, given: false },
     };
     const play = async (
       change: {
@@ -621,11 +653,32 @@ describe('[p10] the apply service', () => {
       { approval: { varsSha256: 'v9' } },
       'the vars file (none) is not what the approved preview used',
     ],
+    [
+      'a test machine, where the node is real now',
+      { approval: { isTestMachine: true } },
+      'm1bast1 was a test machine when previewed and is not now; start a new run',
+    ],
+    [
+      'a real node, given in advance',
+      { approval: { given: true } },
+      'm1bast1 is a real node, so a person approves its preview by its digest; an approval given in advance (--yes) is refused',
+    ],
   ])('refuses an approval of %s', async (_, change, said) => {
     expect(await controllerOf(released).play(change)).toContain(said);
   });
 
-  test.each<[string, { readonly status?: string; readonly ahead?: string | undefined }, string]>([
+  test.each<
+    [
+      string,
+      {
+        readonly status?: string;
+        readonly ahead?: string | undefined;
+        readonly behind?: string;
+        readonly fetch?: string;
+      },
+      string,
+    ]
+  >([
     [
       'not committed',
       { status: ' M dash/ops/nodes.json' },
@@ -637,6 +690,16 @@ describe('[p10] the apply service', () => {
       'dash/ops/nodes.json in /w/demo-records has commits that are not pushed',
     ],
     ['on no upstream branch', { ahead: undefined }, '/w/demo-records has no upstream branch'],
+    [
+      'whose clone is behind its upstream',
+      { behind: '1' },
+      'dash/ops/nodes.json in /w/demo-records is behind its upstream branch, which may withdraw a release; pull first',
+    ],
+    [
+      'whose upstream cannot be fetched',
+      { fetch: 'no route' },
+      'git fetch in /w/demo-records failed, so whether a release was withdrawn upstream is unknown: no route',
+    ],
   ])('refuses a release %s', async (_, git, said) => {
     expect(await controllerOf(released, git).play()).toContain(said);
   });
@@ -646,8 +709,10 @@ describe('[p10] the apply service', () => {
     expect(await play()).toContain(reachedTree);
     expect(ran).toEqual([
       'ssh -G alias',
+      'git -C /w/demo-records fetch --quiet',
       'git -C /w/demo-records status --porcelain -- dash/ops/nodes.json',
       'git -C /w/demo-records rev-list --count @{upstream}..HEAD -- dash/ops/nodes.json',
+      'git -C /w/demo-records rev-list --count HEAD..@{upstream} -- dash/ops/nodes.json',
     ]);
   });
 

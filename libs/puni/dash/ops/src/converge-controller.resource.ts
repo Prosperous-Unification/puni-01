@@ -134,12 +134,14 @@ export function createConvergeController({
     argv: readonly string[],
     cwd: string,
     signal: AbortSignal | undefined,
+    lastCheck: () => void = () => undefined,
   ) => {
     const name = controllerContainerOf(node);
     const running = run(['docker', 'ps', '--quiet', '--filter', `name=^${name}$`]);
     if (running.trim() !== '') {
       refuse(`the container ${name} is already running a converge of ${node}; wait for it to end`);
     }
+    lastCheck();
     const stop = () => {
       processRunner.run(['docker', 'stop', name], { cwd: '/' });
     };
@@ -153,13 +155,19 @@ export function createConvergeController({
 
   const { machineOf } = createMachinePins({ processRunner, fileSystem, testVms, sshSettings });
 
-  // A release is read only from what the records' branch holds, committed and pushed.
+  // A release is read only from what the records' branch holds, committed, pushed and not behind.
   const releaseCommitted = (target: PuniConvergeTarget) => {
     const { root } = checkoutRegistry.resolve(
       checkoutRegistry.locate(target.cwd),
       'system-records',
     );
     const where = `${nodeInventoryPath} in ${root}`;
+    const fetched = processRunner.run(['git', '-C', root, 'fetch', '--quiet'], { cwd: '/' });
+    if (fetched.kind !== 'exited' || fetched.exitCode !== 0) {
+      refuse(
+        `git fetch in ${root} failed, so whether a release was withdrawn upstream is unknown: ${fetched.kind === 'exited' ? fetched.stderr.trim() : fetched.reason}`,
+      );
+    }
     if (run(['git', '-C', root, 'status', '--porcelain', '--', nodeInventoryPath]).trim() !== '') {
       refuse(
         `${where} has changes that are not committed; a release counts once committed and pushed`,
@@ -178,6 +186,13 @@ export function createConvergeController({
       refuse(
         `${where} has commits that are not pushed; a release counts once committed and pushed`,
       );
+    }
+    const behind = run([
+      ...['git', '-C', root, 'rev-list', '--count', 'HEAD..@{upstream}'],
+      ...['--', nodeInventoryPath],
+    ]);
+    if (behind.trim() !== '0') {
+      refuse(`${where} is behind its upstream branch, which may withdraw a release; pull first`);
     }
   };
 

@@ -1,4 +1,4 @@
-import { isScalar, LineCounter, parseAllDocuments, visit } from 'yaml';
+import { isAlias, isNode, isScalar, LineCounter, parseAllDocuments, visit } from 'yaml';
 
 /** Each runs something even in a preview, or off the node's checked SSH connection. */
 const forbidden: readonly (readonly [RegExp, string])[] = [
@@ -28,8 +28,19 @@ function scanYaml(path: string, text: string): string | undefined {
     if (error !== undefined)
       return `${path}: is not valid YAML: ${error.message.split('\n')[0] ?? ''}`;
     visit(document, {
+      Alias(_, alias) {
+        const at = `${path}:${String(lines.linePos(alias.range?.[0] ?? 0).line)}`;
+        found = `${at}: a YAML alias may hide a key or value the scan cannot see; write it out`;
+        return visit.BREAK;
+      },
       Pair(_, pair) {
-        if (!isScalar(pair.key) || typeof pair.key.value !== 'string') return undefined;
+        if (isAlias(pair.key)) return undefined;
+        if (!isScalar(pair.key)) {
+          const at = `${path}:${String(lines.linePos(isNode(pair.key) ? (pair.key.range?.[0] ?? 0) : 0).line)}`;
+          found = `${at}: a key that is not plain text cannot be scanned`;
+          return visit.BREAK;
+        }
+        if (typeof pair.key.value !== 'string') return undefined;
         const key = pair.key.value;
         const at = `${path}:${String(lines.linePos(pair.key.range?.[0] ?? 0).line)}`;
         if (key === 'check_mode' && !(isScalar(pair.value) && pair.value.value === true)) {
