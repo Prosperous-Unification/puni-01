@@ -4,6 +4,16 @@
     that: (puni_node_type | default('')) in ['bast', 'plat', 'agent', 'agentproxy']
     fail_msg: '{{ inventory_hostname }} has no node type; the inventory puni writes sets puni_node_type'
 
+- name: Refuse a port opened to some senders that names none, or no protocol
+  ansible.builtin.assert:
+    that:
+      - item.protocol in ['tcp', 'udp']
+      - item.port | int > 0
+      - item['from'] | default([]) | select | list | length > 0
+    fail_msg: 'base_open_ports_from needs a protocol (tcp or udp), a port and the addresses it admits: {{ item }}'
+    quiet: true
+  loop: '{{ base_open_ports_from }}'
+
 # Without become, so the facts are the login's own: sudo drops SSH_CONNECTION.
 - name: Read the SSH session this run arrived on
   ansible.builtin.setup:

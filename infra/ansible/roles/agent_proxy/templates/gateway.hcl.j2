@@ -1,0 +1,34 @@
+# Clawpatrol's live policy on {{ inventory_hostname }}, written only by puni-agent-proxy, which
+# renders it from the sources in {{ agent_proxy_share }}. Do not edit.
+schema_version = 1
+
+gateway {
+  # The dashboard listens on loopback only; the owner reaches it through the bastion (decision 19).
+  dashboard_listen        = "127.0.0.1:{{ agent_proxy_dashboard_port }}"
+  public_url              = "https://{{ agent_proxy_public_address }}"
+  state_dir               = "/var/lib/clawpatrol"
+  # Decision 21: no usage ping, and the dashboard never writes the policy.
+  telemetry               = false
+  dashboard_config_writes = false
+  # Decision 14: the database keeps captured actions one day; zero would mean for ever.
+  actions_keep            = "24h"
+  session_keep            = "24h"
+  # Decision 16: the only outside resolver is the local one.
+  resolver                = "127.0.0.53:53"
+
+  wireguard {
+    subnet_cidr = "{{ agent_proxy_wireguard_subnet }}"
+    listen_port = {{ agent_proxy_wireguard_port }}
+  }
+}
+
+defaults {
+  # Decision 21: a peer with no device row is served under a profile that declares nothing.
+  unknown_peer       = "no_profile"
+  # Decision 10: unlisted web sites are inspected, and pass by an explicit rule.
+  unknown_host       = "inspect"
+  relay_destinations = "public"
+  human_timeout      = {{ agent_proxy_ask_timeout }}
+  human_on_timeout   = "deny"
+}
+

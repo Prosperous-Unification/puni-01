@@ -1,0 +1,65 @@
+---
+# What the proxy server adds around Clawpatrol (proxy plan decisions 7 to 11, 16 and 23): the
+# firewall that limits what Clawpatrol's user dials, the time service the agent host uses, the
+# proxy's own keys and the servers' pinned host keys, and the mode command, puni-agent-proxy,
+# with the policy sources it renders. The role installs the command and never writes the chosen
+# modes or the live policy: only the command does. Run `puni-agent-proxy` on the server for its
+# use. The policy for each mode is in files/policy, and the fixtures the command replays against
+# every candidate before it goes live are in files/fixtures, one directory per mode.
+
+# The agent host's IPv4 address: the only sender the WireGuard port and the time service admit
+# (decision 8). A server fact, so it comes from the records repository.
+agent_proxy_agent_host_address: ''
+# Other IPv4 addresses the WireGuard port admits: test devices until leaf 16. None by default.
+agent_proxy_wireguard_senders: []
+# The servers agents reach through Clawpatrol (decision 7), each a `name`, its private `address`
+# and SSH `port`, the pinned `host_key` (`type base64`, as in known_hosts) and, for one reached
+# through another, `via`: that server's name, and the `hostname` agents dial, which that server
+# resolves. Clawpatrol reaches such a server over an SSH forward through the other one, with the
+# jump key. Addresses are IP literals. Clawpatrol's user may dial each server not reached through
+# another, and nothing else private (decision 9). Until leaf 16 the test bastion is one.
+agent_proxy_servers: []
+# The reading commands that pass in `ask` and `read-only` (decision 11): each one exact text that
+# names its program by full path, changes nothing and runs no other program.
+agent_proxy_reading_commands:
+  - /usr/bin/uptime
+  - /usr/bin/uname -a
+  - /usr/bin/df -h
+  - /usr/bin/free -m
+  - /usr/bin/id
+  - /usr/bin/systemctl --no-pager --failed
+  - /usr/bin/ip -brief address
+# Clawpatrol's WireGuard port and its dashboard's loopback port.
+agent_proxy_wireguard_port: 51820
+# The private IPv4 network inside the tunnel, as `address/prefix`; Clawpatrol requires one. A
+# network fact, so it comes from the records repository.
+agent_proxy_wireguard_subnet: ''
+agent_proxy_dashboard_port: 8080
+# The address agents join at: this server's public address.
+agent_proxy_public_address: '{{ ansible_facts.default_ipv4.address }}'
+# The proxy's own private address, where Caddy serves agentgateway on port 443; only
+# Clawpatrol's user may reach that port (the agentgateway ADR).
+agent_proxy_private_address: '{{ agentgateway_address | default(ansible_facts.default_ipv4.address) }}'
+# The model gateway's name, which agents reach through Clawpatrol.
+agent_proxy_model_gateway: "{{ agentgateway_name | default('llm.puni.internal') }}"
+# How long an `ask` waits for the owner before it is refused, in seconds.
+agent_proxy_ask_timeout: 600
+# The command that probes a newly started Clawpatrol from the probe device, given the live
+# policy's path. Empty until the probe device is enrolled; until then the mode command stops a
+# Clawpatrol it can't probe.
+agent_proxy_probe: ''
+# The local port the first collector takes Clawpatrol's telemetry on.
+agent_proxy_collector_port: 4319
+# Where the policy sources and the command's settings and state live.
+agent_proxy_share: /usr/local/share/puni-agent-proxy
+agent_proxy_etc: /etc/puni/agent-proxy
+agent_proxy_state: /var/lib/puni-agent-proxy
+# The proxy's own SSH keys (decision 7), made on this server so their private halves never leave
+# it: the jump key reaches the servers behind the bastion through it, and each server's root key
+# (`<name>-root`) that server. `puni-agent-proxy credentials` puts them, with the pins, into
+# Clawpatrol's database.
+agent_proxy_keys: "{{ ['jump'] + (agent_proxy_servers | map(attribute='name') | map('regex_replace', '$', '-root') | list) }}"
+# The root certificate of Caddy's local CA, which signs the model gateway's certificate.
+agent_proxy_caddy_root: /var/lib/caddy/caddy/pki/authorities/local/root.crt
+# One IPv4 host address, as the assertions read it.
+agent_proxy_ipv4_host: '^([0-9]{1,3}\.){3}[0-9]{1,3}$'

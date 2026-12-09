@@ -1,0 +1,7 @@
+{
+  "action": {
+    "host": "@HOST@",
+    "ssh": { "verb": "forward", "forward_host": "127.0.0.1", "forward_port": 5432, "user": "root" }
+  },
+  "match": { "verdict": "deny", "rule": "@NAME@-no-forward", "endpoint": "ssh.@NAME@" }
+}

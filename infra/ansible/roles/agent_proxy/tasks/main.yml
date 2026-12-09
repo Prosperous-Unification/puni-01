@@ -1,0 +1,322 @@
+---
+- name: Refuse a proxy server without the agent host's address
+  ansible.builtin.assert:
+    that: agent_proxy_agent_host_address is match(agent_proxy_ipv4_host)
+    fail_msg: agent_proxy_agent_host_address needs the agent host's one IPv4 address, not a name or a network; only it may reach WireGuard and the time service
+    quiet: true
+
+- name: Refuse another WireGuard sender that is not one IPv4 address
+  ansible.builtin.assert:
+    that: item is match(agent_proxy_ipv4_host)
+    fail_msg: 'agent_proxy_wireguard_senders holds "{{ item }}", which is not one IPv4 address'
+    quiet: true
+  loop: '{{ agent_proxy_wireguard_senders }}'
+
+- name: Refuse a private address that is not one IPv4 address
+  ansible.builtin.assert:
+    that: agent_proxy_private_address is match(agent_proxy_ipv4_host)
+    fail_msg: 'agent_proxy_private_address is "{{ agent_proxy_private_address }}", not one IPv4 address; the firewall would look a name up once, when it loads'
+    quiet: true
+
+- name: Refuse a proxy server without the network inside its tunnel
+  ansible.builtin.assert:
+    that: agent_proxy_wireguard_subnet is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$')
+    fail_msg: agent_proxy_wireguard_subnet needs the private IPv4 network inside Clawpatrol's tunnel, as address/prefix
+    quiet: true
+
+# Addresses are literals: the firewall would look a name up once, when it loads.
+- name: Refuse a server without its address, port, pinned host key or a name to reach it by
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-z][a-z0-9-]*$')
+      - item.address | default('') is match(agent_proxy_ipv4_host) or item.address | default('') is match('^[0-9a-fA-F:]+$')
+      - item.port | default(0) | int > 0
+      - item.host_key | default('') is match('^[a-z0-9-]+ [A-Za-z0-9+/=]+$')
+      - item.via is not defined or item.via in (agent_proxy_servers | rejectattr('via', 'defined') | map(attribute='name'))
+      - item.via is not defined or item.hostname is defined
+      - item.hostname is not defined or item.hostname is match('^[a-z0-9][a-z0-9.-]*$')
+    fail_msg: >-
+      each of agent_proxy_servers needs a name, an IP address (not a name), a port and a host_key;
+      one reached `via` another names a server reached directly, and gives the `hostname` agents
+      dial and that server resolves: {{ item.name | default(item) }}
+    quiet: true
+  loop: '{{ agent_proxy_servers }}'
+  loop_control:
+    label: "{{ item.name | default('?') }}"
+
+- name: Refuse a reading command that can't be listed exactly
+  ansible.builtin.assert:
+    that: item is match('^/') and not (item is search('[''"\\\\|&;$`]'))
+    fail_msg: 'reading command "{{ item }}" must name its program by full path and hold no quote, backslash, bar, ampersand, semicolon, dollar or backquote'
+    quiet: true
+  loop: '{{ agent_proxy_reading_commands }}'
+
+- name: Install the time service and the tools the mode command uses
+  ansible.builtin.apt:
+    name: [chrony, util-linux, openssh-client, sqlite3]
+    state: present
+    # apt refreshes its package lists even in check mode, so a preview would change the node.
+    update_cache: '{{ not ansible_check_mode }}'
+    cache_valid_time: 3600
+  register: agent_proxy_packages
+  # So a preview, which reads lists it may not refresh, shows a package they lack yet as one to
+  # install instead of failing; the apply refreshes them first.
+  failed_when: >-
+    agent_proxy_packages.failed | default(false)
+    and not (ansible_check_mode and 'No package matching' in (agent_proxy_packages.msg | default('')))
+  changed_when: >-
+    agent_proxy_packages.changed | default(false)
+    or (ansible_check_mode and 'No package matching' in (agent_proxy_packages.msg | default('')))
+
+# The time service runs as its own user and answers the agent host, whose clock the provider's
+# firewall lets reach only this server (decision 8).
+- name: Let the time service answer the agent host
+  ansible.builtin.copy:
+    dest: /etc/chrony/conf.d/puni-agent-host.conf
+    mode: '0644'
+    content: |
+      # Written by puni's agent_proxy role. Do not edit.
+      allow {{ agent_proxy_agent_host_address }}
+  when: not (ansible_check_mode and agent_proxy_packages is changed)
+  notify: Restart the time service
+
+- name: Run the time service from boot
+  ansible.builtin.systemd_service:
+    name: chrony
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and agent_proxy_packages is changed)
+
+# The local resolver (decision 16): systemd's, on 127.0.0.53, under its own user. It is
+# Clawpatrol's only outside resolver, and the only DNS its user may reach.
+- name: Run the local resolver from boot
+  ansible.builtin.systemd_service:
+    name: systemd-resolved
+    enabled: true
+    state: started
+
+- name: Make the mode command's directories
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: directory
+    owner: root
+    group: '{{ item.group | default("root") }}'
+    mode: '{{ item.mode }}'
+  loop:
+    - { path: '{{ agent_proxy_etc }}', mode: '0755' }
+    - { path: '{{ agent_proxy_etc }}/keys', mode: '0700' }
+    # Clawpatrol's user reads the candidate in it when the command checks one.
+    - { path: '{{ agent_proxy_state }}', mode: '0710', group: clawpatrol }
+    - { path: '{{ agent_proxy_share }}', mode: '0755' }
+  loop_control:
+    label: '{{ item.path }}'
+  register: agent_proxy_directories
+
+# Made here, so their private halves never leave this server (decision 7).
+- name: Make the proxy's own SSH keys
+  ansible.builtin.command:
+    cmd: "ssh-keygen -q -t ed25519 -N '' -C '{{ inventory_hostname }} {{ item }}' -f {{ agent_proxy_etc }}/keys/{{ item }}"
+    creates: '{{ agent_proxy_etc }}/keys/{{ item }}'
+  loop: '{{ agent_proxy_keys }}'
+  when: not (ansible_check_mode and agent_proxy_directories is changed)
+
+- name: See which public halves are there
+  ansible.builtin.stat:
+    path: '{{ agent_proxy_etc }}/keys/{{ item }}.pub'
+  loop: '{{ agent_proxy_keys }}'
+  register: agent_proxy_public_files
+
+- name: Make a lost public half again from its private key
+  ansible.builtin.shell:
+    cmd: 'ssh-keygen -y -f {{ agent_proxy_etc }}/keys/{{ item.item }} > {{ agent_proxy_etc }}/keys/{{ item.item }}.pub'
+  loop: '{{ agent_proxy_public_files.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+  when: not item.stat.exists and not (ansible_check_mode and agent_proxy_directories is changed)
+  changed_when: true
+
+- name: Read the proxy's public keys
+  ansible.builtin.slurp:
+    src: '{{ agent_proxy_etc }}/keys/{{ item }}.pub'
+  loop: '{{ agent_proxy_keys }}'
+  register: agent_proxy_public_keys
+  when: not ansible_check_mode or (agent_proxy_public_files.results | selectattr('item', 'equalto', item) | first).stat.exists
+
+- name: Show the proxy's public keys, for the inventory in the records repository
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.item }}: {{ (item.content | b64decode | trim) if item.content is defined
+      else 'not made yet; the apply makes it' }}
+  loop: '{{ agent_proxy_public_keys.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+
+- name: Pin each server's host key
+  ansible.builtin.copy:
+    dest: '{{ agent_proxy_etc }}/known_hosts'
+    mode: '0644'
+    content: |
+      {% for server in agent_proxy_servers %}
+      {{ server.address if server.port | int == 22 else '[' ~ server.address ~ ']:' ~ server.port }} {{ server.host_key }}
+      {% endfor %}
+  when: not (ansible_check_mode and agent_proxy_directories is changed)
+
+- name: List the servers agents reach
+  ansible.builtin.copy:
+    dest: '{{ agent_proxy_etc }}/servers'
+    mode: '0644'
+    content: |
+      # Written by puni's agent_proxy role: name, address, port, the server it is reached
+      # through (- for none) and the name agents dial (- for its address).
+      {% for server in agent_proxy_servers %}
+      {{ server.name }} {{ server.address }} {{ server.port }} {{ server.via | default('-') }} {{ server.hostname | default('-') }}
+      {% endfor %}
+  when: not (ansible_check_mode and agent_proxy_directories is changed)
+
+- name: List the reading commands
+  ansible.builtin.copy:
+    dest: '{{ agent_proxy_etc }}/reading-commands'
+    mode: '0644'
+    content: |
+      {% for command in agent_proxy_reading_commands %}
+      {{ command }}
+      {% endfor %}
+  when: not (ansible_check_mode and agent_proxy_directories is changed)
+
+- name: Write the mode command's settings
+  ansible.builtin.copy:
+    dest: '{{ agent_proxy_etc }}/config'
+    mode: '0644'
+    content: |
+      # Written by puni's agent_proxy role. Do not edit.
+      share={{ agent_proxy_share }}
+      servers={{ agent_proxy_etc }}/servers
+      reading={{ agent_proxy_etc }}/reading-commands
+      known_hosts={{ agent_proxy_etc }}/known_hosts
+      keys={{ agent_proxy_etc }}/keys
+      state={{ agent_proxy_state }}
+      live=/etc/clawpatrol/policy.hcl
+      approved=/etc/clawpatrol/approved.sha256
+      clawpatrol=/usr/local/bin/clawpatrol
+      database=/var/lib/clawpatrol/clawpatrol.db
+      service=clawpatrol
+      wireguard_port={{ agent_proxy_wireguard_port }}
+      stop_rules={{ agent_proxy_etc }}/stop.nft
+      model_gateway={{ agent_proxy_model_gateway }}
+      ask_timeout={{ agent_proxy_ask_timeout }}
+      probe={{ agent_proxy_probe }}
+  when: not (ansible_check_mode and agent_proxy_directories is changed)
+
+- name: Install the policy sources and their fixtures
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '{{ agent_proxy_share }}/'
+    mode: '0644'
+    directory_mode: '0755'
+  loop: [policy, fixtures]
+  when: not (ansible_check_mode and agent_proxy_directories is changed)
+
+- name: Find the installed policy sources and fixtures
+  ansible.builtin.find:
+    paths: ['{{ agent_proxy_share }}/policy', '{{ agent_proxy_share }}/fixtures']
+    recurse: true
+  register: agent_proxy_installed
+
+# The command renders every file there, so one the role no longer ships must go.
+- name: Remove policy sources and fixtures the role no longer ships
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: absent
+  loop: >-
+    {{ agent_proxy_installed.files | map(attribute='path')
+    | map('regex_replace', '^' ~ agent_proxy_share ~ '/', '')
+    | reject('in', agent_proxy_shipped) | map('regex_replace', '^', agent_proxy_share ~ '/') | list }}
+  vars:
+    agent_proxy_shipped: >-
+      {{ (query('community.general.filetree', role_path ~ '/files/policy') | selectattr('state', 'equalto', 'file')
+      | map(attribute='path') | map('regex_replace', '^', 'policy/') | list)
+      + (query('community.general.filetree', role_path ~ '/files/fixtures') | selectattr('state', 'equalto', 'file')
+      | map(attribute='path') | map('regex_replace', '^', 'fixtures/') | list) }}
+
+- name: Install the gateway settings every policy starts with
+  ansible.builtin.template:
+    src: gateway.hcl.j2
+    dest: '{{ agent_proxy_share }}/gateway.hcl'
+    mode: '0644'
+  when: not (ansible_check_mode and agent_proxy_directories is changed)
+
+# Clawpatrol checks the model gateway's certificate, which Caddy's local CA signs, so its roots
+# are the system's and that CA's; no other program on this server trusts that CA.
+- name: Wait for Caddy's local CA
+  ansible.builtin.wait_for:
+    path: '{{ agent_proxy_caddy_root }}'
+    timeout: 60
+  when: not ansible_check_mode
+
+- name: Read the system's roots and Caddy's local CA
+  ansible.builtin.slurp:
+    src: '{{ item }}'
+  loop: [/etc/ssl/certs/ca-certificates.crt, '{{ agent_proxy_caddy_root }}']
+  register: agent_proxy_roots
+  failed_when: agent_proxy_roots is failed and not ansible_check_mode
+
+- name: Give Clawpatrol those roots
+  ansible.builtin.copy:
+    dest: /etc/clawpatrol/upstream-roots.pem
+    owner: root
+    group: clawpatrol
+    mode: '0640'
+    content: "{{ agent_proxy_roots.results | map(attribute='content') | map('b64decode') | join('\n') }}"
+  when: agent_proxy_roots.results | selectattr('content', 'defined') | list | length == 2
+
+- name: Install the mode command
+  ansible.builtin.copy:
+    src: puni-agent-proxy
+    dest: /usr/local/sbin/puni-agent-proxy
+    mode: '0755'
+
+# Decision 9: Clawpatrol's user reaches public TCP 443, port 443 on the proxy's own private
+# address, each server it dials directly, the first collector and the local resolver, and
+# nothing else; other private, link-local and metadata addresses are refused. Staged for guard,
+# which loads it with the rest of the firewall under a revert, and loads it again whenever the
+# kernel's tables differ from the files.
+- name: Limit what Clawpatrol's user may dial
+  ansible.builtin.template:
+    src: agent-proxy.nft.j2
+    dest: '{{ guard_next }}/etc/puni/nftables.d/agent-proxy.nft'
+    mode: '0644'
+    validate: /usr/sbin/nft -c -f %s
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
+
+# stop-everything's table is the mode command's, not the converge's: its file lives outside the
+# firewall's files and guard's tables (guard keeps only tables named puni*), and this loads it
+# again at boot, after the firewall and before the network, while it is in force.
+- name: Load stop-everything's table again at boot while it is in force
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/puni-agent-proxy-stop.service
+    mode: '0644'
+    content: |
+      # Written by puni's agent_proxy role. Do not edit.
+      [Unit]
+      Description=Keep the WireGuard port blocked while puni-agent-proxy stop-everything is in force
+      DefaultDependencies=no
+      After=nftables.service
+      Before=network-pre.target clawpatrol.service
+      Wants=network-pre.target
+      ConditionPathExists={{ agent_proxy_etc }}/stop.nft
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f {{ agent_proxy_etc }}/stop.nft
+
+      [Install]
+      WantedBy=sysinit.target
+  register: agent_proxy_stop_unit
+
+- name: Run that unit at boot
+  ansible.builtin.systemd_service:
+    name: puni-agent-proxy-stop.service
+    enabled: true
+    daemon_reload: '{{ agent_proxy_stop_unit is changed }}'
+  when: not (ansible_check_mode and agent_proxy_stop_unit is changed)
