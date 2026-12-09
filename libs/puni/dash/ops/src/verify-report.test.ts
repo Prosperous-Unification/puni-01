@@ -203,8 +203,10 @@ function keyStats(found: Readonly<Record<string, { isreg: boolean }>> = {}) {
     ['authorized_keys', 'authorized_keys2'].map((file) => {
       const path = `${home}/.ssh/${file}`;
       const there = path === '/root/.ssh/authorized_keys' ? { isreg: true } : found[path];
+      // Ansible's stat of a path that is not there names no path: its loop item does.
       return {
-        stat: there === undefined ? { path, exists: false } : { path, exists: true, ...there },
+        ['item']: path,
+        stat: there === undefined ? { exists: false } : { path, exists: true, ...there },
       };
     }),
   );
@@ -1039,8 +1041,8 @@ describe('[p10] reading a verify run, round four', () => {
           t,
           [verifyTasks.statAuthorizedKeys, 'results'],
           [
-            { stat: { path: '/root/.ssh/authorized_keys', exists: false } },
-            { stat: { path: '/root/.ssh/authorized_keys2', exists: false } },
+            { ['item']: '/root/.ssh/authorized_keys', stat: { exists: false } },
+            { ['item']: '/root/.ssh/authorized_keys2', stat: { exists: false } },
           ],
         );
         put(t, [verifyTasks.readAuthorizedKeys], { skipped: true, results: [] });

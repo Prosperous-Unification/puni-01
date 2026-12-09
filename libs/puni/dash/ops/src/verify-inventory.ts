@@ -16,10 +16,13 @@ import {
   verifyTasks,
 } from './verify-observed';
 
-/** What the play found at each authorized key path it looked at. */
+/**
+ * What the play found at each authorized key path it looked at, each named by its path: Ansible's
+ * stat of a path that is not there names none, so the loop's item does.
+ */
 const keyFileStats = (tasks: ReadonlyMap<string, PuniJson>): readonly PuniJson[] =>
   objectsOf(tasks.get(verifyTasks.statAuthorizedKeys)?.['results']).flatMap((outcome) =>
-    isJson(outcome['stat']) ? [outcome['stat']] : [],
+    isJson(outcome['stat']) ? [{ ...outcome['stat'], path: textOf(outcome['item']) }] : [],
   );
 
 /** Why the key files fail: one the play found, a regular file, that it did not read. */
