@@ -118,7 +118,7 @@ cases:
     expect:
       active: '{{ agent_host_tunnel_up }}'
       enabled: '{{ agent_host_tunnel_up }}'
-    break: 'systemctl enable wg-quick@wg0.service'
+    no_break: guard sets a service's state only within a change of its files, and a host never joined stages none, so a tunnel enabled by hand stays until verify reports it; a test breaking it would see no repair.
 
 scenarios:
   - path: tests/agent/scenarios.sh
