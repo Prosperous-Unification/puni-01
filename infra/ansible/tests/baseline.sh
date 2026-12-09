@@ -32,7 +32,7 @@ import sys
 shells = {line.strip() for line in sys.argv[1].split("\n") if line.strip() and not line.startswith("#")}
 for line in sys.stdin:
     name, _, uid, _, _, _, shell = line.rstrip("\n").split(":")
-    if name != "ops" and (shell in shells or (int(uid) >= 1000 and int(uid) != 65534)):
+    if name != "ops" and ((shell or "/bin/sh") in shells or (int(uid) >= 1000 and int(uid) != 65534)):
         print(name)' "$shells")
 tables=$(on_vm nft list tables | sed 's/^table //')
 listening=$(on_vm ss --no-header --tcp --udp --listening --numeric --processes)

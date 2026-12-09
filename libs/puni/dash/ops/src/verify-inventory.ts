@@ -53,7 +53,9 @@ export function readSomething(outcome: PuniJson | undefined, field: PuniReadFiel
   const value = outcome[field];
   if (field === 'results') return Array.isArray(value);
   if (outcome['skipped'] === true) return false;
-  return field === 'stdout' || field === 'content' ? typeof value === 'string' : isJson(value);
+  if (field === 'stdout' || field === 'content') return typeof value === 'string';
+  // getent's facts hold the accounts it read.
+  return isJson(value) && isJson(value['getent_passwd']);
 }
 
 /**
@@ -213,7 +215,8 @@ export function judgeInventory(
         .filter(([, entry]) => {
           if (!Array.isArray(entry)) return false;
           const uid = Number(entry[1]);
-          return shells.has(textOf(entry[5])) || (uid >= 1000 && uid !== 65_534);
+          // An empty shell is /bin/sh, as login reads it.
+          return shells.has(textOf(entry[5]) || '/bin/sh') || (uid >= 1000 && uid !== 65_534);
         })
         .map(([user]) => user)
         .filter((user) => !allows(patterns, user));
@@ -250,7 +253,8 @@ export function judgeInventory(
           if (line.trim() === '' || line.trim().startsWith('#')) continue;
           const key = fingerprintOf(line, 'found') ?? 'a line that holds no key';
           // cert-authority makes a key sign certificates sshd accepts for the account.
-          const authority = /(?:^|,)cert-authority(?:,|$)/iu.test(optionsOf(line));
+          const options = optionsOf(line).replaceAll(/"(?:\\.|[^"\\])*"/gu, '""');
+          const authority = /(?:^|,)cert-authority(?:,|$)/iu.test(options.trim());
           if (!permitted.has(key) || authority) {
             found.push(
               `${users.join(', ') || path}: ${key}${authority ? ' as a certificate authority' : ''}`,

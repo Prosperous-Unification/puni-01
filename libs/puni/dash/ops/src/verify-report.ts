@@ -198,9 +198,9 @@ function judgeCase(
   switch (probe.kind) {
     case 'file': {
       const stat = byCase(tasks, verifyTasks.statFiles).get(id)?.['stat'];
-      if (!isJson(stat)) return missing;
-      if (expected['exists'] === false) return stat['exists'] === true ? 'it exists' : undefined;
-      if (stat['exists'] !== true) return 'it does not exist';
+      if (!isJson(stat) || typeof stat['exists'] !== 'boolean') return missing;
+      if (expected['exists'] === false) return stat['exists'] ? 'it exists' : undefined;
+      if (!stat['exists']) return 'it does not exist';
       const mode = textOf(expected['mode']);
       if (mode !== '' && Number.parseInt(textOf(stat['mode']), 8) !== Number.parseInt(mode, 8)) {
         return `its mode is ${textOf(stat['mode'])}, not ${mode}`;
@@ -332,7 +332,8 @@ function judgeCase(
       if (output === undefined) return `its sandbox did not start it: ${firstLine(ran['stderr'])}`;
       // The shell that starts it exits 126 or 127 when it cannot run the program.
       if (ran['rc'] === 126 || ran['rc'] === 127) {
-        return `its program did not start: ${firstLine(ran['stderr'])}`;
+        // What it printed names the program, which a template filled: not printed.
+        return `its program did not start: it exits ${textOf(ran['rc'])}`;
       }
       const exit = typeof expected['exit'] === 'number' ? expected['exit'] : 0;
       if (ran['rc'] !== exit) return `it exits ${textOf(ran['rc'])}, not ${String(exit)}`;

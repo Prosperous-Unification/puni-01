@@ -49,14 +49,17 @@ cases:
         - bash
         - -c
         - >-
-          set -o pipefail; getent passwd | cut -d: -f1 | while read -r u; do
-          /usr/sbin/sshd -T -C "user=$u,host=client.invalid,addr=192.0.2.1,laddr=192.0.2.2,lport={{ base_ssh_port }}"
-          | grep -E '^(passwordauthentication|kbdinteractiveauthentication|authorizedkeysfile|authorizedkeyscommand|trustedusercakeys|authorizedprincipalsfile|authorizedprincipalscommand) '
+          set -o pipefail; [[ $1 =~ ^[0-9]{1,5}$ ]] || exit 3; getent passwd | cut -d: -f1 | while read -r u; do
+          /usr/sbin/sshd -T -C "user=$u,host=client.invalid,addr=192.0.2.1,laddr=192.0.2.2,lport=$1"
+          | grep -E '^(pubkeyauthentication|passwordauthentication|kbdinteractiveauthentication|authorizedkeysfile|authorizedkeyscommand|trustedusercakeys|authorizedprincipalsfile|authorizedprincipalscommand) '
           | sed "s/^/$u /" || exit 3; done
+        - accounts
+        - '{{ base_ssh_port }}'
     expect:
       exit: 0
       stdout: ['^root passwordauthentication ']
       excludes:
+        - '^\S+ pubkeyauthentication (?!{{ base_sshd_settings.PubkeyAuthentication }}$)'
         - '^\S+ passwordauthentication (?!{{ base_sshd_settings.PasswordAuthentication }}$)'
         - '^\S+ kbdinteractiveauthentication (?!{{ base_sshd_settings.KbdInteractiveAuthentication }}$)'
         - '^\S+ authorizedkeysfile (?!\.ssh/authorized_keys \.ssh/authorized_keys2$)'

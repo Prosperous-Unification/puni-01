@@ -150,6 +150,9 @@ export function contentFails(
     const items = patternItems(expected[field]);
     const given = patternItems(stated[field]);
     if (items.length === 0 && given.length > 0) return `its expect.${field} resolves to no pattern`;
+    if (items.length < given.length) {
+      return `its expect.${field} resolves to fewer patterns than it states`;
+    }
     for (const [index, pattern] of items.entries()) {
       const where = `expect.${field}[${String(index)}]`;
       if (pattern === null || pattern === '' || typeof pattern === 'object') {

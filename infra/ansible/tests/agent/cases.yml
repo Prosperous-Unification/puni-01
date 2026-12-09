@@ -52,7 +52,8 @@ cases:
         - >-
           set -o pipefail; id -nG "$1" || exit 3;
           r=$(grep -rhv '^[[:space:]]*#[^0-9i]' /etc/sudoers /etc/sudoers.d); [ $? -le 1 ] || exit 3;
-          printf '%s\n' "$r" | grep -wE -- "$1|^[[:space:]]*(ALL|#$(id -u "$1"))[[:space:]]" | sed 's/^/sudoers /'; true
+          { printf '%s\n' "$r" | grep -w -- "$1"; printf '%s\n' "$r" | grep -E "^[[:space:]]*(ALL|#$(id -u "$1")|%#$(id -g "$1"))[[:space:]]"; }
+          | sed 's/^/sudoers /'; true
         - who
         - '{{ agent_host_openclaw_user }}'
     expect:

@@ -71,13 +71,16 @@
   ansible.builtin.stat:
     path: '{{ item }}'
     get_checksum: false
+    # As sshd reads them: a link's target.
+    follow: true
   loop: "{{ bastion_replaced_sshd_drop_ins + ['/etc/ssh/sshd_config.d/20-puni-jump.conf', '/home/jump/.ssh/authorized_keys'] }}"
   register: __bastion_forward_files
 
 - name: Read the files that say where the jump user forwards today
   ansible.builtin.slurp:
     src: '{{ item.stat.path }}'
-  loop: "{{ __bastion_forward_files.results | selectattr('stat.exists') | list }}"
+  # Only a regular file: reading a FIFO would wait for a writer.
+  loop: "{{ __bastion_forward_files.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}"
   loop_control:
     label: '{{ item.stat.path }}'
   register: __bastion_forward_texts

@@ -115,6 +115,8 @@ describe('[p10] the verify play extra vars', () => {
   test("give the sandbox its own /dev and IPC, so a case cannot write the node's shared memory", () => {
     expect(verifySandbox).toContain('--property=PrivateDevices=yes');
     expect(verifySandbox).toContain('--property=PrivateIPC=yes');
+    // PrivateDevices keeps the node's /dev/shm, writable.
+    expect(verifySandbox).toContain('--property=TemporaryFileSystem=/dev/shm');
   });
 
   test('send no task result to telemetry, where a resolved key list would go', () => {

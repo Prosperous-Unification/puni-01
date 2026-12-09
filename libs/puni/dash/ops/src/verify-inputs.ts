@@ -101,6 +101,8 @@ export const verifySandbox: readonly string[] = [
   // Its own /dev and IPC: no device, and no write to the node's shared memory.
   '--property=PrivateDevices=yes',
   '--property=PrivateIPC=yes',
+  // PrivateDevices keeps the node's /dev/shm, writable: a tmpfs of its own in its place.
+  '--property=TemporaryFileSystem=/dev/shm',
   '--property=NoNewPrivileges=yes',
   '--property=ProtectKernelTunables=yes',
   '--property=ProtectKernelModules=yes',

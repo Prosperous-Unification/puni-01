@@ -293,6 +293,9 @@ describe('[p20] the playbooks', () => {
     expect(text).toContain(
       "loop: \"{{ __bastion_key_files.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}\"",
     );
+    expect(text).toContain(
+      "loop: \"{{ __bastion_forward_files.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}\"",
+    );
     expect(text).toMatch(
       /Find the SSH key files of every account but the jump user\n[^-]*follow: true/u,
     );

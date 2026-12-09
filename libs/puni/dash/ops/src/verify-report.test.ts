@@ -988,7 +988,7 @@ describe('[p10] reading a verify run, round four', () => {
           stderr: 'sh: 1: exec: nope: not found',
         });
       }),
-    ).toContain('bast.cmd: its program did not start: sh: 1: exec: nope: not found');
+    ).toContain('bast.cmd: its program did not start: it exits 127');
   });
 
   test('fails a package case whose listing was skipped', () => {
@@ -1064,6 +1064,101 @@ describe('[p10] reading a verify run, round four', () => {
       'authorized_keys',
     );
     expect(read?.found).toEqual([`root: ${fingerprint} as a certificate authority`]);
+  });
+});
+
+describe('[p10] reading a verify run, round five', () => {
+  const listOf = (tasks: Fixture, list: string) =>
+    verdictOf(tasks).inventory.find((one) => one.list === list);
+  const fileCase = (stated: PuniVerifyCase, rendered: Readonly<Record<string, unknown>>) =>
+    readVerifyRun(
+      node,
+      runOf(
+        edit((t) => {
+          put(t, [verifyTasks.resolveCases, 'results', 0, 'msg'], { ...stated, expect: rendered });
+        }),
+      ),
+      { ...file, cases: [stated, ...cases.slice(1)] },
+      baseline,
+    ).cases[0];
+
+  test('fails a pattern list that resolved to fewer patterns than it states', () => {
+    const stated = caseOf(
+      'bast.file',
+      { kind: 'file', path: '/etc/f' },
+      {
+        exists: true,
+        matches: ['^Match', '{{ more }}'],
+      },
+    );
+    expect(fileCase(stated, { exists: true, matches: ['^Match', []] })?.reason).toBe(
+      'its expect.matches resolves to fewer patterns than it states',
+    );
+  });
+
+  test('fails a file case whose stat says neither that it exists nor that it does not', () => {
+    expect(
+      failing(
+        edit((t) => {
+          put(t, [verifyTasks.statFiles, 'results', 1, 'stat'], {});
+        }),
+      ),
+    ).toContain('bast.gone: the play reports no result for it');
+  });
+
+  test('fails the users and keys when the accounts facts hold no accounts', () => {
+    const tasks = edit((t) => {
+      put(t, [verifyTasks.listAccounts], { ansible_facts: {} });
+    });
+    expect(listOf(tasks, 'users')?.reason).toBe('the play reports nothing it reads');
+    expect(listOf(tasks, 'authorized_keys')?.reason).toBe('the play reports no keys read');
+  });
+
+  test('counts an account with an empty shell as a login with /bin/sh', () => {
+    const read = listOf(
+      edit((t) => {
+        put(
+          t,
+          [verifyTasks.listAccounts, 'ansible_facts', 'getent_passwd', 'svc'],
+          ['x', '200', '200', '', '/var/lib/svc', ''],
+        );
+      }),
+      'users',
+    );
+    expect(read?.found).toEqual(['svc']);
+  });
+
+  test('takes cert-authority only as an option, not as text a quoted option holds', () => {
+    const keys = (line: string) =>
+      listOf(
+        edit((t) => {
+          put(
+            t,
+            [verifyTasks.readAuthorizedKeys, 'results', 0, 'content'],
+            Buffer.from(`${line}\n`).toString('base64'),
+          );
+        }),
+        'authorized_keys',
+      );
+    expect(keys(`command="echo ,cert-authority," ssh-ed25519 ${blob} owner`)?.passed).toBe(true);
+    expect(keys(`no-pty,cert-authority ssh-ed25519 ${blob} owner`)?.found).toEqual([
+      `root: ${fingerprint} as a certificate authority`,
+    ]);
+  });
+
+  test('names a program that did not start without what it printed', () => {
+    expect(
+      failing(
+        edit((t) => {
+          put(t, [verifyTasks.runCommands, 'results', 0], {
+            ['item']: cases[8],
+            rc: 127,
+            stdout: started,
+            stderr: 'sh: 1: exec: ssh-ed25519: not found',
+          });
+        }),
+      ),
+    ).toContain('bast.cmd: its program did not start: it exits 127');
   });
 });
 

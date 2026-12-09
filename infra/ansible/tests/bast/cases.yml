@@ -42,7 +42,8 @@ cases:
       owner: jump
       matches: ['^{{ bastion_jump_key_options | regex_escape }} \S+ \S+']
       # A line that does not start with the options would open more than the forwards.
-      excludes: ['^(?!{{ bastion_jump_key_options | regex_escape }} )\S']
+      # sshd skips leading blanks, so an indented line is a key line too.
+      excludes: ['^(?!\s*{{ bastion_jump_key_options | regex_escape }} )\s*[^\s#]']
     break: sed -i 's/^restrict,//' /home/jump/.ssh/authorized_keys
 
   # sshd reads authorized_keys2 too, where a jump key could stand without its options.
