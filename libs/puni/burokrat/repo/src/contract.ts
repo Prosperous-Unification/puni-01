@@ -4,6 +4,7 @@ import type {
   PuniLatestRules,
   PuniRepositoryRegistryResource,
   PuniRepositoryType,
+  PuniRulesVersionKey,
 } from '@puni-monorepo/shared-checkout';
 import type { PuniCommandBindingTable, PuniProgramBuildFacts } from '@puni-monorepo/shared-command';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
@@ -25,23 +26,22 @@ export interface PuniCreatedPair {
   readonly records: PuniCreatedRepository;
 }
 
-export type PuniRepoInitOutcome = ({ readonly kind: 'created' } & PuniCreatedPair) | PuniCallStop;
+type PuniRepoInitOutcome = ({ readonly kind: 'created' } & PuniCreatedPair) | PuniCallStop;
 
 export interface PuniRepositoryPairCreator {
   init(cwd: string, input: PuniRepoInitInput): PuniRepoInitOutcome;
 }
 
-export interface PuniRepoUpgradeRequest {
+interface PuniRepoUpgradeRequest {
   readonly kind: 'burokrat repo upgrade';
 }
 
-export type PuniRepoUpgraded =
+type PuniRepoUpgraded =
   | { readonly kind: 'upgraded'; readonly from: number; readonly to: number }
   | {
       readonly kind: 'current';
       readonly rulesVersion: number;
-      /** puni.json pinned it under the older `rules` key, now rewritten to `rules-version`. */
-      readonly rekeyed: boolean;
+      readonly rekeyedFrom?: PuniRulesVersionKey;
     }
   | {
       readonly kind: 'failing';
@@ -50,7 +50,7 @@ export type PuniRepoUpgraded =
       readonly findings: Readonly<Record<PuniRepositoryType, readonly PuniRuleFinding[]>>;
     };
 
-export type PuniRepoUpgradeOutcome = PuniRepoUpgraded | PuniCallStop;
+type PuniRepoUpgradeOutcome = PuniRepoUpgraded | PuniCallStop;
 
 export interface PuniRulesPinUpgrader {
   upgrade(cwd: string): PuniRepoUpgradeOutcome;
@@ -65,7 +65,7 @@ export interface PuniRepoRequirements {
 
 export type PuniRepoInitInput = Omit<PuniRepoInitRequest, 'kind'>;
 
-export type PuniRepoUpgradeInput = Readonly<Record<string, never>>;
+type PuniRepoUpgradeInput = Readonly<Record<string, never>>;
 
 export interface PuniRepoCommandSignatures {
   readonly 'burokrat repo init': {

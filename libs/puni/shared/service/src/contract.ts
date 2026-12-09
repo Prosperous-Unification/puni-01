@@ -2,7 +2,6 @@ import type { PuniSecretProvider } from '@puni-monorepo/shared-ports';
 import type { PuniServiceCallEnv } from './env';
 
 export type {
-  PuniResolvedSecret,
   PuniSecretLease,
   PuniSecretProvider,
   PuniSecretRef,
@@ -16,8 +15,4 @@ export interface PuniServiceCallSecrets {
 export interface PuniServiceRequirements {
   readonly serviceEnv: PuniServiceCallEnv;
   readonly secretProviders: readonly PuniSecretProvider[];
-}
-
-export interface PuniServiceExports {
-  readonly serviceSecrets: PuniServiceCallSecrets;
 }

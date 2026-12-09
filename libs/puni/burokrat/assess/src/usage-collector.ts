@@ -13,7 +13,7 @@ import { isInPeriod, readInstant } from './period';
 import { isNoUsage } from './usage-tokens';
 import { isSyntaxError } from '@puni-monorepo/shared-failures';
 
-export interface PuniCodexRolloutReader {
+interface PuniCodexRolloutReader {
   readLine(raw: string, at: PuniHarnessLogLocation): void;
   finish(): void;
 }

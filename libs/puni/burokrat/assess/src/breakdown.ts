@@ -15,13 +15,6 @@ import { priceTokens } from './pricing';
 import { sumOfTokens, noTokens } from './usage-tokens';
 import { PuniBreakdownInconsistent } from './failures';
 
-export const remainderReasons: readonly PuniRemainderReason[] = [
-  'ambiguous-references',
-  'no-branch',
-  'on-default-branch',
-  'branch-not-accepted',
-];
-
 interface Charge {
   micros: number;
   rows: number;

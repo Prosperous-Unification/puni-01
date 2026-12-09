@@ -1,137 +1,63 @@
 export type {
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
-  PuniAgentName,
-  PuniAgentPermissions,
-  PuniAgentProfile,
   PuniAdapterRoundRequest,
-  PuniAgentSpec,
-  PuniCloudName,
-  PuniAgentContinuation,
-  PuniAgentConversation,
   PuniConversationId,
-  PuniCredentialSource,
-  PuniEffortId,
-  PuniAgentEndpoint,
   PuniExecutionKey,
-  PuniRoundImpediment,
-  PuniJsonSchema,
-  PuniLoginName,
-  PuniModelChoice,
-  PuniModelId,
-  PuniObservedLogin,
-  PuniPermissionSetting,
-  PuniAgentPermissionName,
   PuniProfileChoice,
-  PuniProfileHint,
   PuniProfileName,
-  PuniRoundAsk,
-  PuniRoundLimits,
-  PuniAdapterRoundOutcome,
-  PuniRoundProgress,
-  PuniRoundReceipt,
-  PuniSecretUse,
   PuniSessionHandle,
-  PuniStrategyName,
-  PuniTaskPin,
-  PuniToolPermissions,
 } from './agent-port';
-export { defaultLimits, defaultPermissions, isProfileHint, isProfileName } from './agent-port';
-export { impedimentReason } from './impediments';
+export { isProfileHint, isProfileName } from './agent-port';
 export type {
-  PuniBlockedTask,
-  PuniProfileChange,
-  PuniRoundTryPointer,
   PuniRunStepProgress,
-  PuniRunStepOptions,
-  PuniGraphEngineRequirements,
-  PuniGraphRunRecord,
   PuniGraphWorkflowEngine,
-  PuniAgentTicket,
-  PuniAttemptOutcome,
   PuniCatalogedWorkflow,
-  PuniDescribedJoin,
-  PuniDescribedRoute,
-  PuniDescribedWbsStep,
-  PuniDescribedTask,
-  PuniRunEnd,
   PuniRunSubject,
-  PuniTaskAttempt,
   PuniProcessWorkspace,
-  PuniTaskFailure,
   PuniTaskPerformer,
-  PuniTaskStatus,
-  PuniTaskReport,
   PuniTaskWbsStep,
   PuniTraceSender,
   PuniWbsCommand,
   PuniWbsPlans,
   PuniWbsServer,
   PuniWbsStep,
-  PuniWbsSyncMark,
   PuniWbsSyncReport,
-  PuniWbsTarget,
   PuniWorkflowAnswer,
   PuniWorkflowCatalog,
   PuniWorkflowDescription,
   PuniWorkflowInputDeclaration,
-  PuniWorkflowModules,
-  PuniWorkflowRequirements,
   PuniWorkflowRunReport,
-  PuniWorkflowStart,
-  PuniWorkflowSubmission,
 } from './contract';
 export { catalogGraphWorkflow, catalogOnUse } from './catalog';
-export {
-  matchSteps,
-  readStepManifest,
-  type PuniWbsStepManifest,
-  type PuniWbsStepMatch,
-} from './step-manifest';
+export { matchSteps, readStepManifest, type PuniWbsStepMatch } from './step-manifest';
 export {
   blockTask,
-  PuniRoundTimedOut,
-  PuniTaskBlocked,
   PuniWbsSyncFailed,
   PuniWorkflowRefused,
   PuniWorkflowStateFailed,
 } from './failures';
-export {
-  type PuniTaskRounds,
-  type PuniTaskRoundRequest,
-  type PuniTaskRoundResult,
-  createRoundsTask,
-} from './graph-rounds';
-export { planWbsSync } from './wbs-sync';
+export { type PuniTaskRounds, createRoundsTask } from './graph-rounds';
 export { workflowModule } from './module';
-export type { PuniReplyOrigin, PuniRoundTrySummary } from './agent-rounds';
+export type { PuniReplyOrigin } from './agent-rounds';
 export {
   createAgentTask,
   envKey,
   envOf,
   type PuniGraphTask,
-  type PuniGraphTaskMetadata,
-  type PuniAgentTaskPerforming,
-  type PuniGraphBlockage,
   type PuniGraphTicket,
-  type PuniReplySchema,
   type PuniGraphChannelsState,
   puniChannels,
-  type PuniReplyRefusal,
   type PuniReplyVerdict,
   type PuniReplyStamp,
   createTask,
   createSubgraphTask,
-  type PuniTaskTurn,
 } from './graph-tasks';
 export {
   canonicalJson,
-  type PuniCompiledWorkflowGraph,
   describeGraphWorkflow,
   type PuniGraphWorkflow,
-  readGraph,
   readGraphWorkflow,
-  type PuniWorkflowGraph,
   workflowAuthoringSpecifier,
 } from './graph-description';
 export { readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
@@ -139,14 +65,11 @@ export { Annotation, Command, END, Send, START, StateGraph } from './authoring';
 export * as workflowAuthoring from './authoring';
 export { sha256 } from './sha256';
 export { isStepCode } from './definition';
-export { readTelemetryFile, type PuniTelemetrySettings } from './round-telemetry';
+export { readTelemetryFile } from './round-telemetry';
 export {
   attemptSpanIds,
   otlpTraceBody,
   runSpanIdsOf,
   type PuniRunSpan,
-  type PuniSpanIds,
   spanIdsOf,
-  stepSpanIds,
-  traceparentOf,
 } from './run-spans';

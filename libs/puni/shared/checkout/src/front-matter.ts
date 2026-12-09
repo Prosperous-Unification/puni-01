@@ -1,5 +1,5 @@
 import { isSyntaxError } from '@puni-monorepo/shared-failures';
-export interface PuniFrontMatterField {
+interface PuniFrontMatterField {
   readonly key: string;
   readonly value: string;
 }

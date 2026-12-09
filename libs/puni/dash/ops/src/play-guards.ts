@@ -1,5 +1,6 @@
 import { isAlias, isNode, isScalar, LineCounter, parseAllDocuments, visit } from 'yaml';
 import { isSyntaxError } from '@puni-monorepo/shared-failures';
+import { PuniRoleConstantsNotMapping } from './failures';
 
 /** Each runs something even in a preview, or off the node's checked SSH connection. */
 const forbidden: readonly (readonly [RegExp, string])[] = [
@@ -74,13 +75,43 @@ export function scanPlaybooks(
   return undefined;
 }
 
+const roleConstantsFile = /^roles\/[^/]+\/vars\/main\.ya?ml$/u;
+
+/** What roles enforce (their `vars/main.yml`), which an extra var would outrank. */
+export function roleConstantNames(
+  files: readonly { readonly path: string; readonly text: string }[],
+): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const { path, text } of files) {
+    if (!roleConstantsFile.test(path)) continue;
+    const documents = parseAllDocuments(text, { version: '1.1' });
+    const parsed: unknown = (Array.isArray(documents) ? documents : [])
+      .map((document) => document.toJS() as unknown)
+      .find((value) => value !== null);
+    if (!isObject(parsed)) throw new PuniRoleConstantsNotMapping({ details: { path } });
+    for (const name of Object.keys(parsed)) names.add(name);
+  }
+  return names;
+}
+
+export function refusedRoleConstant(
+  file: string,
+  vars: Readonly<Record<string, unknown>>,
+  constants: ReadonlySet<string>,
+): string | undefined {
+  const set = Object.keys(vars).find((name) => constants.has(name));
+  return set === undefined
+    ? undefined
+    : `the vars file ${file} may not be used: ${set} is a role's constant, fixed in its vars/main.yml`;
+}
+
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * No `ansible_` key at any depth, and no `{{` or `{%`: a template runs even in a preview. No
  * top-level key that outranks what puni or a play sets itself: `puni_*`, `guard_*` but
- * `guard_timeout`, a role's `*_guard_paths|units|held` and its own `_*` names.
+ * `guard_timeout`, a role's `*_guard_paths|units|held|tables|dynamic_sets` and its own `_*` names.
  */
 export function readVars(
   file: string,
@@ -122,7 +153,7 @@ export function readVars(
       key.startsWith('_') ||
       key.startsWith('puni_') ||
       (key.startsWith('guard_') && key !== 'guard_timeout') ||
-      /_guard_(?:paths|units|held)$/u.test(key),
+      /_guard_(?:paths|units|held|tables|dynamic_sets)$/u.test(key),
   );
   if (own !== undefined) {
     return {

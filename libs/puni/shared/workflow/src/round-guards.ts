@@ -113,7 +113,7 @@ export function logLine(
   };
 }
 
-export const stopWaitMs = 10_000;
+const stopWaitMs = 10_000;
 
 export function ambientFor(
   adapter: PuniAgentAdapter,

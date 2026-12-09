@@ -10,7 +10,7 @@ import { attemptSpanIds } from './run-spans';
 export type PuniTelemetrySettings =
   { readonly kind: 'off' } | { readonly kind: 'on'; readonly endpoint: string };
 
-export const telemetryOff: PuniTelemetrySettings = { kind: 'off' };
+const telemetryOff: PuniTelemetrySettings = { kind: 'off' };
 
 /** A trailing `/` is dropped, as agents add their own `/v1/...` paths. */
 export function readTelemetryFile(value: unknown): PuniValueOrProblem<PuniTelemetrySettings> {

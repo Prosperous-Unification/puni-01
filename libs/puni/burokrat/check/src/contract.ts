@@ -17,7 +17,7 @@ import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import type { PuniRecordsCatalog, PuniRecordsCheck } from '@puni-monorepo/shared-records';
 import type { PuniCheckBacking } from './principles';
 
-export interface PuniCheckRequest {
+interface PuniCheckRequest {
   readonly kind: 'burokrat check';
   readonly repo?: PuniRepositoryType | undefined;
   readonly project?: string | undefined;
@@ -29,7 +29,7 @@ export interface PuniCheckRequest {
 
 export type PuniCheckInput = Omit<PuniCheckRequest, 'kind'>;
 
-export interface PuniPrinciplesRequest {
+interface PuniPrinciplesRequest {
   readonly kind: 'burokrat principles';
 }
 
@@ -41,12 +41,12 @@ export interface PuniBackedPrinciple {
   readonly lintRules: readonly string[];
 }
 
-export interface PuniPrioritiesRequest {
+interface PuniPrioritiesRequest {
   readonly kind: 'burokrat priorities';
 }
 
 /** A priority level of a test: its tag id, what it covers and examples of what it holds. */
-export interface PuniTestPriority {
+interface PuniTestPriority {
   readonly id: string;
   readonly title: string;
   readonly covers: string;

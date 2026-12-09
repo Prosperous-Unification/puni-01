@@ -32,7 +32,7 @@ export interface PuniGitMerge {
 
 export type PuniGitMergesResult = PuniOrFailure<{ readonly merges: readonly PuniGitMerge[] }>;
 
-export type PuniGitAncestry = 'all' | 'first-parent';
+type PuniGitAncestry = 'all' | 'first-parent';
 
 export interface PuniGitAddedLine {
   readonly path: string;
@@ -59,29 +59,26 @@ export type PuniGitCommitPaths = PuniOrFailure<{
 
 export type PuniGitChangeResult = PuniOrFailure<{ readonly changed: true }>;
 
-export type PuniGitCommittedText =
-  PuniGitText | { readonly absent: true } | { readonly irregular: true };
+type PuniGitCommittedText = PuniGitText | { readonly absent: true } | { readonly irregular: true };
 
 export type PuniGitRemoteTip = PuniOrFailure<{ readonly branch: string; readonly commit: string }>;
 
 /** Each entry is the hex SHA-256 of a URL less its user and password (an SSH user stays), so none is told. */
-export type PuniGitRemoteDestinations = PuniOrFailure<{
+type PuniGitRemoteDestinations = PuniOrFailure<{
   readonly fetch: readonly string[];
   readonly push: readonly string[];
 }>;
 
-export type PuniGitNewCommit = PuniOrFailure<{ readonly commit: string }>;
+type PuniGitNewCommit = PuniOrFailure<{ readonly commit: string }>;
 
-export type PuniGitPushResult = PuniOrFailure<{ readonly pushed: true } | { readonly moved: true }>;
+type PuniGitPushResult = PuniOrFailure<{ readonly pushed: true } | { readonly moved: true }>;
 
-export type PuniGitUrls = PuniOrFailure<{ readonly urls: readonly string[] }>;
+type PuniGitUrls = PuniOrFailure<{ readonly urls: readonly string[] }>;
 
-export type PuniGitBlobResult = PuniOrFailure<
-  { readonly blob: string } | { readonly absent: true }
->;
+type PuniGitBlobResult = PuniOrFailure<{ readonly blob: string } | { readonly absent: true }>;
 
 /** `force` removes or deletes what holds work not merged or committed elsewhere. */
-export interface PuniGitForce {
+interface PuniGitForce {
   readonly force?: boolean;
 }
 

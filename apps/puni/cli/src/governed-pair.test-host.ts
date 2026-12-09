@@ -50,7 +50,7 @@ export function plain(directory: string, ...args: string[]): string {
   return child.stdout.toString().trim();
 }
 
-export const legacy = (path: string) =>
+const legacy = (path: string) =>
   `---\npuni-doc-type: record\nkind: plan\ntitle: Old\ndate: 2031-04-01\ncommit: abc1234\ntopics: fixtures\nsummary: A fixture.\n---\n\n# ${path}\n`;
 
 export function buildPairTemplate(
@@ -362,8 +362,6 @@ export function openPair(
     },
   };
 }
-
-export type PuniTestGovernedPairHost = ReturnType<typeof openPair>;
 
 export function ticketOf(answered: PuniTestWorkflowAnswer) {
   equal(answered.status, 'needs_agent', JSON.stringify(answered));

@@ -12,3 +12,6 @@ caddy_acme_directory: https://acme-v02.api.letsencrypt.org/directory
 caddy_acme_ca_root: ''
 # Where Caddy sends what it proxies: Traefik, on this host's loopback.
 caddy_upstream: '127.0.0.1:{{ k3s_server_traefik_port | default(8000) }}'
+# Whether Caddy also serves HTTP/3, on UDP port 443. A node whose firewall limits who reaches
+# port 443 by TCP alone turns it off.
+caddy_http3: true

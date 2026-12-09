@@ -42,7 +42,7 @@ export interface PuniWorkflowPointResolution {
   readonly round?: string | undefined;
 }
 
-export interface PuniWorkflowPointVerification {
+interface PuniWorkflowPointVerification {
   readonly holds: boolean;
   readonly evidence: string;
   readonly draft: string;

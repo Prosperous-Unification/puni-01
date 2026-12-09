@@ -12,7 +12,7 @@ export interface PuniResourcesCreateRequest {
   readonly from: string;
 }
 
-export interface PuniResourcesListRequest {
+interface PuniResourcesListRequest {
   readonly kind: 'dash resources list';
 }
 
@@ -67,10 +67,10 @@ export interface PuniResourcesRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
 }
 
-export type PuniResourcesCreateInput = Omit<PuniResourcesCreateRequest, 'kind'>;
-export type PuniResourcesListInput = Readonly<Record<string, never>>;
-export type PuniResourcesExecInput = Omit<PuniResourcesExecRequest, 'kind'>;
-export type PuniResourcesRemoveInput = Omit<PuniResourcesRemoveRequest, 'kind'>;
+type PuniResourcesCreateInput = Omit<PuniResourcesCreateRequest, 'kind'>;
+type PuniResourcesListInput = Readonly<Record<string, never>>;
+type PuniResourcesExecInput = Omit<PuniResourcesExecRequest, 'kind'>;
+type PuniResourcesRemoveInput = Omit<PuniResourcesRemoveRequest, 'kind'>;
 
 export interface PuniResourcesCommandSignatures {
   readonly 'dash resources create': {

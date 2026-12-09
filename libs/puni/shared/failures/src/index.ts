@@ -4,17 +4,12 @@ export {
   describeCause,
   errnoOf,
   errorNameOf,
-  flatCauses,
   isMissingPath,
   isRangeError,
   isSyntaxError,
   settled,
 } from './cause';
-export {
-  configuredCredential,
-  type PuniCredentialShape,
-  credentialShapes,
-} from './credential-shapes';
+export { configuredCredential, credentialShapes } from './credential-shapes';
 export {
   type PuniDefectRemedy,
   type PuniRuleFinding,

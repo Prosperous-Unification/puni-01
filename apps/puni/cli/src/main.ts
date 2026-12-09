@@ -74,7 +74,7 @@ export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniSkillsCommandSignatures &
   PuniWorkflowGroupCommandSignatures;
 
-export type PuniCommandPath = keyof PuniAllCommandSignatures;
+type PuniCommandPath = keyof PuniAllCommandSignatures;
 
 export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatures> = {
   ...planCommandBindings,

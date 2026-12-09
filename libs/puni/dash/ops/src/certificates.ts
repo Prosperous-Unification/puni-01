@@ -3,7 +3,7 @@ export const authorityNames = ['platform', 'sessions'] as const;
 
 export type PuniAuthorityName = (typeof authorityNames)[number];
 
-export type PuniCertificateUse = 'client' | 'server';
+type PuniCertificateUse = 'client' | 'server';
 
 export interface PuniCertificateSpec {
   readonly name: string;

@@ -34,7 +34,7 @@ export function idMismatch(
   return missing === undefined ? undefined : `${what} leaves out ${missing}`;
 }
 
-export function leadingOption<Chance extends { readonly chance: number }>(
+function leadingOption<Chance extends { readonly chance: number }>(
   forecast: readonly Chance[],
   other: number,
 ): Chance | undefined {

@@ -113,7 +113,7 @@ const isStress = (inputs: Readonly<Record<string, string>>): boolean =>
 
 const saves = (inputs: Readonly<Record<string, string>>): boolean => inputs['save'] !== 'off';
 
-export function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | undefined {
+function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | undefined {
   readResolve(inputs);
   readCuts(inputs);
   readRuns(inputs);
@@ -150,7 +150,7 @@ export function reviewInputProblem(inputs: Readonly<Record<string, string>>): st
 const revisionWord = /^(?:[^\s.]\S*\.{2,3}\S+|[0-9a-f]{7,40})$/u;
 
 /** A goal that merely mentions a file is not code: every word must be a path, a commit id or a range. */
-export function codeIn(
+function codeIn(
   subject: string,
   places: readonly PuniRepositoryPlace[],
   exists: (path: string) => boolean,

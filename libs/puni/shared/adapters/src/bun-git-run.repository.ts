@@ -24,7 +24,7 @@ export const gitRepositoryPointerEnvUnset = {
 };
 
 /** The C locale, so git's words are those puni reads; no optional lock, so reads never take it. */
-export const gitDefaults = {
+const gitDefaults = {
   ...gitRepositoryPointerEnvUnset,
   LC_ALL: 'C',
   GIT_OPTIONAL_LOCKS: '0',

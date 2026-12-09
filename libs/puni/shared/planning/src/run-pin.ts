@@ -2,7 +2,7 @@ import type { PuniRecordsRepository } from '@puni-monorepo/shared-records';
 import type { PuniResolvedPlanningSettings } from './contract';
 import type { PuniAcceptanceSettings } from './settings-definition';
 
-export interface PuniRunRepository {
+interface PuniRunRepository {
   readonly root: string;
   readonly remote: string;
   readonly url: string;
@@ -27,7 +27,7 @@ export interface PuniPlanningPin<Settings extends PuniAcceptanceSettings> {
 }
 
 /** Only files and records can be looked up. */
-export interface PuniCitedSource {
+interface PuniCitedSource {
   readonly kind: 'file' | 'record' | 'command' | 'url';
   readonly at: string;
 }

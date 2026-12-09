@@ -173,7 +173,7 @@ export interface PuniAcceptedOutcomesResource {
   list(root: string, period: PuniUsagePeriod): readonly PuniAcceptedOutcome[];
 }
 
-export type PuniOutcomeCostAssessment =
+type PuniOutcomeCostAssessment =
   { readonly kind: 'assessed'; readonly breakdown: PuniOutcomeBreakdown } | PuniCallStop;
 
 export interface PuniOutcomeCostAssessor {
@@ -185,14 +185,14 @@ export interface PuniAssessRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
 }
 
-export interface PuniAssessTemplatesRequest {
+interface PuniAssessTemplatesRequest {
   readonly kind: 'burokrat assess templates';
   readonly json: boolean;
 }
 
-export type PuniAssessOutcomesInput = Omit<PuniAssessOutcomesRequest, 'kind' | 'json'>;
+type PuniAssessOutcomesInput = Omit<PuniAssessOutcomesRequest, 'kind' | 'json'>;
 
-export type PuniAssessTemplatesInput = Readonly<Record<string, never>>;
+type PuniAssessTemplatesInput = Readonly<Record<string, never>>;
 
 export interface PuniAssessCommandSignatures {
   readonly 'burokrat assess templates': {

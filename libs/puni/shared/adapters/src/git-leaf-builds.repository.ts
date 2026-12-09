@@ -66,9 +66,9 @@ export interface PuniGitLeafBuildOptions {
   readonly commandTimeLimit?: number;
 }
 
-export const checksTimeLimit = 3_600_000;
+const checksTimeLimit = 3_600_000;
 
-export const checksPollMs = 30_000;
+const checksPollMs = 30_000;
 
 const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });

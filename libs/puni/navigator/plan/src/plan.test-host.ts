@@ -19,8 +19,8 @@ export const asInTheCheckout = (given: {
 });
 
 export const at = '2031-04-05T06:07:08.000Z';
-export const hash = 'a'.repeat(64);
-export const actor = { kind: 'person', id: 'owner' } as const;
+const hash = 'a'.repeat(64);
+const actor = { kind: 'person', id: 'owner' } as const;
 
 const { defaults } = planSettings;
 export const settings: PuniResolvedPlanningSettings<PuniPlanSettings> = {
@@ -39,7 +39,7 @@ export const waive = (
   values: { ...of.values, acceptance: 'waived' },
 });
 
-export const stampOf = (node: string) => ({
+const stampOf = (node: string) => ({
   node,
   startedAt: at,
   endedAt: at,
@@ -110,7 +110,7 @@ export const draft = (over: Partial<PuniFixtureDraft> = {}): PuniFixtureDraft =>
   ...over,
 });
 
-export const stored = (plan: PuniFixtureDraft): PuniPlanForm2Draft => ({
+const stored = (plan: PuniFixtureDraft): PuniPlanForm2Draft => ({
   ...plan,
   workItems: plan.workItems.map((entry) => ({
     ...entry,

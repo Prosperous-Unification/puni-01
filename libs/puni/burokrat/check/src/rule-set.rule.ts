@@ -125,7 +125,7 @@ export const recordsRules: readonly PuniLeveledRule[] = [
   forbidRecordsAddresses,
 ].map(at('repository'));
 
-export const ruleSets: Readonly<Record<PuniRepositoryType, readonly PuniLeveledRule[]>> = {
+const ruleSets: Readonly<Record<PuniRepositoryType, readonly PuniLeveledRule[]>> = {
   'system-state': codeRules,
   'system-records': recordsRules,
 };
@@ -140,12 +140,12 @@ export const crossProjectRules: readonly PuniRepositoryRule[] = [
   judgeEntryKinds,
 ];
 
-export const secretRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
+const secretRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
   'system-state': [forbidPlaintextSecrets, forbidStateAddresses],
   'system-records': [forbidPlaintextSecrets, forbidRecordsAddresses],
 };
 
-export const changeRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
+const changeRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
   'system-state': [requireChangedDocs],
   'system-records': [],
 };
