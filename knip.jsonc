@@ -18,8 +18,9 @@
   "project": ["apps/**/*.ts", "libs/**/*.ts", "tests/**/*.ts"],
   // Declarations of the text files a module imports, such as plan-draft.d.md.ts for plan-draft.md.
   "ignore": ["{apps,libs}/**/*.d.*.ts"],
-  // `bun lint`, a Bun subcommand rather than a binary.
-  "ignoreBinaries": ["lint"],
+  // `bun lint`, a Bun subcommand rather than a binary; yamllint and ansible-lint, Python tools
+  // infra:lint finds on PATH, pinned in infra/ansible/controller/requirements.txt.
+  "ignoreBinaries": ["lint", "yamllint", "ansible-lint"],
   // lefthook.yml makes it git's pre-commit hook; knip sees that use only through the hook it
   // installs under .git/hooks, absent after an install with --ignore-scripts or where
   // core.hooksPath points elsewhere, as in the agent sandboxes.
