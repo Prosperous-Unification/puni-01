@@ -34,6 +34,7 @@ test('[p20] installs the bundled skills for both project discovery directories',
     'puni-build',
     'puni-review',
     'puni-converge',
+    'puni-infra-test',
     'puni-workflow',
   ]) {
     const portablePath = `.agents/skills/${skill}/SKILL.md`;
@@ -142,7 +143,8 @@ test('[p30] every workflow puni ships is started by a skill of at most 300 words
       .toSorted(),
   );
   const wrappers = readdirSync(join(root, '.claude/skills'))
-    .filter((skill) => skill !== 'puni-workflow')
+    // puni-infra-test starts no workflow: it says which commands test and verify a node.
+    .filter((skill) => skill !== 'puni-workflow' && skill !== 'puni-infra-test')
     .map((skill) => ({
       skill,
       text: readFileSync(join(root, '.claude/skills', skill, 'SKILL.md'), 'utf8'),

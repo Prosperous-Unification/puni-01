@@ -7,6 +7,7 @@ import type {
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { PuniNodeType } from './nodes';
 import type { PuniInfraTestStamp } from './infra-tests';
+import type { PuniTestVarsFixtures } from './test-vars';
 import type { PuniInfraTestRun, PuniScriptRun } from './infra-test-run';
 import type { PuniScenario } from './verify-cases';
 import type { PuniCaseVerdict, PuniInventoryVerdict, PuniVerifyReadout } from './verify-report';
@@ -126,7 +127,7 @@ export interface PuniTestVmsResource {
    * key's public halves, the addresses of its SSH connection (`ssh_source`, `vm_address`),
    * WireGuard keys and a test authority's TLS certificates and keys.
    */
-  fixtures(name: string): Readonly<Record<string, string>>;
+  fixtures(name: string): PuniTestVarsFixtures;
 }
 
 interface PuniNodeVerifyRun {

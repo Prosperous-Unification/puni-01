@@ -7,6 +7,23 @@ export function testVarsPath(type: PuniNodeType): string {
   return `tests/${type}/test-vars.json`;
 }
 
+/** The values `${puni:NAME}` may name, which `PuniTestVmsResource.fixtures` makes for one VM. */
+export const testVarsFixtures = [
+  'vm_key',
+  'jump_key',
+  'ssh_source',
+  'vm_address',
+  'wg_private_key',
+  'wg_public_key',
+  'tls_ca',
+  'tls_server_cert',
+  'tls_server_key',
+  'tls_client_cert',
+  'tls_client_key',
+] as const;
+
+export type PuniTestVarsFixtures = Readonly<Record<(typeof testVarsFixtures)[number], string>>;
+
 const placeholder = /\$\{puni:([a-z_]+)\}/gu;
 
 /**

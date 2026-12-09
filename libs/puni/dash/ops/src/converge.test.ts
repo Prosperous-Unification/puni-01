@@ -1150,7 +1150,7 @@ describe('[p20] the test VMs', () => {
         downAll: () => [],
         names: () => [],
         runAsRoot: () => Promise.reject(new Error('not here')),
-        fixtures: () => ({}),
+        fixtures: () => ({}) as never,
       },
       checkoutRegistry: {
         locate: () => ({ root: '/repo', type: 'system-state' }),

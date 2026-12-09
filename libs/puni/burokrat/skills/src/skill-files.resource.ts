@@ -4,6 +4,7 @@ import plan from './bundled/puni-plan/SKILL.md' with { type: 'text' };
 import build from './bundled/puni-build/SKILL.md' with { type: 'text' };
 import review from './bundled/puni-review/SKILL.md' with { type: 'text' };
 import converge from './bundled/puni-converge/SKILL.md' with { type: 'text' };
+import infraTest from './bundled/puni-infra-test/SKILL.md' with { type: 'text' };
 import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
 import type { PuniCallStop } from '@puni-monorepo/shared-service';
 import type { PuniSkillFilesResource, PuniSkillsInstallRequest } from './contract';
@@ -14,6 +15,7 @@ const bundledSkills = [
   { name: 'puni-build', text: build },
   { name: 'puni-review', text: review },
   { name: 'puni-converge', text: converge },
+  { name: 'puni-infra-test', text: infraTest },
   { name: 'puni-workflow', text: workflow },
 ] as const;
 

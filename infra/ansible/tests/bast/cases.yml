@@ -30,7 +30,7 @@ cases:
         authorizedkeysfile: .ssh/authorized_keys .ssh/authorized_keys2
         authorizedkeyscommand: none
         trustedusercakeys: none
-    break: "sed -i 's/PermitTTY no/PermitTTY yes/' /etc/ssh/sshd_config.d/20-puni-jump.conf && systemctl try-reload-or-restart ssh.service"
+    break: "sed -i 's/PermitTTY no/PermitTTY yes/' /etc/ssh/sshd_config.d/20-puni-jump.conf && systemctl try-restart ssh.service"
 
   - id: bast.jump.keys
     leaf: '040.10'
@@ -66,14 +66,14 @@ cases:
     claim: bastion's jump drop-in is in place.
     probe: { kind: file, path: /etc/ssh/sshd_config.d/20-puni-jump.conf }
     expect: { exists: true, mode: '0644', matches: ['^Match User jump$'] }
-    break: 'chmod 0600 /etc/ssh/sshd_config.d/20-puni-jump.conf && systemctl try-reload-or-restart ssh.service'
+    break: 'chmod 0600 /etc/ssh/sshd_config.d/20-puni-jump.conf && systemctl try-restart ssh.service'
 
   - id: bast.jump.hand-drop-in-gone
     leaf: '040.10'
     claim: The hand-written jump drop-in, which would win over bastion's, is gone.
     probe: { kind: file, path: '{{ bastion_replaced_sshd_drop_ins[0] }}' }
     expect: { exists: false }
-    break: 'printf ''# hand-written\n'' > /etc/ssh/sshd_config.d/10-puni-jump.conf && systemctl try-reload-or-restart ssh.service'
+    break: 'printf ''# hand-written\n'' > /etc/ssh/sshd_config.d/10-puni-jump.conf && systemctl try-restart ssh.service'
 
   - id: bast.firewall.public-only
     leaf: '040.11'
