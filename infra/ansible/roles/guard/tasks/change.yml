@@ -68,7 +68,7 @@
   ansible.builtin.assert:
     that: __guard_ssh.loaded | default(true)
     fail_msg: >-
-      SSH does not run with its settings files as they are: {{ __guard_ssh.why }}; guard would
+      SSH does not run with its settings files as they are: {{ __guard_ssh.why | default('') }}; guard would
       make no change. Put them back as sshd read them, or, if it should run with them, restart
       ssh.service
     quiet: true

@@ -157,6 +157,18 @@ describe('[p20] the playbooks', () => {
     expect(firewall).toBeGreaterThan(ssh);
   });
 
+  test("a preview of a node without guard reads no field of guard's skipped SSH read", () => {
+    // Ansible renders an assert's message even when it holds; the read is skipped on a node whose
+    // guard the play installs, and a skipped result has none of the read's fields.
+    const change = readFileSync(
+      join(playbooks, '..', 'roles', 'guard', 'tasks', 'change.yml'),
+      'utf8',
+    );
+    const uses = [...change.matchAll(/__guard_ssh\.(\w+)(\s*\|\s*default\()?/gu)];
+    expect(uses.length).toBeGreaterThan(0);
+    expect(uses.filter((use) => use[2] === undefined).map((use) => use[0])).toEqual([]);
+  });
+
   test('every playbook installs guard first and changes SSH and the firewall through it last', () => {
     for (const type of nodeTypes) {
       const text = readFileSync(join(playbooks, `${type}.yml`), 'utf8');
