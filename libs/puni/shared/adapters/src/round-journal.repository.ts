@@ -4,6 +4,7 @@ import type { PuniJournalledRoundTry, PuniRoundJournal } from '@puni-monorepo/sh
 type PuniRoundJournalBegun = Parameters<PuniRoundJournal['begin']>[1];
 type PuniRoundJournalWritten = Parameters<PuniRoundJournal['write']>[1];
 import type { Pool } from 'pg';
+import { scrubbedFields } from '@puni-monorepo/shared-failures';
 
 /** PostgreSQL's driver answers a BIGINT as a string. */
 interface JournalRow {
@@ -27,7 +28,7 @@ function roundOf(row: JournalRow): PuniJournalledRoundTry {
   };
 }
 
-/** Every write is one statement that also checks the writer holds the run's lease. */
+/** Every write is one statement that also checks the writer holds the run's lease; an entry's failure text is scrubbed as it is written. */
 export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
   readonly #db: Database;
 
@@ -76,7 +77,15 @@ export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
           SELECT ?, ?, ?, ?, 0, (SELECT COUNT(*) FROM puni_round_journal WHERE run_id = ?)
           WHERE EXISTS (SELECT 1 FROM puni_runs WHERE run_id = ? AND lease_holder = ?)`,
       )
-      .run(runId, executionKey, tryNumber, JSON.stringify(entry), runId, runId, holder);
+      .run(
+        runId,
+        executionKey,
+        tryNumber,
+        JSON.stringify(scrubbedFields(entry)),
+        runId,
+        runId,
+        holder,
+      );
     return Promise.resolve(added.changes === 1);
   }
 
@@ -90,7 +99,15 @@ export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
           WHERE run_id = ? AND execution_key = ? AND try_number = ? AND finished = 0
           AND EXISTS (SELECT 1 FROM puni_runs WHERE run_id = ? AND lease_holder = ?)`,
       )
-      .run(JSON.stringify(entry), finished ? 1 : 0, runId, executionKey, tryNumber, runId, holder);
+      .run(
+        JSON.stringify(scrubbedFields(entry)),
+        finished ? 1 : 0,
+        runId,
+        executionKey,
+        tryNumber,
+        runId,
+        holder,
+      );
     return Promise.resolve(written.changes === 1);
   }
 }
@@ -138,7 +155,7 @@ export class PuniPostgresRoundJournal implements PuniRoundJournal {
         SELECT $1, $2, $3, $4, 0, (SELECT COUNT(*) FROM puni_round_journal WHERE run_id = $1)
         WHERE EXISTS (SELECT 1 FROM puni_runs WHERE run_id = $1 AND lease_holder = $5)
         ON CONFLICT DO NOTHING`,
-      [runId, executionKey, tryNumber, JSON.stringify(entry), holder],
+      [runId, executionKey, tryNumber, JSON.stringify(scrubbedFields(entry)), holder],
     );
     return added.rowCount === 1;
   }
@@ -152,7 +169,14 @@ export class PuniPostgresRoundJournal implements PuniRoundJournal {
       `UPDATE puni_round_journal SET entry = $1, finished = $2
         WHERE run_id = $3 AND execution_key = $4 AND try_number = $5 AND finished = 0
         AND EXISTS (SELECT 1 FROM puni_runs WHERE run_id = $3 AND lease_holder = $6)`,
-      [JSON.stringify(entry), finished ? 1 : 0, runId, executionKey, tryNumber, holder],
+      [
+        JSON.stringify(scrubbedFields(entry)),
+        finished ? 1 : 0,
+        runId,
+        executionKey,
+        tryNumber,
+        holder,
+      ],
     );
     return written.rowCount === 1;
   }

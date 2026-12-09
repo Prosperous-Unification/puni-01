@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { corj, describeCause } from '@puni-monorepo/shared-failures';
+import { corj, describeCause, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type { PuniWbsPlans, PuniWbsServer, PuniWbsStep } from '@puni-monorepo/shared-ports';
 import { PuniWbsRequestFailed } from './failures';
 
@@ -160,7 +160,7 @@ export function createWbsPlans(): PuniWbsPlans {
         server,
         `applying ${String(commands.length)} commands to work package ${workPackageId}`,
         'postApiWorkPackagesByIdCommands',
-        { id: workPackageId, commands },
+        { id: workPackageId, commands: scrubbedFields(commands) },
       );
     },
   };

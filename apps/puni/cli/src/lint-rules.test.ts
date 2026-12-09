@@ -139,6 +139,19 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     "console.error('x');",
     'no-console',
   ],
+  ...[
+    'db.query(sql).run(JSON.stringify(record));',
+    'appendFileSync(path, `${JSON.stringify(entry)}\\n`);',
+    "void fetch(address, { method: 'POST', body: JSON.stringify(body) });",
+  ].map(
+    (source) =>
+      [
+        `a repository writing JSON that skips scrubbedFields: ${source}`,
+        'libs/puni/shared/adapters/src/x.repository.ts',
+        `declare const db: { query(sql: string): { run(text: string): void } };\ndeclare function appendFileSync(path: string, text: string): void;\ndeclare const sql: string, path: string, address: string, record: unknown, entry: unknown, body: unknown;\n${source}`,
+        'no-restricted-syntax',
+      ] as const,
+  ),
   [
     'an exported function without JSDoc in a library index',
     'libs/puni/burokrat/check/src/index.ts',
@@ -509,6 +522,11 @@ const allowed: readonly (readonly [string, string, string])[] = [
     'a repository setting a timeout and drawing a random UUID',
     'libs/puni/shared/adapters/src/x.repository.ts',
     'setTimeout(() => undefined, 1);\n/** Unique per call. */\nexport const a = crypto.randomUUID();',
+  ],
+  [
+    'a repository writing JSON through scrubbedFields',
+    'libs/puni/shared/adapters/src/x.repository.ts',
+    "import { scrubbedFields } from '@puni-monorepo/shared-failures';\ndeclare const db: { query(sql: string): { run(text: string): void } };\ndeclare const sql: string, record: unknown;\ndb.query(sql).run(JSON.stringify(scrubbedFields(record)));",
   ],
   ['a test setting a timeout', `${check}/x.test.ts`, 'setTimeout(() => undefined, 1);'],
   [

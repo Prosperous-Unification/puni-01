@@ -29,7 +29,9 @@ import { type } from 'arktype';
 import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
 import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
+import { readJson } from './build-files';
 import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
+import { createLeafJournal } from './leaf-journal';
 
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
@@ -77,12 +79,6 @@ export interface PuniBuildHostRequirements {
 
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
 
-const leafEntries = type({
-  '[string]': type({ state: "'started'", failures: 'number' })
-    .or({ state: "'failed'", failures: 'number', reason: 'string', 'stops?': 'string[]' })
-    .or({ state: "'done' | 'pending'", failures: 'number', delivery: 'string' }),
-});
-
 const takenLeaves = type({
   '[string]': {
     number: 'string',
@@ -97,22 +93,6 @@ const takenLeaves = type({
 });
 
 const claimFile = type({ digest: 'string' });
-
-/** `fallback` when the file is absent; throws naming the file when it does not meet `schema`. */
-function readJson<Schema extends type.Any>(
-  text: string | undefined,
-  path: string,
-  schema: Schema,
-  fallback: Schema['infer'],
-): Schema['infer'] {
-  if (text === undefined) return fallback;
-  const read: unknown = schema(JSON.parse(text));
-  if (read instanceof type.errors)
-    throw new PuniPlanUnbuildable({
-      details: { reason: `${path} is not what a build keeps: ${read.summary}` },
-    });
-  return read;
-}
 
 const affectedGate = (base: string) => [
   'sh',
@@ -292,15 +272,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           score: scored,
         },
         deliveries: builds.deliveries,
-        journal: {
-          read: () =>
-            Promise.resolve(new Map(Object.entries(readFile(leavesFile, leafEntries, {})))),
-          write: (number, entry) => {
-            const all = readFile(leavesFile, leafEntries, {});
-            git.writeText(leavesFile, JSON.stringify({ ...all, [number]: entry }));
-            return Promise.resolve();
-          },
-        },
+        journal: createLeafJournal(git, leavesFile),
         taken: {
           read: () =>
             Promise.resolve(new Map(Object.entries(readFile(takenFile, takenLeaves, {})))),

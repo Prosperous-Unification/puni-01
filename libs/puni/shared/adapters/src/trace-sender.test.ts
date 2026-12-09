@@ -50,3 +50,21 @@ describe("[p30] the host's trace sender", () => {
     );
   });
 });
+
+describe("[p10] the host's trace sender scrubs what it sends", () => {
+  test('an attribute value or status message holding a credential is sent as [redacted]', async () => {
+    const collector = serveCollector(200);
+    const githubToken = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    const span = (text: string) => ({
+      name: 'step',
+      attributes: [{ key: 'exception.message', value: { stringValue: `push: ${text}` } }],
+      status: { code: 2, message: text },
+    });
+
+    await createTraceSender().send(collector.endpoint, { spans: [span(githubToken)] });
+
+    expect(collector.received.map((request) => request.body)).toEqual([
+      { spans: [span('[redacted]')] },
+    ]);
+  });
+});

@@ -19,6 +19,7 @@ export {
   remedyDefect,
 } from './defect';
 export { isFailureReport, type PuniFailureReport, reportFailure } from './report-failure';
+export { failureTextFields, scrubbedFields } from './scrubbed-fields';
 export { type PuniSpanException, spanExceptionOf, spanExceptionOfReport } from './span-exception';
 export { type PuniWrittenReport, reportUnexpectedFailure } from './unexpected-failure';
 export type { PuniFailure, PuniOrFailure } from './or-failure';

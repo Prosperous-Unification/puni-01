@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { createProcessStopper, readProcStart } from './round-slots.repository';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  createPerformanceLog,
+  createProcessStopper,
+  readProcStart,
+} from './round-slots.repository';
 
 /**
  * A process in a group of its own that ignores SIGTERM, as a stubborn agent does, answered once it
@@ -59,5 +66,33 @@ describe('[p20] readProcStart', () => {
 
   test('any other read failure is thrown', () => {
     throws(() => readProcStart(1, failing('EACCES')), /^Error: EACCES$/u);
+  });
+});
+
+describe('[p10] createPerformanceLog', () => {
+  test('failure text in a line is stored as [redacted]', async () => {
+    const state = mkdtempSync(join(tmpdir(), 'puni-performance-log-'));
+    const saved = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = state;
+    const githubToken = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    try {
+      await createPerformanceLog().append({
+        event: 'ended',
+        outcome: { kind: 'failed', reason: `claude: ${githubToken}` },
+        stderr: githubToken,
+      });
+
+      const line = readFileSync(join(state, 'rounds.jsonl'), 'utf8');
+      expect(line).not.toContain(githubToken);
+      expect(JSON.parse(line)).toEqual({
+        event: 'ended',
+        outcome: { kind: 'failed', reason: 'claude: [redacted]' },
+        stderr: '[redacted]',
+      });
+    } finally {
+      if (saved === undefined) Reflect.deleteProperty(process.env, 'PUNI_STATE_HOME');
+      else process.env['PUNI_STATE_HOME'] = saved;
+      rmSync(state, { recursive: true, force: true });
+    }
   });
 });

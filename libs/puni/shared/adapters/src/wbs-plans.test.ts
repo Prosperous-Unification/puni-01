@@ -127,3 +127,24 @@ describe('[p20] the WBS plans through its MCP endpoint', () => {
     );
   });
 });
+
+describe('[p10] the WBS plans scrub what they send', () => {
+  test('a note holding a credential is sent as [redacted]', async () => {
+    const { calls, mcpUrl } = serveMcp(() => ({ text: JSON.stringify({ results: [] }) }));
+    const githubToken = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    const node = { workItemId: 'w', stepId: 's1' };
+
+    await createWbsPlans().applyCommands({ mcpUrl, apiKey: key }, 'wp', [
+      { kind: 'endAttempt', ...node, outcome: 'failed', at: 1, note: `push: ${githubToken}` },
+    ]);
+
+    expect(calls.map((call) => call.input)).toEqual([
+      {
+        id: 'wp',
+        commands: [
+          { kind: 'endAttempt', ...node, outcome: 'failed', at: 1, note: 'push: [redacted]' },
+        ],
+      },
+    ]);
+  });
+});
