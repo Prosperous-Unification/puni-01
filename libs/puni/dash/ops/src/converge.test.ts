@@ -452,6 +452,7 @@ describe('[p30] a vars file', () => {
     expect(readVars('/v.json', '{"bastion_jump_keys": ["ssh-ed25519 AAAA k"]}')).toEqual({
       vars: { bastion_jump_keys: ['ssh-ed25519 AAAA k'] },
     });
+    expect(readVars('/v.json', '{"guard_timeout": 30}')).toEqual({ vars: { guard_timeout: 30 } });
   });
 
   test.each([
@@ -467,6 +468,13 @@ describe('[p30] a vars file', () => {
     [
       '{"x": "{% if true %}y{% endif %}"}',
       'x holds a template ({{ or {%), which would run on the controller',
+    ],
+    ['{"guard_change_id": "x"}', 'guard_change_id is set by puni or by the play itself'],
+    ['{"guard_paths": []}', 'guard_paths is set by puni or by the play itself'],
+    ['{"puni_node_type": "plat"}', 'puni_node_type is set by puni or by the play itself'],
+    [
+      '{"__platform_host_connection": ["192.0.2.1"]}',
+      '__platform_host_connection is set by puni or by the play itself',
     ],
   ])('%s is refused, naming the key', (text, why) => {
     expect(readVars('/v.json', text)).toEqual({

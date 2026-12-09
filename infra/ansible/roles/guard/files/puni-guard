@@ -25,11 +25,15 @@
 #
 # Usage:
 #   puni-guard stage ID
-#   puni-guard change ID TIMEOUT_SECONDS [--path=PATH]... [--unit=UNIT]...
+#   puni-guard change ID TIMEOUT_SECONDS [--path=PATH]... [--unit=UNIT]... [--hold=UNIT]... [--reload]
 #     PATH  "jump HOST:PORT": a forward the bastion's jump user must still make, probed from here
 #           before the change and marked up or down; "login USER": a login by key that must work
 #     UNIT  "NAME.service started|stopped enabled|disabled [FILE...]": a service the change sets,
 #           restarted when one of its files changes; a revert puts it back as it was
+#   --hold=NAME.service: a service the play starts after the change, behind its firewall; a
+#     revert stops and disables it when it was not running before, and leaves it be otherwise
+#   --reload: the loaded firewall differs from its files, so the change is made even when no
+#     file and no service differs
 #   puni-guard confirm ID
 #   puni-guard revert ID|--boot
 #   puni-guard status
@@ -194,7 +198,8 @@ replace_entry() {
 # ---- a change's saved state --------------------------------------------------------------------
 
 # Saves, for each staged file, the live entry or that it was absent; the firewall's loaded tables;
-# whether the firewall ran and was enabled; each declared service's state; and SSH's listeners.
+# whether the firewall ran and was enabled; each declared service's state, a held one marked
+# "held"; and SSH's listeners.
 save_state() {
   local stage=$1 save=$2
   shift 2
@@ -211,9 +216,14 @@ save_state() {
     fi
   done < <(staged_files "$stage")
   save_firewall >"$save.new/firewall.nft"
-  local unit
+  local unit held
   for unit in nftables.service "$@"; do
-    echo "$unit $(unit_active "$unit" && echo active || echo inactive) $(unit_enabled "$unit" && echo enabled || echo disabled)"
+    held=''
+    if [[ $unit == held:* ]]; then
+      unit=${unit#held:}
+      held=' held'
+    fi
+    echo "$unit $(unit_active "$unit" && echo active || echo inactive) $(unit_enabled "$unit" && echo enabled || echo disabled)$held"
   done >"$save.new/units"
   ssh_listeners >"$save.new/listeners"
   sync -f "$save.new"
@@ -262,9 +272,11 @@ restore_unit() {
 }
 
 restore_units() {
-  local save=$1 which=$2 unit was enabled failed=0
-  while read -r unit was enabled; do
+  local save=$1 which=$2 unit was enabled held failed=0
+  while read -r unit was enabled held; do
     [ "$unit" != nftables.service ] || continue
+    # A held service that ran before keeps running as it is.
+    [ -z "$held" ] || [ "$was" = inactive ] || continue
     case $which:$was in
       stopping:inactive | starting:active) restore_unit "$unit" "$was" "$enabled" || failed=1 ;;
     esac
@@ -275,8 +287,8 @@ restore_units() {
 # At boot this boot's start jobs are already queued: a service that was not enabled before the
 # change is held off for this boot and disabled; one that was is enabled.
 hold_boot_units() {
-  local save=$1 unit was enabled failed=0
-  while read -r unit was enabled; do
+  local save=$1 unit was enabled _ failed=0
+  while read -r unit was enabled _; do
     if [ "$enabled" = disabled ]; then
       mkdir -p "/run/systemd/system/$unit.d" &&
         printf '[Unit]\nConditionPathExists=/run/puni-guard-never\n' >"/run/systemd/system/$unit.d/$held_drop_in" || failed=1
@@ -290,16 +302,16 @@ hold_boot_units() {
 
 # A service enabled before the change, which the change disabled, starts once the boot allows.
 start_boot_units() {
-  local save=$1 unit was enabled failed=0
-  while read -r unit was enabled; do
+  local save=$1 unit was enabled _ failed=0
+  while read -r unit was enabled _; do
     [ "$enabled" = disabled ] || bounded systemctl start --no-block "$unit" || failed=1
   done <"$save/units"
   return "$failed"
 }
 
 restore_firewall_unit() {
-  local save=$1 unit was enabled
-  read -r unit was enabled < <(grep '^nftables.service ' "$save/units") || return 1
+  local save=$1 unit was enabled _
+  read -r unit was enabled _ < <(grep '^nftables.service ' "$save/units") || return 1
   # Stopping the firewall flushes no tables (guard's drop-in), so the restored ones stay.
   if [ "$was" = inactive ] && unit_active "$unit"; then bounded systemctl stop "$unit" || return 1; fi
   if [ "$enabled" = enabled ]; then
@@ -374,7 +386,7 @@ cmd_change() {
   shift 2
   valid_id "$id"
   [[ $timeout =~ ^[0-9]+$ ]] && [ "$timeout" -ge 5 ] || die "the timeout '$timeout' is not a whole number of seconds, 5 or more"
-  local paths=() units=() arg
+  local paths=() units=() held=() reload='' arg
   for arg in "$@"; do
     case $arg in
       --path=*)
@@ -385,6 +397,11 @@ cmd_change() {
         [[ ${arg#--unit=} =~ ^[A-Za-z0-9@._-]+\.service\ (started|stopped)\ (enabled|disabled)(\ /[^[:space:]]+)*$ ]] || die "the unit '${arg#--unit=}' is not 'NAME.service started|stopped enabled|disabled [FILE...]'"
         units+=("${arg#--unit=}")
         ;;
+      --hold=*)
+        [[ ${arg#--hold=} =~ ^[A-Za-z0-9@._-]+\.service$ ]] || die "the held unit '${arg#--hold=}' is not 'NAME.service'"
+        held+=("held:${arg#--hold=}")
+        ;;
+      --reload) reload=yes ;;
       *) die "unknown argument '$arg'" ;;
     esac
   done
@@ -419,6 +436,7 @@ cmd_change() {
   [ "${#files[@]}" -eq 0 ] || reasons+=("${files[@]}")
   unit_active nftables.service || reasons+=('the firewall is not running')
   unit_enabled nftables.service || reasons+=('the firewall is not enabled')
+  [ -z "$reload" ] || reasons+=('the loaded firewall differs from its files')
   local spec name want enable unit_files_line unit_files=() restart_units=() unit_names=()
   for spec in "${units[@]}"; do
     read -r name want enable unit_files_line <<<"$spec"
@@ -486,7 +504,7 @@ cmd_change() {
   bounded systemctl enable --quiet --no-reload "$boot_unit"
   note "armed $id"
   pause_at armed
-  save_state "$stage" "$save" "${unit_names[@]}"
+  save_state "$stage" "$save" "${unit_names[@]}" "${held[@]}"
   {
     echo "$id"
     for path in "${marked_paths[@]}"; do echo "path $path"; done

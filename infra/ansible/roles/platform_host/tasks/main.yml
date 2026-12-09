@@ -15,51 +15,69 @@
       with the node's facts in the records repository
     quiet: true
 
+# Read afresh, as the user the play logs in as: how the play reached this node, and its
+# interfaces. The checks below read them from ansible_facts, which no vars file sets.
+- name: Read how the play reached this node, and its interfaces
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', env, network]
+  become: false
+
 - name: Refuse an interface that no class names
   ansible.builtin.assert:
-    that: platform_host_unclassed | length == 0
+    that: __platform_host_unclassed | length == 0
     fail_msg: >-
-      {{ platform_host_unclassed | join(', ') }} is not loopback, private, tailnet, pod network,
+      {{ __platform_host_unclassed | join(', ') }} is not loopback, private, tailnet, pod network,
       public or a container bridge; name it in one of platform_host's classes, or the firewall
       would treat it as nothing
     quiet: true
   vars:
-    platform_host_classes: >-
+    __platform_host_classes: >-
       {{ ['lo', platform_host_private_interface, platform_host_tailnet_interface]
          + platform_host_public_interfaces + platform_host_pod_interfaces
          + platform_host_container_bridges }}
-    platform_host_pattern: >-
-      ^(?:{{ platform_host_classes | map('regex_escape') | map('replace', '\*', '.*') | join('|') }})$
-    platform_host_unclassed: '{{ ansible_facts.interfaces | reject("match", platform_host_pattern) | list }}'
+    __platform_host_pattern: >-
+      ^(?:{{ __platform_host_classes | map('regex_escape') | map('replace', '\*', '.*') | join('|') }})$
+    __platform_host_unclassed: '{{ ansible_facts.interfaces | reject("match", __platform_host_pattern) | list }}'
 
-- name: Read how the play reached this node, as the user it logged in as
-  ansible.builtin.setup:
-    gather_subset: ['!all', '!min', env]
-  become: false
-
-# Limiting SSH to the bastion from any other way in would cut the play off.
+# Limiting SSH to the bastion from any other way in would cut the play off. An interface's facts
+# are found by their device name, which keeps a VLAN's dot.
 - name: Refuse to limit SSH unless the private interface carries this node's address and the play comes from the bastion
   ansible.builtin.assert:
     that:
       - platform_host_private_interface in ansible_facts.interfaces
-      - platform_host_private_address in platform_host_addresses
-      - platform_host_connection[0] | default('') == platform_host_bastion_address
-      - platform_host_connection[2] | default('') == platform_host_private_address
+      - platform_host_private_address in __platform_host_addresses
+      - __platform_host_connection[0] | default('') == platform_host_bastion_address
+      - __platform_host_connection[2] | default('') == platform_host_private_address
     fail_msg: >-
       SSH is not limited to the bastion: the play connects from
-      {{ platform_host_connection[0] | default('nowhere SSH says') }} to
-      {{ platform_host_connection[2] | default('an address SSH does not say') }}, and
-      {{ platform_host_private_interface }} carries {{ platform_host_addresses | join(', ') or 'no address' }};
+      {{ __platform_host_connection[0] | default('nowhere SSH says') }} to
+      {{ __platform_host_connection[2] | default('an address SSH does not say') }}, and
+      {{ platform_host_private_interface }} carries {{ __platform_host_addresses | join(', ') or 'no address' }};
       it must come from the bastion {{ platform_host_bastion_address }} to this node's
       {{ platform_host_private_address }} on {{ platform_host_private_interface }}
     quiet: true
   vars:
-    platform_host_connection: "{{ (ansible_facts.env.SSH_CONNECTION | default('')).split() }}"
-    platform_host_facts: >-
-      {{ ansible_facts[platform_host_private_interface | replace('-', '_') | replace('.', '_')] | default({}) }}
-    platform_host_addresses: >-
-      {{ ([platform_host_facts.ipv4.address | default('')] + (platform_host_facts.ipv4_secondaries
+    __platform_host_connection: "{{ (ansible_facts.env.SSH_CONNECTION | default('')).split() }}"
+    __platform_host_device: >-
+      {{ ansible_facts.values() | select('mapping') | selectattr('device', 'defined')
+         | selectattr('device', 'equalto', platform_host_private_interface) | first | default({}) }}
+    __platform_host_addresses: >-
+      {{ ([__platform_host_device.ipv4.address | default('')] + (__platform_host_device.ipv4_secondaries
           | default([]) | map(attribute='address') | list)) | select | list }}
+
+- name: Read where the SSH server listens
+  puni_ssh_listeners:
+  register: __platform_host_ssh
+
+# The firewall admits SSH's port from the bastion only; a listener on another port would be open
+# to every network.
+- name: Refuse an SSH listener on a port other than SSH's
+  ansible.builtin.assert:
+    that: __platform_host_ssh.ports == [base_ssh_port | int]
+    fail_msg: >-
+      SSH listens on {{ __platform_host_ssh.listeners | join(', ') }}; the firewall admits port
+      {{ base_ssh_port }} from the bastion only, so SSH must listen on that port alone
+    quiet: true
 
 - name: Write the platform server's inbound firewall
   ansible.builtin.template:
@@ -68,3 +86,24 @@
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
   when: not (ansible_check_mode and guard_directories is changed)
+
+# Before k3s, Caddy and the collector start, so none of them is ever reachable without this
+# firewall; a revert stops each that was not running before (platform_host_guard_held).
+- name: Change SSH and the firewall before the services behind it start
+  ansible.builtin.include_role:
+    name: guard
+    tasks_from: change
+
+- name: Read where the SSH server listens after the change
+  puni_ssh_listeners:
+  register: __platform_host_ssh_after
+  when: not ansible_check_mode
+
+- name: Fail when the change left SSH listening on a port other than SSH's
+  ansible.builtin.assert:
+    that: __platform_host_ssh_after.ports == [base_ssh_port | int]
+    fail_msg: >-
+      after the change SSH listens on {{ __platform_host_ssh_after.listeners | join(', ') }}, not on
+      port {{ base_ssh_port }} alone, which the firewall limits to the bastion
+    quiet: true
+  when: not ansible_check_mode

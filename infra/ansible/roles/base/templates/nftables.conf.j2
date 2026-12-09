@@ -13,11 +13,6 @@ table inet puni {
     ct state invalid drop
     meta l4proto { icmp, ipv6-icmp } accept
     tcp dport {{ base_ssh_port }} accept
-{% for interface in base_pod_interfaces %}
-{% if base_pod_tcp_ports %}
-    iifname "{{ interface }}" tcp dport { {{ base_pod_tcp_ports | join(', ') }} } accept
-{% endif %}
-{% endfor %}
 {% if base_open_tcp_ports %}
     tcp dport { {{ base_open_tcp_ports | join(', ') }} } accept
 {% endif %}
@@ -25,14 +20,10 @@ table inet puni {
     udp dport { {{ base_open_udp_ports | join(', ') }} } accept
 {% endif %}
   }
-  # Nothing is forwarded except replies and what pods send. A NodePort, LoadBalancer or hostPort
-  # that Kubernetes opens is forwarded to a pod, so this keeps it closed to the outside too.
+  # Nothing is forwarded but replies.
   chain forward {
     type filter hook forward priority filter; policy drop;
     ct state established,related accept
-{% for interface in base_pod_interfaces %}
-    iifname "{{ interface }}" accept
-{% endfor %}
   }
   chain output {
     type filter hook output priority filter; policy accept;

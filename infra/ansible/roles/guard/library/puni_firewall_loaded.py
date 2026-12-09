@@ -13,7 +13,8 @@ description:
   - Loads the firewall's file in a new, empty network namespace and compares the tables named
     puni* there with those loaded on the host, rule by rule in order. It changes nothing, so it
     runs in a preview too, where a firewall whose files are right but which is not loaded shows
-    as a change to make.
+    as a change to make. On a machine without nft yet, or whose file does not load yet, it says
+    the firewall is not loaded, naming why, rather than failing.
 options:
   path:
     description: The file the firewall loads.
@@ -26,7 +27,9 @@ loaded:
   description: Whether every puni table is loaded as the file says, and no other is.
   type: bool
 differs:
-  description: The tables that are missing, extra or different, as family and name.
+  description: >-
+    The tables that are missing, extra or different, as family and name; or why the file could
+    not be compared.
   type: list
 """
 
@@ -53,19 +56,23 @@ def main():
         argument_spec={"path": {"type": "str", "default": "/etc/nftables.conf"}},
         supports_check_mode=True,
     )
-    nft = module.get_bin_path("nft", required=True)
+    path = module.params["path"]
+    # A machine the play has not set up yet, previewed: the change loads the firewall.
+    nft = module.get_bin_path("nft")
+    if nft is None:
+        module.exit_json(changed=False, loaded=False, differs=["nft, not installed yet"])
     unshare = module.get_bin_path("unshare", required=True)
     rc, live, err = module.run_command([nft, "-j", "list", "ruleset"])
     if rc != 0:
         module.fail_json(msg="nft could not list the loaded rules: %s" % err.strip())
     rc, wanted, err = module.run_command(
-        [unshare, "--net", "--", "sh", "-c", '"$0" -f "$1" && "$0" -j list ruleset',
-         nft, module.params["path"]]
+        [unshare, "--net", "--", "sh", "-c", '"$0" -f "$1" && "$0" -j list ruleset', nft, path]
     )
     if rc != 0:
-        module.fail_json(
-            msg="%s does not load in an empty network namespace: %s"
-            % (module.params["path"], err.strip())
+        module.exit_json(
+            changed=False,
+            loaded=False,
+            differs=["%s, which does not load yet (%s)" % (path, (err.strip().splitlines() or ["nft gave no reason"])[-1])],
         )
     have, want = puni_tables(live), puni_tables(wanted)
     differs = sorted(k for k in set(have) | set(want) if have.get(k) != want.get(k))

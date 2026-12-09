@@ -76,7 +76,11 @@ export function scanPlaybooks(
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** No `ansible_` key at any depth, and no `{{` or `{%`: a template runs even in a preview. */
+/**
+ * No `ansible_` key at any depth, and no `{{` or `{%`: a template runs even in a preview. No
+ * top-level key that outranks what puni or a play sets itself: `puni_*`, `guard_*` but
+ * `guard_timeout`, and a role's own `_*` names.
+ */
 export function readVars(
   file: string,
   text: string,
@@ -111,6 +115,17 @@ export function readVars(
     }
     return undefined;
   };
+  const own = Object.keys(parsed).find(
+    (key) =>
+      key.startsWith('_') ||
+      key.startsWith('puni_') ||
+      (key.startsWith('guard_') && key !== 'guard_timeout'),
+  );
+  if (own !== undefined) {
+    return {
+      refused: `the vars file ${file} may not be used: ${own} is set by puni or by the play itself`,
+    };
+  }
   const found = problem(parsed, '');
   if (found !== undefined) {
     return { refused: `the vars file ${file} may not be used: ${found}` };

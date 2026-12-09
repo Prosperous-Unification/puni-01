@@ -2,6 +2,8 @@
 {% set bastion = platform_host_bastion_address %}
 {% set address = platform_host_private_address %}
 {% set public = '{ "' ~ (platform_host_public_interfaces | join('", "')) ~ '" }' %}
+{% set closed = '{ "' ~ ([private, platform_host_tailnet_interface] | join('", "')) ~ '" }' %}
+{% set inside = '{ "' ~ ((platform_host_pod_interfaces + platform_host_container_bridges) | join('", "')) ~ '" }' %}
 # Written by puni's platform_host role for {{ inventory_hostname }}. Do not edit.
 # The platform server's one inbound firewall. k3s and its network keep tables of their own.
 table inet puni-platform-host
@@ -13,23 +15,33 @@ table inet puni-platform-host {
     type filter hook prerouting priority -150; policy accept;
     ct state established,related accept
     icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, nd-redirect } accept
-    # IPv6 stays on (no sysctl turns it off), but nothing new comes in over it privately.
-    iifname "{{ private }}" meta nfproto ipv6 ct state new drop
     ct state invalid drop
     iifname "{{ private }}" ip saddr {{ bastion }} ip daddr {{ address }} tcp dport {{ base_ssh_port }} accept
-    iifname "{{ private }}" ip saddr {{ bastion }} ct state new drop
+    # Until the cluster's own ports are opened to its nodes, nothing else new comes in privately
+    # or over the tailnet: not from another private address, not a port Kubernetes forwards.
+    iifname {{ closed }} ct state new drop
 {% if platform_host_public_tcp_ports %}
     iifname {{ public }} tcp dport { {{ platform_host_public_tcp_ports | join(', ') }} } accept
 {% endif %}
     iifname {{ public }} udp dport {{ platform_host_tailnet_port }} accept
-    # A DHCP server answers the broadcast that asked it, which connection tracking cannot match.
+    # A DHCP server answers the broadcast that asked it, which connection tracking cannot match;
+    # a DHCPv6 server answers a multicast request from its link-local address.
     iifname {{ public }} udp sport 67 udp dport 68 accept
+    iifname {{ public }} ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
     iifname {{ public }} ct state new drop
   }
+  # Until the cluster's own ports are opened, only pods and containers start what is forwarded:
+  # a port admitted publicly that Kubernetes or a container forwards elsewhere is not passed on.
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    ct state established,related accept
+    iifname {{ inside }} accept
+  }
+  # Every port SSH listens on, as read before the change, is the bastion's only.
   chain input {
     type filter hook input priority -5; policy accept;
     iif "lo" accept
     iifname "{{ private }}" ip saddr {{ bastion }} ip daddr {{ address }} tcp dport {{ base_ssh_port }} accept
-    tcp dport {{ base_ssh_port }} drop
+    tcp dport { {{ ([base_ssh_port | int] + __platform_host_ssh.ports) | unique | join(', ') }} } drop
   }
 }

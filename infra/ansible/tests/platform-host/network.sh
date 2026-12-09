@@ -11,6 +11,8 @@
 #               network (host 99 of its /24, and ::99 of its IPv6 /64): what lan sends is redirected
 #               into ens3, so the VM sees another private address on the private interface; replies
 #               go back through veth-lan. Its name puts it in the pod class.
+#   vethpod     a pod network: its other end, 203.0.113.2, is in the namespace "pod", routed
+#               through the VM, which forwards
 set -euo pipefail
 private=ens3
 address=$(ip -4 -o addr show dev "$private" | awk '{ sub("/.*", "", $4); print $4; exit }')
@@ -37,6 +39,10 @@ pair() { # pair NAME NAMESPACE ADDRESS/PREFIX PEER_ADDRESS/PREFIX
 }
 pair pub0 outside 192.0.2.1/24 192.0.2.2/24
 pair tailscale0 tail 198.51.100.1/24 198.51.100.2/24
+pair vethpod pod 203.0.113.1/24 203.0.113.2/24
+ip -n pod route add default via 203.0.113.1
+ip -n outside route add 203.0.113.0/24 via 192.0.2.1
+sysctl -q -w net.ipv4.ip_forward=1
 
 ip netns add lan
 ip link add veth-lan type veth peer name peer0 netns lan
@@ -59,4 +65,4 @@ ip neigh replace "$other" lladdr "$peer_mac" dev veth-lan
 ip -6 neigh replace "$other6" lladdr "$peer_mac" dev veth-lan
 # Loose reverse-path checking: lan's address arrives on ens3 but is routed through veth-lan.
 sysctl -q -w "net.ipv4.conf.$private.rp_filter=2" net.ipv4.conf.all.rp_filter=2
-echo "private $private $address $address6; public pub0; tailnet tailscale0; lan $other $other6"
+echo "private $private $address $address6; public pub0; tailnet tailscale0; pod 203.0.113.2; lan $other $other6"

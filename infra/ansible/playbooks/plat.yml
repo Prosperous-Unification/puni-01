@@ -8,6 +8,9 @@
     # platform_host owns this server's one inbound firewall.
     base_inbound_firewall: false
     platform_host_public_tcp_ports: [80, 443]
+    # platform_host changes SSH and the firewall before k3s installs, and the controller confirms
+    # the change after the play, so its revert waits out the rest of the play.
+    guard_timeout: 900
   roles:
     - guard
     - base
@@ -20,7 +23,7 @@
       ansible.builtin.include_role:
         name: caddy
         tasks_from: listening
-    # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
+    # platform_host made the change already; under the same id this fails if a later role staged more.
     - name: Change SSH and the firewall under a revert
       ansible.builtin.import_role:
         name: guard

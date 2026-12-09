@@ -18,3 +18,7 @@ guard_paths: >-
 # 'NAME started|stopped enabled|disabled [FILE...]'. A service is restarted when one of its files
 # changes, and a revert puts it back as it was. The firewall's service is always one.
 guard_units: "{{ query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^[a-z0-9_]+_guard_units$')) | flatten }}"
+# The services a play starts after its change, behind the firewall it set: every list in a variable
+# named <role>_guard_held, each entry 'NAME.service'. A revert stops and disables one that was not
+# running before the change.
+guard_held: "{{ query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^[a-z0-9_]+_guard_held$')) | flatten }}"
