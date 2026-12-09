@@ -205,8 +205,8 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
       outcome: 'abandoned',
       reason: 'Work stopped before a draft was made.',
     } satisfies PuniPlanForm2;
-    const data = ['```json puni-data', JSON.stringify(document), '```'].join('\n');
-    writeRepositoryFile(records, draft, stampedRecord(draft) + '\n' + data + '\n');
+    const fence = ['```json puni-data', JSON.stringify(document), '```'].join('\n');
+    writeRepositoryFile(records, draft, stampedRecord(draft) + '\n' + fence + '\n');
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
       stdout: `upgraded: rules version 5 -> ${String(latestRulesVersion)}\n`,
