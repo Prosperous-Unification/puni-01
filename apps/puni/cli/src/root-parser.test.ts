@@ -278,7 +278,7 @@ describe('[p20] listCommands', () => {
       },
       {
         path: 'puni dash ops converge',
-        brief: "Preview a node's playbook, or apply it to a test machine.",
+        brief: "Preview a node's playbook, or apply it once it is released.",
       },
       { path: 'puni dash ops vm', brief: 'Start and remove throwaway test VMs.' },
       {

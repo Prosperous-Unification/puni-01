@@ -39,8 +39,77 @@ export function readSshTarget(
   }
   if (!isLoopbackAddress(address)) {
     return {
-      refused: `the SSH alias ${alias} points at ${address}, which is not a loopback address; in this build changes are applied only to test VMs, which are always on 127.0.0.1`,
+      refused: `the SSH alias ${alias} points at ${address}, which is not a loopback address, where every test VM is`,
     };
   }
   return { target: { address, port, user } };
+}
+
+/** A real node may be behind a jump host: SSH checks the node's own key in the user's known hosts. */
+export function readKnownHost(
+  alias: string,
+  sshG: string,
+):
+  | {
+      readonly target: PuniSshTarget;
+      readonly jump?: string | undefined;
+      readonly host: string;
+      readonly files: readonly string[];
+    }
+  | { readonly refused: string } {
+  const address = settingOf(sshG, 'hostname');
+  const port = Number(settingOf(sshG, 'port'));
+  const user = settingOf(sshG, 'user');
+  if (address === undefined || !Number.isInteger(port) || user === undefined) {
+    return { refused: `ssh -G ${alias} printed no hostname, port or user` };
+  }
+  const proxy = settingOf(sshG, 'proxycommand');
+  if (proxy !== undefined && proxy !== 'none') {
+    return {
+      refused: `the SSH alias ${alias} connects through a proxy command, which converge does not carry into its controller; use ProxyJump`,
+    };
+  }
+  const files = (settingOf(sshG, 'userknownhostsfile') ?? '').split(' ').filter(Boolean);
+  if (files.length === 0) {
+    return { refused: `ssh -G ${alias} names no known hosts file of the user's` };
+  }
+  const jump = settingOf(sshG, 'proxyjump');
+  const keyAlias = settingOf(sshG, 'hostkeyalias');
+  const host =
+    keyAlias !== undefined && keyAlias !== 'none'
+      ? keyAlias
+      : port === 22
+        ? address
+        : `[${address}]:${String(port)}`;
+  return {
+    target: { address, port, user },
+    ...(jump === undefined || jump === 'none' ? {} : { jump }),
+    host,
+    files,
+  };
+}
+
+/**
+ * The entries of `ssh-keygen -F` output: each "[@cert-authority |@revoked ]type key", without
+ * the host pattern; a line it cannot read is an error.
+ */
+export function readKnownHostLines(
+  stdout: string,
+): { readonly entries: readonly string[] } | { readonly refused: string } {
+  const entries: string[] = [];
+  for (const line of stdout.split('\n')) {
+    const fields = line.trim().split(/\s+/u);
+    if (fields[0] === undefined || fields[0] === '' || fields[0].startsWith('#')) continue;
+    const marker = fields[0].startsWith('@') ? fields.shift() : undefined;
+    const [, type, key] = fields;
+    if (
+      (marker !== undefined && marker !== '@cert-authority' && marker !== '@revoked') ||
+      type === undefined ||
+      key === undefined
+    ) {
+      return { refused: `a known hosts line cannot be read: ${line.trim().slice(0, 80)}` };
+    }
+    entries.push(`${marker === undefined ? '' : `${marker} `}${type} ${key}`);
+  }
+  return { entries };
 }
