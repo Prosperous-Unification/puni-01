@@ -1,0 +1,113 @@
+import { expect, test } from 'bun:test';
+
+const root = new URL('../', import.meta.url).pathname;
+
+/** What lets a repository's writes carry failure text: a helper of `@puni-monorepo/shared-failures`. */
+const scrubbing = /\b(?:scrubbedFields|corj|reportFailure|describeCause)\b/u;
+
+const passesThrough =
+  'a generic writer: the text it is handed is its caller’s, judged by puni/scrubbed-writes where it is built';
+
+/**
+ * Every repository, which alone reaches the runtime, says how its writes treat failure text:
+ * `scrubs` (it imports a shared-failures helper and runs its failure text through it) or why it
+ * writes none. A new repository fails here until it is placed, so no writer goes unjudged
+ * whatever its methods are named.
+ */
+const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none: string }>> = {
+  'libs/puni/shared/adapters/src/acp-agent.repository.ts': {
+    none: 'starts agent sessions; their failures leave through acp-session',
+  },
+  'libs/puni/shared/adapters/src/acp-choices.repository.ts': {
+    none: 'constant model and mode choices',
+  },
+  'libs/puni/shared/adapters/src/acp-tool-guard.repository.ts': {
+    none: 'answers tool permission requests; writes nothing',
+  },
+  'libs/puni/shared/adapters/src/acp-session.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/agent-processes.repository.ts': {
+    none: 'builds agent process environments; writes nothing',
+  },
+  'libs/puni/shared/adapters/src/agent-telemetry.repository.ts': {
+    none: 'agent telemetry settings; writes nothing',
+  },
+  'libs/puni/shared/adapters/src/api-chat-agent.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/api-chat-models.repository.ts': {
+    none: 'builds chat model clients; writes nothing',
+  },
+  'libs/puni/shared/adapters/src/build-git.repository.ts': { none: passesThrough },
+  'libs/puni/shared/adapters/src/bun-git-publishing.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/bun-git-run.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/bun-git.repository.ts': {
+    none: 'reads git; writes go through bun-git-run',
+  },
+  'libs/puni/shared/adapters/src/bun-process-runner.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/bun-sqlite-checkpointer.repository.ts': {
+    none: 'LangGraph checkpoints; a task failure reaches them already redacted by reportingFailures',
+  },
+  'libs/puni/shared/adapters/src/claude-cli-agent.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/codex-cli-agent.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/codex-commit.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/env-secret-provider.repository.ts': {
+    none: 'reads the environment; writes nothing',
+  },
+  'libs/puni/shared/adapters/src/git-leaf-builds.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/host-configuration.repository.ts': {
+    none: 'reads host settings; writes nothing',
+  },
+  'libs/puni/shared/adapters/src/leaf-commands.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/login-account.repository.ts': {
+    none: 'reads the login account; writes nothing',
+  },
+  'libs/puni/shared/adapters/src/node-file-system.repository.ts': { none: passesThrough },
+  'libs/puni/shared/adapters/src/round-journal.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/round-slots.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/run-records.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/run-sandboxes.repository.ts': {
+    none: 'writes hook wrappers and the opened-from note, no failure text',
+  },
+  'libs/puni/shared/adapters/src/run-stores.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/system-clock.repository.ts': { none: 'reads the clock' },
+  'libs/puni/shared/adapters/src/system-ids.repository.ts': { none: 'makes ids' },
+  'libs/puni/shared/adapters/src/system-timers.repository.ts': { none: 'schedules calls' },
+  'libs/puni/shared/adapters/src/trace-sender.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/wbs-plans.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/workflow-modules.repository.ts': {
+    none: 'imports workflow modules; writes nothing',
+  },
+  'libs/puni/shared/adapters/src/working-tree-digest.repository.ts': {
+    none: 'reads files to digest them',
+  },
+  'libs/puni/shared/adapters/src/worktree-dependencies.repository.ts': {
+    none: 'links node_modules',
+  },
+  'libs/puni/shared/typescript/src/typescript-compiler.repository.ts': {
+    none: 'compiles and reads TypeScript',
+  },
+};
+
+const repositories = Bun.spawnSync(
+  ['git', 'ls-files', 'libs/*.repository.ts', 'apps/*.repository.ts'],
+  {
+    cwd: root,
+  },
+)
+  .stdout.toString()
+  .split('\n')
+  .filter((path) => path !== '');
+
+test('[p10] every repository is placed by how its writes treat failure text', () => {
+  expect(repositories.filter((path) => !(path in repositoryFailureText))).toEqual([]);
+  expect(Object.keys(repositoryFailureText).filter((path) => !repositories.includes(path))).toEqual(
+    [],
+  );
+});
+
+test('[p10] a repository placed as scrubbing uses a shared-failures helper', async () => {
+  const placed = Object.entries(repositoryFailureText).filter(([, how]) => how === 'scrubs');
+  const without: string[] = [];
+  for (const [path] of placed) {
+    if (!scrubbing.test(await Bun.file(`${root}${path}`).text())) without.push(path);
+  }
+  expect(without).toEqual([]);
+});

@@ -43,7 +43,7 @@ scrubs each field named in
 [`failureTextFields`](../../libs/puni/shared/failures/src/scrubbed-fields.ts#failureTextFields)
 and leaves a `report` as the maker made it. A converge log, plain text, is scrubbed whole. The
 `puni/scrubbed-writes` lint rule refuses a write of any library or app file that skips this; its
-JSDoc in `eslint.config.js` says what it judges. The gate's `postgres` part runs the run stores
+JSDoc in `eslint.config.js` says what it judges. `tests/repository-failure-text.test.ts` places every repository as scrubbing or not, by name-free judgement. The gate's `postgres` part runs the run stores
 contract against a PostgreSQL service.
 
 ## Run records and checkpoints
