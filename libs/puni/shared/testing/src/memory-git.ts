@@ -144,6 +144,13 @@ export function createMemoryGit(
       );
       return { parents: [...at.commit.parents], paths: changed.sort() };
     },
+    containsCommit(root, tip, commit) {
+      const descendant = resolved(root, tip);
+      if ('failure' in descendant) return descendant;
+      const ancestor = resolved(root, commit);
+      if ('failure' in ancestor) return ancestor;
+      return { holds: reaches(descendant.hash, ancestor.hash) };
+    },
     readRemoteUrls(root, remote) {
       const urls = open(root).remotes.get(remote);
       return urls === undefined

@@ -2,10 +2,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { rejects } from 'node:assert/strict';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { formatRegistry } from '@puni-monorepo/shared-checkout';
 import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import {
+  fixtureRemotes,
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
+  testEnv,
+  writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import {
   buildCandidateTemplate,
@@ -53,6 +57,53 @@ function filings(): string[] {
 }
 
 const published = { kind: 'published', branch: 'trunk' } as const;
+
+test('[p20] independent source repositories can publish to the same records history', async () => {
+  const replacement = join(dirname(host.state), 'replacement');
+  writeRepositoryFile(
+    replacement,
+    'puni.json',
+    formatRegistry(
+      'system-state',
+      {
+        ...fixtureRemotes,
+        'system-state': 'https://github.com/acme/replacement',
+      },
+      6,
+    ),
+  );
+
+  let base = host.tip();
+  for (const [root, name] of [
+    [host.state, 'First source'],
+    [replacement, 'Replacement source'],
+  ] as const) {
+    plain(root, 'init', '-q');
+    const body = `# ${name}\n\nEvidence from ${name}.\n`;
+    writeRepositoryFile(root, 'evidence.md', body);
+    plain(root, 'add', '--', 'puni.json', 'evidence.md');
+    plain(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', name);
+    const commit = plain(root, 'rev-parse', 'HEAD');
+    const from = testEnv(root);
+    const input = host.requestOf(plan(name.toLowerCase().replaceAll(' ', '-'), []), [], {
+      title: name,
+      commit,
+      body: readFileSync(join(root, 'evidence.md'), 'utf8'),
+    });
+    const candidate = await host.file(input, from);
+    expect(candidate.base).toBe(base);
+    expect(await host.check(candidate, from)).toEqual({ blocks: [], others: [] });
+    expect(await host.publish(candidate, from)).toMatchObject({
+      ...published,
+      commit: candidate.commit,
+    });
+    expect(host.held(candidate.record.path)).toContain(`\ncommit: ${commit}\n`);
+    expect(host.held(candidate.record.path)).toContain(body);
+    base = candidate.commit;
+  }
+  expect(host.tip()).toBe(base);
+  expect(filings()).toHaveLength(3);
+});
 
 describe('[p20] a remote that moved', () => {
   test('is answered, and the record is filed again on what it has', async () => {
@@ -264,7 +315,13 @@ describe('[p30] a candidate that is not one file made', () => {
         ...['commit-tree', '-m', 'x', ...parents.flatMap((parent) => ['-p', parent])],
         `${candidate.commit}^{tree}`,
       );
-    for (const commit of [make(candidate.commit), make(), candidate.commit]) {
+    const besideBase = make(candidate.base);
+    for (const commit of [
+      make(candidate.commit),
+      make(),
+      make(candidate.base, besideBase),
+      candidate.commit,
+    ]) {
       const base = commit === candidate.commit ? make(candidate.base) : candidate.base;
       await rejects(
         host.publish({ ...candidate, base, commit }),
@@ -273,6 +330,25 @@ describe('[p30] a candidate that is not one file made', () => {
       );
     }
     expect(host.tip()).toBe(candidate.base);
+  });
+
+  test('can publish a merge whose other parent is already in the base history', async () => {
+    const ancestor = host.tip();
+    const base = host.pushOther({ 'dash/a.txt': 'a' });
+    const candidate = await host.file(request());
+    const commit = plain(
+      host.root,
+      'commit-tree',
+      '-m',
+      'merge',
+      '-p',
+      ancestor,
+      '-p',
+      base,
+      `${candidate.commit}^{tree}`,
+    );
+    expect(await host.publish({ ...candidate, commit })).toMatchObject({ ...published, commit });
+    expect(host.tip()).toBe(commit);
   });
 });
 

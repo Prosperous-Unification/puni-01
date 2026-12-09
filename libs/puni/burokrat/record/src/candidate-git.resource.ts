@@ -36,15 +36,11 @@ export function createCandidateGit({
     const reason = `git changes ${files.join(', ')} between the commit and the worktree; have no attribute or configuration convert its line endings or filter it`;
     throw new PuniCandidateGitFailed({ details: { doing, reason } });
   };
-  const countCommits = (root: string, from: string, to: string): number => {
-    const listed = git.listCommits(root, from, to);
-    const doing = `list the commits from ${from} to ${to}`;
-    if ('unknown' in listed) {
-      const reason = `${listed.unknown} is no commit there`;
-      throw new PuniCandidateGitFailed({ details: { doing, reason } });
-    }
-    return orThrow(listed, doing).commits.length;
-  };
+  const holds = (root: string, tip: string, commit: string): boolean =>
+    orThrow(
+      git.containsCommit(root, tip, commit),
+      `check whether ${tip} in ${root} holds ${commit}`,
+    ).holds;
   return {
     requireDestination({ root, remote, destination }) {
       const doing = `find where ${remote} of ${root} goes`;
@@ -82,9 +78,17 @@ export function createCandidateGit({
       return commit;
     },
     isNextAfter({ root }, base, commit) {
-      return countCommits(root, base, commit) === 1 && countCommits(root, commit, base) === 0;
+      const { parents } = orThrow(
+        git.listCommitPaths(root, commit),
+        `read the parents of ${commit} in ${root}`,
+      );
+      const continuesBase =
+        parents.includes(base) || (holds(root, commit, base) && !holds(root, base, commit));
+      return (
+        continuesBase && parents.every((parent) => parent === base || holds(root, base, parent))
+      );
     },
-    holds: ({ root }, tip, commit) => countCommits(root, tip, commit) === 0,
+    holds: ({ root }, tip, commit) => holds(root, tip, commit),
     push({ root, remote, branch }, base, commit) {
       const pushed = git.pushCommit(root, { remote, branch, base, commit });
       return 'moved' in orThrow(pushed, `push ${commit} to ${branch} of ${remote}`)

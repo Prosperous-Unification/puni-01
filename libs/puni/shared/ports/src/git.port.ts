@@ -100,6 +100,12 @@ export interface PuniGit {
   listMerges(root: string, revisions: string, ancestry: PuniGitAncestry): PuniGitMergesResult;
   listCommits(root: string, base: string, head: string): PuniGitCommitsResult;
   listCommitPaths(root: string, fullHash: string): PuniGitCommitPaths;
+  /** A commit holds itself and its ancestors. An unresolvable revision is a failure. */
+  containsCommit(
+    root: string,
+    tip: string,
+    commit: string,
+  ): PuniOrFailure<{ readonly holds: boolean }>;
   addWorktree(root: string, path: string, branch: string, from: string): PuniGitChangeResult;
   addDetachedWorktree(root: string, path: string, commit: string): PuniGitChangeResult;
   removeWorktree(root: string, path: string, options?: PuniGitForce): PuniGitChangeResult;
