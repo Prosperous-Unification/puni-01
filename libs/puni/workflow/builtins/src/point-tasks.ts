@@ -44,6 +44,7 @@ import mergeStep from './point-merge.md' with { type: 'text' };
 import scoreStep from './point-score.md' with { type: 'text' };
 import verifyStep from './point-verify.md' with { type: 'text' };
 import { stepText } from './step-text';
+import { PuniWorkflowInputInvalid } from './failures';
 
 const last = <Value>(initial: () => Value) =>
   Annotation<Value>({ reducer: (_, next) => next, default: initial });
@@ -228,7 +229,9 @@ export const resolveInput = {
 export function readResolve(inputs: Readonly<Record<string, string>>): 'off' | 'mixed' | 'owner' {
   const { resolve = 'off' } = inputs;
   if (resolve !== 'off' && resolve !== 'mixed' && resolve !== 'owner') {
-    throw new Error(`the input resolve is ${resolve}, which is not off, mixed or owner`);
+    throw new PuniWorkflowInputInvalid({
+      details: { reason: `the input resolve is ${resolve}, which is not off, mixed or owner` },
+    });
   }
   return resolve;
 }
@@ -253,7 +256,9 @@ export function readCuts(
     if (text === undefined) return undefined;
     const value = Number(text);
     if (text.trim() === '' || !valid(value)) {
-      throw new Error(`the input ${name} is ${text}, which is not ${range}`);
+      throw new PuniWorkflowInputInvalid({
+        details: { reason: `the input ${name} is ${text}, which is not ${range}` },
+      });
     }
     return value;
   };

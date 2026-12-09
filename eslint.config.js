@@ -12,8 +12,9 @@ import { builtinModules } from 'node:module';
  * `module.check`) count only at a library's `src/` root; any other library file with no suffix is
  * domain: pure code that imports no other kind and no runtime. Tests and the testing library are
  * free of the kind blocks; no other file imports a test, and every file is barred from another
- * library's files, from dynamic imports and from `process.exit`. Library code reads no clock but
- * in a repository, and writes no console; tests do not use `.toThrow`.
+ * library's files, from dynamic imports and from `process.exit`. Library code reads no clock, sets
+ * no timer and draws no randomness but in a repository, and writes no console; tests do not use
+ * `.toThrow`.
  */
 const kinds = ['command', 'feature', 'rule', 'resource', 'repository', 'port'];
 const tests = ['**/*.test.ts', '**/*.test-host.ts'];
@@ -101,12 +102,16 @@ function restrictImports(...patterns) {
 }
 
 const runtimeMessage = 'only .repository.ts files and the app reach the runtime';
-const runtimeGlobals = {
-  'no-restricted-globals': [
-    'error',
-    ...['Bun', 'process', 'fetch', 'require'].map((name) => ({ name, message: runtimeMessage })),
-  ],
-};
+/** The runtime's globals, with `more` that a file of its kind may not use either. */
+function runtimeGlobals(more) {
+  return {
+    'no-restricted-globals': [
+      'error',
+      ...['Bun', 'process', 'fetch', 'require'].map((name) => ({ name, message: runtimeMessage })),
+      ...more,
+    ],
+  };
+}
 
 const processExit = {
   object: 'process',
@@ -187,6 +192,31 @@ const clock = {
   ].map((selector) => ({ selector, message: clockMessage })),
 };
 
+const timerMessage =
+  'library code waits through PuniTimers (a feature declares timers: PuniTimers); only repositories set a timer';
+const randomMessage =
+  'library code takes ids through PuniIds (a feature declares ids: PuniIds); only repositories draw randomness';
+/** Timers and randomness, which make library code as untestable as reading the clock does. */
+const timersAndRandomness = {
+  globals: ['setTimeout', 'setInterval', 'setImmediate'].map((name) => ({
+    name,
+    message: timerMessage,
+  })),
+  properties: [
+    ...['setTimeout', 'setInterval', 'setImmediate'].map((property) => ({
+      object: 'globalThis',
+      property,
+      message: timerMessage,
+    })),
+    ...[
+      ['crypto', 'randomUUID'],
+      ['crypto', 'getRandomValues'],
+      ['globalThis', 'crypto'],
+      ['Math', 'random'],
+    ].map(([object, property]) => ({ object, property, message: randomMessage })),
+  ],
+};
+
 /**
  * A bare `true` or `false` among other arguments: wiki/concepts/naming.md names it instead. Optique's
  * `withDefault` and TypeScript's `createSourceFile` fix their own parameters.
@@ -222,12 +252,12 @@ function libraryRuntime(kind) {
   const reachesRuntime = kind === 'repository';
   const readsNoClock = kind !== 'repository' && kind !== 'port';
   return {
-    ...(reachesRuntime ? {} : runtimeGlobals),
+    ...(reachesRuntime ? {} : runtimeGlobals(readsNoClock ? timersAndRandomness.globals : [])),
     'no-restricted-properties': [
       'error',
       processExit,
       ...(reachesRuntime ? [] : globalRuntime),
-      ...(readsNoClock ? clock.properties : []),
+      ...(readsNoClock ? [...clock.properties, ...timersAndRandomness.properties] : []),
     ],
     'no-restricted-syntax': [
       'error',
@@ -428,6 +458,160 @@ export const testPriorityRule = {
   },
 };
 
+/** `undefined`, `void 0`, `null`, `false`, `0`, `''`, `[]` or `{}`: a value that says nothing failed. */
+function isDefaultValue(node) {
+  if (node === null || node === undefined) return true;
+  switch (node.type) {
+    case 'Identifier':
+      return node.name === 'undefined';
+    case 'Literal':
+      return node.value === null || node.value === false || node.value === 0 || node.value === '';
+    case 'ArrayExpression':
+      return node.elements.length === 0;
+    case 'ObjectExpression':
+      return node.properties.length === 0;
+    case 'UnaryExpression':
+      return node.operator === 'void';
+    default:
+      return false;
+  }
+}
+
+const functionTypes = new Set([
+  'ArrowFunctionExpression',
+  'FunctionExpression',
+  'FunctionDeclaration',
+]);
+
+/** The `return` and `throw` statements of `body`, not of the functions inside it. */
+function readExits(body, keys) {
+  const exits = { defaults: [], throws: 0 };
+  const visit = (node) => {
+    if (node.type === 'ReturnStatement' && isDefaultValue(node.argument)) exits.defaults.push(node);
+    if (node.type === 'ThrowStatement') exits.throws += 1;
+    if (functionTypes.has(node.type)) return;
+    for (const key of keys[node.type] ?? []) {
+      for (const child of [node[key]].flat()) if (child?.type !== undefined) visit(child);
+    }
+  };
+  for (const key of keys[body.type] ?? []) {
+    for (const child of [body[key]].flat()) if (child?.type !== undefined) visit(child);
+  }
+  return exits;
+}
+
+/**
+ * A handler that drops its error for a default (`catch { return undefined; }`,
+ * `.catch(() => [])`) hides the failure from everyone after it. A handler that throws, or that
+ * reads its error (to narrow on it, describe it or keep it), is judged by its reader, not here;
+ * a wait that only needs the order, whatever the outcome, is `settled(promise)` of
+ * `@puni-monorepo/shared-failures`.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const noSwallowedFailureRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      swallowed:
+        'fail loudly: the handler drops its error for a default: throw a named failure, read the error to narrow on it (`if (isMissing(cause)) return undefined; throw cause;`), or wait with settled(promise) when only the order matters',
+    },
+  },
+  create(context) {
+    const keys = context.sourceCode.visitorKeys;
+    const readsError = (parameter, scopeNode) => {
+      if (parameter === null || parameter === undefined) return false;
+      return context.sourceCode
+        .getDeclaredVariables(scopeNode)
+        .some((variable) => variable.references.length > 0);
+    };
+    const judge = (node, parameter, body, scopeNode) => {
+      if (body.type !== 'BlockStatement') {
+        if (isDefaultValue(body)) context.report({ node, messageId: 'swallowed' });
+        return;
+      }
+      const exits = readExits(body, keys);
+      if (exits.throws > 0 || readsError(parameter, scopeNode)) return;
+      const empty = body.body.length === 0;
+      if (exits.defaults.length > 0 || (empty && functionTypes.has(scopeNode.type))) {
+        context.report({ node, messageId: 'swallowed' });
+      }
+    };
+    return {
+      CatchClause(node) {
+        judge(node, node.param, node.body, node);
+      },
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee.type !== 'MemberExpression' || callee.property.type !== 'Identifier') return;
+        const index = { catch: 0, then: 1 }[callee.property.name];
+        const handler = index === undefined ? undefined : node.arguments[index];
+        if (handler === undefined || !functionTypes.has(handler.type)) return;
+        judge(handler, handler.params[0], handler.body, handler);
+      },
+    };
+  },
+};
+
+/** The constructors of JavaScript's own errors, which name no failure a caller can tell apart. */
+const builtinErrors = new Set([
+  'Error',
+  'AggregateError',
+  'EvalError',
+  'RangeError',
+  'ReferenceError',
+  'SyntaxError',
+  'TypeError',
+  'URIError',
+]);
+
+/**
+ * A failure is named where its library declares its failures: `failures.ts` at its `src/` root
+ * defines it with `defineException` of application-exception, and code throws that. JavaScript's
+ * own error constructors, with `new` or without, are left to `failures.ts` and tests.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const namedFailureRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+  },
+  create(context) {
+    const judge = (node) => {
+      const { callee } = node;
+      const name =
+        callee.type === 'Identifier'
+          ? callee.name
+          : callee.type === 'MemberExpression' &&
+              callee.object.type === 'Identifier' &&
+              callee.object.name === 'globalThis' &&
+              callee.property.type === 'Identifier'
+            ? callee.property.name
+            : undefined;
+      if (name === undefined || !builtinErrors.has(name)) return;
+      const variable = context.sourceCode
+        .getScope(node)
+        .references.find((reference) => reference.identifier === callee)?.resolved;
+      if (variable !== null && variable !== undefined && variable.defs.length > 0) return;
+      context.report({
+        node,
+        message: `fail loudly: ${name} names no failure: define one in the library's src/failures.ts with defineException and throw that`,
+      });
+    };
+    return { NewExpression: judge, CallExpression: judge };
+  },
+};
+
+const puniPlugin = {
+  rules: {
+    'test-priority': testPriorityRule,
+    'no-swallowed-failure': noSwallowedFailureRule,
+    'named-failure': namedFailureRule,
+  },
+};
+
 export default tseslint.config(
   { ignores: ['dist/', '.nx/', 'node_modules/', '.worktrees/', '.claude/worktrees/'] },
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
@@ -436,6 +620,17 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+  },
+  {
+    // A switch over a union names every member, so a member added later is a type error at each
+    // switch that would otherwise fall through to a default it was never meant for.
+    files: ['**/*.ts'],
+    rules: {
+      '@typescript-eslint/switch-exhaustiveness-check': [
+        'error',
+        { considerDefaultExhaustiveForUnions: false, requireDefaultForNonUnion: true },
+      ],
     },
   },
   { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
@@ -541,8 +736,20 @@ export default tseslint.config(
   },
   { files: ['libs/**/*.ts'], ignores: tests, rules: { 'no-console': 'error' } },
   {
+    files: ['libs/**/*.ts', 'apps/**/*.ts'],
+    ignores: exempt,
+    plugins: { puni: puniPlugin },
+    rules: { 'puni/no-swallowed-failure': 'error' },
+  },
+  {
+    files: ['libs/**/*.ts', 'apps/**/*.ts'],
+    ignores: [...exempt, '**/src/failures.ts'],
+    plugins: { puni: puniPlugin },
+    rules: { 'puni/named-failure': 'error' },
+  },
+  {
     files: ['**/*.test.ts'],
-    plugins: { puni: { rules: { 'test-priority': testPriorityRule } } },
+    plugins: { puni: puniPlugin },
     rules: { 'puni/test-priority': 'error' },
   },
   {

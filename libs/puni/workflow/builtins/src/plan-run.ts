@@ -65,6 +65,7 @@ import {
   type PuniWorkflowSdkCallWithMeta,
   stampOf,
 } from './reply-round';
+import { PuniPlanRefused } from './failures';
 
 export interface PuniPlanSdk {
   readonly burokrat: PuniClosingSdk['burokrat'] & {
@@ -422,7 +423,8 @@ export async function replacedPlans(
   });
   return paths.map((path) => {
     const found = output.find((plan) => plan.path === path || plan.ref.path === path);
-    if (found === undefined) throw new Error(`${path} is not a current plan`);
+    if (found === undefined)
+      throw new PuniPlanRefused({ details: { reason: `${path} is not a current plan` } });
     return found.ref;
   });
 }

@@ -7,7 +7,7 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import { ensureImage, mustRun } from './container-images.resource';
 import type { PuniTestVmsResource } from './contract';
-import { PuniConvergeRefused } from './failures';
+import { PuniConvergeRefused, PuniTestVmFailed } from './failures';
 import { nodeNamePattern, puniCacheDirectory, testInventoryFile, testInventoryText } from './nodes';
 
 export interface PuniTestVmsRequirements {
@@ -120,9 +120,11 @@ export function createTestVms({
       isRecord(image) && typeof image['checksum'] === 'string' ? image['checksum'] : undefined;
     const expected = checksum?.startsWith('sha256:') === true ? checksum.slice(7) : undefined;
     if (url === undefined || expected === undefined) {
-      throw new Error(
-        `${join(ansible, 'versions.json')} locks no testImage url and sha256 checksum`,
-      );
+      throw new PuniTestVmFailed({
+        details: {
+          reason: `${join(ansible, 'versions.json')} locks no testImage url and sha256 checksum`,
+        },
+      });
     }
     const path = join(directory(), 'base.img');
     const digestOf = (file: string) => run(['sha256sum', '--', file]).split(' ')[0];
@@ -138,7 +140,9 @@ export function createTestVms({
       url,
     ]);
     if (digestOf(`${path}.part`) !== expected) {
-      throw new Error(`the test image from ${url} does not match ${checksum ?? ''}`);
+      throw new PuniTestVmFailed({
+        details: { reason: `the test image from ${url} does not match ${checksum ?? ''}` },
+      });
     }
     run(['mv', '--', `${path}.part`, path]);
     return path;
@@ -202,9 +206,11 @@ export function createTestVms({
       writeNames();
       const waited = tryRun(['sh', '-c', waitScript, 'sh', join(directory(), 'ssh_config'), name]);
       if (waited.kind !== 'exited' || waited.exitCode !== 0) {
-        throw new Error(
-          `${name} did not answer SSH within five minutes; see ${join(vm, 'console.log')}`,
-        );
+        throw new PuniTestVmFailed({
+          details: {
+            reason: `${name} did not answer SSH within five minutes; see ${join(vm, 'console.log')}`,
+          },
+        });
       }
     },
     down,

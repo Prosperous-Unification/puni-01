@@ -6,6 +6,7 @@ import {
   closeAfterEach,
   createHostFileSystem,
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createAbsentCheckouts,
   createPerformingProviders,
@@ -167,6 +168,7 @@ function openEngine(node = 't1bast1') {
         clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
         runStores: createHostRunStores,
         timers: () => createManualTimers().timers,
+        ids: () => createCountingIds(),
         ...createPerformingProviders({
           configuration: { telemetry: { endpoint: 'http://127.0.0.1:4318' } },
           traceSender,

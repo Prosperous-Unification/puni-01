@@ -186,8 +186,10 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
       let event: unknown;
       try {
         event = JSON.parse(line);
-      } catch {
-        return;
+      } catch (cause) {
+        // A line that is no JSON is the agent's own output, not an event.
+        if (cause instanceof SyntaxError) return;
+        throw cause;
       }
       if (!isRecord(event)) return;
       if (event['type'] === 'result') ending = event;

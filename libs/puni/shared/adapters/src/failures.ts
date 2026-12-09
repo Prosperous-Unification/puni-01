@@ -42,3 +42,93 @@ export const PuniTraceUnsent = defineException({
   message: ({ address, reason }: { address: string; reason: string }) =>
     `the collector at ${address} did not take the spans: ${reason}`,
 });
+
+export const PuniToolFailed = defineException({
+  tag: 'puni/shared-adapters/ToolFailed',
+  message: ({ reason }: { tool: string; reason: string }) => reason,
+});
+
+export const PuniAmbientSettingInvalid = defineException({
+  tag: 'puni/shared-adapters/AmbientSettingInvalid',
+  message: ({ variable, value }: { variable: string; value: string }) =>
+    `${variable} is ${value}, which is not a count of git settings`,
+});
+
+export const PuniIdEmpty = defineException({
+  tag: 'puni/shared-adapters/IdEmpty',
+  message: ({ kind }: { kind: string }) => `${kind} is never empty`,
+});
+
+export const PuniProfileUnusable = defineException({
+  tag: 'puni/shared-adapters/ProfileUnusable',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniDeliveryRefused = defineException({
+  tag: 'puni/shared-adapters/DeliveryRefused',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniCheckpointUnreadable = defineException({
+  tag: 'puni/shared-adapters/CheckpointUnreadable',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniCheckpointRequestIncomplete = defineException({
+  tag: 'puni/shared-adapters/CheckpointRequestIncomplete',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniRunLeaseLost = defineException({
+  tag: 'puni/shared-adapters/RunLeaseLost',
+  message: ({ holder, runId }: { holder: string; runId: string }) =>
+    `the step ${holder} no longer holds the lease of the run ${runId}`,
+});
+
+export const PuniRunMissing = defineException({
+  tag: 'puni/shared-adapters/RunMissing',
+  message: ({ runId }: { runId: string }) => `the store holds no run ${runId}`,
+});
+
+export const PuniRunExists = defineException({
+  tag: 'puni/shared-adapters/RunExists',
+  message: ({ runId }: { runId: string }) => `the store already holds the run ${runId}`,
+});
+
+export const PuniRunRevisionStale = defineException({
+  tag: 'puni/shared-adapters/RunRevisionStale',
+  message: ({ runId, stored, expected }: { runId: string; stored: number; expected: number }) =>
+    `the run ${runId} is at revision ${String(stored)}, not ${String(expected)}: another step changed it`,
+});
+
+export const PuniRunStoreLocationInvalid = defineException({
+  tag: 'puni/shared-adapters/RunStoreLocationInvalid',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniWorktreeBroken = defineException({
+  tag: 'puni/shared-adapters/WorktreeBroken',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniSandboxRefused = defineException({
+  tag: 'puni/shared-adapters/SandboxRefused',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniHostConfigurationUnreadable = defineException({
+  tag: 'puni/shared-adapters/HostConfigurationUnreadable',
+  message: ({ path }: { path: string }) => `the host configuration ${path} is not JSON`,
+});
+
+export const PuniProcessUnstoppable = defineException({
+  tag: 'puni/shared-adapters/ProcessUnstoppable',
+  message: ({ pid }: { pid: number }) =>
+    `process ${String(pid)} is still running after it was killed`,
+});
+
+export const PuniWorkingTreeUnfingerprintable = defineException({
+  tag: 'puni/shared-adapters/WorkingTreeUnfingerprintable',
+  message: ({ path }: { path: string }) =>
+    `cannot fingerprint working-tree entry ${path}; review the committed tree instead`,
+});

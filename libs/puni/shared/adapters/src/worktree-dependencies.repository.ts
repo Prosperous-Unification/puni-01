@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { isMissingPath } from '@puni-monorepo/shared-failures';
 import { runAwaited } from './bun-process-runner.repository';
+import { PuniToolFailed } from './failures';
 
 const lockfiles = ['bun.lock', 'bun.lockb'];
 
@@ -14,8 +16,9 @@ function lockOf(directory: string): string | undefined {
 function isLink(path: string): boolean {
   try {
     return lstatSync(path).isSymbolicLink();
-  } catch {
-    return false;
+  } catch (cause) {
+    if (isMissingPath(cause)) return false;
+    throw cause;
   }
 }
 
@@ -40,10 +43,16 @@ export async function prepareDependencies(
     env: environment,
     timeoutMs: installTimeMs,
   });
-  if (run === 'unstarted') throw new Error(`bun is missing, so ${directory} gets no packages`);
+  if (run === 'unstarted')
+    throw new PuniToolFailed({
+      details: { tool: 'bun', reason: `bun is missing, so ${directory} gets no packages` },
+    });
   if (run.code !== 0) {
-    throw new Error(
-      `bun install failed in ${directory}: ${run.stderr.trim() || run.stdout.trim()}`,
-    );
+    throw new PuniToolFailed({
+      details: {
+        tool: 'bun',
+        reason: `bun install failed in ${directory}: ${run.stderr.trim() || run.stdout.trim()}`,
+      },
+    });
   }
 }

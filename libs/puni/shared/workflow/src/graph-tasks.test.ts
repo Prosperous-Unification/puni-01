@@ -107,7 +107,8 @@ describe('[p20] puni tasks on LangGraph', () => {
         reply: { schema, judge: () => Promise.resolve({ kind: 'accepted', update: {} }) },
         then: END,
       });
-    const refusal = /^Error: the reply schema of the task review has no JSON schema$/u;
+    const refusal =
+      /^puni\/shared-workflow\/WorkflowDefective: the reply schema of the task review has no JSON schema$/u;
 
     throws(asking(type({ passed: 'string.numeric.parse' })), refusal);
     throws(asking(type('string').narrow((text) => text !== '')), refusal);

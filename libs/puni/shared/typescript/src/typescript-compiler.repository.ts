@@ -5,6 +5,16 @@ import { type PuniMissingTypes, PuniSourceReaderUnusable } from '@puni-monorepo/
 import type ts from 'typescript';
 import type { PuniRepositoryDeclarations, PuniTypescriptCompilerLoader } from './contract';
 
+/** Bun throws a ResolveMessage, which is no Error, where Node throws an Error; both carry the code. */
+function isModuleNotFound(cause: unknown): boolean {
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    'code' in cause &&
+    cause.code === 'MODULE_NOT_FOUND'
+  );
+}
+
 function listReferences(text: string): { readonly kind: string; readonly name: string }[] {
   return [...text.matchAll(/^\/\/\/\s*<reference\s+(lib|path|types)="([^"]+)"\s*\/>/gmu)].map(
     (match) => ({ kind: match[1] ?? '', name: match[2] ?? '' }),
@@ -71,8 +81,10 @@ export function openTypescriptCompiler(packages: readonly string[]): PuniTypescr
   const resolveFrom = (file: string, specifier: string): string | undefined => {
     try {
       return createRequire(file).resolve(specifier);
-    } catch {
-      return undefined;
+    } catch (cause) {
+      // A package the repository does not install is a missing type, which its caller names.
+      if (isModuleNotFound(cause)) return undefined;
+      throw cause;
     }
   };
   const readReached = (entries: readonly string[]): string[] => {

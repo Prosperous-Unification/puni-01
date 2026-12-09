@@ -5,6 +5,7 @@ import {
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
 } from '@puni-monorepo/shared-records';
+import { PuniPointUnknown } from './failures';
 
 export interface PuniDecisionReach {
   readonly point: string;
@@ -23,7 +24,7 @@ export function reachOf(
   option?: string,
 ): PuniDecisionReach {
   if (!points.some(({ id }) => id === point)) {
-    throw new Error(`the plan holds no point ${point}`);
+    throw new PuniPointUnknown({ details: { point } });
   }
   const reached = affectedBy(points, point, option);
   const reopened = new Set([

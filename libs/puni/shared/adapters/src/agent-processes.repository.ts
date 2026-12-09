@@ -7,6 +7,7 @@ import type {
   PuniSessionHandle,
   PuniToolPermissions,
 } from '@puni-monorepo/shared-ports';
+import { PuniAmbientSettingInvalid, PuniIdEmpty } from './failures';
 
 /** Every other variable, a credential above all, reaches an agent only through its profile. */
 const kept = new Set([
@@ -42,7 +43,9 @@ function withoutPushing(environment: Readonly<Record<string, string>>): Record<s
   const counted = rest['GIT_CONFIG_COUNT'] ?? '0';
   const count = Number(counted);
   if (!Number.isInteger(count) || count < 0) {
-    throw new Error(`GIT_CONFIG_COUNT is ${counted}, which is not a count of git settings`);
+    throw new PuniAmbientSettingInvalid({
+      details: { variable: 'GIT_CONFIG_COUNT', value: counted },
+    });
   }
   const settings: Record<string, string> = {};
   unpushable.forEach(([key, value], index) => {
@@ -252,7 +255,7 @@ function isSessionHandle(value: unknown): value is PuniSessionHandle {
 
 /** LangGraph makes a conversation's id a UUID, so it names its session too. */
 export function sessionNamed(id: string): PuniSessionHandle {
-  if (!isSessionHandle(id)) throw new Error('a conversation id is never empty');
+  if (!isSessionHandle(id)) throw new PuniIdEmpty({ details: { kind: 'a conversation id' } });
   return id;
 }
 

@@ -1,3 +1,4 @@
+import { isMissingPath } from '@puni-monorepo/shared-failures';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -96,8 +97,10 @@ function codexEmail(ambient: Readonly<Record<string, string>>): string | undefin
   let auth: unknown;
   try {
     auth = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8'));
-  } catch {
-    return undefined;
+  } catch (cause) {
+    // No login, or one written by a Codex whose auth.json this does not read: no email is known.
+    if (isMissingPath(cause) || cause instanceof SyntaxError) return undefined;
+    throw cause;
   }
   const tokens = isRecord(auth) ? auth['tokens'] : undefined;
   const token = isRecord(tokens) ? tokens['id_token'] : undefined;
@@ -106,8 +109,9 @@ function codexEmail(ambient: Readonly<Record<string, string>>): string | undefin
   try {
     const claims: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     return isRecord(claims) && typeof claims['email'] === 'string' ? claims['email'] : undefined;
-  } catch {
-    return undefined;
+  } catch (cause) {
+    if (cause instanceof SyntaxError) return undefined;
+    throw cause;
   }
 }
 
@@ -134,8 +138,9 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         stderr: 'pipe',
         detached: true,
       });
-    } catch {
-      return 'missing';
+    } catch (cause) {
+      if (isMissingPath(cause)) return 'missing';
+      throw cause;
     }
     const unwatch = stopOnAbort(child, signal);
     try {
@@ -154,8 +159,10 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
       let event: unknown;
       try {
         event = JSON.parse(line);
-      } catch {
-        return;
+      } catch (cause) {
+        // A line that is no JSON is the agent's own output, not an event.
+        if (cause instanceof SyntaxError) return;
+        throw cause;
       }
       if (!isRecord(event)) return;
       const { type } = event;

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createPerformingHost,
   createRecordingTraceSender,
@@ -127,6 +128,7 @@ function open(traceSender: PuniTraceSender, telemetry = true) {
       runStores: createHostRunStores(),
       clock: { now: () => new Date(Date.UTC(2031, 0, 1, 0, minute++)) },
       timers: createManualTimers().timers,
+      ids: createCountingIds(),
       ...createPerformingHost({
         configuration: { profiles, ...(telemetry ? { telemetry: { endpoint: collector } } : {}) },
         agentAdapters: [agent.entry],

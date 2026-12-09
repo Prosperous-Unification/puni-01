@@ -16,6 +16,7 @@ import type {
   PuniAdapterRoundOutcome,
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
+import { settled } from '@puni-monorepo/shared-failures';
 import {
   afterRepositoryInstructions,
   agentEnvironment,
@@ -156,9 +157,8 @@ export async function performAcpRound(
       void stopGroup(pid, exited);
       return;
     }
-    void context
-      .notify(methods.agent.session.cancel, { sessionId: turn.sessionId })
-      .catch(() => undefined);
+    // A cancel the agent does not take still ends the turn: its process group is stopped below.
+    void settled(context.notify(methods.agent.session.cancel, { sessionId: turn.sessionId }));
     killer ??= setTimeout(() => {
       void stopGroup(pid, exited);
     }, cancelGraceMs);
@@ -203,9 +203,11 @@ export async function performAcpRound(
         const breach = guard.reported(update);
         if (breach !== undefined) {
           round.reportProgress({ kind: 'permission', text: `breach: ${breach}` });
-          void context
-            ?.notify(methods.agent.session.cancel, { sessionId: turn.sessionId })
-            .catch(() => undefined);
+          if (context !== undefined) {
+            void settled(
+              context.notify(methods.agent.session.cancel, { sessionId: turn.sessionId }),
+            );
+          }
         }
       }
     });

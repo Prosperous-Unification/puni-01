@@ -15,6 +15,7 @@ export {
   type PuniRunContextSubject,
 } from './env';
 export {
+  PuniCallCloseFailed,
   PuniServiceCallDefective,
   PuniServiceCallRefused,
   defectCall,

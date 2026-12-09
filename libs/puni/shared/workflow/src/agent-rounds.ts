@@ -23,6 +23,7 @@ import {
 } from './agent-port';
 import { type PuniProfilesFile, profileNameFor, resolveProfile } from './agent-profiles';
 import type {
+  PuniIds,
   PuniJournalledRoundTry,
   PuniPerformedRoundLog,
   PuniProcessStopper,
@@ -30,11 +31,13 @@ import type {
   PuniRoundSlots,
   PuniRunSandboxes,
   PuniSandboxKind,
+  PuniTimers,
 } from './contract';
 import { roundTelemetry, type PuniTelemetrySettings } from './round-telemetry';
 import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
 import { entryOf, type PuniRoundJournalEntry } from './round-entry';
 import { stopKept } from './run-cancel';
+import { refuseOutsideEngine, PuniStepLeaseLost } from './failures';
 
 export const roundsKey = 'puni_rounds';
 
@@ -59,6 +62,8 @@ export interface PuniRoundContext {
   readonly slots: PuniRoundSlots;
   readonly log: PuniPerformedRoundLog;
   readonly stopper: PuniProcessStopper;
+  readonly timers: PuniTimers;
+  readonly ids: PuniIds;
   now(): string;
   observe(event: { readonly task: string } & PuniRoundProgress): void;
   resolveSecret(ref: PuniSecretRef): Promise<{ readonly value: string; release(): Promise<void> }>;
@@ -83,7 +88,7 @@ export function executionKeyOf(config: LangGraphRunnableConfig): PuniExecutionKe
   const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
   const key: unknown = isRecord(info) ? info['taskId'] : undefined;
   if (!isExecutionKey(key)) {
-    throw new Error("LangGraph gave the node no execution key; run it through puni's engine");
+    refuseOutsideEngine("LangGraph gave the node no execution key; run it through puni's engine");
   }
   return key;
 }
@@ -95,7 +100,7 @@ export function attemptKeyOf(config: LangGraphRunnableConfig): PuniExecutionKey 
   const outer = typeof namespace === 'string' ? (namespace.split('|')[0] ?? '') : '';
   const key = outer.slice(outer.lastIndexOf(':') + 1);
   if (!outer.includes(':') || !isExecutionKey(key)) {
-    throw new Error(
+    refuseOutsideEngine(
       "LangGraph gave the node no checkpoint namespace naming its task; run it through puni's engine",
     );
   }
@@ -113,7 +118,9 @@ export type PuniRoundDecision =
   | { readonly kind: 'blocked'; readonly by: PuniRoundImpediment };
 
 function leaseLost(): never {
-  throw new Error('the step no longer holds its run, so it stopped the round');
+  throw new PuniStepLeaseLost({
+    details: { reason: 'the step no longer holds its run, so it stopped the round' },
+  });
 }
 
 /** A handed-out round keeps that decision on every replay; a performed one keeps its profile until a try ends `blocked`, `failed` or `timedOut`. Journalled before anything is done. */

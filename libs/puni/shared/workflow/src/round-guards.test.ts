@@ -1,5 +1,9 @@
-import { afterEach, describe, expect, jest, test } from 'bun:test';
-import { createMemorySlots } from '@puni-monorepo/shared-testing';
+import { describe, expect, test } from 'bun:test';
+import {
+  createCountingIds,
+  createManualTimers,
+  createMemorySlots,
+} from '@puni-monorepo/shared-testing';
 import type { PuniAgentAdapter, PuniAgentProfile } from './agent-port';
 import { noProfiles } from './agent-profiles';
 import type { PuniRoundContext } from './agent-rounds';
@@ -20,21 +24,25 @@ const profile = {
   limits: { refusals: 3, roundTimeoutMs: 30 * 60 * 1000 },
 } as unknown as PuniAgentProfile;
 
-afterEach(() => {
-  jest.useRealTimers();
-});
-
 describe('[p20] the slot of a host login', () => {
   test('is held while its round runs, and lapses soon after a process holding it dies', async () => {
-    jest.useFakeTimers();
-    // The round's process dies when the timers are cleared: nothing renews its slot after.
+    // The round's process dies when its timers stop beating: nothing renews its slot after.
     let now = Date.UTC(2031, 0, 1);
     const slots = createMemorySlots();
-    const context = { profiles: noProfiles, slots, now: () => new Date(now).toISOString() };
+    const timers = createManualTimers();
+    const context = {
+      profiles: noProfiles,
+      slots,
+      now: () => new Date(now).toISOString(),
+      timers: timers.timers,
+      ids: createCountingIds(),
+    };
     const free = await takeSlot(context, profile, new AbortController().signal);
 
-    now += 5 * slotMs;
-    for (let beat = 0; beat < 15; beat += 1) jest.advanceTimersByTime(slotMs / 3);
+    for (let beat = 0; beat < 15; beat += 1) {
+      now += slotMs / 3;
+      timers.beat();
+    }
     await Promise.resolve();
     expect(
       await slots.acquire('cli/fake', {
@@ -45,7 +53,6 @@ describe('[p20] the slot of a host login', () => {
       }),
     ).toBe(false);
 
-    jest.clearAllTimers();
     now += slotMs + 1;
     expect(
       await slots.acquire('cli/fake', {
@@ -61,6 +68,7 @@ describe('[p20] the slot of a host login', () => {
 
 describe('[p30] a round through its adapter', () => {
   const context = {
+    timers: createManualTimers().timers,
     workspace: { kind: 'workspace', directory: '/nowhere', environment: {} },
     ambient: {},
     observe: () => undefined,

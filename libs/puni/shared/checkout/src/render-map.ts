@@ -5,6 +5,7 @@ import type { PuniMapPage, PuniMapProject } from './map-sources';
 import { judgeReadWhen } from './read-when';
 import { pageSectionOf, type PuniWikiSection, wikiSections } from './wiki-sections';
 import { countWords } from './word-count';
+import { PuniMapInconsistent } from './failures';
 
 export const indexWordBudget = 400;
 
@@ -129,7 +130,9 @@ function describe(purpose: string): string {
 function sectionOf(page: PuniMapPage): PuniWikiSection | undefined {
   const place = pageSectionOf(page.path);
   if (place.kind === 'unplaced') {
-    throw new Error(`${page.path} lies in no section; readMapSources reports it as a defect`);
+    throw new PuniMapInconsistent({
+      details: { reason: `${page.path} lies in no section; readMapSources reports it as a defect` },
+    });
   }
   return place.kind === 'section' ? place.section : undefined;
 }
@@ -170,7 +173,9 @@ function print(level: PuniMapLevel, blocks: readonly Block[]): PuniRenderedMapLe
 function purposeOf(content: PuniMapContent, partition: string): string {
   const purpose = content.purposes.get(partition);
   if (purpose === undefined) {
-    throw new Error(`partition ${partition} has no purpose; judgePurposes reports it`);
+    throw new PuniMapInconsistent({
+      details: { reason: `partition ${partition} has no purpose; judgePurposes reports it` },
+    });
   }
   return purpose;
 }
@@ -256,7 +261,9 @@ export function renderPartitionMap(
   partition: string,
 ): PuniRenderedMapLevel {
   if (!listPartitions(content.projects).includes(partition)) {
-    throw new Error(`the map shows no partition ${partition}`);
+    throw new PuniMapInconsistent({
+      details: { reason: `the map shows no partition ${partition}` },
+    });
   }
   const level: PuniMapLevel = { kind: 'partition', path: partition };
   const head = [

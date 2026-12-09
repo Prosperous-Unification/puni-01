@@ -12,6 +12,7 @@ import { isStepCode } from './definition';
 import { sortedJoins, sortedRoutes } from './graph-routes';
 import { sha256 } from './sha256';
 import { isObject, readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
+import { PuniWorkflowDefective } from './failures';
 
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, member: unknown) =>
@@ -361,7 +362,11 @@ const refusingSdk: unknown = new Proxy(
   {},
   {
     get(_target, member) {
-      throw new Error(`the workflow used the SDK (${String(member)}) while its graph was built`);
+      throw new PuniWorkflowDefective({
+        details: {
+          reason: `the workflow used the SDK (${String(member)}) while its graph was built`,
+        },
+      });
     },
   },
 );
@@ -378,7 +383,10 @@ export function readGraphWorkflow(
     ...heading.heading,
     build: (sdk) => {
       const graph: unknown = Reflect.apply(build, value, [sdk]);
-      if (!isWorkflowGraph(graph)) throw new Error(`workflow ${name} built no StateGraph`);
+      if (!isWorkflowGraph(graph))
+        throw new PuniWorkflowDefective({
+          details: { reason: `workflow ${name} built no StateGraph` },
+        });
       return graph;
     },
   };

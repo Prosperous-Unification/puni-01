@@ -5,6 +5,7 @@ export { createNodeFileSystem } from './node-file-system.repository';
 export { nodeHostModule } from './module';
 export { createSystemClock } from './system-clock.repository';
 export { createSystemTimers } from './system-timers.repository';
+export { createSystemIds } from './system-ids.repository';
 export {
   createAmbientEnvironment,
   createHostConfiguration,

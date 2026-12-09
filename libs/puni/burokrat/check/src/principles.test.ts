@@ -29,8 +29,13 @@ describe('[p20] burokrat principles', () => {
     let printed = '';
     const code = principlesCommandBinding.print(
       [
-        { id: 'state', title: 'State, not history', rules: ['docs.type', 'history.date'] },
-        { id: 'fail-loudly', title: 'Fail loudly', rules: [] },
+        {
+          id: 'state',
+          title: 'State, not history',
+          rules: ['docs.type', 'history.date'],
+          lintRules: [],
+        },
+        { id: 'fail-loudly', title: 'Fail loudly', rules: [], lintRules: ['puni/named-failure'] },
       ],
       {
         cwd: '.',
@@ -43,7 +48,7 @@ describe('[p20] burokrat principles', () => {
     );
     expect([code, printed]).toEqual([
       0,
-      'state: State, not history\n  docs.type, history.date\nfail-loudly: Fail loudly\n  (no repository rule)\n',
+      'state: State, not history\n  docs.type, history.date\nfail-loudly: Fail loudly\n  (no repository rule)\n  lint: puni/named-failure\n',
     ]);
   });
 });

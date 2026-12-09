@@ -4,6 +4,7 @@ import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { unexpectedFailureExitCode } from '@puni-monorepo/shared-command';
 import { describeCause, reportFailure } from '@puni-monorepo/shared-failures';
+import { snapshotOf } from './failures';
 
 let selected = 'unparsed';
 
@@ -33,10 +34,7 @@ function readReportable(caught: unknown): unknown {
   };
   if (plain('message') && plain('stack')) return caught;
   try {
-    const snapshot = new Error(caught.message, { cause: caught });
-    snapshot.name = caught.name;
-    snapshot.stack = caught.stack ?? `${caught.name}: ${caught.message}`;
-    return snapshot;
+    return snapshotOf(caught);
   } catch {
     // A getter that throws leaves the error as it is: the report still names its constructor.
     return caught;

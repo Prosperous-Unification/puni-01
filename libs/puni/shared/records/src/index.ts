@@ -29,6 +29,7 @@ export {
   PuniRecordValueRefused,
   isRecordRefusal,
   isRecordValuesRefusal,
+  PuniReviewRecordInvalid,
   PuniReviewTemplateFailed,
   PuniSupersededRecordRefused,
 } from './failures';

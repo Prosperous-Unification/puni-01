@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { isMissingPath } from '@puni-monorepo/shared-failures';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,6 +10,7 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import { stopGraceMs } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
+import { PuniToolFailed, PuniProcessUnstoppable } from './failures';
 
 export function hostStateDirectory(
   variables: Readonly<Record<string, string | undefined>>,
@@ -74,8 +76,10 @@ async function startOf(pid: number): Promise<string | undefined> {
     let stat: string;
     try {
       stat = readFileSync(`/proc/${String(pid)}/stat`, 'utf8');
-    } catch {
-      return undefined;
+    } catch (cause) {
+      // The process has ended.
+      if (isMissingPath(cause)) return undefined;
+      throw cause;
     }
     // The fields after the command's name, which can hold spaces, closed by its last ')'.
     const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
@@ -86,7 +90,10 @@ async function startOf(pid: number): Promise<string | undefined> {
     env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', LC_ALL: 'C' },
     timeoutMs: 10_000,
   });
-  if (run === 'unstarted') throw new Error('ps could not be started to tell when a process began');
+  if (run === 'unstarted')
+    throw new PuniToolFailed({
+      details: { tool: 'ps', reason: 'ps could not be started to tell when a process began' },
+    });
   const start = run.stdout.trim();
   return run.code === 0 && start !== '' ? start : undefined;
 }
@@ -119,7 +126,7 @@ export function createProcessStopper(): PuniProcessStopper {
       if (await endsWithin(pid, identity, stopGraceMs)) return;
       signalGroup(pid, 'SIGKILL');
       if (await endsWithin(pid, identity, stopGraceMs)) return;
-      throw new Error(`process ${String(pid)} is still running after it was killed`);
+      throw new PuniProcessUnstoppable({ details: { pid } });
     },
   };
 }

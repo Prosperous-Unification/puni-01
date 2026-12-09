@@ -56,6 +56,7 @@ import {
 } from '@puni-monorepo/workflow-run';
 import { createPuniContainer, puniHostOf } from './composition';
 import { type PuniCommandAction, puniProgram, selectCommandAction } from './root-parser';
+import { PuniActorKindUnknown, PuniCommandCloseFailed } from './failures';
 
 export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniResearchCommandSignatures &
@@ -105,9 +106,12 @@ function actorKind(): PuniServiceCallActor['kind'] {
   if (named === undefined) return 'agent';
   const kind = actorKinds.find((known) => known === named);
   if (kind === undefined) {
-    throw new Error(
-      `PUNI_ACTOR_KIND is ${named}; it names the caller as ${actorKinds.slice(0, -1).join(', ')} or ${actorKinds.at(-1) ?? ''}`,
-    );
+    throw new PuniActorKindUnknown({
+      details: {
+        named,
+        known: `${actorKinds.slice(0, -1).join(', ')} or ${actorKinds.at(-1) ?? ''}`,
+      },
+    });
   }
   return kind;
 }
@@ -223,11 +227,7 @@ export async function runProcess(
     await puni.close();
   } catch (closing) {
     if (failure === undefined) throw closing;
-    throw new AggregateError(
-      [failure.caught, closing],
-      'the command failed, then closing its services failed',
-      { cause: closing },
-    );
+    throw new PuniCommandCloseFailed({ causes: [failure.caught, closing] });
   }
   if (failure !== undefined) throw failure.caught;
 }

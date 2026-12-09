@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { ESLint } from 'eslint';
+import { lintRuleBacking } from '@puni-monorepo/burokrat-check';
 import tseslint from 'typescript-eslint';
 
 const root = new URL('../../../../', import.meta.url).pathname;
@@ -181,6 +182,102 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     'no-restricted-syntax',
   ],
   [
+    'a feature setting a timeout',
+    `${check}/x.feature.ts`,
+    'setTimeout(() => undefined, 1);',
+    'no-restricted-globals',
+  ],
+  [
+    'domain setting an interval',
+    `${check}/x.ts`,
+    'setInterval(() => undefined, 1);',
+    'no-restricted-globals',
+  ],
+  [
+    'a rule reaching a timer through globalThis',
+    `${check}/x.rule.ts`,
+    'globalThis.setTimeout(() => undefined, 1);',
+    'no-restricted-properties',
+  ],
+  [
+    'a resource drawing a random UUID',
+    `${check}/x.resource.ts`,
+    'export const a = crypto.randomUUID();',
+    'no-restricted-properties',
+  ],
+  [
+    'domain drawing Math.random',
+    `${check}/x.ts`,
+    'export const a = Math.random();',
+    'no-restricted-properties',
+  ],
+  [
+    'wiring reaching crypto through globalThis',
+    `${check}/group.ts`,
+    'export const a = globalThis.crypto;',
+    'no-restricted-properties',
+  ],
+  [
+    'a catch clause that returns undefined for its error',
+    `${check}/x.ts`,
+    'export function f(g: () => number): number | undefined {\n  try {\n    return g();\n  } catch {\n    return undefined;\n  }\n}',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a catch clause that names its error but returns an empty list unread',
+    `${check}/x.ts`,
+    'export function f(g: () => number[]): number[] {\n  try {\n    return g();\n  } catch (cause) {\n    return [];\n  }\n}',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a .catch handler that returns undefined',
+    `${check}/x.ts`,
+    'export const a = Promise.reject(new Error()).catch(() => undefined);',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a .catch handler with an empty body',
+    'apps/puni/cli/src/x.ts',
+    'export const a = Promise.resolve(1).catch(() => {});',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a .then rejection handler that returns false',
+    `${check}/x.repository.ts`,
+    'export const a = Promise.resolve(true).then((ok) => ok, () => false);',
+    'puni/no-swallowed-failure',
+  ],
+  [
+    'a bare Error in a library file',
+    `${check}/x.ts`,
+    "throw new Error('x');",
+    'puni/named-failure',
+  ],
+  [
+    'a bare TypeError in a repository',
+    'libs/puni/shared/adapters/src/x.repository.ts',
+    "throw new TypeError('x');",
+    'puni/named-failure',
+  ],
+  [
+    'an Error called without new in the app',
+    'apps/puni/cli/src/x.ts',
+    "throw Error('x');",
+    'puni/named-failure',
+  ],
+  [
+    'an AggregateError in a library file',
+    `${check}/x.feature.ts`,
+    "throw new AggregateError([], 'x');",
+    'puni/named-failure',
+  ],
+  [
+    'a bare Error reached through globalThis',
+    `${check}/x.ts`,
+    "throw new globalThis.Error('x');",
+    'puni/named-failure',
+  ],
+  [
     'a bare boolean among other arguments',
     `${check}/x.ts`,
     'declare function f(a: number, b: boolean): void;\nf(1, true);',
@@ -247,6 +344,48 @@ const allowed: readonly (readonly [string, string, string])[] = [
     "declare function withDefault(a: number, b: boolean): void;\ndeclare const ts: { createSourceFile(a: string, b: boolean): void };\nwithDefault(1, false);\nts.createSourceFile('x', false);",
   ],
   ['a bare boolean among arguments in a test', `${check}/x.test.ts`, 'expect(1).toBe(1, true);'],
+  [
+    'a repository setting a timeout and drawing a random UUID',
+    'libs/puni/shared/adapters/src/x.repository.ts',
+    'setTimeout(() => undefined, 1);\n/** Unique per call. */\nexport const a = crypto.randomUUID();',
+  ],
+  ['a test setting a timeout', `${check}/x.test.ts`, 'setTimeout(() => undefined, 1);'],
+  [
+    'a catch clause that narrows on its error before returning undefined',
+    `${check}/x.ts`,
+    'export function f(g: () => number): number | undefined {\n  try {\n    return g();\n  } catch (cause) {\n    if (cause instanceof SyntaxError) return undefined;\n    throw cause;\n  }\n}',
+  ],
+  [
+    'a catch clause that describes its error in what it returns',
+    `${check}/x.ts`,
+    'declare function describe(cause: unknown): string;\nexport function f(g: () => number): number | string {\n  try {\n    return g();\n  } catch (cause) {\n    return describe(cause);\n  }\n}',
+  ],
+  [
+    'a catch clause that throws a failure of its own',
+    `${check}/x.ts`,
+    'declare function refuse(): never;\nexport function f(g: () => number): number {\n  try {\n    return g();\n  } catch {\n    return refuse();\n  }\n}',
+  ],
+  [
+    'a .catch handler that keeps its error',
+    `${check}/x.ts`,
+    'declare const kept: unknown[];\nexport const a = Promise.resolve(1).catch((cause: unknown) => {\n  kept.push(cause);\n});',
+  ],
+  [
+    'a test swallowing an error',
+    `${check}/x.test.ts`,
+    'void Promise.resolve(1).catch(() => undefined);',
+  ],
+  [
+    'a bare Error in a failures.ts',
+    `${check}/failures.ts`,
+    "/** Kept by its message alone. */\nexport const a = new Error('x');",
+  ],
+  ['a bare Error in a test', `${check}/x.test.ts`, "throw new Error('x');"],
+  [
+    'a class of its own named Error',
+    `${check}/x.ts`,
+    "class Error {\n  constructor(readonly text: string) {}\n}\n/** Not the global one. */\nexport const a = new Error('x');",
+  ],
 ];
 
 describe('[p20] the repository lint rules', () => {
@@ -297,6 +436,36 @@ describe('[p20] the type-checked lint rules', () => {
 
   test('an unchecked type assertion in a test is allowed', async () => {
     expect(await lintTyped(`${check}/probe-x.test.ts`, assertion)).toEqual([]);
+  });
+
+  const switchOver = (cases: string) =>
+    `/** Two kinds. */\nexport type PuniKind = 'a' | 'b';\n/** One kind each. */\nexport function f(kind: PuniKind): number {\n  switch (kind) {\n${cases}\n  }\n}`;
+
+  test('a switch over a union that leaves a member to its default is refused', async () => {
+    expect(
+      await lintTyped(
+        `${check}/probe-x.ts`,
+        switchOver("    case 'a':\n      return 1;\n    default:\n      return 2;"),
+      ),
+    ).toEqual(['@typescript-eslint/switch-exhaustiveness-check']);
+  });
+
+  test('a switch over a union that names every member is allowed', async () => {
+    expect(
+      await lintTyped(
+        `${check}/probe-x.ts`,
+        switchOver("    case 'a':\n      return 1;\n    case 'b':\n      return 2;"),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('[p20] the lint rules that back a principle', () => {
+  test.each(Object.keys(lintRuleBacking))('%s judges library code', async (rule) => {
+    const config = (await typedEslint.calculateConfigForFile(join(root, `${check}/x.ts`))) as {
+      rules?: Record<string, unknown>;
+    };
+    expect([rule, [config.rules?.[rule]].flat()[0]]).toEqual([rule, 2]);
   });
 });
 

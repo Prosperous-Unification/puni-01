@@ -7,6 +7,7 @@ import { PuniSecretNotDeclared, PuniSecretProviderUnknown } from './failures';
 import { createCallSecrets } from './call-secrets.resource';
 import { serviceModule } from './module';
 import { callService, envOutsideCall, type PuniService, type PuniServiceHost } from './service';
+import { PuniSecretLeasesUnreleased } from './failures';
 
 const env: PuniServiceCallEnv = {
   host: { id: 'laptop', platform: 'linux', labels: {} },
@@ -154,8 +155,9 @@ describe('[p20] releasing the leases of a call', () => {
     await rejects(
       secrets.release(),
       (caught: unknown) =>
-        caught instanceof AggregateError &&
-        caught.errors.length === 2 &&
+        caught instanceof PuniSecretLeasesUnreleased &&
+        caught.cause instanceof AggregateError &&
+        caught.cause.errors.length === 2 &&
         /2 of 3 secret leases were not released/u.test(caught.message),
     );
     expect(released).toEqual(['fine:c']);

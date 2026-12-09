@@ -78,3 +78,18 @@ export const PuniConvergeRefused = defineException({
   tag: 'puni/dash-ops/ConvergeRefused',
   message: ({ reason }: { reason: string }) => reason,
 });
+
+export const PuniCertificateRefused = defineException({
+  tag: 'puni/dash-ops/CertificateRefused',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniContainerImageFailed = defineException({
+  tag: 'puni/dash-ops/ContainerImageFailed',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
+export const PuniTestVmFailed = defineException({
+  tag: 'puni/dash-ops/TestVmFailed',
+  message: ({ reason }: { reason: string }) => reason,
+});

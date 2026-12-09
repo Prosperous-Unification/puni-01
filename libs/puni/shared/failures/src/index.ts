@@ -1,5 +1,5 @@
 export { holdsAddress, isPrivateAddress } from './address-shapes';
-export { describeCause } from './cause';
+export { describeCause, isMissingPath, settled } from './cause';
 export {
   configuredCredential,
   type PuniCredentialShape,

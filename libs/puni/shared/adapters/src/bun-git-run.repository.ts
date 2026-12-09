@@ -1,6 +1,7 @@
 import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import type { PuniProcessOutcome, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import type { PuniProcessExit } from './bun-process-runner.repository';
+import { PuniToolFailed } from './failures';
 
 export type PuniGitRunResult = PuniOrFailure<{ readonly stdout: string }>;
 
@@ -83,7 +84,10 @@ export async function runGitAwaited(
       detached: true,
     });
   } catch (cause) {
-    throw new Error('git could not be started; is it on the PATH?', { cause });
+    throw new PuniToolFailed({
+      details: { tool: 'git', reason: 'git could not be started; is it on the PATH?' },
+      cause,
+    });
   }
   const { pid } = child;
   const ended = { late: false };

@@ -10,6 +10,7 @@ import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing
 import {
   type PuniServiceCallEnv,
   envOutsideCall,
+  PuniCallCloseFailed,
   type PuniServiceTable,
 } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
@@ -210,10 +211,11 @@ describe('[p20] runProcess', () => {
           close: () => failing.close(),
         }),
         (caught: unknown) =>
-          caught instanceof AggregateError &&
-          caught.errors[0] === commandFailure &&
-          caught.errors[1] instanceof AggregateError &&
-          caught.errors[1].errors.includes(closeFailure),
+          caught instanceof PuniCallCloseFailed &&
+          caught.cause instanceof AggregateError &&
+          caught.cause.errors[0] === commandFailure &&
+          caught.cause.errors[1] instanceof AggregateError &&
+          caught.cause.errors[1].errors.includes(closeFailure),
       );
     } finally {
       process.argv = argv;

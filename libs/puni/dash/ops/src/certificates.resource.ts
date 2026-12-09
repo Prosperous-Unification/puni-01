@@ -7,6 +7,7 @@ import type {
 import { mustRun } from './container-images.resource';
 import type { PuniAuthorityName, PuniCertificatesResource } from './certificates';
 import { nodeNamePattern } from './nodes';
+import { PuniCertificateRefused } from './failures';
 
 export interface PuniCertificatesRequirements {
   readonly processRunner: PuniProcessRunner;
@@ -49,9 +50,11 @@ export function createCertificates({
       const certificate = authorityCertificate(name);
       const key = join(authorityDirectory(name), 'ca.key');
       if (fileSystem.exists(certificate)) {
-        throw new Error(
-          `the ${name} authority already exists at ${certificate}; it is never replaced`,
-        );
+        throw new PuniCertificateRefused({
+          details: {
+            reason: `the ${name} authority already exists at ${certificate}; it is never replaced`,
+          },
+        });
       }
       privateDirectory(directory());
       privateDirectory(authorityDirectory(name));
@@ -82,22 +85,32 @@ export function createCertificates({
     },
     issue({ name, authority, use, addresses }) {
       if (!nodeNamePattern.test(name)) {
-        throw new Error(`${name} is not a node name: lower-case letters, digits and hyphens`);
+        throw new PuniCertificateRefused({
+          details: { reason: `${name} is not a node name: lower-case letters, digits and hyphens` },
+        });
       }
       if (use === 'server' && addresses.length === 0) {
-        throw new Error(`a server certificate names the addresses it serves on; give --address`);
+        throw new PuniCertificateRefused({
+          details: {
+            reason: `a server certificate names the addresses it serves on; give --address`,
+          },
+        });
       }
       const signer = authorityCertificate(authority);
       if (!fileSystem.exists(signer)) {
-        throw new Error(
-          `the ${authority} authority doesn't exist; make it with: puni dash ops certs ca ${authority}`,
-        );
+        throw new PuniCertificateRefused({
+          details: {
+            reason: `the ${authority} authority doesn't exist; make it with: puni dash ops certs ca ${authority}`,
+          },
+        });
       }
       const issued = join(authorityDirectory(authority), 'issued');
       const certificate = join(issued, `${name}-${use}.pem`);
       const key = join(issued, `${name}-${use}.key`);
       if (fileSystem.exists(certificate)) {
-        throw new Error(`${certificate} already exists; it is never replaced`);
+        throw new PuniCertificateRefused({
+          details: { reason: `${certificate} already exists; it is never replaced` },
+        });
       }
       privateDirectory(issued);
       const request = join(issued, `${name}-${use}.csr`);

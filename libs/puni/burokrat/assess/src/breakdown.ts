@@ -13,6 +13,7 @@ import type {
 import { createAttribution } from './attribution';
 import { priceTokens } from './pricing';
 import { sumOfTokens, noTokens } from './usage-tokens';
+import { PuniBreakdownInconsistent } from './failures';
 
 export const remainderReasons: readonly PuniRemainderReason[] = [
   'ambiguous-references',
@@ -110,7 +111,11 @@ export function buildBreakdown(input: {
     }
     const charge = charges.get(attribution.mergeHash);
     if (charge === undefined) {
-      throw new Error(`attribution named ${attribution.mergeHash}, which is no accepted outcome`);
+      throw new PuniBreakdownInconsistent({
+        details: {
+          reason: `attribution named ${attribution.mergeHash}, which is no accepted outcome`,
+        },
+      });
     }
     attributedMicros += priced.micros;
     charge.micros += priced.micros;
@@ -121,7 +126,10 @@ export function buildBreakdown(input: {
   }
   const outcomes: PuniOutcomeCharge[] = input.outcomes.map((outcome) => {
     const charge = charges.get(outcome.mergeHash);
-    if (charge === undefined) throw new Error(`no charge was opened for ${outcome.mergeHash}`);
+    if (charge === undefined)
+      throw new PuniBreakdownInconsistent({
+        details: { reason: `no charge was opened for ${outcome.mergeHash}` },
+      });
     return {
       ...outcome,
       micros: charge.micros,

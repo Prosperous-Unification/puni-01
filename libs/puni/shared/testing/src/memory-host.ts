@@ -1,6 +1,6 @@
 import { dirname, posix } from 'node:path';
 import { DiBag } from 'di-bag';
-import { createManualTimers } from './timers';
+import { createCountingIds, createManualTimers } from './timers';
 import type {
   PuniAttachedProcessOutcome,
   PuniClock,
@@ -18,6 +18,7 @@ import type {
   PuniGitMergesResult,
   PuniGitText,
   PuniGitWorktree,
+  PuniIds,
   PuniPathKind,
   PuniTimers,
   PuniProcessOutcome,
@@ -352,12 +353,14 @@ export function createMemoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOp
   const now = options.now ?? fixedInstant;
   const clock: PuniClock = { now: () => new Date(now) };
   const timers = createManualTimers();
+  const ids = createCountingIds();
   const services = {
     fileSystem: (): PuniFileSystem => fileSystem,
     git: (): PuniGit => git,
     processRunner: (): PuniProcessRunner => processRunner,
     clock: (): PuniClock => clock,
     timers: (): PuniTimers => timers.timers,
+    ids: (): PuniIds => ids,
   };
   return {
     nodes: fileSystem.nodes,
@@ -373,6 +376,7 @@ export function createMemoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOp
       }),
       clock: DiBag.providerWithLifetime({ provider: services.clock, lifetime: shared }),
       timers: DiBag.providerWithLifetime({ provider: services.timers, lifetime: shared }),
+      ids: DiBag.providerWithLifetime({ provider: services.ids, lifetime: shared }),
     },
   };
 }

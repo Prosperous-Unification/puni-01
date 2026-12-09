@@ -21,6 +21,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { isMissingPath } from '@puni-monorepo/shared-failures';
 import type { PuniDirectoryEntry, PuniFileSystem, PuniPathKind } from '@puni-monorepo/shared-ports';
 import { PuniPathNotAbsolute } from './failures';
 
@@ -34,14 +35,6 @@ function kindOf(entry: Described): Exclude<PuniPathKind, 'absent'> {
   if (entry.isSymbolicLink()) return 'symlink';
   if (entry.isFile()) return 'file';
   return entry.isDirectory() ? 'directory' : 'other';
-}
-
-function isAbsence(cause: unknown): boolean {
-  return (
-    cause instanceof Error &&
-    'code' in cause &&
-    (cause.code === 'ENOENT' || cause.code === 'ENOTDIR')
-  );
 }
 
 const lineChunkBytes = 1 << 20;
@@ -112,7 +105,7 @@ export function createNodeFileSystem(): PuniFileSystem {
       try {
         return kindOf(links === 'follow' ? statSync(path) : lstatSync(path));
       } catch (cause) {
-        if (isAbsence(cause)) return 'absent';
+        if (isMissingPath(cause)) return 'absent';
         throw cause;
       }
     },
