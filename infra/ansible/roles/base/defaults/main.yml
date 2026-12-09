@@ -7,5 +7,9 @@ base_inbound_firewall: true
 base_open_tcp_ports: []
 # UDP ports the firewall opens.
 base_open_udp_ports: []
+# Ports the firewall opens to some senders only: each a `protocol` (tcp or udp), a `port` and the
+# addresses or networks, IPv4 or IPv6, it admits `from`. Everyone else is refused, even on a flow
+# that was let in before.
+base_open_ports_from: []
 # The port this node's SSH server listens on, which the firewall keeps open.
 base_ssh_port: '{{ ansible_port | default(22) }}'

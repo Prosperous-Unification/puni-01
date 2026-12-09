@@ -70,6 +70,11 @@
       ExecStart=/usr/local/bin/clawpatrol gateway /etc/clawpatrol/policy.hcl
       WorkingDirectory=/var/lib/clawpatrol
       Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319
+      # No usage ping (proxy plan decision 21), whatever the policy says.
+      Environment=CLAWPATROL_TELEMETRY=0 DO_NOT_TRACK=1
+      # The system's roots and Caddy's local CA, which signs the model gateway's certificate.
+      Environment=SSL_CERT_FILE=/etc/clawpatrol/upstream-roots.pem
+      MemoryMax={{ clawpatrol_memory_max }}
       Restart=on-failure
 
       [Install]
