@@ -1,0 +1,4 @@
+{
+  "action": { "host": "@HOST@", "ssh": { "verb": "shell", "user": "root" } },
+  "match": { "verdict": "deny", "rule": "@NAME@-rest", "endpoint": "ssh.@NAME@" }
+}

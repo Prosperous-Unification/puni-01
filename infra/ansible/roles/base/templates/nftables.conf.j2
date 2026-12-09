@@ -1,6 +1,8 @@
 #!/usr/sbin/nft -f
 # Written by puni's base role for {{ inventory_hostname }} ({{ puni_node_type }}). Do not edit.
 # Only puni's own table is replaced, so rules that k3s and its network add are kept.
+{# SSH limited to base_ssh_from is one more port opened to some senders only. #}
+{% set ports_from = base_open_ports_from + ([{'protocol': 'tcp', 'port': base_ssh_port, 'from': base_ssh_from}] if base_ssh_from else []) %}
 table inet puni
 delete table inet puni
 
@@ -9,18 +11,17 @@ table inet puni {
   chain input {
     type filter hook input priority filter; policy drop;
     iif "lo" accept
-{% if base_ssh_from %}
-    # SSH only from these addresses, before the rule for established connections, so a session
-    # opened from elsewhere before this limit was set ends too.
-    tcp dport {{ base_ssh_port }} ip saddr != { {{ base_ssh_from | join(', ') }} } drop
-    meta nfproto ipv6 tcp dport {{ base_ssh_port }} drop
-{% endif %}
+{% for port in ports_from %}
+{% set v4 = port['from'] | reject('search', ':') | list %}
+{% set v6 = port['from'] | select('search', ':') | list %}
+    # {{ port.protocol }} {{ port.port }} takes only its senders, before any earlier flow is kept.
+    meta nfproto ipv4 {{ port.protocol }} dport {{ port.port }}{% if v4 %} ip saddr != { {{ v4 | join(', ') }} }{% endif %} drop
+    meta nfproto ipv6 {{ port.protocol }} dport {{ port.port }}{% if v6 %} ip6 saddr != { {{ v6 | join(', ') }} }{% endif %} drop
+{% endfor %}
     ct state established,related accept
     ct state invalid drop
     meta l4proto { icmp, ipv6-icmp } accept
-{% if base_ssh_from %}
-    ip saddr { {{ base_ssh_from | join(', ') }} } tcp dport {{ base_ssh_port }} accept
-{% else %}
+{% if not base_ssh_from %}
     tcp dport {{ base_ssh_port }} accept
 {% endif %}
 {% if base_open_tcp_ports %}
@@ -29,6 +30,16 @@ table inet puni {
 {% if base_open_udp_ports %}
     udp dport { {{ base_open_udp_ports | join(', ') }} } accept
 {% endif %}
+{% for port in ports_from %}
+{% set v4 = port['from'] | reject('search', ':') | list %}
+{% set v6 = port['from'] | select('search', ':') | list %}
+{% if v4 %}
+    ip saddr { {{ v4 | join(', ') }} } {{ port.protocol }} dport {{ port.port }} accept
+{% endif %}
+{% if v6 %}
+    ip6 saddr { {{ v6 | join(', ') }} } {{ port.protocol }} dport {{ port.port }} accept
+{% endif %}
+{% endfor %}
   }
   # Nothing is forwarded but replies.
   chain forward {

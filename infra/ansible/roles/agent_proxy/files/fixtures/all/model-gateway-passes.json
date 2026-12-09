@@ -1,0 +1,4 @@
+{
+  "action": { "host": "@MODEL_GATEWAY@", "http": { "method": "POST", "path": "/v1/messages" } },
+  "match": { "verdict": "allow", "rule": "model-gateway", "endpoint": "https.model-gateway" }
+}

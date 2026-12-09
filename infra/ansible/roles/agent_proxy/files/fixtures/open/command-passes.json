@@ -1,0 +1,7 @@
+{
+  "action": {
+    "host": "@HOST@",
+    "ssh": { "verb": "exec", "command": "apt-get -y upgrade", "user": "root" }
+  },
+  "match": { "verdict": "allow", "rule": "@NAME@-commands", "endpoint": "ssh.@NAME@" }
+}

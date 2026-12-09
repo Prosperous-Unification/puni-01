@@ -8,3 +8,5 @@ clawpatrol_approved_sha256: ''
 # Where the approved fork's binary is downloaded from. Given with its SHA-256 above, it replaces the
 # stock release; without them the stock release is installed and stays off.
 clawpatrol_fork_url: ''
+# The most memory Clawpatrol may use; past it the kernel stops it and systemd starts it again.
+clawpatrol_memory_max: 4G

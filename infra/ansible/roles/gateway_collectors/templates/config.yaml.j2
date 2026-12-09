@@ -64,9 +64,22 @@ exporters:
 
 service:
   extensions: [health_check, file_storage/queue]
+  # The collector's own counters, losses among them (refused, failed and dropped records), go to
+  # this server's node collector, which sends them on with its own metrics (proxy plan decision 15).
   telemetry:
+    # The collector that receives these renames puni.collector after itself, so the sender is
+    # named by the service instead.
+    resource:
+      service.name: otelcol-{{ collector.name }}
     metrics:
-      level: none
+      level: normal
+      readers:
+        - periodic:
+            interval: 60000
+            exporter:
+              otlp:
+                protocol: http/protobuf
+                endpoint: http://127.0.0.1:4318/v1/metrics
   pipelines:
 {% for signal in ['traces', 'metrics', 'logs'] %}
     {{ signal }}:
