@@ -6,6 +6,8 @@
 	acme_ca_root /etc/caddy/acme-ca.pem
 {% endif %}
 	admin unix//run/caddy/admin.sock|0600
+	# Caddy runs without root, so it can't add its local CA to the system's trust; it doesn't try.
+	skip_install_trust
 }
 
 {% for site in caddy_sites %}

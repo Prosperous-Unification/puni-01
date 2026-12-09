@@ -2,23 +2,30 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { createMemoryHost, runTestCliCommand } from '@puni-monorepo/shared-testing';
+import { createMemoryHost, runTestCliCommand, testEnv } from '@puni-monorepo/shared-testing';
+import type {
+  PuniAppliedMachine,
+  PuniConvergeApproval,
+  PuniConvergePlayOptions,
+} from '@puni-monorepo/shared-converge';
 import { opsCommandBindings } from './group';
 import { createOpsServices } from './ops-services.feature';
 import {
   changeIdOf,
   confirmRun,
   controllerArguments,
-  testVmSshArguments,
+  pinnedKnownHostsText,
+  playSshConfigText,
   unconfirmedReason,
 } from './controller-run';
 import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
 import { createNodeInventory } from './node-inventory.resource';
+import type { PuniOpsNode } from './contract';
 import { testInventoryText } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
-import { isLoopbackAddress, readSshTarget } from './ssh-target';
+import { isLoopbackAddress, readKnownHost, readKnownHostLines, readSshTarget } from './ssh-target';
 import { createTestVms, sshConfigText } from './test-vms.resource';
 
 const inputs = { commit: 'c1', varsSha256: 'v1' };
@@ -198,44 +205,50 @@ describe("[p20] the controller's inventory and container", () => {
     ]);
   });
 
-  test("a test VM's SSH reads no configuration, goes through no proxy, and uses the VMs' key", () => {
-    expect(testVmSshArguments('/cache/vms', 2204)).toBe(
-      '-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o Port=2204 -o UserKnownHostsFile=/cache/vms/known_hosts -o IdentitiesOnly=yes -i /cache/vms/id_ed25519 -o ControlMaster=auto -o ControlPersist=60s',
+  const pinned: PuniAppliedMachine = {
+    ...{ address: '192.0.2.4', port: 22, user: 'ops', hostKey: 'h' },
+    knownHosts: ['@cert-authority ssh-ed25519 AAAAca', 'ssh-ed25519 AAAAnode'],
+  };
+
+  test('trusts only the pinned keys, under one alias SSH checks them by', () => {
+    expect(pinnedKnownHostsText(pinned)).toBe(
+      '@cert-authority puni-pinned ssh-ed25519 AAAAca\npuni-pinned ssh-ed25519 AAAAnode\n',
     );
   });
-});
 
-describe('[p10] the confirmation of a change to SSH or the firewall', () => {
-  test("runs the tree's confirm with the address and user the apply reached, the play's SSH options and the jump key", () => {
-    const target = { address: '127.0.0.1', user: 'ops' };
+  test("reaches a test VM straight at its pinned address with the VMs' key, reading no other configuration", () => {
     expect(
-      confirmRun(target, 't1bast1-x', { ANSIBLE_SSH_ARGS: '-o Port=2204' }, '/v/jump'),
-    ).toEqual({
-      env: { PUNI_SSH_ARGS: '-o Port=2204 -i /v/jump' },
-      command: ['controller/confirm', '127.0.0.1', 'ops', 't1bast1-x'],
-    });
-    expect(confirmRun(target, 'c', {}, '').env).toEqual({ PUNI_SSH_ARGS: '' });
+      playSshConfigText({
+        alias: 't1bast1',
+        machine: { ...pinned, address: '127.0.0.1', port: 2204 },
+        reach: { testVms: '/cache/vms' },
+      }),
+    ).toBe(
+      [
+        ...['Host *', '  ForwardAgent no', '  ControlMaster no', '  ControlPath none'],
+        ...['  ControlPersist no', '  IdentityAgent none', 'Host t1bast1'],
+        ...['  HostName 127.0.0.1', '  Port 2204', '  User ops', '  ProxyJump none'],
+        ...['  ProxyCommand none', '  HostKeyAlias puni-pinned'],
+        ...['  UserKnownHostsFile /puni/known_hosts', '  GlobalKnownHostsFile /dev/null'],
+        ...['  StrictHostKeyChecking yes', '  UpdateHostKeys no', '  CheckHostIP no'],
+        ...['  IdentityFile /cache/vms/id_ed25519', '  IdentitiesOnly yes', ''],
+      ].join('\n'),
+    );
   });
 
-  test("a change id holds only what the node's puni-guard accepts", () => {
-    expect(changeIdOf('t1bast1', '2026-12-09T101500123Z-abc')).toBe(
-      't1bast1-2026-12-09T101500123Z-abc',
-    );
-    expect(changeIdOf('t1bast1', '2026:12.09')).toBe('t1bast1-2026-12-09');
-    expect(changeIdOf('n', 'x'.repeat(100))).toHaveLength(64);
-  });
-
-  test('is kept on exit 0, and otherwise fails with the last line confirm printed', () => {
-    const exited = (exitCode: number, stdout: string) =>
-      unconfirmedReason({ kind: 'exited', exitCode, stdout });
-    expect(exited(0, 'confirmed c1: a fresh login as ops worked\n')).toBeUndefined();
-    expect(exited(1, "not confirmed: the jump user's forward to 127.0.0.1:22 failed\n")).toBe(
-      "not confirmed: the jump user's forward to 127.0.0.1:22 failed",
-    );
-    expect(exited(255, '')).toContain("the node's timer reverts the change");
-    expect(unconfirmedReason({ kind: 'unstarted', reason: 'no docker' })).toBe(
-      'the confirmation could not start: no docker',
-    );
+  test("reaches a real node through its pinned jump host, with the user's configuration last, and an agentproxy node through the agent alone", () => {
+    const real = (agent: boolean) =>
+      playSshConfigText({
+        alias: 'm1plat1',
+        machine: { ...pinned, jump: 'm2bast1' },
+        reach: { agent },
+      });
+    expect(real(false)).toContain('  IdentityAgent none\nHost m1plat1\n  HostName 192.0.2.4\n');
+    expect(real(false)).toContain('  ProxyJump m2bast1\n  HostKeyAlias puni-pinned\n');
+    expect(real(false)).not.toContain('ProxyCommand');
+    expect(real(false).endsWith('Host *\n  Include /home/controller/.ssh/config\n')).toBe(true);
+    expect(real(true)).toContain('  IdentityAgent /run/puni/ssh-agent.sock\nHost m1plat1\n');
+    expect(real(true).startsWith('Host *\n  ForwardAgent no\n  ControlMaster no\n')).toBe(true);
   });
 });
 
@@ -258,7 +271,68 @@ describe('[p20] where an alias connects', () => {
   test('refuses an address that is not loopback, saying test VMs are on 127.0.0.1', () => {
     expect(readSshTarget('t1bast1', 'user ops\nhostname 203.0.113.7\nport 22\n')).toEqual({
       refused:
-        'the SSH alias t1bast1 points at 203.0.113.7, which is not a loopback address; in this build changes are applied only to test VMs, which are always on 127.0.0.1',
+        'the SSH alias t1bast1 points at 203.0.113.7, which is not a loopback address, where every test VM is',
+    });
+  });
+
+  test('a real node is pinned under its address, bracketed with any port but 22, in the known hosts ssh -G names', () => {
+    const files = 'userknownhostsfile /h/.ssh/known_hosts /h/.ssh/known_hosts2\n';
+    expect(
+      readKnownHost(
+        'm1plat1',
+        `user ops\nhostname 192.0.2.4\nport 22\nproxyjump m2bast1\n${files}`,
+      ),
+    ).toEqual({
+      target: { address: '192.0.2.4', port: 22, user: 'ops' },
+      jump: 'm2bast1',
+      host: '192.0.2.4',
+      files: ['/h/.ssh/known_hosts', '/h/.ssh/known_hosts2'],
+    });
+    expect(
+      readKnownHost('m1plat1', `user ops\nhostname 192.0.2.4\nport 2222\n${files}`),
+    ).toMatchObject({ host: '[192.0.2.4]:2222' });
+    expect(
+      readKnownHost(
+        'm1plat1',
+        `user ops\nhostname 192.0.2.4\nport 2222\nhostkeyalias plat\n${files}`,
+      ),
+    ).toMatchObject({ host: 'plat' });
+  });
+
+  test.each([
+    ['user ops\nhostname 192.0.2.4\n', 'ssh -G m1plat1 printed no hostname, port or user'],
+    [
+      'user ops\nhostname 192.0.2.4\nport 22\n',
+      "ssh -G m1plat1 names no known hosts file of the user's",
+    ],
+    [
+      'user ops\nhostname 192.0.2.4\nport 22\nproxycommand nc %h %p\n',
+      'the SSH alias m1plat1 connects through a proxy command, which converge does not carry into its controller; use ProxyJump',
+    ],
+  ])('a real node whose ssh -G prints %j is refused', (sshG, refused) => {
+    expect(readKnownHost('m1plat1', sshG)).toEqual({ refused });
+  });
+
+  test('a known host is its key, and a CA or a revoked key keeps its marker', () => {
+    const found = [
+      '# Host 192.0.2.4 found: line 3',
+      '|1|aGFzaA==|c2FsdA== ssh-ed25519 AAAAnode',
+      '@cert-authority *.example ssh-ed25519 AAAAca comment',
+      '@revoked 192.0.2.4 ssh-rsa AAAAold',
+      '',
+    ].join('\n');
+    expect(readKnownHostLines(found)).toEqual({
+      entries: [
+        'ssh-ed25519 AAAAnode',
+        '@cert-authority ssh-ed25519 AAAAca',
+        '@revoked ssh-rsa AAAAold',
+      ],
+    });
+    expect(readKnownHostLines('@weird host ssh-ed25519 AAAA\n')).toEqual({
+      refused: 'a known hosts line cannot be read: @weird host ssh-ed25519 AAAA',
+    });
+    expect(readKnownHostLines('192.0.2.4 ssh-ed25519\n')).toEqual({
+      refused: 'a known hosts line cannot be read: 192.0.2.4 ssh-ed25519',
     });
   });
 
@@ -280,7 +354,6 @@ describe('[p20] where an alias connects', () => {
 
 describe('[p20] what a playbook may not hold', () => {
   test.each([
-    ['  check_mode: false', 'check_mode: false runs a task even in a preview'],
     ['    ansible.builtin.raw: reboot', 'raw and script run commands Ansible cannot preview'],
     ['  - script: run.sh', 'raw and script run commands Ansible cannot preview'],
     ['  delegate_to: localhost', 'delegate_to runs a task on another host'],
@@ -297,6 +370,64 @@ describe('[p20] what a playbook may not hold', () => {
   ])('refuses %j, naming the file and line', (line, why) => {
     expect(scanPlaybooks([{ path: 'roles/x/tasks/main.yml', text: `---\n${line}\n` }])).toBe(
       `roles/x/tasks/main.yml:2: ${why}`,
+    );
+  });
+
+  test.each([
+    ['- name: x\n  check_mode: false\n', 3],
+    ['- name: x\n  check_mode: no\n', 3],
+    ['- name: x\n  check_mode: "false"\n', 3],
+    ["- name: x\n  check_mode: 'yes'\n", 3],
+    ['- {name: x, check_mode: false}\n', 2],
+    ['- name: x\n  check_mode: "{{ later }}"\n', 3],
+    ['- name: x\n  check_mode: !!bool "false"\n', 3],
+    ['- block:\n    - name: x\n      check_mode:\n', 4],
+  ])('refuses a check_mode that is not plainly true: %j', (body, line) => {
+    expect(scanPlaybooks([{ path: 'a.yml', text: `---\n${body}` }])).toBe(
+      `a.yml:${String(line)}: check_mode set to anything but true may run a task even in a preview`,
+    );
+  });
+
+  test.each(['true', 'yes', 'True'])('passes check_mode: %s', (value) => {
+    expect(
+      scanPlaybooks([{ path: 'a.yml', text: `- name: x\n  check_mode: ${value}\n` }]),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    [
+      '- hosts: all\n  vars:\n    ansible_ssh_common_args: -o ProxyCommand=x\n',
+      'ansible_ssh_common_args',
+      3,
+    ],
+    ['- set_fact:\n    ansible_host: 192.0.2.9\n', 'ansible_host', 2],
+    ['- {hosts: all, vars: {ansible_connection: local}}\n', 'ansible_connection', 1],
+    ['- vars:\n    ansible_ssh_args: -F /dev/null\n', 'ansible_ssh_args', 2],
+    ['- vars:\n    ansible_port: 2222\n', 'ansible_port', 2],
+  ])('refuses a playbook that sets how the node is reached: %j', (text, key, line) => {
+    expect(scanPlaybooks([{ path: 'a.yml', text }])).toBe(
+      `a.yml:${String(line)}: ${key} changes how the node is reached, which puni sets itself`,
+    );
+  });
+
+  test.each([
+    ['- &t {name: x}\n- *t\n', 2],
+    ['- vars: &v\n    a: 1\n  tasks:\n    - name: x\n      *k : false\n', 5],
+  ])('refuses a YAML alias, which may hide a key or value: %j', (text, line) => {
+    expect(scanPlaybooks([{ path: 'a.yml', text }])).toBe(
+      `a.yml:${String(line)}: a YAML alias may hide a key or value the scan cannot see; write it out`,
+    );
+  });
+
+  test('refuses a key that is not plain text', () => {
+    expect(scanPlaybooks([{ path: 'a.yml', text: '- ? [check_mode]\n  : false\n' }])).toBe(
+      'a.yml:1: a key that is not plain text cannot be scanned',
+    );
+  });
+
+  test('refuses a playbook that is not YAML', () => {
+    expect(scanPlaybooks([{ path: 'a.yml', text: 'a: [1\n' }])).toMatch(
+      /^a\.yml: is not valid YAML: /u,
     );
   });
 
@@ -348,6 +479,255 @@ describe('[p30] a vars file', () => {
     expect(readVars('/v.json', '[]')).toEqual({
       refused: 'the vars file /v.json is not a JSON object',
     });
+  });
+});
+
+describe('[p10] the apply service', () => {
+  const machine: PuniAppliedMachine = {
+    ...{ address: '192.0.2.4', port: 22, user: 'ops' },
+    ...{ knownHosts: ['ssh-ed25519 AAAAnode'], hostKey: 'h' },
+  };
+
+  /**
+   * A controller whose records inventory holds only `node`, reached at 192.0.2.4, whose records
+   * are clean and pushed unless `git` says otherwise, and which keeps every command it runs in
+   * `ran`. `play` runs one play as the task of the run `r1` and its approval, changed by `change`.
+   */
+  const controllerOf = (
+    node: PuniOpsNode,
+    git: {
+      readonly status?: string;
+      readonly ahead?: string | undefined;
+      readonly behind?: string;
+      readonly fetch?: string;
+    } = {},
+  ) => {
+    const host = createMemoryHost({});
+    const fileSystem = host.services.fileSystem();
+    const sshG = 'user ops\nhostname 192.0.2.4\nport 22\nuserknownhostsfile /h/known_hosts\n';
+    const ran: string[] = [];
+    const exited = (stdout: string, exitCode = 0) =>
+      ({ kind: 'exited', exitCode, stdout, stderr: '' }) as const;
+    const run = (argv: readonly string[]) => {
+      ran.push(argv.join(' '));
+      if (argv[0] === 'ssh' && argv[1] === '-G') return exited(sshG);
+      if (argv[3] === 'fetch') {
+        return git.fetch === undefined
+          ? exited('')
+          : ({ kind: 'exited', exitCode: 1, stdout: '', stderr: git.fetch } as const);
+      }
+      if (argv[3] === 'status') return exited(git.status ?? '');
+      if (argv[3] === 'rev-list' && argv[5] === 'HEAD..@{upstream}') {
+        return exited(git.behind ?? '0');
+      }
+      if (argv[3] === 'rev-list') {
+        return 'ahead' in git && git.ahead === undefined
+          ? exited('', 128)
+          : exited(git.ahead ?? '0');
+      }
+      return { kind: 'unstarted', reason: 'not here' } as const;
+    };
+    const processRunner = {
+      run,
+      runAwaited: (argv: readonly string[]) => Promise.resolve(run(argv)),
+      runAttached: () => ({ kind: 'unstarted', reason: 'not here' }) as const,
+    };
+    const ambientEnvironment = { variables: () => ({ SSH_AUTH_SOCK: '/run/agent.sock' }) };
+    const controller = createConvergeController({
+      processRunner,
+      fileSystem,
+      hostConfiguration: { read: () => Promise.resolve(undefined) },
+      ambientEnvironment,
+      clock: host.services.clock(),
+      checkoutRegistry: {
+        locate: () => ({ root: '/w/demo', type: 'system-state' }),
+        resolve: () => ({ root: '/w/demo-records', type: 'system-records' }),
+      } as never,
+      checkoutFiles: { open: () => ({ describe: () => 'absent' }) } as never,
+      nodeInventory: { find: () => node, findByRole: () => node, findTestVm: () => node },
+      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+    });
+    const approval: PuniConvergeApproval = {
+      ...{ runId: 'r1', node: node.name, digest: 'd1', commit: 'c1', varsSha256: '' },
+      ...{ machine, isTestMachine: false, given: false },
+    };
+    const play = async (
+      change: {
+        readonly mode?: string;
+        readonly actor?: 'person' | 'agent';
+        readonly task?: string | undefined;
+        readonly approval?: Partial<PuniConvergeApproval> | undefined;
+      } = {},
+    ): Promise<string> => {
+      const mode = (change.mode ?? 'apply') as PuniConvergePlayOptions['mode'];
+      const task = 'task' in change ? change.task : mode;
+      const env = testEnv('/w/demo', {
+        actor: { kind: change.actor ?? 'person', id: 'owner' },
+        ...(task === undefined
+          ? {}
+          : { run: { runId: 'r1', workflow: 'converge', startedAt: '', task } }),
+      });
+      const given =
+        'approval' in change
+          ? change.approval === undefined
+            ? {}
+            : { approval: { ...approval, ...change.approval } }
+          : { approval };
+      return controller
+        .play(
+          { node: node.name, inventory: 'records', cwd: '/w/demo' },
+          { mode, commit: 'c1', telemetry: { endpoint: 'http://127.0.0.1:4318' }, ...given },
+          env,
+        )
+        .then(
+          () => 'played',
+          (error: unknown) => String(error),
+        );
+    };
+    return { ran, play };
+  };
+  const released: PuniOpsNode = {
+    name: 'm1bast1',
+    ssh: 'alias',
+    roles: [],
+    type: 'bast',
+    released: true,
+  };
+  const reachedTree = 'is not a directory; converge and the test VMs run from';
+
+  test.each(['bast', 'plat', 'agent', 'agentproxy'] as const)(
+    'refuses an unreleased real %s node before it runs anything but ssh -G',
+    async (type) => {
+      const { ran, play } = controllerOf({ name: `m1${type}1`, ssh: 'alias', roles: [], type });
+      expect(await play()).toContain(`m1${type}1 is a real node whose live apply is not released`);
+      expect(ran).toEqual(['ssh -G alias']);
+    },
+  );
+
+  test('refuses an agentproxy node to a caller that is not a person, before it runs anything but ssh -G', async () => {
+    const { ran, play } = controllerOf({ ...released, name: 'm1agentproxy1', type: 'agentproxy' });
+    expect(await play({ actor: 'agent' })).toContain(
+      'm1agentproxy1 is an agentproxy node, which only the owner applies, and the caller is not a person (agent)',
+    );
+    expect(await play({ approval: { given: true } })).toContain(
+      'an approval given in advance (--yes) is refused',
+    );
+    expect(ran).toEqual(['ssh -G alias', 'ssh -G alias']);
+  });
+
+  test.each<[string, Parameters<ReturnType<typeof controllerOf>['play']>[0], string]>([
+    [
+      'no approval',
+      { approval: undefined },
+      'the apply play needs the approval of its preview, and none was given',
+    ],
+    [
+      'no run',
+      { task: undefined },
+      'the apply play runs only as the apply task of the converge run r1',
+    ],
+    [
+      'another task',
+      { task: 'verify' },
+      'the apply play runs only as the apply task of the converge run r1',
+    ],
+    [
+      'another run',
+      { approval: { runId: 'r2' } },
+      'the apply play runs only as the apply task of the converge run r2',
+    ],
+    [
+      'another commit',
+      { approval: { commit: 'c0' } },
+      'the approval is for the commit c0, not this one',
+    ],
+    [
+      'a verify with no approval',
+      { mode: 'verify', approval: undefined },
+      'the verify play needs the approval',
+    ],
+    ['an unknown mode', { mode: 'aply' }, 'the play mode aply is none of preview, apply, verify'],
+  ])('refuses a call with %s before it runs anything', async (_, change, said) => {
+    const { ran, play } = controllerOf(released);
+    expect(await play(change)).toContain(said);
+    expect(ran).toEqual([]);
+  });
+
+  test.each<[string, Parameters<ReturnType<typeof controllerOf>['play']>[0], string]>([
+    ['another node', { approval: { node: 'm9bast1' } }, 'the approval is for m9bast1, not m1bast1'],
+    [
+      'other vars',
+      { approval: { varsSha256: 'v9' } },
+      'the vars file (none) is not what the approved preview used',
+    ],
+    [
+      'a test machine, where the node is real now',
+      { approval: { isTestMachine: true } },
+      'm1bast1 was a test machine when previewed and is not now; start a new run',
+    ],
+    [
+      'a real node, given in advance',
+      { approval: { given: true } },
+      'm1bast1 is a real node, so a person approves its preview by its digest; an approval given in advance (--yes) is refused',
+    ],
+  ])('refuses an approval of %s', async (_, change, said) => {
+    expect(await controllerOf(released).play(change)).toContain(said);
+  });
+
+  test.each<
+    [
+      string,
+      {
+        readonly status?: string;
+        readonly ahead?: string | undefined;
+        readonly behind?: string;
+        readonly fetch?: string;
+      },
+      string,
+    ]
+  >([
+    [
+      'not committed',
+      { status: ' M dash/ops/nodes.json' },
+      'dash/ops/nodes.json in /w/demo-records has changes that are not committed',
+    ],
+    [
+      'not pushed',
+      { ahead: '1' },
+      'dash/ops/nodes.json in /w/demo-records has commits that are not pushed',
+    ],
+    ['on no upstream branch', { ahead: undefined }, '/w/demo-records has no upstream branch'],
+    [
+      'whose clone is behind its upstream',
+      { behind: '1' },
+      'dash/ops/nodes.json in /w/demo-records is behind its upstream branch, which may withdraw a release; pull first',
+    ],
+    [
+      'whose upstream cannot be fetched',
+      { fetch: 'no route' },
+      'git fetch in /w/demo-records failed, so whether a release was withdrawn upstream is unknown: no route',
+    ],
+  ])('refuses a release %s', async (_, git, said) => {
+    expect(await controllerOf(released, git).play()).toContain(said);
+  });
+
+  test('lets a released node with its approval past, on to reading the playbooks', async () => {
+    const { ran, play } = controllerOf(released);
+    expect(await play()).toContain(reachedTree);
+    expect(ran).toEqual([
+      'ssh -G alias',
+      'git -C /w/demo-records fetch --quiet',
+      'git -C /w/demo-records status --porcelain -- dash/ops/nodes.json',
+      'git -C /w/demo-records rev-list --count @{upstream}..HEAD -- dash/ops/nodes.json',
+      'git -C /w/demo-records rev-list --count HEAD..@{upstream} -- dash/ops/nodes.json',
+    ]);
+  });
+
+  test('a preview needs no approval, and an agent may preview an unreleased node', async () => {
+    const { play } = controllerOf({ ...released, released: undefined });
+    expect(
+      await play({ mode: 'preview', actor: 'agent', approval: undefined, task: undefined }),
+    ).toContain(reachedTree);
   });
 });
 
@@ -417,6 +797,20 @@ describe('[p20] the test VMs', () => {
       type: 'plat',
       test: true,
     });
+  });
+
+  test('a release is read where it is given, and absent reads as not released', () => {
+    const vm: PuniOpsNode = {
+      name: 't1bast1',
+      ssh: 't1bast1',
+      roles: [],
+      type: 'bast',
+      test: true,
+    };
+    const released: PuniOpsNode = { ...vm, released: true, proxyRootReleased: true };
+    expect(find(JSON.stringify({ nodes: [released] }), 't1bast1')).toEqual(released);
+    const absent = find(JSON.stringify({ nodes: [vm] }), 't1bast1');
+    expect([absent.released, absent.proxyRootReleased]).toEqual([undefined, undefined]);
   });
 
   test.each([
@@ -536,5 +930,39 @@ describe('[p20] the test VMs', () => {
       1,
       'error: t2bast1 did not answer SSH within five minutes\n',
     ]);
+  });
+});
+
+describe('[p10] the confirmation of a change to SSH or the firewall', () => {
+  test("runs the tree's confirm through the play's SSH configuration, with a test VM's jump key", () => {
+    const play = { alias: 't1bast1', user: 'ops', changeId: 't1bast1-x' };
+    expect(confirmRun({ ...play, jumpKey: '/v/jump_ed25519' })).toEqual({
+      env: { PUNI_SSH_ARGS: '-F /puni/ssh_config -i /v/jump_ed25519' },
+      command: ['controller/confirm', 't1bast1', 'ops', 't1bast1-x'],
+    });
+    expect(confirmRun({ ...play, jumpKey: '' }).env).toEqual({
+      PUNI_SSH_ARGS: '-F /puni/ssh_config',
+    });
+  });
+
+  test("a change id holds only what the node's puni-guard accepts", () => {
+    expect(changeIdOf('t1bast1', '2026-12-09T101500123Z-abc')).toBe(
+      't1bast1-2026-12-09T101500123Z-abc',
+    );
+    expect(changeIdOf('t1bast1', '2026:12.09')).toBe('t1bast1-2026-12-09');
+    expect(changeIdOf('n', 'x'.repeat(100))).toHaveLength(64);
+  });
+
+  test('is kept on exit 0, and otherwise fails with the last line confirm printed', () => {
+    const exited = (exitCode: number, stdout: string) =>
+      unconfirmedReason({ kind: 'exited', exitCode, stdout });
+    expect(exited(0, 'confirmed c1\n')).toBeUndefined();
+    expect(exited(1, "not confirmed: the jump user's forward to 127.0.0.1:22 failed\n")).toBe(
+      "not confirmed: the jump user's forward to 127.0.0.1:22 failed",
+    );
+    expect(exited(255, '')).toContain("the node's timer reverts the change");
+    expect(unconfirmedReason({ kind: 'unstarted', reason: 'no docker' })).toBe(
+      'the confirmation could not start: no docker',
+    );
   });
 });
