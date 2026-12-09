@@ -4,32 +4,77 @@
     that: (puni_node_type | default('')) in ['bast', 'plat', 'agent', 'agentproxy']
     fail_msg: '{{ inventory_hostname }} has no node type; the inventory puni writes sets puni_node_type'
 
-# A preview never runs the apt module, nor anything that reads apt's package lists: even without a
-# refresh, the module runs `apt-get update` to repair lists it finds corrupt. A preview reads dpkg's
-# file list of each installed package instead, and reports the packages that have none.
-- name: Install the packages every node needs
+# Without become, so the facts are the login's own: sudo drops SSH_CONNECTION.
+- name: Read the SSH session this run arrived on
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', env]
+  become: false
+
+- name: Refuse a session whose SSH connection cannot be read
+  ansible.builtin.assert:
+    that: (ansible_facts.env.SSH_CONNECTION | default('')).split() | length == 4
+    fail_msg: 'the login on {{ inventory_hostname }} has no SSH_CONNECTION, so the session it arrived on is unknown'
+    quiet: true
+
+- name: Note the SSH session, as the client's and the node's address and port and the login user
+  ansible.builtin.set_fact:
+    base_session:
+      client: '{{ ansible_facts.env.SSH_CONNECTION.split()[0] }}'
+      address: '{{ ansible_facts.env.SSH_CONNECTION.split()[2] }}'
+      port: '{{ ansible_facts.env.SSH_CONNECTION.split()[3] | int }}'
+      user: '{{ ansible_facts.env.USER }}'
+
+# A preview never runs the apt module: even without a refresh it runs `apt-get update` to repair
+# package lists it finds missing or corrupt. It reads dpkg's own record of what is installed, and
+# when the lists were last refreshed, and reports what the apply would do.
+- name: Refresh the package lists when they are more than an hour old
   ansible.builtin.apt:
-    name: '{{ base_packages }}'
-    state: present
     update_cache: '{{ not ansible_check_mode }}'
     cache_valid_time: 3600
   when: not ansible_check_mode
 
-- name: Find the installed packages' file lists, for a preview
-  ansible.builtin.find:
-    paths: /var/lib/dpkg/info
-    patterns: "{{ base_packages | map('regex_replace', '$', '.list') + base_packages | map('regex_replace', '$', ':*.list') }}"
-  register: base_installed
+- name: Install the packages every node needs
+  ansible.builtin.apt:
+    name: '{{ base_packages }}'
+    state: present
+  when: not ansible_check_mode
+
+- name: Read dpkg's record of the installed packages, for a preview
+  ansible.builtin.slurp:
+    src: /var/lib/dpkg/status
+  register: base_dpkg_status
   when: ansible_check_mode
 
-# ping changes nothing and echoes its data, so the preview's digest holds the packages to install.
+- name: Read when the package lists were last refreshed, for a preview
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    get_checksum: false
+  loop: [/var/lib/apt/periodic/update-success-stamp, /var/lib/apt/lists]
+  register: base_apt_stamps
+  when: ansible_check_mode
+
+# dpkg writes each package's Status line right after its Package line.
+- name: Note the packages the node lacks, for a preview
+  ansible.builtin.set_fact:
+    base_missing: >-
+      {{ base_packages | reject('in', base_dpkg_status.content | b64decode
+         | regex_findall('^Package: (\S+)\nStatus: install ok installed$', multiline=True)) | list }}
+    base_lists_refreshed: >-
+      {{ base_apt_stamps.results | selectattr('stat.exists') | map(attribute='stat.mtime')
+         | first | default(0) }}
+  when: ansible_check_mode
+
+# ping changes nothing and echoes its data, which the preview's digest holds.
+- name: Show that the apply refreshes the package lists, which are more than an hour old
+  ansible.builtin.ping:
+    data: refresh the package lists
+  changed_when: ansible_facts.date_time.epoch | int - base_lists_refreshed | float > 3600
+  when: ansible_check_mode
+
 - name: Show the packages every node needs that the node lacks, which the apply installs
   ansible.builtin.ping:
-    data: "install {{ missing | join(' ') }}"
-  vars:
-    installed: "{{ base_installed.files | map(attribute='path') | map('basename') | map('regex_replace', '(:[^:]*)?\\.list$', '') }}"
-    missing: "{{ base_packages | reject('in', installed) | list }}"
-  changed_when: missing | length > 0
+    data: "install {{ base_missing | join(' ') }}"
+  changed_when: base_missing | length > 0
   when: ansible_check_mode
 
 - name: Make the directories base writes into
@@ -77,35 +122,49 @@
   loop: '{{ base_replaced_sshd_drop_ins }}'
   notify: Reload sshd
 
-# sshd keeps the first value it reads, so any drop-in sorting before base's wins over it. A preview
-# has not written base's drop-in yet, so only an apply reads back.
-- name: Read back the SSH server's effective settings for a login that is not the jump user
-  ansible.builtin.command: /usr/sbin/sshd -T -C user=root,host=puni-read-back,addr=192.0.2.1
+# sshd keeps the first value it reads, so any drop-in sorting before base's wins over it, and a
+# Match block can change what one connection gets. The read-back asks for the connection this run
+# arrived on, as its own login and as root. A preview has not written base's drop-in yet, so only
+# an apply reads back.
+- name: Read back the SSH server's effective settings for this run's connection
+  ansible.builtin.command: >-
+    /usr/sbin/sshd -T -C
+    user={{ item }},host={{ base_session.client }},addr={{ base_session.client }},laddr={{ base_session.address }},lport={{ base_session.port }}
+  loop: "{{ [base_session.user, 'root'] | unique }}"
   register: base_sshd_effective
   changed_when: false
   when: not ansible_check_mode
 
 - name: Refuse an SSH server whose effective settings differ from base's
   ansible.builtin.assert:
-    that: effective.get(item.key | lower) == item.value
+    that: (effective.get(item.1.key | lower) | default('(unset)')) in [item.1.value] + aliases
     fail_msg: >-
-      sshd runs with {{ item.key | lower }} {{ effective.get(item.key | lower, '(unset)') }}, not
-      {{ item.value }}; a file under /etc/ssh/sshd_config.d read before 10-puni.conf sets it
+      sshd gives {{ item.0.item }} on this connection {{ item.1.key | lower }}
+      {{ effective.get(item.1.key | lower, '(unset)') }}, not {{ item.1.value }}; a file under
+      /etc/ssh/sshd_config.d read before 10-puni.conf, or a Match block, sets it
     quiet: true
   vars:
-    effective: "{{ dict(base_sshd_effective.stdout_lines | map('split', ' ', 1)) }}"
-  loop: '{{ base_sshd_settings | dict2items }}'
+    effective: "{{ dict(item.0.stdout_lines | map('split', ' ', 1)) }}"
+    aliases: "{{ base_sshd_older_spellings | selectattr('current', 'equalto', item.1.value) | map(attribute='older') | list }}"
+  loop: '{{ base_sshd_effective.results | default([]) | product(base_sshd_settings | dict2items) | list }}'
   loop_control:
-    label: '{{ item.key }}'
+    label: '{{ item.0.item }} {{ item.1.key }}'
   when: not ansible_check_mode
 
-- name: Reboot after unattended upgrades that need it, at 03:30
+- name: Reboot after unattended upgrades that need it, at 03:30, on a node that does
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/52puni-auto-reboot
     mode: '0644'
     content: |
       Unattended-Upgrade::Automatic-Reboot "true";
       Unattended-Upgrade::Automatic-Reboot-Time "03:30";
+  when: base_auto_reboot | bool
+
+- name: Remove the automatic reboot from a node that does not reboot itself
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/52puni-auto-reboot
+    state: absent
+  when: not (base_auto_reboot | bool)
 
 - name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
   ansible.builtin.template:
@@ -120,3 +179,11 @@
     name: nftables
     enabled: true
     state: started
+  when: not (ansible_check_mode and 'nftables' in base_missing)
+
+# A preview of a node without nftables has no unit to read; the apply installs it first.
+- name: Show that the apply starts the firewall, and runs it from boot, once nftables is installed
+  ansible.builtin.ping:
+    data: enable and start nftables
+  changed_when: true
+  when: ansible_check_mode and 'nftables' in base_missing

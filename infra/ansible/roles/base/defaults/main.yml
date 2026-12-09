@@ -9,3 +9,6 @@ base_pod_interfaces: []
 base_pod_tcp_ports: []
 # The port this node's SSH server listens on, which the firewall keeps open.
 base_ssh_port: '{{ ansible_port | default(22) }}'
+# Whether unattended upgrades reboot the node at 03:30 when an upgrade needs it. Only the bastion
+# does, which its playbook sets; on other nodes base removes the setting.
+base_auto_reboot: false

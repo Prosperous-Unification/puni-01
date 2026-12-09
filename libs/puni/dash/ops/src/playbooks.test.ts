@@ -35,18 +35,43 @@ describe('[p20] the playbooks', () => {
     expect(hits).toEqual([]);
   });
 
-  test('the bastion limits new SSH per source address alike for IPv4 and IPv6', () => {
+  test('the bastion limits new SSH per source alike for IPv4 and IPv6, and admits only within the limit', () => {
     const table = readFileSync(
       join(playbooks, '..', 'roles', 'bastion', 'templates', 'bastion.nft.j2'),
       'utf8',
     );
-    for (const [set, address] of [
+    for (const [set, source] of [
       ['ssh_sources_v4', 'ip saddr'],
-      ['ssh_sources_v6', 'ip6 saddr'],
+      ['ssh_sources_v6', 'ip6 saddr & ffff:ffff:ffff:ffff::'],
     ] as const) {
       expect(table).toContain(
-        `update @${set} { ${address} limit rate over 60/minute burst 20 packets } drop`,
+        `update @${set} { ${source} limit rate 60/minute burst 20 packets } accept`,
       );
+    }
+    // Any other accept of new SSH would admit a source the limit refused, or one a full set left out.
+    const rules = table.split('\n').filter((line) => /tcp dport/u.test(line));
+    expect(rules.length).toBe(2);
+  });
+
+  test('the bastion alone reboots itself after an upgrade', () => {
+    const rebooting = [...nodeTypes].filter((type) =>
+      /^\s*base_auto_reboot: true$/mu.test(readFileSync(join(playbooks, `${type}.yml`), 'utf8')),
+    );
+    expect(rebooting).toEqual(['bast']);
+    const defaults = readFileSync(
+      join(playbooks, '..', 'roles', 'base', 'defaults', 'main.yml'),
+      'utf8',
+    );
+    expect(defaults).toMatch(/^base_auto_reboot: false$/mu);
+  });
+
+  test('a DHCP reply is admitted over IPv4 alone', () => {
+    const roles = join(playbooks, '..', 'roles');
+    for (const file of ['base/templates/nftables.conf.j2', 'bastion/templates/bastion.nft.j2']) {
+      const rules = readFileSync(join(roles, file), 'utf8')
+        .split('\n')
+        .filter((line) => /udp sport 67/u.test(line));
+      expect(rules).toEqual(['    meta nfproto ipv4 udp sport 67 udp dport 68 accept']);
     }
   });
 

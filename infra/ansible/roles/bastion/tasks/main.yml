@@ -27,16 +27,40 @@
     fail_msg: 'base opens SSH on {{ base_ssh_port }}, but the bastion admits SSH on {{ bastion_ssh_port }} alone'
     quiet: true
 
+# Swapped interfaces pass every check above, yet the firewall would then drop new SSH on the
+# public side. This run's own session came in on the public side, to port 22, so its local address
+# must be the public interface's, as must the default route.
+- name: Refuse a public interface that this run's SSH session and the default route do not use
+  ansible.builtin.assert:
+    that:
+      - base_session.address in addresses
+      - base_session.port | int == bastion_ssh_port
+      - (ansible_facts.default_ipv4.interface | default('')) == bastion_public_interface
+    fail_msg: >-
+      this run reached {{ inventory_hostname }} at {{ base_session.address }} port
+      {{ base_session.port }} and its default route leaves by
+      {{ ansible_facts.default_ipv4.interface | default('no interface') }}, but
+      bastion_public_interface is {{ bastion_public_interface }} ({{ addresses | join(', ') or 'no address' }})
+      and SSH is admitted on port {{ bastion_ssh_port }} alone; are the interfaces swapped?
+    quiet: true
+  vars:
+    facts: "{{ ansible_facts[bastion_public_interface | replace('-', '_')] | default({}) }}"
+    addresses: >-
+      {{ ([facts.ipv4.address] if facts.ipv4 is defined else [])
+         + (facts.ipv4_secondaries | default([]) | map(attribute='address') | list)
+         + (facts.ipv6 | default([]) | map(attribute='address') | list) }}
+
 - name: Refuse a bastion with nowhere to forward to
   ansible.builtin.assert:
     that: bastion_forward_to | length > 0
     fail_msg: bastion_forward_to must list the SSH addresses the jump user may reach
     quiet: true
 
-- name: Refuse a forward address without a port, which would stop the SSH server
+# PermitOpen reads * as any host or port, so a pattern would open more than the servers' SSH.
+- name: Refuse a forward address that is not one named server's SSH port, 22
   ansible.builtin.assert:
-    that: item is match('^[^\s:]+:[0-9]+$')
-    fail_msg: 'bastion_forward_to has {{ item }}; each entry is host:port'
+    that: item is match('^[A-Za-z0-9][A-Za-z0-9.-]*:22$')
+    fail_msg: "bastion_forward_to has {{ item }}; each entry is one server's address or name and port 22, with no wildcard"
     quiet: true
   loop: '{{ bastion_forward_to }}'
 
@@ -55,7 +79,7 @@
   ansible.builtin.stat:
     path: '{{ item }}'
   loop: >-
-    {{ getent_passwd | dict2items | rejectattr('key', 'equalto', 'jump')
+    {{ ansible_facts.getent_passwd | dict2items | rejectattr('key', 'equalto', 'jump')
        | map(attribute='value') | map(attribute=4) | unique
        | product(['/.ssh/authorized_keys', '/.ssh/authorized_keys2']) | map('join') | list }}
   register: bastion_key_files
@@ -91,7 +115,8 @@
     key: "{{ bastion_jump_keys | join('\n') }}"
     key_options: '{{ bastion_jump_key_options }}'
     exclusive: true
-  when: not (ansible_check_mode and bastion_jump_user is changed)
+  # The accounts were listed before the jump user was made: a repaired account is checked as is.
+  when: not ansible_check_mode or 'jump' in ansible_facts.getent_passwd
 
 # A preview cannot give keys to a user it has not made, so it shows them instead: ping changes
 # nothing and echoes its data, so the preview's digest holds the keys the apply writes.
@@ -99,7 +124,7 @@
   ansible.builtin.ping:
     data: "{{ bastion_jump_keys | map('regex_replace', '^', bastion_jump_key_options ~ ' ') | join('\n') }}"
   changed_when: true
-  when: ansible_check_mode and bastion_jump_user is changed
+  when: ansible_check_mode and 'jump' not in ansible_facts.getent_passwd
 
 - name: Limit the jump user in the SSH server too
   ansible.builtin.copy:

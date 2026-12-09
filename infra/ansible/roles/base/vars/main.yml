@@ -1,4 +1,7 @@
 ---
+# Role constants: what base enforces on every node. A converge refuses a vars file that sets any
+# name defined here, so no caller can change what is written or what the read-back accepts.
+
 # The packages every node has. vim and lnav are for the people who log in: an editor, and a
 # viewer for the journal and logs.
 base_packages: [nftables, unattended-upgrades, ca-certificates, curl, vim, lnav]
@@ -8,6 +11,7 @@ base_packages: [nftables, unattended-upgrades, ca-certificates, curl, vim, lnav]
 # AllowUsers and a global AllowTcpForwarding are not set here: root keeps its forwarding, and no
 # script limits who may log in.
 base_sshd_settings:
+  PubkeyAuthentication: 'yes'
   PasswordAuthentication: 'no'
   KbdInteractiveAuthentication: 'no'
   PermitRootLogin: prohibit-password
@@ -18,6 +22,9 @@ base_sshd_settings:
   X11Forwarding: 'no'
   PermitTunnel: 'no'
   AllowAgentForwarding: 'no'
+# Older OpenSSH prints some values under an older name, which the read-back accepts as the same.
+base_sshd_older_spellings:
+  - { current: prohibit-password, older: without-password }
 # Drop-ins written by hand before base owned SSH, whose settings base's drop-in now holds. sshd
 # takes the first value it reads, and these sort before base's, so they are removed.
 base_replaced_sshd_drop_ins:

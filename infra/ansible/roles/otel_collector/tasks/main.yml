@@ -1,6 +1,30 @@
 ---
-- name: Read which packages the node has
-  ansible.builtin.package_facts:
+# A preview never runs the apt module, nor anything that opens apt's cache: even for a local
+# package the module runs `apt-get update` to repair package lists it finds missing or corrupt, and
+# opening the cache may rewrite it. A preview reads dpkg's own record of the installed version.
+- name: Read dpkg's record of the installed packages, for a preview
+  ansible.builtin.slurp:
+    src: /var/lib/dpkg/status
+  register: otel_collector_dpkg_status
+  when: ansible_check_mode
+
+# dpkg writes each package's Status line right after its Package line, and its Version later on.
+- name: Note the collector version the node has, for a preview
+  ansible.builtin.set_fact:
+    otel_collector_installed: >-
+      {{ otel_collector_dpkg_status.content | b64decode
+         | regex_findall('^Package: otelcol-contrib\nStatus: install ok installed\n(?:.+\n)*?Version: (\S+)$', multiline=True)
+         | first | default('') }}
+  when: ansible_check_mode
+
+- name: Refuse a node whose collector is newer than the locked one, which the apply would not install
+  ansible.builtin.assert:
+    that: otel_collector_installed == '' or otel_collector_installed is version(otel_collector_package.version, '<=')
+    fail_msg: >-
+      {{ inventory_hostname }} has otelcol-contrib {{ otel_collector_installed }}, newer than the
+      locked {{ otel_collector_package.version }}, which the apply would not install over it
+    quiet: true
+  when: ansible_check_mode
 
 - name: Make the download directory
   ansible.builtin.file:
@@ -15,35 +39,59 @@
     checksum: '{{ otel_collector_package.checksum }}'
     dest: '/var/cache/puni/otelcol-contrib_{{ otel_collector_package.version }}.deb'
     mode: '0644'
-  # A preview of a node without the directory has nowhere to download to.
+  # A preview of a node without the directory has nowhere to download to; it shows the download.
   when: not (ansible_check_mode and otel_collector_cache is changed)
+
+# ping changes nothing and echoes its data, which the preview's digest holds.
+- name: Show the download a node without the download directory gets
+  ansible.builtin.ping:
+    data: 'download {{ otel_collector_package.url }} {{ otel_collector_package.checksum }}'
+  changed_when: true
+  when: ansible_check_mode and otel_collector_cache is changed
 
 - name: See whether the collector package is downloaded
   ansible.builtin.stat:
     path: '/var/cache/puni/otelcol-contrib_{{ otel_collector_package.version }}.deb'
   register: otel_collector_deb
 
-# A preview never runs the apt module: even for a local package it runs `apt-get update` to repair
-# package lists it finds missing or corrupt. A preview compares the installed version instead.
 - name: Install the collector
   ansible.builtin.apt:
     deb: '/var/cache/puni/otelcol-contrib_{{ otel_collector_package.version }}.deb'
   when: otel_collector_deb.stat.exists and not ansible_check_mode
 
-# ping changes nothing and echoes its data, so the preview's digest holds the version to install.
 - name: Show the collector version the apply installs, when the node has another or none
   ansible.builtin.ping:
     data: 'install otelcol-contrib {{ otel_collector_package.version }}'
-  changed_when: >-
-    otel_collector_package.version
-    not in (ansible_facts.packages['otelcol-contrib'] | default([]) | map(attribute='version'))
+  changed_when: otel_collector_installed != otel_collector_package.version
   when: ansible_check_mode
 
 # In a preview of a node without the collector, its user does not exist yet, so the tasks that
-# name it are left out: the preview still shows the package and the configuration would change.
+# name it cannot run. The preview shows what they would write instead, with the secret files as
+# their digests.
 - name: Note whether the collector's user exists in this run
   ansible.builtin.set_fact:
-    otel_collector_present: "{{ not ansible_check_mode or 'otelcol-contrib' in ansible_facts.packages }}"
+    otel_collector_present: "{{ not ansible_check_mode or otel_collector_installed != '' }}"
+
+- name: Show what the apply writes for a collector the node does not have yet
+  ansible.builtin.ping:
+    data: '{{ otel_collector_pending | to_json }}'
+  vars:
+    otel_collector_pending:
+      journal group: systemd-journal
+      directories: >-
+        {{ ['/var/lib/otelcol-contrib', '/var/lib/otelcol-contrib/queue', '/var/lib/otelcol-contrib/out',
+            '/etc/otelcol-contrib/tls']
+           + (['/etc/otelcol-contrib/tls/sessions'] if otel_collector_sessions_gateway | length > 0 else []) }}
+      gateway files sha256: >-
+        {{ [otel_collector_client_cert, otel_collector_client_key, otel_collector_gateway_ca] | map('hash', 'sha256') | list
+           if otel_collector_gateway | length > 0 else [] }}
+      sessions files sha256: >-
+        {{ [otel_collector_sessions_client_cert, otel_collector_sessions_client_key, otel_collector_sessions_gateway_ca]
+           | map('hash', 'sha256') | list if otel_collector_sessions_gateway | length > 0 else [] }}
+      config: "{{ lookup('ansible.builtin.template', 'config.yaml.j2') }}"
+      service: enable and start otelcol-contrib
+  changed_when: true
+  when: not otel_collector_present
 
 - name: Let the collector read the system journal
   ansible.builtin.user:
