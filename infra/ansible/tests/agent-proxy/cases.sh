@@ -40,7 +40,9 @@ rules=$(root 'nft list table inet puni')
 check 'SSH has a source limit' grep -Eq 'saddr .* tcp dport 22 ' <<<"$rules"
 check 'port 4328 has a source limit' grep -Eq 'saddr .* tcp dport 4328 ' <<<"$rules"
 check 'port 4338 has a source limit' grep -Eq 'saddr .* tcp dport 4338 ' <<<"$rules"
-check 'no port is open to everyone but SSH' refused grep -Eq '^\s*tcp dport \{? ?(4328|4338)' <<<"$rules"
+# An accept for a collector port that names no source would admit everyone.
+open_to_all() { awk '/tcp dport/ && /4328|4338/ && /accept/ && !/saddr/' <<<"$rules" | grep -q .; }
+check 'neither collector port is accepted from everyone' refused open_to_all
 
 echo 'the first apply held each service it started behind its firewall'
 units=$(root "cat /var/lib/puni/guard/saved/$id/units")
