@@ -35,7 +35,7 @@ cases:
         trustedusercakeys: none
         authorizedprincipalsfile: none
         authorizedprincipalscommand: none
-    break: 'printf ''AuthorizedKeysFile .ssh/other_keys\n'' >> /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-restart ssh.service'
+    break: 'printf ''AuthorizedKeysFile .ssh/authorized_keys .ssh/authorized_keys2 .ssh/other_keys\n'' >> /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-restart ssh.service'
 
   # sshd -T gives one account's settings, Match blocks applied, wherever they are included from.
   # Each account's, for a connection from a documentation address: no Match block may give any

@@ -205,12 +205,15 @@ export async function testNodeType(
       const failed = failedCasesOf(after);
       record(
         `break ${one.id}: verify fails on it`,
-        !after.justRight && failed.includes(one.id),
-        after.justRight
-          ? 'verify still says just right'
-          : failed.includes(one.id)
-            ? `fails ${failed.join(', ')}`
-            : `${one.id} still passes; ${notJustRight(after)}`,
+        // A verify play that did not run fails every case, and proves none of them can fail.
+        after.failed === undefined && failed.includes(one.id),
+        after.failed !== undefined
+          ? `the verify play failed: ${after.failed}`
+          : after.justRight
+            ? 'verify still says just right'
+            : failed.includes(one.id)
+              ? `fails ${failed.join(', ')}`
+              : `${one.id} still passes; ${notJustRight(after)}`,
       );
     } else {
       fail(`break ${one.id}: verify fails on it`, `the break did not run: ${ranWhy(broken)}`);

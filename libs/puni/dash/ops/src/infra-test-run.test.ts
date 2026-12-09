@@ -17,6 +17,7 @@ const caseOf = (id: string, extra: Partial<PuniVerifyCase> = {}): PuniVerifyCase
 });
 
 const verdict = (failing: readonly string[]): PuniOpsVerifyOutcome => ({
+  ...(failing.includes('unreached') ? { failed: 'the node was not reached' } : {}),
   node: 't9bast1',
   justRight: failing.length === 0,
   preview: { changed: [], upkeep: [], log: '/l' },
@@ -155,6 +156,18 @@ describe('[p10] puni dash ops test of a type', () => {
       step: 'break bast.a: verify fails on it',
       verdict: 'failed',
       detail: 'bast.a still passes; bast.b fails',
+    });
+  });
+
+  test('fails a break after which the verify play did not run, though every case then fails', async () => {
+    const { run } = harness(
+      { cases: [caseOf('bast.a', { break: 'break a' })], inventory, scenarios: [] },
+      { 'break a': ['bast.a', 'bast.b', 'unreached'] },
+    );
+    expect((await run()).steps.find((step) => step.verdict === 'failed')).toEqual({
+      step: 'break bast.a: verify fails on it',
+      verdict: 'failed',
+      detail: 'the verify play failed: the node was not reached',
     });
   });
 
