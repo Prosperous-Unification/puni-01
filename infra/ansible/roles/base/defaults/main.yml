@@ -9,3 +9,6 @@ base_pod_interfaces: []
 base_pod_tcp_ports: []
 # The port this node's SSH server listens on, which the firewall keeps open.
 base_ssh_port: '{{ ansible_port | default(22) }}'
+# The IPv4 addresses SSH is admitted from, set by a type that admits SSH from the bastion only.
+# Empty, SSH is admitted from anywhere.
+base_ssh_from: []

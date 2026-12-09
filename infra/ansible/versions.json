@@ -34,6 +34,11 @@
     "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz",
     "checksum": "sha256:9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1"
   },
+  "herdr": {
+    "version": "0.9.5",
+    "url": "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64",
+    "checksum": "sha256:14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d"
+  },
   "otelcolContribImage": {
     "image": "docker.io/otel/opentelemetry-collector-contrib",
     "version": "0.166.0",

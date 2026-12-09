@@ -2,44 +2,66 @@
 # The tunnel's service loads this file before it comes up (wg-quick@wg0.service.d/puni.conf), and
 # the firewall loads it at boot, so the tunnel never runs without it.
 {% set collector_targets = [otel_collector_gateway | default(''), otel_collector_sessions_gateway | default('')] | select | list %}
+{% set ssh_port = base_ssh_port | default(22) %}
 table inet puni-agent-tunnel
 delete table inet puni-agent-tunnel
 table inet puni-agent-tunnel {
-  # Mark each connection by where its packets come in: through the tunnel, or from outside it,
-  # such as SSH to the host. The mark goes on as the packet arrives, before the kernel checks its
-  # return route, so that check passes too. This does not rely on which side opened the
-  # connection: on a fresh machine, the kernel starts tracking connections only once the first
-  # firewall rule loads, and then may take an SSH session already open for one this host opened.
+  # Mark each connection opened from outside the tunnel, such as SSH to the host, so its replies
+  # keep the main route (the reply mark is WireGuard's own, which wg-quick's policy rule keeps off
+  # the tunnel), and each opened through the tunnel. Only a connection opened from outside gets the reply mark, never one this host opened
+  # whose replies arrive from outside, so nothing this host opened before the join keeps the
+  # direct way out after it. The mark goes on as the packet arrives, before the kernel checks its
+  # return route, so that check passes too.
   chain arriving {
     type filter hook prerouting priority mangle; policy accept;
-    ct mark 0 iifname "wg0" ct mark set {{ agent_host_tunnel_mark }}
-    ct mark 0 iifname != { "lo", "wg0" } ct mark set {{ agent_host_reply_mark }}
+    ct mark 0 ct direction original iifname "wg0" ct mark set {{ agent_host_tunnel_mark }}
+    # SSH comes only from outside the tunnel. It gets the current reply mark whatever mark it has,
+    # so a session marked by an older reply mark keeps its route. On a fresh machine the kernel
+    # starts tracking connections only once the first firewall rule loads, and may then take an
+    # SSH session already open for one this host opened, which this also covers.
+    iifname != { "lo", "wg0" } tcp dport {{ ssh_port }} ct mark set {{ agent_host_reply_mark }}
+    ct state new ct direction original iifname != { "lo", "wg0" } ct mark set {{ agent_host_reply_mark }}
     ct mark {{ agent_host_reply_mark }} meta mark set {{ agent_host_reply_mark }}
   }
 
-  # Packets carrying the reply mark keep the main route (a rule in wg0.conf), not the tunnel.
+  # Packets carrying the reply mark keep the main route, not the tunnel.
   chain marking {
     type route hook output priority mangle; policy accept;
     # An SSH session open before this loaded, such as the one applying it, may have no mark yet,
-    # if this host sends on it before anything arrives. SSH comes only from outside the tunnel.
-    ct mark 0 tcp sport {{ base_ssh_port | default(22) }} ct mark set {{ agent_host_reply_mark }}
+    # or an older one, if this host sends on it before anything arrives.
+    tcp sport {{ ssh_port }} ct mark set {{ agent_host_reply_mark }}
     ct mark {{ agent_host_reply_mark }} meta mark set {{ agent_host_reply_mark }}
 {% for target in collector_targets %}
     # The collector sends its telemetry to the proxy server directly, and only it, only there.
     meta skuid "otelcol-contrib" ip daddr {{ target | regex_replace(':[0-9]+$', '') }} tcp dport {{ target | regex_replace('^.*:', '') }} meta mark set {{ agent_host_reply_mark }}
 {% endfor %}
+{% if agent_host_time_server %}
+    # The clock asks the proxy server's time service directly, and only chrony, only there.
+    meta skuid "_chrony" ip daddr {{ agent_host_time_server }} udp dport 123 meta mark set {{ agent_host_reply_mark }}
+{% endif %}
   }
 {% if agent_host_tunnel_up %}
 
   # With the tunnel on, nothing else leaves: not to the local network, and not by the normal route
-  # if the tunnel is down or failed to start. What may leave without the tunnel: what the reply
-  # mark keeps on the main route (replies, and the collector's telemetry), WireGuard's own packets
-  # (which carry its mark, 51820), and what the network itself needs (DHCP, and IPv6 neighbour
-  # and router discovery).
+  # if the tunnel is down or failed to start. What may leave without the tunnel: replies on
+  # connections opened from outside it, such as SSH; the collector's telemetry and the clock's
+  # questions to the proxy server; WireGuard's own packets to the proxy server; and what the network
+  # itself needs (DHCP, and IPv6 neighbour and router discovery). The reply mark alone lets nothing
+  # out, so a connection that kept a mark it should not have is stopped here.
+  # OpenClaw's refused addresses are refused before this chain runs (agent-host.nft), so OpenClaw
+  # is told at once rather than left waiting.
   chain leaving {
     type filter hook output priority filter; policy drop;
     oifname { "lo", "wg0" } accept
-    meta mark { {{ agent_host_reply_mark }}, 51820 } accept
+    meta mark {{ agent_host_reply_mark }} ip daddr {{ agent_host_proxy_endpoint | regex_replace(':[0-9]+$', '') }} udp dport {{ agent_host_proxy_endpoint | regex_replace('^.*:', '') }} accept
+    meta mark {{ agent_host_reply_mark }} ct direction reply accept
+    meta mark {{ agent_host_reply_mark }} tcp sport {{ ssh_port }} accept
+{% for target in collector_targets %}
+    meta mark {{ agent_host_reply_mark }} meta skuid "otelcol-contrib" ip daddr {{ target | regex_replace(':[0-9]+$', '') }} tcp dport {{ target | regex_replace('^.*:', '') }} accept
+{% endfor %}
+{% if agent_host_time_server %}
+    meta mark {{ agent_host_reply_mark }} meta skuid "_chrony" ip daddr {{ agent_host_time_server }} udp dport 123 accept
+{% endif %}
     udp sport 68 udp dport 67 accept
     ip6 daddr ff02::1:2 udp dport 547 accept
     icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept

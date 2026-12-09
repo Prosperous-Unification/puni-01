@@ -16,11 +16,13 @@
       - agent_host_proxy_ca | length > 0
       - agent_host_gateway_address | length > 0
       - agent_host_proxy_endpoint is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]+$')
+      - agent_host_time_server is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}$')
     fail_msg: >-
       with agent_host_tunnel_up, agent_host_tunnel_dns, agent_host_proxy_ca and
       agent_host_gateway_address must be given: lookups, HTTPS and model calls go through
-      Clawpatrol once the tunnel is up; and agent_host_proxy_endpoint must be an IPv4 address
-      and port, since no name can be looked up before the tunnel is up
+      Clawpatrol once the tunnel is up; and agent_host_proxy_endpoint and agent_host_time_server
+      must be an IPv4 address and port, and an IPv4 address: the tunnel and the clock reach the
+      proxy server outside the tunnel, where no name can be looked up
     quiet: true
   when: agent_host_tunnel_up
 
@@ -71,6 +73,16 @@
     label: '{{ item.name }}'
   when: not (ansible_check_mode and agent_host_operator_accounts is changed)
 
+- name: Keep each operator's home from everyone else
+  ansible.builtin.file:
+    path: '{{ item.home }}'
+    state: directory
+    mode: '0700'
+  loop: '{{ agent_host_operator_accounts.results }}'
+  loop_control:
+    label: '{{ item.item.name }}'
+  when: not (ansible_check_mode and item is changed)
+
 - name: Let operators use sudo without a password
   ansible.builtin.copy:
     dest: '/etc/sudoers.d/puni-{{ item.name }}'
@@ -120,9 +132,29 @@
 - name: Make OpenClaw's account, with no sudo and no extra groups
   ansible.builtin.user:
     name: '{{ agent_host_openclaw_user }}'
+    home: '{{ agent_host_openclaw_home }}'
     shell: /bin/bash
     groups: []
+    append: false
+  register: agent_host_openclaw_account
 
+# Taking away groups does not cover sudo given another way, such as a file in /etc/sudoers.d.
+- name: Ask sudo what OpenClaw's account may do
+  ansible.builtin.command: sudo -l -U {{ agent_host_openclaw_user }}
+  register: agent_host_openclaw_sudo
+  changed_when: false
+  failed_when: false
+  when: not (ansible_check_mode and agent_host_openclaw_account is changed)
+
+- name: Refuse a host where OpenClaw's account can use sudo
+  ansible.builtin.assert:
+    that: "'is not allowed to run sudo' in agent_host_openclaw_sudo.stdout"
+    fail_msg: "OpenClaw's account {{ agent_host_openclaw_user }} can use sudo: {{ agent_host_openclaw_sudo.stdout }}"
+    quiet: true
+  when: agent_host_openclaw_sudo is not skipped
+
+# This chain runs before the tunnel's (priority filter), whose drop would otherwise leave OpenClaw
+# waiting for a reply: a refused address is refused at once, with the tunnel up or not.
 - name: Keep OpenClaw's account away from private, link-local and metadata addresses
   ansible.builtin.copy:
     dest: /etc/puni/nftables.d/agent-host.nft
@@ -133,7 +165,7 @@
       delete table inet puni-agent-host
       table inet puni-agent-host {
         chain output {
-          type filter hook output priority filter; policy accept;
+          type filter hook output priority filter - 10; policy accept;
           meta skuid "{{ agent_host_openclaw_user }}" ip daddr { {{ agent_host_openclaw_refused | select('search', '\.') | join(', ') }} } reject
           meta skuid "{{ agent_host_openclaw_user }}" ip6 daddr { {{ agent_host_openclaw_refused | select('search', ':') | join(', ') }} } reject
         }
@@ -254,20 +286,142 @@
   loop_control:
     label: '{{ item.path }}'
 
+# get_url fetches again whenever the file there differs from the checksum, and fails rather than
+# keep a download that differs.
+- name: Install the locked herdr for everyone
+  ansible.builtin.get_url:
+    url: '{{ agent_host_versions.herdr.url }}'
+    checksum: '{{ agent_host_versions.herdr.checksum }}'
+    dest: /usr/local/bin/herdr
+    mode: '0755'
+  register: agent_host_herdr
+
+- name: Check that herdr runs at its locked version
+  ansible.builtin.command: /usr/local/bin/herdr --version
+  register: agent_host_herdr_version
+  changed_when: false
+  failed_when: >-
+    agent_host_herdr_version.rc != 0 or
+    agent_host_versions.herdr.version not in agent_host_herdr_version.stdout
+  when: not (ansible_check_mode and agent_host_herdr is changed)
+
+# OpenClaw is a fresh install under its own account, from a lock that pins every package with its
+# checksum, as the harnesses are. It is installed, not started: nothing here runs it.
+- name: Make the directories OpenClaw is installed in, owned by its account
+  ansible.builtin.file:
+    path: '{{ agent_host_openclaw_home }}/{{ item }}'
+    state: directory
+    owner: '{{ agent_host_openclaw_user }}'
+    group: '{{ agent_host_openclaw_user }}'
+    mode: '0755'
+  loop:
+    - .local
+    - .local/bin
+    - .local/share
+    - .local/share/puni-openclaw
+    - '.local/share/puni-openclaw/{{ agent_host_openclaw_lock }}'
+  register: agent_host_openclaw_directories
+  when: not (ansible_check_mode and agent_host_openclaw_account is changed)
+
+# A preview that has neither OpenClaw's account nor this lock's directory has nothing to install into.
+- name: Note whether a preview lacks OpenClaw's account or this lock's directory
+  ansible.builtin.set_fact:
+    agent_host_openclaw_preview_only: >-
+      {{ ansible_check_mode and (agent_host_openclaw_account is changed
+         or agent_host_openclaw_directories is changed) }}
+
+- name: Copy OpenClaw's package and lock files
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '{{ agent_host_openclaw_install }}/{{ item | basename }}'
+    owner: '{{ agent_host_openclaw_user }}'
+    group: '{{ agent_host_openclaw_user }}'
+    mode: '0644'
+  loop: [openclaw/package.json, openclaw/package-lock.json, harnesses/check-installed.js]
+  when: not agent_host_openclaw_preview_only
+
+- name: Install the locked OpenClaw under its account
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      export HOME={{ agent_host_openclaw_home }} PATH=/usr/local/bin:/usr/bin:/bin
+      npm ci --omit=dev --no-fund --no-audit
+      node check-installed.js
+      touch .puni-installed
+    chdir: '{{ agent_host_openclaw_install }}'
+    executable: /bin/bash
+    creates: '{{ agent_host_openclaw_install }}/.puni-installed'
+  become: true
+  become_user: '{{ agent_host_openclaw_user }}'
+  when: not (agent_host_openclaw_preview_only or (ansible_check_mode and agent_host_cache is changed))
+
+- name: Put OpenClaw on its account's path
+  ansible.builtin.file:
+    src: '{{ agent_host_openclaw_install }}/node_modules/.bin/openclaw'
+    dest: '{{ agent_host_openclaw_home }}/.local/bin/openclaw'
+    state: link
+    force: true
+    owner: '{{ agent_host_openclaw_user }}'
+    group: '{{ agent_host_openclaw_user }}'
+  when: not (agent_host_openclaw_preview_only or (ansible_check_mode and agent_host_cache is changed))
+
+- name: Check that OpenClaw runs at its locked version
+  ansible.builtin.command: '{{ agent_host_openclaw_home }}/.local/bin/openclaw --version'
+  become: true
+  become_user: '{{ agent_host_openclaw_user }}'
+  environment:
+    HOME: '{{ agent_host_openclaw_home }}'
+    PATH: /usr/local/bin:/usr/bin:/bin
+  register: agent_host_openclaw_version
+  changed_when: false
+  failed_when: >-
+    agent_host_openclaw_version.rc != 0 or
+    agent_host_openclaw_packages.dependencies.openclaw not in agent_host_openclaw_version.stdout
+  when: not (agent_host_openclaw_preview_only or (ansible_check_mode and agent_host_cache is changed))
+
+- name: Find OpenClaw's installs of earlier locks
+  ansible.builtin.find:
+    paths: '{{ agent_host_openclaw_home }}/.local/share/puni-openclaw'
+    file_type: directory
+    excludes: ['{{ agent_host_openclaw_lock }}']
+  register: agent_host_old_openclaw
+  when: not agent_host_openclaw_preview_only
+
+- name: Remove OpenClaw's installs of earlier locks, now that this lock's runs
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: absent
+  loop: '{{ agent_host_old_openclaw.files | default([]) }}'
+  loop_control:
+    label: '{{ item.path }}'
+
+# Lingering starts the account's own service manager at boot, so a service OpenClaw's onboarding
+# adds later runs without a login. It adds none now, so nothing of OpenClaw starts.
+- name: Let OpenClaw's account keep services running without a login
+  ansible.builtin.command:
+    cmd: loginctl enable-linger {{ agent_host_openclaw_user }}
+    creates: '/var/lib/systemd/linger/{{ agent_host_openclaw_user }}'
+
 - name: Make Claude Code's managed settings directory
   ansible.builtin.file:
     path: /etc/claude-code
     state: directory
     mode: '0755'
 
+# From here on, each setting that cuts the host's old way out is set only with the tunnel-joined
+# fact (agent_host_tunnel_up), and taken away without it, so a converge on either side of the join
+# leaves the host a way out that works.
+
 # Managed settings turn telemetry on for every session on this host, puni's or not, with all
 # content (logs are full). They set no resource attributes: those would override the run's own,
-# which puni gives each round. The collector labels everything with the host.
-- name: Turn on telemetry for every Claude Code session on this host
+# which puni gives each round. The collector labels everything with the host. They also keep
+# Claude Code from calls that only work by the old way out.
+- name: Turn on telemetry for every Claude Code session on this host, once it is joined
   ansible.builtin.copy:
     dest: /etc/claude-code/managed-settings.json
     mode: '0644'
     content: "{{ {'env': agent_host_claude_telemetry} | to_nice_json }}\n"
+  when: agent_host_tunnel_up
   vars:
     agent_host_claude_telemetry:
       CLAUDE_CODE_ENABLE_TELEMETRY: '1'
@@ -285,6 +439,13 @@
       OTEL_LOG_TOOL_CONTENT: '1'
       OTEL_LOG_RAW_API_BODIES: '1'
 
+- name: Remove the agents' telemetry settings while the host is not joined
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: absent
+  loop: [/etc/claude-code/managed-settings.json, /etc/codex/config.toml]
+  when: not agent_host_tunnel_up
+
 - name: Make Codex's host-wide settings directory
   ansible.builtin.file:
     path: /etc/codex
@@ -293,7 +454,7 @@
 
 # Codex reads /etc/codex/config.toml for every user, OpenClaw included, below each user's own
 # settings and puni's -c options, so a puni round still sends to the collector puni names.
-- name: Turn on telemetry for every Codex session on this host
+- name: Turn on telemetry for every Codex session on this host, once it is joined
   ansible.builtin.copy:
     dest: /etc/codex/config.toml
     mode: '0644'
@@ -304,13 +465,21 @@
       exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/logs", protocol = "binary" } }
       trace_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/traces", protocol = "binary" } }
       metrics_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/metrics", protocol = "binary" } }
+  when: agent_host_tunnel_up
 
-- name: Trust Clawpatrol's certificate on this host
+- name: Trust Clawpatrol's certificate on this host, once it is joined
   ansible.builtin.copy:
     dest: /usr/local/share/ca-certificates/puni-proxy.crt
     content: '{{ agent_host_proxy_ca }}'
     mode: '0644'
-  when: agent_host_proxy_ca | length > 0
+  when: agent_host_tunnel_up
+  notify: Update the trusted certificates
+
+- name: Stop trusting it while the host is not joined
+  ansible.builtin.file:
+    path: /usr/local/share/ca-certificates/puni-proxy.crt
+    state: absent
+  when: not agent_host_tunnel_up
   notify: Update the trusted certificates
 
 - name: Have Node trust it too, as Node keeps its own list
@@ -318,18 +487,75 @@
     path: /etc/environment
     regexp: '^NODE_EXTRA_CA_CERTS='
     line: NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/puni-proxy.crt
-  when: agent_host_proxy_ca | length > 0
+    state: "{{ 'present' if agent_host_tunnel_up else 'absent' }}"
 
 # Codex looks names up with its own resolver, which gets no answer for the gateway's name through
 # the tunnel, though the system's lookup does. A line in /etc/hosts answers both the same way.
-# The pattern finds any line naming the gateway, so there is never a second one; with no address
-# given, that line is removed.
-- name: Point the model gateway's name at the address Clawpatrol relays to it
+# The pattern finds any line naming the gateway, so there is never a second one; while the host
+# is not joined, that line is removed.
+- name: Point the model gateway's name at the address Clawpatrol relays to it, once it is joined
   ansible.builtin.lineinfile:
     path: /etc/hosts
     regexp: '^[^#\s]\S*\s+(.*\s)?{{ agent_host_gateway_name | regex_escape }}(\s|$)'
     line: '{{ agent_host_gateway_address }} {{ agent_host_gateway_name }}'
-    state: "{{ 'present' if agent_host_gateway_address | length > 0 else 'absent' }}"
+    state: "{{ 'present' if agent_host_tunnel_up else 'absent' }}"
+
+# The clock asks the proxy server's time service alone, outside the tunnel (the firewall's marking
+# keeps chrony's packets to it on the main route). The file is chrony's own until the join; puni
+# does not hand it back after one. chronyd cannot check a file beforehand (it reads as _chrony, and
+# AppArmor keeps it to its own files), so a wrong file fails the run when chrony restarts.
+- name: Point the clock at the proxy server's time service, once it is joined
+  ansible.builtin.copy:
+    dest: /etc/chrony/chrony.conf
+    mode: '0644'
+    content: |
+      # Written by puni's agent_host role. Do not edit.
+      # The proxy server's time service is the only source (infrastructure plan 040.8).
+      server {{ agent_host_time_server }} iburst
+      keyfile /etc/chrony/chrony.keys
+      driftfile /var/lib/chrony/chrony.drift
+      logdir /var/log/chrony
+      maxupdateskew 100.0
+      rtcsync
+      makestep 1 3
+      leapseclist /usr/share/zoneinfo/leap-seconds.list
+  when: agent_host_tunnel_up
+  notify: Restart the clock
+
+- name: Find the package sources
+  ansible.builtin.find:
+    paths: [/etc/apt, /etc/apt/sources.list.d]
+    patterns: [sources.list, '*.sources', '*.list']
+  register: agent_host_apt_sources
+  when: agent_host_tunnel_up
+
+# Through the tunnel, Clawpatrol sees every request, and inspects only HTTPS. The files are
+# cloud-init's until the join; puni does not hand them back after one.
+- name: Fetch packages over HTTPS, once it is joined
+  ansible.builtin.replace:
+    path: '{{ item }}'
+    regexp: '^(URIs:\s*|deb(-src)?\s+(\[[^]]*\]\s+)?)http://'
+    replace: '\1https://'
+  loop: "{{ agent_host_apt_sources.files | map(attribute='path') | list }}"
+  when: agent_host_tunnel_up
+
+# The pattern above takes the first address of a line; a source it did not turn is named here.
+- name: Find package sources still fetched over plain HTTP
+  ansible.builtin.command:
+    argv: "{{ ['grep', '-HnE', '^[[:space:]]*(URIs:|deb(-src)?[[:space:]]).*http://', '/dev/null']
+      + (agent_host_apt_sources.files | map(attribute='path') | list) }}"
+  register: agent_host_plain_sources
+  changed_when: false
+  # grep exits 1 when nothing is found, which is what is wanted.
+  failed_when: agent_host_plain_sources.rc > 1
+  when: agent_host_tunnel_up and not ansible_check_mode
+
+- name: Refuse a package source fetched over plain HTTP
+  ansible.builtin.assert:
+    that: agent_host_plain_sources.stdout | length == 0
+    fail_msg: 'these package sources still use plain HTTP: {{ agent_host_plain_sources.stdout }}'
+    quiet: true
+  when: agent_host_tunnel_up and not ansible_check_mode
 
 - name: Mark connections from outside the tunnel, and with the tunnel on, let nothing else out
   ansible.builtin.template:
@@ -338,6 +564,15 @@
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
   notify: Reload the firewall
+
+# Root alone reads the tunnel's keys: OpenClaw's account must not (proxy plan decision 23).
+- name: Keep the tunnel's directory to root
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
 
 # The tunnel's service loads the marking itself before wg-quick runs. Not from wg0.conf (PreUp):
 # Ubuntu confines wg-quick with an AppArmor profile whose nft may read no file of puni's.

@@ -1,23 +1,20 @@
 # Written by puni's agent_host role. Do not edit: it holds the host's private key.
 # Once up, every packet leaves through the proxy server, except packets the firewall gives the
 # reply mark (see agent-tunnel.nft): replies on connections that came in from outside the tunnel,
-# such as SSH to the host, and the collector's telemetry to the proxy server. A rule here keeps
-# those on the main route. This holds whatever the host's address is, and after a reboot.
-# The tunnel's service loads the firewall's marking before it comes up
-# (wg-quick@wg0.service.d/puni.conf), so it never runs without it.
+# such as SSH to the host, and the collector's telemetry and the clock's questions to the proxy
+# server. The reply mark is WireGuard's own (FwMark below), so wg-quick's own policy rule keeps
+# those packets on the main route, from the moment its routes exist until they are gone. This
+# holds whatever the host's address is, and after a reboot.
+# The tunnel's service loads the firewall's marking before it comes up too, so it never runs
+# without it.
 # Name lookups go through the tunnel too, where Clawpatrol answers them. With the tunnel on, the
 # firewall lets nothing else leave, so a failed start blocks traffic rather than letting it out by
 # the normal route.
 [Interface]
 PrivateKey = {{ agent_host_wireguard_private_key }}
 Address = {{ agent_host_wireguard_address }}
-# A rule left by a failed start is removed first, so starting never fails on it.
-PostUp = ip rule del priority 100 2>/dev/null || true; ip rule add fwmark {{ agent_host_reply_mark }} table main priority 100
-PostUp = ip -6 rule del priority 100 2>/dev/null || true; ip -6 rule add fwmark {{ agent_host_reply_mark }} table main priority 100
+FwMark = {{ agent_host_reply_mark }}
 PostUp = resolvectl dns %i {{ agent_host_tunnel_dns }}; resolvectl domain %i '~.'
-# Stopping never fails on a rule that is already gone, so the tunnel always comes down.
-PreDown = ip rule del priority 100 || true
-PreDown = ip -6 rule del priority 100 || true
 
 [Peer]
 PublicKey = {{ agent_host_proxy_public_key }}

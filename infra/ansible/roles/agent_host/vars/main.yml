@@ -1,0 +1,8 @@
+---
+# The firewall mark on what keeps the main route with the tunnel up: replies on connections that
+# came in from outside the tunnel, such as SSH to the host, and the collector's and the clock's
+# packets to the proxy server. It is WireGuard's own mark (FwMark in wg0.conf, 51820), which
+# wg-quick's policy rule keeps off the tunnel as it puts its routes in place and as it takes them
+# away, so no reply ever takes the tunnel, and no rule of puni's competes with wg-quick's. It is
+# fixed here: the firewall and WireGuard must agree on it at every moment.
+agent_host_reply_mark: '0xca6c'

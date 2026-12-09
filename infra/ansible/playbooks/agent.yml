@@ -4,6 +4,17 @@
 - name: Converge an agent node
   hosts: agent
   become: true
+  vars:
+    # The agent host admits SSH from the bastion only; the owner reaches it through the bastion.
+    base_ssh_from: ['{{ agent_host_bastion_address }}']
+  pre_tasks:
+    - name: Refuse an agent host without the bastion's private address
+      ansible.builtin.assert:
+        that: agent_host_bastion_address | default('') | length > 0
+        fail_msg: >-
+          agent_host_bastion_address must be the bastion's private address, the only one the agent
+          host admits SSH from; it lives with the node's facts in the records repository
+        quiet: true
   roles:
     - base
     - otel_collector

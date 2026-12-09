@@ -1,5 +1,5 @@
 ---
-# The locked Node.js, from infra/ansible/versions.json.
+# The locked Node.js and herdr, from infra/ansible/versions.json.
 agent_host_versions: "{{ lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json }}"
 # The harnesses' lock, files/harnesses/package-lock.json, by its hash: a new lock is a new install.
 agent_host_harness_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package-lock.json', rstrip=false) | hash('sha1') }}"
@@ -7,10 +7,19 @@ agent_host_harness_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/
 agent_host_harness_home: '/opt/puni-harnesses/{{ agent_host_harness_lock }}'
 # The harnesses' package.json, whose dependencies are the locked version of each harness.
 agent_host_harness_packages: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package.json') | from_json }}"
-# The people who run agents here, each as {name, ssh_keys}: an account with exactly those keys and sudo.
+# The people who run agents here, each as {name, ssh_keys}: an account with exactly those keys and
+# sudo, and a home nobody else reads.
 agent_host_operators: []
 # OpenClaw's account: no sudo, no extra groups (infrastructure plan D23).
 agent_host_openclaw_user: openclaw
+# OpenClaw's home, where it is installed under its own account.
+agent_host_openclaw_home: '/home/{{ agent_host_openclaw_user }}'
+# OpenClaw's lock, files/openclaw/package-lock.json, by its hash: a new lock is a new install.
+agent_host_openclaw_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/openclaw/package-lock.json', rstrip=false) | hash('sha1') }}"
+# Where this lock's OpenClaw is installed: a directory per lock under OpenClaw's home.
+agent_host_openclaw_install: '{{ agent_host_openclaw_home }}/.local/share/puni-openclaw/{{ agent_host_openclaw_lock }}'
+# OpenClaw's package.json, whose one dependency is OpenClaw's locked version.
+agent_host_openclaw_packages: "{{ lookup('ansible.builtin.file', role_path ~ '/files/openclaw/package.json') | from_json }}"
 # Where every agent session sends its telemetry: this host's own collector.
 agent_host_telemetry_endpoint: http://127.0.0.1:4318
 # The WireGuard tunnel to the proxy server, the host's only way out once it is up. All four values
@@ -31,15 +40,20 @@ agent_host_proxy_ca: ''
 # address comes from the records repository. Needed when the tunnel is up.
 agent_host_gateway_name: llm.puni.internal
 agent_host_gateway_address: ''
-# The firewall mark on connections that came in from outside the tunnel. Replies on them keep
-# the main route, so SSH to the host still works with the tunnel up.
-agent_host_reply_mark: '0x7075'
 # The firewall mark on connections that came in through the tunnel, so their replies go back
 # through it.
 agent_host_tunnel_mark: '0x7076'
-# Whether the tunnel is brought up. It stays down until the proxy server takes the host's traffic,
-# since bringing it up sends everything through the proxy.
+# The tunnel-joined fact: whether the owner has joined this host to the proxy server, from the
+# node's facts in the records repository. Until then the host keeps its old way out: every setting
+# that cuts it out (the tunnel at boot and its resolver, the firewall that lets nothing else leave,
+# the clock, the HTTPS mirrors, trust in Clawpatrol's certificate, the gateway's name and the
+# agents' telemetry settings) is set only once it is true. While it is false, puni's own files among
+# them are taken away; the clock's and the mirrors' files, which belong to their packages, are left
+# as they are.
 agent_host_tunnel_up: false
+# The proxy server's time service, an IPv4 address the clock reaches outside the tunnel (proxy plan
+# decision 9). It comes from the records repository. Needed when the tunnel is up.
+agent_host_time_server: ''
 # The address ranges OpenClaw's account may not reach: private, link-local and metadata ranges,
 # IPv4 and IPv6. They come with the node's facts from the records repository, as addresses may
 # not be written here.
