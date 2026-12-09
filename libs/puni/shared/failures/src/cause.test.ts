@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { causeList, describeCause, errnoOf, flatCauses } from './cause';
+import { causeList, describeCause, errnoOf } from './cause';
 
 describe('[p20] describeCause', () => {
   test.each([
@@ -24,10 +24,11 @@ describe('[p20] errnoOf', () => {
   });
 });
 
-describe('[p20] flatCauses and causeList', () => {
-  test('unpack AggregateErrors, so one cause and many read alike', () => {
-    const [a, b, c] = [new Error('a'), new Error('b'), new Error('c')];
-    expect(flatCauses([a, new AggregateError([b, new AggregateError([c])])])).toEqual([a, b, c]);
+describe('[p20] causeList', () => {
+  test('joins the causes as they are, one as many, leaving a nested join for the report to follow', () => {
+    const [a, b] = [new Error('a'), new Error('b')];
+    const nested = new AggregateError([b]);
     expect(causeList([a]).errors).toEqual([a]);
+    expect(causeList([a, nested]).errors).toEqual([a, nested]);
   });
 });

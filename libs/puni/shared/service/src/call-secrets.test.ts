@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
+import { corj } from '@puni-monorepo/shared-failures';
 import { DiBag } from 'di-bag';
 import type { PuniServiceCallSecrets, PuniSecretLease, PuniSecretProvider } from './contract';
 import type { PuniServiceCallEnv } from './env';
@@ -205,5 +206,32 @@ describe('[p20] releasing the leases of a call', () => {
 
     expect(output).toBe('hunter2');
     expect(meta.warnings?.[0]).toStartWith("the call's container did not close: ");
+  });
+});
+
+describe('[p10] reporting a lease that failed to release', () => {
+  test('a release failure reaches the report as a child, its credential redacted', async () => {
+    const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    const secrets = createCallSecrets({
+      serviceEnv: { ...env, secrets: { a: { provider: 'sync', path: 'a' } } },
+      secretProviders: [
+        {
+          name: 'sync',
+          resolve: (ref) => Promise.resolve({ value: ref.path, lease: { id: 'a', expiresAt: '' } }),
+          release: () => Promise.reject(new Error(`revoking ${token} refused`)),
+        },
+      ],
+    });
+    await secrets.get('a');
+
+    const report = corj.makeReport(
+      await secrets.release().then(
+        () => undefined,
+        (caught: unknown) => caught,
+      ),
+    );
+    const child = report.children?.find(({ path }) => path === '$.cause.errors[0]');
+    expect(child?.stack?.[0]).toBe('Error: revoking [redacted] refused');
+    expect(JSON.stringify(report)).not.toContain(token);
   });
 });

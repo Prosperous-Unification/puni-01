@@ -1,14 +1,17 @@
 import { isTypedException } from 'application-exception';
-import { makeCaughtObjectReport } from 'caught-object-report-json';
+import { corj } from './corj';
 
-/** An Error's message; anything else as caught-object-report-json reads it, an object as JSON. */
+/**
+ * An Error's message; anything else as {@link corj} reports it, an object as JSON. Redacted and
+ * bounded as every report is.
+ */
 export function describeCause(cause: unknown): string {
-  if (cause instanceof Error) return cause.message;
-  const report = makeCaughtObjectReport(cause);
+  if (cause instanceof Error) return corj.scrubText(cause.message);
+  const report = corj.makeReport(cause);
   if (typeof report.message === 'string') return report.message;
   const json: unknown = report.as_json;
   if (typeof json === 'object' && json !== null) return JSON.stringify(json);
-  return report.as_string ?? String(cause);
+  return report.as_string ?? corj.scrubText(String(cause));
 }
 
 /** Node's errno `code`, such as `ENOENT`, or the one a failure standing in for Node's names in its details. */
@@ -32,25 +35,12 @@ export async function settled(promise: Promise<unknown>): Promise<void> {
   await Promise.allSettled([promise]);
 }
 
-/** Joins (AggregateErrors, detail-less failures caused by one) unpacked, so reports reach each root. */
-export function flatCauses(causes: readonly unknown[]): unknown[] {
-  return causes.flatMap((cause): unknown[] => {
-    if (cause instanceof AggregateError) return flatCauses(cause.errors);
-    if (
-      isTypedException(cause) &&
-      Object.keys(cause.details).length === 0 &&
-      cause.cause instanceof AggregateError
-    ) {
-      return flatCauses(cause.cause.errors);
-    }
-    return [cause];
-  });
-}
-
-/** Always an AggregateError of the flat causes, so one cause reads as many do. */
+/**
+ * Always an AggregateError of the causes as they are, so one cause reads as many do. A report
+ * follows each nested join itself, so none is unpacked here.
+ */
 export function causeList(causes: readonly unknown[]): AggregateError {
-  const flat = flatCauses(causes);
-  return new AggregateError(flat, `${String(flat.length)} causes`);
+  return new AggregateError(causes, `${String(causes.length)} causes`);
 }
 
 export function isSyntaxError(cause: unknown): cause is SyntaxError {

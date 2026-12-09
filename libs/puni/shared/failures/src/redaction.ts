@@ -1,4 +1,4 @@
-import { makeRedactionPolicy, type RedactionPolicy } from 'application-exception';
+import type { CorjRedactPolicyInput } from 'caught-object-report-json';
 import { credentialShapes } from './credential-shapes';
 
 const sensitiveKeys = [
@@ -16,9 +16,8 @@ const sensitiveText: readonly RegExp[] = [
   /\b(?:password|passwd|token|secret|api[_-]?key)\s*[=:]\s*\S+/giu,
 ];
 
-export function createFailureRedaction(): RedactionPolicy {
-  return makeRedactionPolicy({
-    keys: sensitiveKeys.map((key) => new RegExp(key, 'iu')),
-    patterns: [...sensitiveText],
-  });
-}
+/** What every failure report leaves out: properties named like a credential, and credential-shaped text. */
+export const failureRedaction: CorjRedactPolicyInput = {
+  keys: sensitiveKeys.map((key) => new RegExp(key, 'iu')),
+  patterns: [...sensitiveText],
+};

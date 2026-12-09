@@ -218,11 +218,19 @@ describe('[p20] runProcess', () => {
     }
     expect(caught instanceof PuniCommandCloseFailed).toBe(true);
     const reporting = reportFailure(caught);
-    const text = reporting.reported ? JSON.stringify(reporting.reports.diagnostic) : '';
-    expect([text.includes(rootCause.message), text.includes(closeFailure.message)]).toEqual([
-      true,
-      true,
-    ]);
+    if (!reporting.reported) throw new Error(reporting.reason);
+    const children = reporting.reports.diagnostic.children ?? [];
+    const firstLines = Object.fromEntries(
+      children.map((child) => [
+        child.path,
+        Array.isArray(child.stack) ? child.stack[0] : undefined,
+      ]),
+    );
+    expect(firstLines).toMatchObject({
+      '$.cause.errors[0]': `Error: ${commandFailure.message}`,
+      '$.cause.errors[0].cause': `Error: ${rootCause.message}`,
+      '$.cause.errors[1]': `Error: ${closeFailure.message}`,
+    });
   });
 
   test('a command failure and a rejected disposer are reported together, the command first', async () => {
@@ -262,7 +270,7 @@ describe('[p20] runProcess', () => {
           caught instanceof PuniCallCloseFailed &&
           caught.cause instanceof AggregateError &&
           caught.cause.errors[0] === commandFailure &&
-          caught.cause.errors.includes(closeFailure),
+          JSON.stringify(reportFailure(caught)).includes(closeFailure.message),
       );
     } finally {
       process.argv = argv;

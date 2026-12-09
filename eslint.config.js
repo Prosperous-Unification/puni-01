@@ -804,7 +804,7 @@ function readCaughtVariables(context, node) {
 
 /**
  * A caught value is read through @puni-monorepo/shared-failures: `describeCause` for its text,
- * `reportFailure` (caught-object-report-json) for all of it, `errnoOf`, `isMissingPath`,
+ * `reportFailure` or the configured `corj` maker for all of it, `errnoOf`, `isMissingPath`,
  * `isSyntaxError` and such guards for its kind. Elsewhere it is rethrown, passed on, or told
  * apart from a named failure by `instanceof`; it is not tested against a built-in error, nor
  * turned into text by hand.
@@ -869,7 +869,7 @@ export const caughtThroughFailuresRule = {
 const failureLibraries = {
   'application-exception': "a library's src/failures.ts, which defines its failures",
   'caught-object-report-json':
-    'libs/puni/shared/failures: reportFailure and describeCause read a caught value',
+    'libs/puni/shared/failures; elsewhere report a caught value with its exported `corj` maker, reportFailure or describeCause',
 };
 
 /**
