@@ -187,7 +187,12 @@ export function createConvergePlay(
       fileSystem.write(join(files, 'known_hosts'), pinnedKnownHostsText(machine));
       fileSystem.write(
         join(files, 'inventory.yml'),
-        inventoryText({ name: read.name, type: read.type, host: read.ssh }),
+        inventoryText({
+          name: read.name,
+          type: read.type,
+          host: read.ssh,
+          test: read.isTestMachine,
+        }),
       );
       const connection = {
         ansible_host: read.ssh,

@@ -1,0 +1,65 @@
+---
+- name: Refuse a proxy server without the agent host's address
+  ansible.builtin.assert:
+    that: agent_proxy_agent_host_address is match(agent_proxy_ipv4_host)
+    fail_msg: agent_proxy_agent_host_address needs the agent host's one IPv4 address, not a name or a network; only it may reach WireGuard and the time service
+    quiet: true
+
+- name: Refuse another WireGuard sender that is not one IPv4 address
+  ansible.builtin.assert:
+    that: item is match(agent_proxy_ipv4_host)
+    fail_msg: 'agent_proxy_wireguard_senders holds "{{ item }}", which is not one IPv4 address'
+    quiet: true
+  loop: '{{ agent_proxy_wireguard_senders }}'
+
+- name: Refuse a private address that is not one IPv4 address
+  ansible.builtin.assert:
+    that: agent_proxy_private_address is match(agent_proxy_ipv4_host)
+    fail_msg: 'agent_proxy_private_address is "{{ agent_proxy_private_address }}", not one IPv4 address; the firewall would look a name up once, when it loads'
+    quiet: true
+
+- name: Refuse a proxy server without the network inside its tunnel
+  ansible.builtin.assert:
+    that: agent_proxy_wireguard_subnet is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$')
+    fail_msg: agent_proxy_wireguard_subnet needs the private IPv4 network inside Clawpatrol's tunnel, as address/prefix
+    quiet: true
+
+# Addresses are literals: the firewall would look a name up once, when it loads.
+- name: Refuse a server without its address, port, pinned host key or a name to reach it by
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-z][a-z0-9-]*$')
+      - item.address | default('') is match(agent_proxy_ipv4_host) or item.address | default('') is match('^[0-9a-fA-F:]+$')
+      - item.port | default(0) | int > 0
+      - item.host_key | default('') is match('^[a-z0-9-]+ [A-Za-z0-9+/=]+$')
+      - item.via is not defined or item.via in (agent_proxy_servers | rejectattr('via', 'defined') | map(attribute='name'))
+      - item.via is not defined or item.hostname is defined
+      - item.hostname is not defined or (item.hostname is match('^[a-z0-9][a-z0-9.-]*$') and item.hostname is not match(agent_proxy_ipv4_host))
+    fail_msg: >-
+      each of agent_proxy_servers needs a name, an IP address (not a name), a port and a host_key;
+      one reached `via` another names a server reached directly, and gives the `hostname` agents
+      dial, a name and not an address, since Clawpatrol answers it in its DNS: {{ item.name | default(item) }}
+    quiet: true
+  loop: '{{ agent_proxy_servers }}'
+  loop_control:
+    label: "{{ item.name | default('?') }}"
+
+- name: Refuse a reading command that can't be listed exactly
+  ansible.builtin.assert:
+    that: item is match('^/') and not (item is search('[''"\\\\|&;$`]'))
+    fail_msg: 'reading command "{{ item }}" must name its program by full path and hold no quote, backslash, bar, ampersand, semicolon, dollar or backquote'
+    quiet: true
+  loop: '{{ agent_proxy_reading_commands }}'
+
+# Decision 9: Clawpatrol's user reaches public TCP 443, port 443 on the proxy's own private
+# address, each server it dials directly, the first collector and the local resolver, and
+# nothing else; other private, link-local and metadata addresses are refused. Staged for guard,
+# which loads it with the rest of the firewall under a revert, and loads it again whenever the
+# kernel's tables differ from the files.
+- name: Limit what Clawpatrol's user may dial
+  ansible.builtin.template:
+    src: agent-proxy.nft.j2
+    dest: '{{ guard_next }}/etc/puni/nftables.d/agent-proxy.nft'
+    mode: '0644'
+    validate: /usr/sbin/nft -c -f %s
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)

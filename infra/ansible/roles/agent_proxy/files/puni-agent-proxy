@@ -171,12 +171,21 @@ render() {
       "$share/policy/web.hcl"
     while read -r name address port via dial; do
       mode=$(mode_in "$chosen" "$name")
-      local host tunnel=''
+      # The endpoint's hosts: the literal address first, which Clawpatrol dials (through a
+      # forward, the exact target the bastion's PermitOpen lists), then the name agents dial,
+      # which Clawpatrol answers in its DNS. Fixtures act as an agent, on that name.
+      local host tunnel='' hosts
+      hosts="\"$(host_port "$address" "$port")\""
+      if [ "$dial" != - ]; then
+        hosts+=", \"$dial:$port\""
+        host="$dial:$port"
+      else
+        host=$(host_port "$address" "$port")
+      fi
       if [ "$via" != - ]; then
         # Reached through another server: Clawpatrol dials it over an SSH forward through that
-        # one, with the jump key, and agents reach it by its name, which that server resolves.
+        # one, with the jump key.
         tunnel="ssh_port_forward.via-$via"
-        host="$dial:$port"
         case $tunnels_done in *" $via "*) ;; *)
           echo
           echo "tunnel \"ssh_port_forward\" \"via-$via\" {"
@@ -187,13 +196,9 @@ render() {
           tunnels_done+="$via "
           ;;
         esac
-      elif [ "$dial" != - ]; then
-        host="$dial:$port"
-      else
-        host=$(host_port "$address" "$port")
       fi
       echo
-      sed -e "s|@NAME@|$name|g" -e "s|@HOST@|$host|g" -e "s|@READING@|$list|g" \
+      sed -e "s|@NAME@|$name|g" -e "s|@HOSTS@|$hosts|g" -e "s|@READING@|$list|g" \
         -e "s|@TUNNEL@|${tunnel:+tunnel = $tunnel}|g" "$share/policy/server-$mode.hcl"
       if [ "$mode" != off ]; then
         credentials+="${csep}ssh_key.$name-root"

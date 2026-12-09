@@ -13,10 +13,11 @@ agent_proxy_agent_host_address: ''
 # Other IPv4 addresses the WireGuard port admits: test devices until leaf 16. None by default.
 agent_proxy_wireguard_senders: []
 # The servers agents reach through Clawpatrol (decision 7), each a `name`, its private `address`
-# and SSH `port`, the pinned `host_key` (`type base64`, as in known_hosts) and, for one reached
-# through another, `via`: that server's name, and the `hostname` agents dial, which that server
-# resolves. Clawpatrol reaches such a server over an SSH forward through the other one, with the
-# jump key. Addresses are IP literals. Clawpatrol's user may dial each server not reached through
+# and SSH `port`, the pinned `host_key` (`type base64`, as in known_hosts), a `hostname` agents
+# dial, which Clawpatrol answers in its DNS (needed for one reached through another), and, for one
+# reached through another, `via`: that server's name. Clawpatrol dials the address, over an SSH
+# forward through the other server with the jump key when `via` is given, so the bastion's
+# PermitOpen sees the literal address it lists. Addresses are IP literals; a hostname is a name. Clawpatrol's user may dial each server not reached through
 # another, and nothing else private (decision 9). Until leaf 16 the test bastion is one.
 agent_proxy_servers: []
 # The reading commands that pass in `ask` and `read-only` (decision 11): each one exact text that
@@ -40,6 +41,8 @@ agent_proxy_public_address: '{{ ansible_facts.default_ipv4.address }}'
 # The proxy's own private address, where Caddy serves agentgateway on port 443; only
 # Clawpatrol's user may reach that port (the agentgateway ADR).
 agent_proxy_private_address: '{{ agentgateway_address | default(ansible_facts.default_ipv4.address) }}'
+# agentgateway's own port on loopback, which only Caddy's user and root may reach.
+agent_proxy_model_gateway_port: '{{ agentgateway_port | default(4000) }}'
 # The model gateway's name, which agents reach through Clawpatrol.
 agent_proxy_model_gateway: "{{ agentgateway_name | default('llm.puni.internal') }}"
 # How long an `ask` waits for the owner before it is refused, in seconds.
