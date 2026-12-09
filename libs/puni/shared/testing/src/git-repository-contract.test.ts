@@ -30,7 +30,7 @@ function credentialed(): string {
  * A git and a repository `root` on `main`, holding {@link committed} at one commit, whose remote
  * `origin` at `origin` is a bare repository holding `main` too, and whose remote `mirror` is
  * {@link credentialed}. `worktree` is a free path beside it. `write` changes a tracked file of a
- * worktree, the root's unless another is named, `addUntracked` adds one git does not track, `stage` puts a text in the index only.
+ * worktree, the root's unless another is named, `addUntracked` adds one git does not track, `stage` writes a file and adds it to the index.
  */
 interface Subject {
   readonly git: PuniGit;
@@ -80,13 +80,9 @@ function openBunGit(): Subject {
 }
 
 function openMemoryGit(): Subject {
-  const staged: Record<string, string> = {};
-  const untracked: string[] = [];
   const host = createMemoryHost(
     {},
     {
-      staged,
-      untracked,
       repositories: {
         '/repo': { committed, remotes: { origin: ['/origin'], mirror: [credentialed()] } },
         '/origin': { committed, bare: true },
@@ -102,12 +98,10 @@ function openMemoryGit(): Subject {
     origin: '/origin',
     worktree: '/detached',
     write,
-    addUntracked: (path, text) => {
-      untracked.push(`/repo/${path}`);
-      write(path, text);
-    },
+    addUntracked: write,
     stage: (path, text) => {
-      staged[`/repo/${path}`] = text;
+      write(path, text);
+      host.stage(`/repo/${path}`);
     },
   };
 }
@@ -298,5 +292,85 @@ describe.each([
     expect(git.listChangedFiles(root)).toEqual({ files: [] });
     expect(git.fastForward(root, 'main', base)).toEqual({ changed: true });
     expect(git.readFullHead(root)).toEqual({ text: next });
+  });
+  test('the index keeps what was staged: a later edit is unstaged, and a commit takes the edit', () => {
+    const { git, root, stage, write } = open();
+    stage('a.md', 'staged\n');
+    write('a.md', 'edited\n');
+
+    expect(git.readStagedText(root, 'a.md')).toEqual({ text: 'staged\n' });
+    expect(git.listStagedFiles(root)).toEqual({ files: ['a.md'] });
+    expect(git.listAltered(root, ['a.md'])).toEqual({ files: ['a.md'] });
+    expect(git.listChangedFiles(root)).toEqual({ files: ['a.md'] });
+    expect('failure' in git.commitPaths(root, ['dir/b.md'], 'none\n')).toBe(true);
+
+    const commit = fieldOf(git.commitPaths(root, ['a.md'], 'edit\n'), 'commit');
+
+    expect(git.readCommittedText(root, commit, 'a.md')).toEqual({ text: 'edited\n' });
+    expect(git.readStagedText(root, 'a.md')).toEqual({ text: 'edited\n' });
+    expect(git.listStagedFiles(root)).toEqual({ files: [] });
+  });
+
+  test('a change staged to another path stays staged, out of a commit of other paths', () => {
+    const { git, root, stage, write } = open();
+    stage('dir/b.md', 'staged\n');
+    write('a.md', 'edited\n');
+
+    git.commitPaths(root, ['a.md'], 'edit\n');
+
+    expect(git.readCommittedText(root, 'HEAD', 'dir/b.md')).toEqual({ text: 'b\n' });
+    expect(git.listStagedFiles(root)).toEqual({ files: ['dir/b.md'] });
+    expect(git.listChangedFiles(root)).toEqual({ files: ['dir/b.md'] });
+  });
+
+  test('an untracked file committed joins the index', () => {
+    const { git, root, addUntracked } = open();
+    addUntracked('c.md', 'c\n');
+
+    git.commitPaths(root, ['c.md'], 'add\n');
+
+    expect(git.listIndexEntries(root)).toEqual({
+      entries: [
+        { path: 'a.md', kind: 'file' },
+        { path: 'c.md', kind: 'file' },
+        { path: 'dir/b.md', kind: 'file' },
+        { path: 'link', kind: 'symlink', target: 'a.md' },
+      ],
+    });
+    expect(git.listVisibleFiles(root)).toEqual({ files: ['a.md', 'c.md', 'dir/b.md', 'link'] });
+    expect(git.readStagedText(root, 'c.md')).toEqual({ text: 'c\n' });
+  });
+
+  test('a fast-forward that would overwrite a change not committed is refused', () => {
+    const { git, root, worktree, write, stage } = open();
+    const base = fieldOf(git.readFullHead(root), 'text');
+    git.addDetachedWorktree(root, worktree, 'HEAD');
+    write('a.md', 'next\n', worktree);
+    const next = fieldOf(git.commitPaths(worktree, ['a.md'], 'next\n'), 'commit');
+    write('a.md', 'local\n');
+
+    expect('failure' in git.fastForward(root, 'main', next)).toBe(true);
+    stage('a.md', 'local\n');
+    expect('failure' in git.fastForward(root, 'main', next)).toBe(true);
+    expect(git.readFullHead(root)).toEqual({ text: base });
+    expect(git.readStagedText(root, 'a.md')).toEqual({ text: 'local\n' });
+  });
+
+  test('a revision is a name, a remote-tracking branch, or either stepped back by ~ or ^', () => {
+    const { git, root, write, worktree } = open();
+    const base = fieldOf(git.readFullHead(root), 'text');
+    write('a.md', 'one\n');
+    const one = fieldOf(git.commitPaths(root, ['a.md'], 'one\n'), 'commit');
+
+    expect(git.readCommittedText(root, 'HEAD~1', 'a.md')).toEqual({ text: 'a\n' });
+    expect(git.readCommittedText(root, 'main^', 'a.md')).toEqual({ text: 'a\n' });
+    expect(git.readCommittedText(root, 'origin/main', 'a.md')).toEqual({ text: 'a\n' });
+    expect('failure' in git.readCommittedText(root, 'HEAD~2', 'a.md')).toBe(true);
+    git.pushCommit(root, { remote: 'origin', branch: 'main', base, commit: one });
+    expect(git.readCommittedText(root, 'origin/main', 'a.md')).toEqual({ text: 'one\n' });
+    expect('failure' in git.addWorktree(root, `${worktree}-none`, 'none', 'none')).toBe(true);
+    expect(git.addWorktree(root, worktree, 'back', 'HEAD~1')).toEqual({ changed: true });
+    expect(git.readFullHead(worktree)).toEqual({ text: base });
+    expect(git.readStagedText(worktree, 'a.md')).toEqual({ text: 'a\n' });
   });
 });

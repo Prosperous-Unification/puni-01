@@ -58,6 +58,9 @@ export function createMemoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOp
   };
   return {
     nodes: fileSystem.nodes,
+    stage: (absolute: string) => {
+      git.stage(absolute);
+    },
     timers,
     attachedRuns: processRunner.attachedRuns,
     services,
