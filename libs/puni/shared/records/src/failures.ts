@@ -41,7 +41,6 @@ export const PuniRecordStatusRefused = defineException({
     `${path} ${problem}`,
 });
 
-/** The moves allowed are `statusMoves`. */
 export const PuniRecordStatusMoveRefused = defineException({
   tag: 'puni/shared-records/RecordStatusMoveRefused',
   message: ({

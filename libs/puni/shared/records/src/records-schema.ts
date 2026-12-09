@@ -78,42 +78,31 @@ export const statusRecordKeys = {
   'updated-by': authorForm,
 } as const;
 
-/**
- * The moves a record's status may make, the same for every kind: `changeStatus` refuses any other,
- * and the records check names a record whose `prev-status` and `status` are no such move.
- */
+/** The moves a status may make, for every kind, each with why it is allowed; `changeStatus` refuses others and the records check names them. */
 export const statusMoves: {
-  readonly [From in PuniRecordStatus]: { readonly [To in PuniRecordStatus]?: true };
+  readonly [From in PuniRecordStatus]: { readonly [To in PuniRecordStatus]?: string };
 } = {
   '010-draft': {
-    /** Its owner accepts the draft as what is to be done. */
-    '020-confirmed': true,
-    /** A draft another record replaces, or one dropped, closes without being confirmed. */
-    '040-completed': true,
+    '020-confirmed': 'its owner accepts the draft as what is to be done',
+    '040-completed': 'a draft another record replaces, or one dropped, closes unconfirmed',
   },
   '020-confirmed': {
-    /** A confirmed record its owner sends back for rework is a draft again. */
-    '010-draft': true,
-    /** Work on it starts, as a build claims a confirmed plan. */
-    '030-in-progress': true,
-    /** It is done without a tracked start, or another record replaces it. */
-    '040-completed': true,
+    '010-draft': 'its owner sends a confirmed record back for rework',
+    '030-in-progress': 'work on it starts, as a build claims a confirmed plan',
+    '040-completed': 'it is done without a tracked start, or another record replaces it',
   },
   '030-in-progress': {
-    /** Its work is done, as a build files its report. */
-    '040-completed': true,
+    '040-completed': 'its work is done, as a build files its report',
   },
   '040-completed': {
-    /** A completed record whose work turns out unfinished is reopened. */
-    '030-in-progress': true,
+    '030-in-progress': 'its work turns out unfinished, so it is reopened',
   },
 };
 
 export function isStatusMove(from: PuniRecordStatus, to: PuniRecordStatus): boolean {
-  return statusMoves[from][to] === true;
+  return statusMoves[from][to] !== undefined;
 }
 
-/** In the order of `recordStatuses`. */
 export function statusMovesFrom(from: PuniRecordStatus): readonly PuniRecordStatus[] {
   return recordStatuses.filter((to) => isStatusMove(from, to));
 }
