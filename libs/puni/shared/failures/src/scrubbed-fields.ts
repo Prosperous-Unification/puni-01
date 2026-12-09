@@ -51,8 +51,13 @@ function scrubbedUnder(value: unknown, keys: ReadonlySet<string>): unknown {
  * `value` as a sink (a repository that persists or sends it) writes it: every string under a field
  * named in `keys`, at any depth, goes through {@link corj}'s `scrubText`. A `report` is left as
  * the one maker made it, already redacted. Arrays and plain objects are copied; any other value
- * is returned as it is.
+ * is returned as it is, so an object comes back an object.
  */
+export function scrubbedFields(
+  value: Readonly<Record<string, unknown>>,
+  keys?: readonly string[],
+): Record<string, unknown>;
+export function scrubbedFields(value: unknown, keys?: readonly string[]): unknown;
 export function scrubbedFields(
   value: unknown,
   keys: readonly string[] = failureTextFields,

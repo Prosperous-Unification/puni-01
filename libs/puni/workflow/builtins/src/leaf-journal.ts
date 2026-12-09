@@ -18,7 +18,7 @@ export function createLeafJournal(files: PuniBuildFiles, path: string): PuniLeaf
   return {
     read: () => Promise.resolve(new Map(Object.entries(entries()))),
     write: (number, entry) => {
-      files.writeText(path, JSON.stringify({ ...entries(), [number]: scrubbedFields(entry) }));
+      files.writeText(path, JSON.stringify(scrubbedFields({ ...entries(), [number]: entry })));
       return Promise.resolve();
     },
   };

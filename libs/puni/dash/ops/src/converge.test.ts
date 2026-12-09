@@ -867,6 +867,60 @@ describe('[p10] the apply service', () => {
   });
 });
 
+describe('[p10] the converge log', () => {
+  /** A credential-shaped sample, built when the test runs so that no file holds one. */
+  const githubToken = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+
+  test('a check whose container does not start keeps its reason in the log as [redacted]', async () => {
+    const host = createMemoryHost(
+      { '/tmp/t1/infra/ansible/controller/Containerfile': 'FROM scratch\n' },
+      { home: '/h' },
+    );
+    const fileSystem = host.services.fileSystem();
+    const processRunner = {
+      run: (argv: readonly string[]) =>
+        ({
+          kind: 'exited',
+          exitCode: 0,
+          stdout: argv[0] === 'mktemp' ? '/tmp/t1\n' : '',
+          stderr: '',
+        }) as const,
+      runAwaited: () =>
+        Promise.resolve({ kind: 'unstarted', reason: `docker: ${githubToken}` } as const),
+      runAttached: () => ({ kind: 'unstarted', reason: 'not here' }) as const,
+    };
+    const ambientEnvironment = { variables: () => ({}) };
+    const node: PuniOpsNode = { name: 't1bast1', ssh: 'alias', roles: [], type: 'bast' };
+    const controller = createConvergeController({
+      processRunner,
+      fileSystem,
+      hostConfiguration: { read: () => Promise.resolve(undefined) },
+      ambientEnvironment,
+      clock: host.services.clock(),
+      checkoutRegistry: {
+        locate: () => ({ root: '/w/demo', type: 'system-state' }),
+        resolve: () => ({ root: '/w/demo-records', type: 'system-records' }),
+      } as never,
+      checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
+      nodeInventory: { find: () => node, findByRole: () => node, findTestVm: () => node },
+      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+    });
+
+    const checked = await controller
+      .check({ node: 't1bast1', inventory: 'records', cwd: '/w/demo' }, 'c1')
+      .then(
+        () => 'checked',
+        (error: unknown) => String(error),
+      );
+
+    const logs = '/h/.cache/puni/converge-runs/logs';
+    const [log] = fileSystem.list(logs);
+    assert(log !== undefined, `${logs} holds no log`);
+    expect(checked).toContain(`its whole output is in ${join(logs, log.name)}`);
+    expect(fileSystem.readText(join(logs, log.name))).toBe('docker: [redacted]');
+  });
+});
+
 describe('[p30] the collector', () => {
   /** A controller over a memory host whose telemetry.json holds `file`. */
   const controllerWith = (file: unknown) => {

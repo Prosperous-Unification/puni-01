@@ -1,5 +1,5 @@
 import { parseJson } from '@puni-monorepo/shared-checkout';
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { describeCause, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
 import type { PuniJsonFilesResource } from './contract';
 import { PuniJsonFileUnreadable } from './failures';
@@ -8,7 +8,10 @@ export interface PuniJsonFilesRequirements {
   readonly fileSystem: PuniFileSystem;
 }
 
-/** A line is appended by writing the whole file again with it at the end. */
+/**
+ * A line is appended by writing the whole file again with it at the end, its failure text
+ * scrubbed as it is written.
+ */
 export function createJsonFiles({ fileSystem }: PuniJsonFilesRequirements): PuniJsonFilesResource {
   return {
     read(path, role) {
@@ -31,7 +34,7 @@ export function createJsonFiles({ fileSystem }: PuniJsonFilesRequirements): Puni
     },
     appendLine(path, value) {
       const before = fileSystem.exists(path) ? fileSystem.readText(path) : '';
-      fileSystem.write(path, `${before}${JSON.stringify(value)}\n`);
+      fileSystem.write(path, `${before}${JSON.stringify(scrubbedFields(value))}\n`);
     },
   };
 }

@@ -1,4 +1,4 @@
-import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
+import { type PuniOrFailure, scrubbedFields } from '@puni-monorepo/shared-failures';
 import { join, resolve } from 'node:path';
 import {
   type PuniCheckoutFilesResource,
@@ -161,7 +161,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       if (held !== undefined && held !== digest) {
         return Promise.resolve(`the journal ${journal} holds the build of another plan, ${held}`);
       }
-      git.writeText(path, JSON.stringify({ digest }));
+      git.writeText(path, JSON.stringify(scrubbedFields({ digest })));
       return Promise.resolve(undefined);
     },
     async moveTo(path, status, env) {
@@ -278,7 +278,10 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
             Promise.resolve(new Map(Object.entries(readFile(takenFile, takenLeaves, {})))),
           write: (leaf) => {
             const all = readFile(takenFile, takenLeaves, {});
-            git.writeText(takenFile, JSON.stringify({ ...all, [leaf.number]: leaf }));
+            git.writeText(
+              takenFile,
+              JSON.stringify(scrubbedFields({ ...all, [leaf.number]: leaf })),
+            );
             return Promise.resolve();
           },
         },

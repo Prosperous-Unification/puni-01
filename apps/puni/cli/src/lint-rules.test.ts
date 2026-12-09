@@ -26,6 +26,99 @@ const longFile = Array.from(
   (_line, index) => `export const a${String(index)} = 1;`,
 );
 
+const adapters = 'libs/puni/shared/adapters/src';
+const builtins = 'libs/puni/workflow/builtins/src';
+
+/** The writers every row of the puni/scrubbed-writes rule may call, and what they are given. */
+const sinks = [
+  'export declare const db: { query(sql: string): { run(...values: unknown[]): void } };',
+  'export declare const files: { writeText(path: string, text: string): void };',
+  'export declare const fileSystem: { write(path: string, text: string): void };',
+  'export declare const client: { callTool(request: { name: string; arguments: unknown }): void };',
+  'export declare function appendFileSync(path: string, text: string): void;',
+  'export declare const sql: string, path: string, address: string, name: string, input: object;',
+  'export declare const record: object, entry: object, body: object, old: object, number: string;',
+  'export declare const done: { kind: string; reason: string; stdout: string; stderr: string };',
+].join('\n');
+
+/** Each shape of a write of failure text the rule refuses: what it writes, and where. */
+const unscrubbedWrites: readonly (readonly [string, string, string])[] = [
+  [
+    'a database row of JSON',
+    `${adapters}/x.repository.ts`,
+    'db.query(sql).run(JSON.stringify(record));',
+  ],
+  [
+    'a JSON line appended to a file',
+    `${adapters}/x.repository.ts`,
+    'appendFileSync(path, `${JSON.stringify(entry)}\\n`);',
+  ],
+  [
+    'a JSON request body',
+    `${adapters}/x.repository.ts`,
+    "void fetch(address, { method: 'POST', body: JSON.stringify(body) });",
+  ],
+  [
+    'JSON built into a const before it is written',
+    `${adapters}/x.repository.ts`,
+    'const text = JSON.stringify(record);\nconst row = [text];\ndb.query(sql).run(...row);',
+  ],
+  [
+    'a leaf journal that scrubs one entry of the JSON it writes',
+    `${builtins}/x.ts`,
+    'files.writeText(path, JSON.stringify({ ...old, [number]: scrubbedFields(entry) }));',
+  ],
+  [
+    'a converge log of process output',
+    'libs/puni/dash/ops/src/x.resource.ts',
+    "fileSystem.write(path, done.kind === 'unstarted' ? done.reason : `${done.stdout}\\n${done.stderr}`);",
+  ],
+  [
+    'failure text held in a const before it is written',
+    `${builtins}/x.ts`,
+    'function log(failure: { reason: string }) {\n  const line = `failed: ${failure.reason}`;\n  files.writeText(path, line);\n}\nlog(done);',
+  ],
+  [
+    "an MCP tool call's arguments",
+    `${adapters}/x.repository.ts`,
+    'client.callTool({ name, arguments: { ...input } });',
+  ],
+  [
+    "an MCP tool call's arguments, built into a const",
+    `${adapters}/x.repository.ts`,
+    'const request = { name, arguments: input };\nclient.callTool(request);',
+  ],
+];
+
+/** Each shape of `unscrubbedWrites` as the rule allows it. */
+const scrubbedWrites: readonly (readonly [string, string, string])[] = [
+  [
+    'a database row of JSON',
+    `${adapters}/x.repository.ts`,
+    'db.query(sql).run(JSON.stringify(scrubbedFields(record)));',
+  ],
+  [
+    'JSON built into a const before it is written',
+    `${adapters}/x.repository.ts`,
+    'const scrubbed = scrubbedFields(record);\nconst text = JSON.stringify(scrubbed);\ndb.query(sql).run(text);',
+  ],
+  [
+    'a leaf journal',
+    `${builtins}/x.ts`,
+    'files.writeText(path, JSON.stringify(scrubbedFields({ ...old, [number]: entry })));',
+  ],
+  [
+    'a converge log of process output',
+    'libs/puni/dash/ops/src/x.resource.ts',
+    "fileSystem.write(\n  path,\n  corj.scrubText(done.kind === 'unstarted' ? done.reason : `${done.stdout}\\n${done.stderr}`),\n);",
+  ],
+  [
+    "an MCP tool call's arguments",
+    `${adapters}/x.repository.ts`,
+    'const request = { name, arguments: scrubbedFields(input) };\nclient.callTool(request);',
+  ],
+];
+
 const refused: readonly (readonly [string, string, string, string])[] = [
   ['a production file over 400 lines', `${check}/x.ts`, longFile.join('\n'), 'max-lines'],
   ['a variable named data', `${check}/x.ts`, 'export const data = 1;', 'id-denylist'],
@@ -139,18 +232,9 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     "console.error('x');",
     'no-console',
   ],
-  ...[
-    'db.query(sql).run(JSON.stringify(record));',
-    'appendFileSync(path, `${JSON.stringify(entry)}\\n`);',
-    "void fetch(address, { method: 'POST', body: JSON.stringify(body) });",
-  ].map(
-    (source) =>
-      [
-        `a repository writing JSON that skips scrubbedFields: ${source}`,
-        'libs/puni/shared/adapters/src/x.repository.ts',
-        `declare const db: { query(sql: string): { run(text: string): void } };\ndeclare function appendFileSync(path: string, text: string): void;\ndeclare const sql: string, path: string, address: string, record: unknown, entry: unknown, body: unknown;\n${source}`,
-        'no-restricted-syntax',
-      ] as const,
+  ...unscrubbedWrites.map(
+    ([shape, path, source]) =>
+      [`${shape}, unscrubbed`, path, `${sinks}\n${source}`, 'puni/scrubbed-writes'] as const,
   ),
   [
     'an exported function without JSDoc in a library index',
@@ -523,11 +607,14 @@ const allowed: readonly (readonly [string, string, string])[] = [
     'libs/puni/shared/adapters/src/x.repository.ts',
     'setTimeout(() => undefined, 1);\n/** Unique per call. */\nexport const a = crypto.randomUUID();',
   ],
-  [
-    'a repository writing JSON through scrubbedFields',
-    'libs/puni/shared/adapters/src/x.repository.ts',
-    "import { scrubbedFields } from '@puni-monorepo/shared-failures';\ndeclare const db: { query(sql: string): { run(text: string): void } };\ndeclare const sql: string, record: unknown;\ndb.query(sql).run(JSON.stringify(scrubbedFields(record)));",
-  ],
+  ...scrubbedWrites.map(
+    ([shape, path, source]) =>
+      [
+        `${shape}, scrubbed`,
+        path,
+        `import { ${source.includes('corj') ? 'corj' : 'scrubbedFields'} } from '@puni-monorepo/shared-failures';\n${sinks}\n${source}`,
+      ] as const,
+  ),
   ['a test setting a timeout', `${check}/x.test.ts`, 'setTimeout(() => undefined, 1);'],
   [
     'a catch clause that narrows on its error before returning undefined',

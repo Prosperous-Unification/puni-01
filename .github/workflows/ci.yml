@@ -95,6 +95,22 @@ jobs:
             budget: 72
             whole: bun run infra:lint
             affected: bun run infra:lint
+          # The run stores and the round journal against PostgreSQL, which no local gate starts.
+          - part: postgres
+            budget: 72
+            whole: bun run gate:test:postgres
+            affected: bun run gate:test:postgres
+            postgres: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+    # Only a part that names a postgres image starts the service: an empty image starts none.
+    services:
+      postgres:
+        image: ${{ matrix.postgres || '' }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready --username postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 15
     env:
       GATE_PART: ${{ matrix.part }}
       GATE_MINUTES: 2
@@ -117,6 +133,9 @@ jobs:
         run: |
           python -m pip install --require-hashes --requirement infra/ansible/controller/requirements.txt
           ansible-galaxy collection install --requirements-file infra/ansible/controller/collections.yml
+      - name: the PostgreSQL service
+        if: matrix.part == 'postgres'
+        run: echo "PUNI_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
       - name: secrets in the merge group
         if: github.event_name == 'merge_group' && matrix.part == 'checks'
         env:

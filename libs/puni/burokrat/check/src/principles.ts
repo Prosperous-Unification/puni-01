@@ -74,6 +74,7 @@ export const lintRuleBacking: Readonly<Record<string, PuniCheckBacking>> = {
   'puni/failure-library-imports': 'fail-loudly',
   'puni/named-failure': 'fail-loudly',
   'puni/no-swallowed-failure': 'fail-loudly',
+  'puni/scrubbed-writes': 'fail-loudly',
 };
 
 const backingTitles: Readonly<Record<Exclude<PuniCheckBacking, PuniPrincipleId>, string>> = {
