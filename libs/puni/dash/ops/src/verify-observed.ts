@@ -8,25 +8,25 @@ import type { PuniAllowedListener } from './verify-cases';
  * read. A test keeps the play's names equal to these.
  */
 export const verifyTasks = {
-  resolveCases: 'verify: resolve the cases',
-  resolveInventory: 'verify: resolve the inventory',
-  statFiles: 'verify: stat files',
-  readFiles: 'verify: read files',
-  showServices: 'verify: show services',
-  readSshd: 'verify: read sshd',
-  listNft: 'verify: list nft tables',
-  tryPorts: 'verify: try ports',
-  runCommands: 'verify: run commands',
-  listAccounts: 'verify: list accounts',
-  listPackages: 'verify: list packages',
-  listManualPackages: 'verify: list hand-installed packages',
-  listSockets: 'verify: list listening sockets',
-  listEnabledUnits: 'verify: list enabled units',
-  listRunningServices: 'verify: list running services',
-  listNftTables: 'verify: list loaded nft tables',
-  readShells: 'verify: read login shells',
-  statAuthorizedKeys: 'verify: stat authorized keys',
-  readAuthorizedKeys: 'verify: read authorized keys',
+  resolveCases: 'Verify: resolve the cases',
+  resolveInventory: 'Verify: resolve the inventory',
+  statFiles: 'Verify: stat files',
+  readFiles: 'Verify: read files',
+  showServices: 'Verify: show services',
+  readSshd: 'Verify: read sshd',
+  listNft: 'Verify: list nft tables',
+  tryPorts: 'Verify: try ports',
+  runCommands: 'Verify: run commands',
+  listAccounts: 'Verify: list accounts',
+  listPackages: 'Verify: list packages',
+  listManualPackages: 'Verify: list hand-installed packages',
+  listSockets: 'Verify: list listening sockets',
+  listEnabledUnits: 'Verify: list enabled units',
+  listRunningServices: 'Verify: list running services',
+  listNftTables: 'Verify: list loaded nft tables',
+  readShells: 'Verify: read login shells',
+  statAuthorizedKeys: 'Verify: stat authorized keys',
+  readAuthorizedKeys: 'Verify: read authorized keys',
 } as const;
 
 /**
@@ -170,7 +170,7 @@ export function contentFails(
 }
 
 /** What a sandboxed probe prints first, once its sandbox started it: see tests/verify.yml. */
-const startedLine = 'verify: started';
+const startedLine = 'Verify: started';
 
 /** What a sandboxed probe printed after it started, or undefined when its sandbox never started it. */
 export function startedOutput(ran: PuniJson): string | undefined {

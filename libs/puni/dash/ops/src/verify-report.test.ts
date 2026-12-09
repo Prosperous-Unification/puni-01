@@ -19,7 +19,7 @@ const fingerprint = `SHA256:${createHash('sha256').update(Buffer.from(blob, 'bas
 const otherBlob = keyBlob('another-test-key');
 
 /** What a sandboxed probe prints first, once its sandbox started it. */
-const started = 'verify: started';
+const started = 'Verify: started';
 
 const baseline: PuniVerifyBaseline = {
   image: 'ubuntu-26.04 release-20261129',

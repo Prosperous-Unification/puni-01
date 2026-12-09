@@ -3,7 +3,7 @@
 # inventory's allow-lists judge, in normal mode, and changes nothing. Every task reads; a command
 # says changed_when: false and is a reading one, and a case's own command or port probe runs in
 # verify_sandbox, the transient unit puni gives (verifySandbox in verify-inputs.ts). A sandboxed
-# probe first prints `verify: started`, so one whose sandbox never started reads as that. puni
+# probe first prints `Verify: started`, so one whose sandbox never started reads as that. puni
 # reads the JSON report and gives the verdict; this play judges nothing.
 #
 # Its inputs, as extra vars: verify_cases and verify_inventory (the type's case file, its values
@@ -21,46 +21,46 @@
     # The versions infra/ansible locks, for cases that name one.
     verify_versions: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../versions.json') | from_json }}"
   tasks:
-    - name: 'verify: load the roles defaults'
+    - name: 'Verify: load the roles defaults'
       ansible.builtin.include_vars:
         file: '{{ item }}'
       loop: '{{ verify_role_files.defaults }}'
 
-    - name: 'verify: load the playbook vars'
+    - name: 'Verify: load the playbook vars'
       ansible.builtin.include_vars:
         file: '{{ verify_play_vars_file }}'
 
-    - name: 'verify: load the roles constants'
+    - name: 'Verify: load the roles constants'
       ansible.builtin.include_vars:
         file: '{{ item }}'
       loop: '{{ verify_role_files.vars }}'
 
     # Without become, so the facts are the login's own: sudo drops SSH_CONNECTION.
-    - name: 'verify: read the session'
+    - name: 'Verify: read the session'
       ansible.builtin.setup:
         gather_subset: ['!all', '!min', env]
       become: false
 
     # Each case alone, so a value that does not fill fails that case, not the others.
-    - name: 'verify: resolve the cases'
+    - name: 'Verify: resolve the cases'
       ansible.builtin.debug:
         msg: '{{ verify_cases[item] }}'
       loop: '{{ range(verify_cases | length) | list }}'
       register: __verify_resolved
       ignore_errors: true
 
-    - name: 'verify: resolve the inventory'
+    - name: 'Verify: resolve the inventory'
       ansible.builtin.debug:
         msg: '{{ verify_inventory[item] }}'
       loop: '{{ verify_inventory.keys() | list }}'
       register: __verify_lists
       ignore_errors: true
 
-    - name: 'verify: keep the resolved cases'
+    - name: 'Verify: keep the resolved cases'
       ansible.builtin.set_fact:
         __verify_cases: "{{ __verify_resolved.results | map(attribute='msg') | select('mapping') | list }}"
 
-    - name: 'verify: stat files'
+    - name: 'Verify: stat files'
       ansible.builtin.stat:
         path: '{{ item.probe.path }}'
         follow: false
@@ -72,7 +72,7 @@
         label: '{{ item.id }}'
       register: __verify_stats
 
-    - name: 'verify: read files'
+    - name: 'Verify: read files'
       ansible.builtin.slurp:
         src: '{{ item.item.probe.path }}'
       loop: "{{ __verify_stats.results | selectattr('stat.exists') | selectattr('stat.isreg') | list }}"
@@ -80,7 +80,7 @@
         label: '{{ item.item.id }}'
       when: item.item.expect.matches is defined or item.item.expect.excludes is defined
 
-    - name: 'verify: show services'
+    - name: 'Verify: show services'
       ansible.builtin.command:
         argv:
           [
@@ -97,7 +97,7 @@
       changed_when: false
 
     # As base reads it: for the connection this run arrived on, as the case's user.
-    - name: 'verify: read sshd'
+    - name: 'Verify: read sshd'
       ansible.builtin.command:
         argv:
           - /usr/sbin/sshd
@@ -112,7 +112,7 @@
         label: '{{ item.id }}'
       changed_when: false
 
-    - name: 'verify: list nft tables'
+    - name: 'Verify: list nft tables'
       ansible.builtin.command:
         argv: [nft, list, table, '{{ item.probe.family }}', '{{ item.probe.table }}']
       loop: "{{ __verify_cases | selectattr('probe.kind', 'equalto', 'nft') | list }}"
@@ -121,7 +121,7 @@
       changed_when: false
       failed_when: false
 
-    - name: 'verify: try ports'
+    - name: 'Verify: try ports'
       ansible.builtin.command:
         argv: >-
           {{ verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
@@ -132,7 +132,7 @@
         # exit, such as no timeout program, is a probe that did not run, and so is an endpoint
         # that is no address literal and port, which bash would also fail with 1.
         __verify_try: >-
-          echo 'verify: started';
+          echo 'Verify: started';
           [[ $1 =~ ^[0-9]{1,5}$ ]] && (( $1 >= 1 && $1 <= 65535 )) || exit 3;
           [[ $0 =~ ^[0-9.]+$ || $0 =~ ^[0-9A-Fa-f:]+$ ]] || exit 3;
           timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$0" "$1" 2>/dev/null;
@@ -143,11 +143,11 @@
       changed_when: false
       failed_when: false
 
-    - name: 'verify: run commands'
+    - name: 'Verify: run commands'
       ansible.builtin.command:
         argv: >-
           {{ verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
-             + ['--', 'sh', '-c', 'echo "verify: started"; exec "$@"', 'sh']
+             + ['--', 'sh', '-c', 'echo "Verify: started"; exec "$@"', 'sh']
              + (item.probe.argv | map('string') | list) }}
         expand_argument_vars: false
       loop: "{{ __verify_cases | selectattr('probe.kind', 'equalto', 'command') | list }}"
@@ -156,45 +156,45 @@
       changed_when: false
       failed_when: false
 
-    - name: 'verify: list accounts'
+    - name: 'Verify: list accounts'
       ansible.builtin.getent:
         database: passwd
 
-    - name: 'verify: list packages'
+    - name: 'Verify: list packages'
       ansible.builtin.command:
         argv: [dpkg-query, --show, '--showformat=${Package}\t${db:Status-Abbrev}\n']
       changed_when: false
 
-    - name: 'verify: list hand-installed packages'
+    - name: 'Verify: list hand-installed packages'
       ansible.builtin.command:
         argv: [apt-mark, showmanual]
       changed_when: false
 
-    - name: 'verify: list listening sockets'
+    - name: 'Verify: list listening sockets'
       ansible.builtin.command:
         argv: [ss, --no-header, --tcp, --udp, --listening, --numeric, --processes]
       changed_when: false
 
-    - name: 'verify: list enabled units'
+    - name: 'Verify: list enabled units'
       ansible.builtin.command:
         argv: [systemctl, list-unit-files, --state=enabled, --no-legend, --plain]
       changed_when: false
 
-    - name: 'verify: list running services'
+    - name: 'Verify: list running services'
       ansible.builtin.command:
         argv: [systemctl, list-units, --type=service, --state=running, --no-legend, --plain]
       changed_when: false
 
-    - name: 'verify: list loaded nft tables'
+    - name: 'Verify: list loaded nft tables'
       ansible.builtin.command:
         argv: [nft, list, tables]
       changed_when: false
 
-    - name: 'verify: read login shells'
+    - name: 'Verify: read login shells'
       ansible.builtin.slurp:
         src: /etc/shells
 
-    - name: 'verify: stat authorized keys'
+    - name: 'Verify: stat authorized keys'
       ansible.builtin.stat:
         path: '{{ item }}'
         follow: false
@@ -206,7 +206,7 @@
            | product(['/.ssh/authorized_keys', '/.ssh/authorized_keys2']) | map('join') | list }}
       register: __verify_key_files
 
-    - name: 'verify: read authorized keys'
+    - name: 'Verify: read authorized keys'
       ansible.builtin.slurp:
         src: '{{ item.stat.path }}'
       # A path that is not a regular file is not read: a FIFO would hang the read. The list

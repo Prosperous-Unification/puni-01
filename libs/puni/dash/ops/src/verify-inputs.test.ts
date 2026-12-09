@@ -165,15 +165,15 @@ const readingPlay = `---
   vars:
     sandbox: [systemd-run]
   tasks:
-    - name: 'verify: stat files'
+    - name: 'Verify: stat files'
       ansible.builtin.stat:
         path: /etc/hostname
       register: stats
-    - name: 'verify: run commands'
+    - name: 'Verify: run commands'
       ansible.builtin.command:
         argv: '{{ verify_sandbox + ["--", "id"] }}'
       changed_when: false
-    - name: 'verify: show services'
+    - name: 'Verify: show services'
       ansible.builtin.command:
         argv: [systemctl, show, '{{ unit }}']
       changed_when: false
@@ -192,20 +192,20 @@ describe('[p10] the verify play a commit holds', () => {
         'ansible.builtin.stat:\n        path: /etc/hostname',
         'ansible.builtin.copy:\n        dest: /etc/hostname\n        content: x',
       ),
-      'the task "verify: stat files" runs ansible.builtin.copy, which may change the node',
+      'the task "Verify: stat files" runs ansible.builtin.copy, which may change the node',
     ],
     [
       'a command that may report a change',
       readingPlay.replace('      changed_when: false\n', ''),
-      'the task "verify: run commands" runs a command without changed_when: false',
+      'the task "Verify: run commands" runs a command without changed_when: false',
     ],
     [
       'a block of tasks',
       readingPlay.replace(
-        "    - name: 'verify: stat files'",
-        "    - name: 'verify: grouped'\n      block: []\n    - name: 'verify: stat files'",
+        "    - name: 'Verify: stat files'",
+        "    - name: 'Verify: grouped'\n      block: []\n    - name: 'Verify: stat files'",
       ),
-      'the task "verify: grouped" runs block, which may change the node',
+      'the task "Verify: grouped" runs block, which may change the node',
     ],
     [
       'handlers',
@@ -216,22 +216,22 @@ describe('[p10] the verify play a commit holds', () => {
     [
       'a command outside the sandbox that is not a reading one',
       readingPlay.replace('[systemctl, show,', '[systemctl, restart,'),
-      'the task "verify: show services" runs systemctl restart, which is not a reading command',
+      'the task "Verify: show services" runs systemctl restart, which is not a reading command',
     ],
     [
       'a command given as one line',
       readingPlay.replace("argv: [systemctl, show, '{{ unit }}']", 'cmd: systemctl show ssh'),
-      'the task "verify: show services" runs no argv list of a reading command and no sandboxed one',
+      'the task "Verify: show services" runs no argv list of a reading command and no sandboxed one',
     ],
     [
       'a sandbox it widens',
       readingPlay.replace('["--", "id"]', '["--property=PrivatePIDs=no", "--", "id"]'),
-      'the task "verify: run commands" sets a property of the sandbox',
+      'the task "Verify: run commands" sets a property of the sandbox',
     ],
     [
       'a template that is not the sandbox',
       readingPlay.replace('verify_sandbox + ', 'other + '),
-      'the task "verify: run commands" runs no argv list of a reading command and no sandboxed one',
+      'the task "Verify: run commands" runs no argv list of a reading command and no sandboxed one',
     ],
   ])('refuses %s, naming it', (_, text, problem) => {
     expect(verifyPlayProblem(text)).toBe(problem);
