@@ -144,7 +144,7 @@ describe('[p20] the node inventory', () => {
     ['{"nodes": ["alpha"]}', 'nodes[0] is "alpha"; expected an object'],
     [
       node({ address: 'x' }),
-      'nodes[0] has unknown keys address; it holds only name, ssh, roles, type, test',
+      'nodes[0] has unknown keys address; it holds only name, ssh, roles, type, test, released, proxyRootReleased',
     ],
     [
       node({ name: 'm1plat1', type: 'apps' }),
@@ -159,6 +159,16 @@ describe('[p20] the node inventory', () => {
       'nodes[0].type is plat, but the name alpha says no type; a name repeats its type, as m1plat1 does',
     ],
     [node({ test: false }), 'nodes[0].test is false; expected true, or no test key'],
+    [node({ released: false }), 'nodes[0].released is false; expected true, or no released key'],
+    [node({ released: 'yes' }), 'nodes[0].released is "yes"; expected true, or no released key'],
+    [
+      node({ proxyRootReleased: false }),
+      'nodes[0].proxyRootReleased is false; expected true, or no proxyRootReleased key',
+    ],
+    [
+      node({ proxyRootReleased: 1 }),
+      'nodes[0].proxyRootReleased is 1; expected true, or no proxyRootReleased key',
+    ],
     [
       node({ name: undefined }),
       'nodes[0].name is missing; expected lower-case letters, digits and hyphens, starting with a letter or digit',

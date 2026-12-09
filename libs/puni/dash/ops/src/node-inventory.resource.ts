@@ -28,7 +28,7 @@ import {
 
 type Refuse = (problem: string, cause?: unknown) => never;
 
-const nodeKeys = ['name', 'ssh', 'roles', 'type', 'test'];
+const nodeKeys = ['name', 'ssh', 'roles', 'type', 'test', 'released', 'proxyRootReleased'];
 
 function readString(
   value: unknown,
@@ -83,10 +83,19 @@ function readType(
   return type;
 }
 
-function readTest(value: unknown, where: string, refuse: Refuse): Pick<PuniOpsNode, 'test'> {
-  if (value === undefined) return {};
-  if (value !== true) refuse(`${where} is ${describeValue(value)}; expected true, or no test key`);
-  return { test: true };
+// A fact is true or absent: absent is the safe reading, so false is never written.
+function readFlag(
+  record: Readonly<Record<string, unknown>>,
+  key: 'test' | 'released' | 'proxyRootReleased',
+  where: string,
+  refuse: Refuse,
+): boolean {
+  const value = record[key];
+  if (value === undefined) return false;
+  if (value !== true) {
+    refuse(`${where}.${key} is ${describeValue(value)}; expected true, or no ${key} key`);
+  }
+  return true;
 }
 
 function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
@@ -102,7 +111,9 @@ function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
   const type = readType(value['type'], name, `${where}.type`, refuse);
   return {
     ...(type === undefined ? {} : { type }),
-    ...readTest(value['test'], `${where}.test`, refuse),
+    ...(readFlag(value, 'test', where, refuse) ? { test: true } : {}),
+    ...(readFlag(value, 'released', where, refuse) ? { released: true } : {}),
+    ...(readFlag(value, 'proxyRootReleased', where, refuse) ? { proxyRootReleased: true } : {}),
     name,
     ssh: readString(
       value['ssh'],

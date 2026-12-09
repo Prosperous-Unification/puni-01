@@ -26,6 +26,7 @@
   # Clawpatrol's user is made before any firewall rule that names it is written: nft refuses a
   # rule naming a user that does not exist, so a reload in between would fail.
   roles:
+    - guard
     - base
     - otel_collector
     - clawpatrol
@@ -38,3 +39,8 @@
       ansible.builtin.include_role:
         name: caddy
         tasks_from: listening
+    # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
+    - name: Change SSH and the firewall under a revert
+      ansible.builtin.import_role:
+        name: guard
+        tasks_from: change

@@ -3,3 +3,5 @@
 bastion_jump_keys: []
 # The servers' SSH addresses the jump user may forward to, as host:port. Nothing else is reachable.
 bastion_forward_to: []
+# A change to SSH or the firewall stays only once each forward works again from outside.
+bastion_guard_paths: "{{ bastion_forward_to | map('regex_replace', '^', 'jump ') | list }}"

@@ -2,7 +2,10 @@ import type { PuniConvergePlayReport } from '@puni-monorepo/shared-converge';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 
 /** A reason never holds what a module printed, which can hold secrets. */
-export type PuniPlayReport = Omit<PuniConvergePlayReport, 'log' | 'applied'>;
+export type PuniPlayReport = Pick<
+  PuniConvergePlayReport,
+  'changed' | 'recapChanged' | 'digest' | 'failed'
+>;
 
 export interface PuniDigestInputs {
   readonly commit: string;
@@ -41,7 +44,11 @@ function changeOf(outcome: Json): unknown {
     return { censored: sha256(JSON.stringify(outcome)) };
   }
   const invocation = isJson(outcome['invocation']) ? outcome['invocation'] : {};
-  return { args: invocation['module_args'] ?? null, diff: outcome['diff'] ?? null };
+  return {
+    args: invocation['module_args'] ?? null,
+    diff: outcome['diff'] ?? null,
+    looped: outcome['item'] ?? null,
+  };
 }
 
 function changesOf(outcome: Json): readonly unknown[] {

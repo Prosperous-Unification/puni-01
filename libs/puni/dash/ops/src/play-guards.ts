@@ -1,9 +1,7 @@
+import { isAlias, isNode, isScalar, LineCounter, parseAllDocuments, visit } from 'yaml';
+
 /** Each runs something even in a preview, or off the node's checked SSH connection. */
 const forbidden: readonly (readonly [RegExp, string])[] = [
-  [
-    /^\s*(?:-\s+)?check_mode:\s*(?:false|no)\b/iu,
-    'check_mode: false runs a task even in a preview',
-  ],
   [
     /^\s*(?:-\s+)?(?:ansible\.(?:builtin|legacy)\.)?(?:raw|script):/u,
     'raw and script run commands Ansible cannot preview',
@@ -17,6 +15,47 @@ const forbidden: readonly (readonly [RegExp, string])[] = [
   ],
 ];
 
+// Keys whose value Ansible reads as how to reach the node, which only puni sets.
+const connectionKey = /^ansible_(?:connection|host|port|user|ssh_[a-z_]+)$/u;
+
+/** As YAML 1.1, which Ansible reads: check_mode must be the boolean true, never a template. */
+function scanYaml(path: string, text: string): string | undefined {
+  const lines = new LineCounter();
+  const documents = parseAllDocuments(text, { version: '1.1', lineCounter: lines });
+  let found: string | undefined;
+  for (const document of Array.isArray(documents) ? documents : [documents]) {
+    const [error] = document.errors;
+    if (error !== undefined)
+      return `${path}: is not valid YAML: ${error.message.split('\n')[0] ?? ''}`;
+    visit(document, {
+      Alias(_, alias) {
+        const at = `${path}:${String(lines.linePos(alias.range?.[0] ?? 0).line)}`;
+        found = `${at}: a YAML alias may hide a key or value the scan cannot see; write it out`;
+        return visit.BREAK;
+      },
+      Pair(_, pair) {
+        if (isAlias(pair.key)) return undefined;
+        if (!isScalar(pair.key)) {
+          const at = `${path}:${String(lines.linePos(isNode(pair.key) ? (pair.key.range?.[0] ?? 0) : 0).line)}`;
+          found = `${at}: a key that is not plain text cannot be scanned`;
+          return visit.BREAK;
+        }
+        if (typeof pair.key.value !== 'string') return undefined;
+        const key = pair.key.value;
+        const at = `${path}:${String(lines.linePos(pair.key.range?.[0] ?? 0).line)}`;
+        if (key === 'check_mode' && !(isScalar(pair.value) && pair.value.value === true)) {
+          found = `${at}: check_mode set to anything but true may run a task even in a preview`;
+        } else if (connectionKey.test(key)) {
+          found = `${at}: ${key} changes how the node is reached, which puni sets itself`;
+        }
+        return found === undefined ? undefined : visit.BREAK;
+      },
+    });
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 export function scanPlaybooks(
   files: readonly { readonly path: string; readonly text: string }[],
 ): string | undefined {
@@ -26,6 +65,10 @@ export function scanPlaybooks(
       const broken = forbidden.find(([pattern]) => pattern.test(line));
       if (broken !== undefined) return `${path}:${String(index + 1)}: ${broken[1]}`;
     }
+    if (/\.ya?ml$/u.test(path)) {
+      const broken = scanYaml(path, text);
+      if (broken !== undefined) return broken;
+    }
   }
   return undefined;
 }
@@ -33,7 +76,11 @@ export function scanPlaybooks(
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** No `ansible_` key at any depth, and no `{{` or `{%`: a template runs even in a preview. */
+/**
+ * No `ansible_` key at any depth, and no `{{` or `{%`: a template runs even in a preview. No
+ * top-level key that outranks what puni or a play sets itself: `puni_*`, `guard_*` but
+ * `guard_timeout`, a role's `*_guard_paths|units|held` and its own `_*` names.
+ */
 export function readVars(
   file: string,
   text: string,
@@ -68,6 +115,18 @@ export function readVars(
     }
     return undefined;
   };
+  const own = Object.keys(parsed).find(
+    (key) =>
+      key.startsWith('_') ||
+      key.startsWith('puni_') ||
+      (key.startsWith('guard_') && key !== 'guard_timeout') ||
+      /_guard_(?:paths|units|held)$/u.test(key),
+  );
+  if (own !== undefined) {
+    return {
+      refused: `the vars file ${file} may not be used: ${own} is set by puni or by the play itself`,
+    };
+  }
   const found = problem(parsed, '');
   if (found !== undefined) {
     return { refused: `the vars file ${file} may not be used: ${found}` };
