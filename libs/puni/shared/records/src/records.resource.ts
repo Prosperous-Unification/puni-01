@@ -36,6 +36,7 @@ import {
   listSuperseded,
   type PuniRecordStatusFields,
   statusFieldOrder,
+  statusIn,
   readRecordFields,
   type PuniRecordFields,
   slugifyTitle,
@@ -51,7 +52,7 @@ import {
   requireKindAt,
 } from './records-schema';
 import { formatInstant, isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
-import { judgeRecordBody } from './record-body';
+import { isStructuredPlanDraft, judgeRecordBody } from './record-body';
 
 function readBody(
   draft: PuniRecordDraft,
@@ -99,12 +100,6 @@ function locateAll(files: PuniCheckoutFiles, path: string): readonly PuniRecordF
       kind: recordPlaceOf(candidate)?.kind ?? 'plan',
       name,
     }));
-}
-
-function statusIn(text: string, key: 'status' | 'prev-status' = 'status'): string {
-  const frontMatter = parseFrontMatter(text);
-  const fields = 'fields' in frontMatter ? frontMatter.fields : [];
-  return fields.find((field) => field.key === key)?.value ?? '';
 }
 
 interface Superseding {
@@ -358,6 +353,12 @@ export function createRecordsCatalog({
       const record = copies.length === 2 ? copies.find((copy) => copy.path !== path) : first;
       const text = record === undefined ? '' : files.readText(record.path);
       const previous = statusIn(text);
+      if (
+        kind === 'plan' &&
+        (status === '020-confirmed' || status === '030-in-progress') &&
+        isStructuredPlanDraft(text)
+      )
+        return refuse('needs an accepted plan before moving to ' + status);
       const remove = (gone: string) => {
         fileSystem.remove(join(files.root, gone));
       };

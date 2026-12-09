@@ -166,10 +166,22 @@ const commonOf = (scale: PuniPointScale) =>
     },
   }) as const;
 
+const form2DraftRecord = type(commonOf(percentages))
+  .omit('run')
+  .merge({
+    '+': 'reject',
+    schema: "'puni.plan/7'",
+    outcome: "'draft'",
+    reshaped: 'false',
+    rounds: type([]),
+    reviews: type([]),
+    plan: filedDraft,
+  });
+
 /**
  * The data of a `plan` record: points, design and tasks in one, every score a percentage. It checks
- * shape alone; `judgeForm2` of `@puni-monorepo/shared-plan` judges the rest, and the records rule
- * `records.plan` runs it on every filed one that holds a plan, whatever its outcome.
+ * shape. A draft has work and scored points without an ended run. The records rule `records.plan`
+ * uses `judgeForm2` of `@puni-monorepo/shared-plan` to judge the contents.
  */
 export const planForm2DataSchema = type({
   ...commonOf(percentages),
@@ -190,7 +202,8 @@ export const planForm2DataSchema = type({
     outcome: "'abandoned' | 'conflict'",
     reason: textSchemaText,
     'plan?': filedDraft,
-  });
+  })
+  .or(form2DraftRecord);
 
 const filedDraftV6 = filedDraftOf(tenthsAndShares);
 
@@ -219,7 +232,7 @@ export const planForm2V6DataSchema = type({
 export const isPlanForm2Schema = (schema: unknown): schema is 'puni.plan/6' | 'puni.plan/7' =>
   schema === 'puni.plan/6' || schema === 'puni.plan/7';
 
-/** A plan of form 2 as filed, of either version; {@link inPercent} gives its scores as percentages. */
+/** A filed form-2 draft or outcome. {@link inPercent} gives the scores as percentages across versions. */
 export type PuniPlanForm2 = PuniDeepReadonly<
   typeof planForm2DataSchema.infer | typeof planForm2V6DataSchema.infer
 >;

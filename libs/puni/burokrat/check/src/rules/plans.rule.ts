@@ -44,6 +44,22 @@ function planBreaches(
   }
   if (held.kind !== 'document' || !isForm2(held.document)) return [];
   const document = held.document;
+  const status = recordPlaceOf(path)?.status;
+  if (document.outcome === 'draft' && status !== '010-draft') {
+    const frontMatter = reading.records.readFrontMatter(reading.files, path);
+    const dropped =
+      status === '040-completed' &&
+      'fields' in frontMatter &&
+      frontMatter.fields.some(({ key, value }) => key === 'prev-status' && value === '010-draft');
+    if (!dropped)
+      return [
+        {
+          path,
+          message:
+            'holds a draft plan, which must stay in 010-draft until accepted or be dropped to 040-completed',
+        },
+      ];
+  }
   const work =
     document.plan === undefined
       ? []

@@ -21,8 +21,10 @@ record and commits nothing, and refuses any other move; the records check names 
 A current research draft carries one `json puni-points` block. Use an empty
 `points` list only when the draft has no question or decision for the owner.
 The block can also accompany any other record kind. A plan of form 2 already
-carries its points inside the plan data. A completed plan filed before form 2
-can still be read without that data.
+carries its points inside the plan data. A form-2 plan can hold scored,
+unresolved decisions with a `draft` outcome, without claiming an ended run
+or acceptance. A completed plan filed before form 2 can still be read
+without that data.
 
 To take questions from a research record through the owner queue, run the
 `review` workflow with `template=stress`, `resolve=owner`, and a subject

@@ -16,7 +16,9 @@ import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 type Accepted = Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 type Item = Accepted['plan']['workItems'][number];
 type Judged = Pick<PuniPlanForm2, 'reshaped'> &
-  Partial<Pick<PuniPlanForm2, 'schema' | 'confidence' | 'calibration' | 'replaces' | 'rounds'>> & {
+  Partial<
+    Pick<PuniPlanForm2, 'schema' | 'confidence' | 'calibration' | 'replaces' | 'rounds' | 'outcome'>
+  > & {
     readonly plan: Accepted['plan'];
     readonly points: readonly PuniWorkflowPoint[];
   };
@@ -115,7 +117,7 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem
 /**
  * A draft in a run is judged before the run restamps its points, so it is given no `rounds`. A
  * `puni.plan/6` document is judged with its scores as percentages. Rules pins before scored record points check the
- * option count and derive the other weight from the forecast.
+ * option count and derive the other weight from the forecast. A filed draft may keep points open.
  */
 export function judgeForm2(
   document: Judged,
@@ -252,7 +254,7 @@ export function judgeForm2(
     ),
     ...problemsOf(
       'point-without-resolution',
-      points.filter(needsOwner),
+      document.outcome === 'draft' ? [] : points.filter(needsOwner),
       ({ id }) => `the point ${id} has no resolution`,
     ),
     ...problemsOf(

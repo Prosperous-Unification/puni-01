@@ -226,7 +226,7 @@ function pointsBody(points: readonly object[]): string {
 
 const question = {
   id: 'f-1',
-  kind: 'question',
+  kind: 'question' as const,
   title: 'What should this do?',
   criteria: [],
   evidence: [],
@@ -323,6 +323,63 @@ describe('[p20] scored points in records', () => {
     expect(judge()).toEqual([
       { rule: 'records.plan', path: plainPlan, message: 'the rationale of f-1 is missing' },
     ]);
+  });
+
+  test('a filed draft retains both open and resolved points without an ended run', () => {
+    writeRulesVersionFiles(state, scoredRecordPointsRulesVersion);
+    const work = without(without(acceptedPlan, 'run'), 'acceptance');
+    const closed = {
+      ...question,
+      id: 'f-2',
+      status: 'decided',
+      resolution: {
+        outcome: 'other',
+        text: 'An answer.',
+        effect: 'none',
+        reason: 'Recorded in the draft.',
+        by: 'owner',
+      },
+    } as const;
+    const openQuestion = { ...question, status: 'open' } as const;
+    const kept = [openQuestion, closed];
+    const held = {
+      ...work,
+      outcome: 'draft',
+      points: kept,
+      confidence: planConfidence(kept),
+      calibration: calibratePoints(kept),
+    };
+    write(plainPlan, held);
+    expect(judge()).toEqual([]);
+    const promoted = confirmed + '/2031-04-07-plain.md';
+    move(plainPlan, promoted, held);
+    expect(judge()).toEqual([
+      {
+        rule: 'records.plan',
+        path: promoted,
+        message:
+          'holds a draft plan, which must stay in 010-draft until accepted or be dropped to 040-completed',
+      },
+    ]);
+    rmSync(join(records, promoted));
+    written = written.filter((path) => path !== promoted);
+    const dropped = statusDirectory('plan', '040-completed') + '/2031-04-07-plain.md';
+    write(dropped, held, { 'prev-status': '010-draft' });
+    expect(judge()).toEqual([]);
+  });
+
+  test('a filed draft still needs valid work and may not claim an ended run', () => {
+    writeRulesVersionFiles(state, scoredRecordPointsRulesVersion);
+    const work = without(without(withLeaf({ estimates: [] }), 'run'), 'acceptance');
+    const held = { ...work, outcome: 'draft' };
+    write(plainPlan, held);
+    expect(judge()).toEqual([
+      { rule: 'records.plan', path: plainPlan, message: '010 has no estimate of build' },
+    ]);
+    write(plainPlan, { ...held, run: acceptedPlan.run });
+    const [finding] = judge();
+    expect(finding).toMatchObject({ rule: 'records.data', path: plainPlan });
+    expect(finding?.message).toContain('run');
   });
 
   test('a malformed form-2 block is diagnosed by records.data', () => {
