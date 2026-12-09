@@ -1,0 +1,12 @@
+---
+# Run before a play starts the services its change holds. A change that its timer reverted, as when
+# a slow download outlasted guard_timeout, is not waiting any more: the play stops here instead of
+# starting a service behind a firewall that is gone. A revert also holds off each held service that
+# was not running, so a start in the moment after this check does not run it either.
+- name: Refuse to go on once guard's change is no longer waiting
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/puni-guard, status]
+  register: guard_status
+  changed_when: false
+  failed_when: guard_status.rc != 0 or guard_status.stdout != 'waiting ' ~ guard_change_id ~ ' (applied)'
+  when: not ansible_check_mode and guard_change.stdout | default('') is match('changed ')

@@ -1,6 +1,6 @@
 # @NAME@ is read-only (proxy plan decision 11): only the listed reading commands pass.
 endpoint "ssh" "@NAME@" {
-  hosts = ["@HOST@"]
+  hosts = [@HOSTS@]
   @TUNNEL@
 }
 

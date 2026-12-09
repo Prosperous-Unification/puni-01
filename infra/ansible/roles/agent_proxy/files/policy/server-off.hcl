@@ -1,7 +1,7 @@
 # @NAME@ is off (proxy plan decision 11): nothing passes. Its key is in no profile, so nothing
 # logs in to it, and its endpoint still ends in an explicit refusal.
 endpoint "ssh" "@NAME@" {
-  hosts = ["@HOST@"]
+  hosts = [@HOSTS@]
   @TUNNEL@
 }
 

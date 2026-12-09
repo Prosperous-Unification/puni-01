@@ -265,7 +265,12 @@ export function createConvergeController({
         const read = node(target);
         fileSystem.write(
           join(directory, 'puni', 'inventory.yml'),
-          inventoryText({ name: read.name, type: read.type, host: read.ssh }),
+          inventoryText({
+            name: read.name,
+            type: read.type,
+            host: read.ssh,
+            test: read.isTestMachine,
+          }),
         );
         const image = ensureImage(
           { processRunner, fileSystem },
