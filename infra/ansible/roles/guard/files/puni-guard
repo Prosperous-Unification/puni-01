@@ -8,10 +8,11 @@
 # files plays staged before, and declares the services that go with them; `change` installs it all
 # in one bounded operation, holding the lock throughout:
 #
-#   lock, save what it may change (each path, each loaded table of puni's firewall, the firewall's
-#   and each declared service's state, SSH's listeners and how SSH is started), arm a revert timer
-#   and enable a revert unit that runs at boot, write the marker, install the files, load the
-#   firewall, apply SSH's settings when they changed, set the services, and unlock.
+#   lock, save what it may change (each path, each loaded table the firewall files own, the
+#   firewall's and each declared service's state, SSH's listeners and how SSH is started), arm a
+#   revert timer and enable a revert unit that runs at boot, write the marker, install the files,
+#   apply SSH's settings when they changed or SSH has not loaded its files, then load the firewall,
+#   set the services, and unlock.
 #
 # Each step of a change is a phase on disk: applying while it is made, applied once all of it
 # was, reverting once its revert began. `confirm` keeps only an applied change; one left applying
@@ -39,6 +40,11 @@
 #   puni-guard confirm ID
 #   puni-guard revert ID|--boot
 #   puni-guard status
+#   puni-guard sshd-settings ID CONNECTION
+#     what `sshd -T -C CONNECTION` says SSH would run with once the files staged under ID are in
+#   puni-guard ssh-loaded
+#     whether SSH last read its settings files after they last changed: "loaded", or exit 1 saying
+#     why not
 set -euo pipefail
 umask 022
 
@@ -186,32 +192,71 @@ apply_ssh() {
   ssh_up "$mode"
 }
 
-# ---- the firewall ----------------------------------------------------------------------------
-
-# The loaded tables of puni's, as "family name" lines; fails when nft cannot list them.
-puni_tables() {
-  local tables
-  tables=$(bounded nft list tables) || return 1
-  awk '$1 == "table" && $3 ~ /^puni/ { print $2, $3 }' <<<"$tables"
+# SSH reads its settings when it starts or reloads, not at each login, so a settings file written
+# without a reload (by another hand, or by a play whose reload never ran) is on disk but not live,
+# and `sshd -T` reads the disk. SSH says it listens each time it has read them; its settings are
+# live when it last said so after the last change to any of their files or their directory (a
+# removed drop-in changes the directory). One that does not run reads them when it starts.
+# Prints why they are not live, and fails, otherwise.
+ssh_settings_live() {
+  unit_active ssh.service || return 0
+  local loaded changed
+  loaded=$(bounded journalctl -q -u ssh.service -o short-unix --no-pager -n 1 --grep '^Server listening on ' | awk 'NR == 1 { print $1 }') || {
+    echo "the journal cannot say when SSH last read its settings"
+    return 1
+  }
+  if [ -z "$loaded" ]; then
+    echo "the journal does not say when SSH last read its settings"
+    return 1
+  fi
+  changed=$(stat -L -c %.9Z /etc/ssh/sshd_config /etc/ssh/sshd_config.d /etc/ssh/sshd_config.d/* 2>/dev/null | sort -n | tail -n 1)
+  awk -v loaded="$loaded" -v changed="$changed" 'BEGIN { exit !(loaded > changed) }' && return 0
+  echo "SSH's settings files changed after SSH last read them"
+  return 1
 }
 
-# Saves each loaded table of puni's, without its counters, as DIR/FAMILY NAME; fails when a
+# ---- the firewall ----------------------------------------------------------------------------
+
+# The loaded tables the firewall files own, as "family name" lines; fails when nft cannot list
+# them. With `puni`, puni's own tables; with `owned`, also inet filter: the table Ubuntu's own
+# /etc/nftables.conf loads, which hand setups before puni's used and the bastion's file deletes as
+# its own tables replace it. A change saves the owned tables and a revert loads them all back, so
+# a revert brings back a hand firewall the change removed.
+tables_of() {
+  local which=$1 tables
+  tables=$(bounded nft list tables) || return 1
+  awk -v owned="$([ "$which" = owned ] && echo 1)" '
+    $1 == "table" && ($3 ~ /^puni/ || (owned && $2 == "inet" && $3 == "filter")) { print $2, $3 }' <<<"$tables"
+}
+
+# A set's elements are what the traffic put in it (a meter's sources, with their expiry), not what
+# a file says: a table is saved without them and without the count nft notes beside the set's
+# size, as without its counters, so a revert's check that
+# the saved tables are loaded does not fail on a source that came or expired meanwhile.
+without_elements() {
+  awk '/^[[:space:]]*elements = \{/ { skip = 1 } skip { if (/\}/) skip = 0; next }
+    { sub(/[[:space:]]*# count [0-9]+$/, ""); print }'
+}
+
+# Saves each owned table, without its counters and elements, as DIR/FAMILY NAME; fails when a
 # listing or a dump does.
 save_firewall() {
   local dir=$1 tables family name
   mkdir -p "$dir" || return 1
-  tables=$(puni_tables) || return 1
+  tables=$(tables_of owned) || return 1
   while read -r family name; do
     [ -n "$name" ] || continue
-    bounded nft -s list table "$family" "$name" >"$dir/$family $name" || return 1
+    bounded nft -s list table "$family" "$name" | without_elements >"$dir/$family $name"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || return 1
   done <<<"$tables"
 }
 
-# Replaces every loaded table of puni's with the given ruleset text in one transaction: no moment
-# passes without the rest, and tables that are not puni's (k3s's, say) are kept.
-replace_puni_tables() {
-  local script tables status=0
-  tables=$(puni_tables) || return 1
+# Replaces every loaded table of a kind (puni's, or every owned one) with the given ruleset text
+# in one transaction: no moment passes without the rest, and other programs' tables (k3s's, say)
+# are kept.
+replace_tables() {
+  local which=$1 script tables status=0
+  tables=$(tables_of "$which") || return 1
   script=$(mktemp) || return 1
   awk 'NF == 2 { print "destroy table", $1, $2 }' <<<"$tables" >"$script"
   cat >>"$script"
@@ -220,13 +265,13 @@ replace_puni_tables() {
   return "$status"
 }
 
-# Makes the tables saved in DIR the loaded ones, and checks that they are, table by table.
+# Makes the tables saved in DIR the loaded owned ones, and checks that they are, table by table.
 load_saved_firewall() {
   local dir=$1 now table
   [ -d "$dir" ] || return 1
   for table in "$dir"/*; do
     if [ -e "$table" ]; then cat "$table" || return 1; fi
-  done | replace_puni_tables || return 1
+  done | replace_tables owned || return 1
   now=$(mktemp -d) || return 1
   if save_firewall "$now" && diff -r "$dir" "$now" >/dev/null; then
     rm -rf "$now"
@@ -236,9 +281,11 @@ load_saved_firewall() {
   return 1
 }
 
-# Loads the firewall files and has the firewall run, from now and from boot.
+# Loads the firewall files and has the firewall run, from now and from boot. Only puni's tables
+# are replaced; a file that deletes another (the bastion's, inet filter) does so in the same
+# transaction that loads what replaces it.
 load_firewall() {
-  echo 'include "/etc/nftables.conf"' | replace_puni_tables || return 1
+  echo 'include "/etc/nftables.conf"' | replace_tables puni || return 1
   unit_active nftables.service || bounded systemctl start nftables.service || return 1
   unit_enabled nftables.service || bounded systemctl enable --quiet nftables.service || return 1
 }
@@ -538,6 +585,11 @@ cmd_change() {
   unit_active nftables.service || reasons+=('the firewall is not running')
   unit_enabled nftables.service || reasons+=('the firewall is not enabled')
   [ -z "$reload" ] || reasons+=('the loaded firewall differs from its files')
+  local unloaded
+  if [ -z "$ssh_changed" ] && ! unloaded=$(ssh_settings_live); then
+    ssh_changed=yes
+    reasons+=("$unloaded")
+  fi
   local spec name want enable unit_files_line unit_files=() restart_units=() unit_names=()
   for spec in "${units[@]}"; do
     read -r name want enable unit_files_line <<<"$spec"
@@ -607,10 +659,13 @@ cmd_change() {
   if [ -z "$failed" ]; then
     bounded nft -c -f /etc/nftables.conf || failed="the staged firewall does not load"
   fi
-  [ -n "$failed" ] || load_firewall || failed="loading the firewall failed"
+  # SSH first, under the firewall loaded before: a change whose SSH does not come up listening is
+  # reverted before its firewall, which may admit less, is ever loaded.
   if [ -z "$failed" ] && [ -n "$ssh_changed" ]; then
     apply_ssh "$listeners" "$(cat "$save/ssh-mode")" || failed="applying SSH's settings failed"
   fi
+  pause_at ssh-applied
+  [ -n "$failed" ] || load_firewall || failed="loading the firewall failed"
   if [ -z "$failed" ]; then
     for spec in "${units[@]}"; do
       read -r name want enable _ <<<"$spec"
@@ -797,6 +852,47 @@ cmd_status() {
   if [ -e "$marker" ]; then echo "waiting $(marked_id) ($(phase_of | cut -d' ' -f1))"; else echo idle; fi
 }
 
+# Reads SSH's effective settings for a connection from a copy of /etc/ssh with the files staged
+# under ID in their place (and those staged absent gone), so a role can refuse settings before any
+# of them is live. sshd reads Include paths as written, and a relative one under /etc/ssh: each is
+# pointed into the copy.
+cmd_sshd_settings() {
+  [ $# -eq 2 ] || die 'sshd-settings needs the id of the change and a connection, as sshd -C takes it'
+  local id=$1 connection=$2 stage=$stages/$1 tree path kind
+  valid_id "$id"
+  [ -d "$stage" ] || die "nothing is staged for $id in $stage"
+  tree=$(mktemp -d "$state/sshd-settings.XXXXXX")
+  # shellcheck disable=SC2064 # the copy's path is fixed now; the function's locals are gone at exit
+  trap "rm -rf '$tree'" EXIT
+  cp -a /etc/ssh/. "$tree/"
+  while read -r path kind; do
+    [[ $path == /etc/ssh/* ]] || continue
+    if [ "$kind" = absent ]; then
+      rm -f "$tree/${path#/etc/ssh/}"
+    else
+      mkdir -p "$(dirname "$tree/${path#/etc/ssh/}")"
+      cp -a "$stage$path" "$tree/${path#/etc/ssh/}"
+    fi
+  done < <(staged_entries "$stage")
+  local server_files=("$tree/sshd_config")
+  [ ! -d "$tree/sshd_config.d" ] || server_files+=("$tree/sshd_config.d")
+  find "${server_files[@]}" -maxdepth 1 -type f -exec \
+    sed -i -E "s#^([[:space:]]*Include[[:space:]]+)/etc/ssh/#\\1$tree/#I; s#^([[:space:]]*Include[[:space:]]+)([^/[:space:]])#\\1$tree/\\2#I" {} +
+  if grep -rqiE '^[[:space:]]*Include[[:space:]]+(.*[[:space:]])?/etc/ssh/' "${server_files[@]}"; then
+    die "an Include under /etc/ssh names more than one path, so the staged settings cannot be read in place of the live ones"
+  fi
+  bounded /usr/sbin/sshd -T -f "$tree/sshd_config" -C "$connection"
+}
+
+cmd_ssh_loaded() {
+  local unloaded
+  if ! unloaded=$(ssh_settings_live); then
+    echo "not loaded: $unloaded"
+    return 1
+  fi
+  echo loaded
+}
+
 [ "$(id -u)" -eq 0 ] || die 'runs as root only'
 mkdir -p "$state" "$stages" "$saves" "$outcomes" "$expiring"
 command=${1:-}
@@ -807,5 +903,7 @@ case $command in
   confirm) cmd_confirm "$@" ;;
   revert) cmd_revert "$@" ;;
   status) cmd_status ;;
-  *) die "unknown command '$command'; use stage, change, confirm, revert or status" ;;
+  sshd-settings) cmd_sshd_settings "$@" ;;
+  ssh-loaded) cmd_ssh_loaded ;;
+  *) die "unknown command '$command'; use stage, change, confirm, revert, status, sshd-settings or ssh-loaded" ;;
 esac

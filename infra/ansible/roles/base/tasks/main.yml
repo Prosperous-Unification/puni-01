@@ -126,22 +126,24 @@
       {% endfor %}
     validate: /usr/sbin/sshd -t -f %s
 
-# guard removes a path staged as PATH.puni-guard-absent.
-- name: Remove the hand-written SSH drop-ins that base's own replaces, through guard
-  ansible.builtin.copy:
-    dest: '{{ guard_next }}{{ item }}.puni-guard-absent'
-    mode: '0600'
-    content: ''
-  loop: '{{ base_replaced_sshd_drop_ins }}'
-  when: not ansible_check_mode
-
-- name: Find the hand-written SSH drop-ins that base's own replaces, for a preview
+- name: Find the hand-written SSH drop-ins that base's own replaces
   ansible.builtin.stat:
     path: '{{ item }}'
     get_checksum: false
   loop: '{{ base_replaced_sshd_drop_ins }}'
   register: base_replaced_found
-  when: ansible_check_mode
+
+# guard removes a path staged as PATH.puni-guard-absent; one already gone is not staged, so a
+# second apply stages nothing.
+- name: Remove the hand-written SSH drop-ins that base's own replaces, through guard
+  ansible.builtin.copy:
+    dest: '{{ guard_next }}{{ item.item }}.puni-guard-absent'
+    mode: '0600'
+    content: ''
+  loop: "{{ base_replaced_found.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: '{{ item.item }}'
+  when: not ansible_check_mode
 
 # A preview stages nothing, so it shows each removal: ping changes nothing and echoes its data,
 # which the preview's digest holds.
@@ -149,7 +151,7 @@
   ansible.builtin.ping:
     data: 'remove {{ item.item }}'
   changed_when: true
-  loop: "{{ base_replaced_found.results | default([]) | selectattr('stat.exists', 'defined') | selectattr('stat.exists') | list }}"
+  loop: "{{ base_replaced_found.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: '{{ item.item }}'
   when: ansible_check_mode

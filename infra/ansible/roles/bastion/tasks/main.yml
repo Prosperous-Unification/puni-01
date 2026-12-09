@@ -152,28 +152,29 @@
       {% endfor %}
     validate: /usr/sbin/sshd -t -f %s
 
-# guard removes a path staged as PATH.puni-guard-absent.
-- name: Remove the hand-written jump drop-in that bastion's own replaces, through guard
-  ansible.builtin.copy:
-    dest: '{{ guard_next }}{{ item }}.puni-guard-absent'
-    mode: '0600'
-    content: ''
-  loop: '{{ bastion_replaced_sshd_drop_ins }}'
-  when: not ansible_check_mode
-
-- name: Find the hand-written jump drop-in that bastion's own replaces, for a preview
+- name: Find the hand-written jump drop-in that bastion's own replaces
   ansible.builtin.stat:
     path: '{{ item }}'
     get_checksum: false
   loop: '{{ bastion_replaced_sshd_drop_ins }}'
   register: bastion_replaced_found
-  when: ansible_check_mode
+
+# guard removes a path staged as PATH.puni-guard-absent; one already gone is not staged.
+- name: Remove the hand-written jump drop-in that bastion's own replaces, through guard
+  ansible.builtin.copy:
+    dest: '{{ guard_next }}{{ item.item }}.puni-guard-absent'
+    mode: '0600'
+    content: ''
+  loop: "{{ bastion_replaced_found.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: '{{ item.item }}'
+  when: not ansible_check_mode
 
 - name: Show the hand-written jump drop-in the apply removes
   ansible.builtin.ping:
     data: 'remove {{ item.item }}'
   changed_when: true
-  loop: "{{ bastion_replaced_found.results | default([]) | selectattr('stat.exists', 'defined') | selectattr('stat.exists') | list }}"
+  loop: "{{ bastion_replaced_found.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: '{{ item.item }}'
   when: ansible_check_mode

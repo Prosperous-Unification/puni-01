@@ -53,6 +53,20 @@
   loop: '{{ guard_firewall.differs }}'
   when: ansible_check_mode and not guard_firewall.loaded
 
+# Nor do SSH settings files that are right on disk make SSH run with them: SSH reads them when it
+# starts or reloads. A live change finds this itself; a preview asks the guard the node runs, when
+# it is the one this play installs (a node without it shows every SSH file as a change anyway).
+- name: Read whether SSH last loaded its settings files as they are on disk, for a preview
+  puni_ssh_loaded:
+  register: guard_ssh
+  when: ansible_check_mode and guard_program is not changed
+
+- name: Say that the change would have SSH load its settings files
+  ansible.builtin.debug:
+    msg: 'the change would apply SSH settings, under a revert: {{ guard_ssh.why }}'
+  changed_when: true
+  when: ansible_check_mode and not (guard_ssh.loaded | default(true))
+
 - name: Change SSH and the firewall, reverted unless the controller confirms it
   ansible.builtin.command:
     argv: >-

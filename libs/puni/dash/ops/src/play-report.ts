@@ -38,11 +38,7 @@ export function withoutTemporaryPaths(value: unknown): unknown {
   );
 }
 
-/**
- * A `no_log` result shows neither, so its censored result is hashed instead. A preview's stand-in
- * for a change it cannot make is a `ping` whose data says what the apply would do, and Ansible
- * reports neither its arguments nor a diff, so the data it echoes counts too.
- */
+/** A `no_log` result shows neither, so its censored result is hashed instead. */
 function changeOf(outcome: Json): unknown {
   if (outcome['censored'] !== undefined) {
     return { censored: sha256(JSON.stringify(outcome)) };
@@ -52,6 +48,7 @@ function changeOf(outcome: Json): unknown {
     args: invocation['module_args'] ?? null,
     diff: outcome['diff'] ?? null,
     looped: outcome['item'] ?? null,
+    // A preview's stand-in for a change it cannot make: a ping, whose echoed data says the change.
     ...(outcome['ping'] === undefined ? {} : { ping: outcome['ping'] }),
   };
 }

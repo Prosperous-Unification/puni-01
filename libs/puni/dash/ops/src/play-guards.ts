@@ -73,13 +73,9 @@ export function scanPlaybooks(
   return undefined;
 }
 
-/** A role's `vars/main.yml`, whose names are its constants. */
 export const roleConstantsFile = /^roles\/[^/]+\/vars\/main\.ya?ml$/u;
 
-/**
- * The names the roles' `vars/main.yml` files define: what a role enforces, such as the SSH
- * settings base writes and reads back. An extra var would outrank them, so no vars file may set one.
- */
+/** What roles enforce (their `vars/main.yml`), which an extra var would outrank. */
 export function roleConstantNames(
   files: readonly { readonly path: string; readonly text: string }[],
 ): ReadonlySet<string> {
@@ -96,7 +92,6 @@ export function roleConstantNames(
   return names;
 }
 
-/** The first role constant a vars file sets, which it may not. */
 export function refusedRoleConstant(
   file: string,
   vars: Readonly<Record<string, unknown>>,

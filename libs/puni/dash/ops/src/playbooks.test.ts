@@ -75,6 +75,30 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  test("the bastion's hand table goes only with the bastion's own, in the one load guard makes", () => {
+    const roles = join(playbooks, '..', 'roles');
+    const mentions = (file: string) =>
+      readFileSync(join(roles, file), 'utf8')
+        .split('\n')
+        .filter((line) => /^\s*(?:table|delete table|destroy table) inet filter\b/u.test(line));
+    expect(mentions('base/templates/nftables.conf.j2')).toEqual([]);
+    expect(mentions('bastion/templates/bastion.nft.j2')).toEqual([
+      'table inet filter',
+      'delete table inet filter',
+    ]);
+  });
+
+  test('guard has SSH come up under the old firewall before it loads the new one', () => {
+    const guard = readFileSync(
+      join(playbooks, '..', 'roles', 'guard', 'files', 'puni-guard'),
+      'utf8',
+    );
+    const ssh = guard.indexOf('    apply_ssh "$listeners"');
+    const firewall = guard.indexOf('[ -n "$failed" ] || load_firewall ||');
+    expect(ssh).toBeGreaterThan(0);
+    expect(firewall).toBeGreaterThan(ssh);
+  });
+
   test('every playbook installs guard first and changes SSH and the firewall through it last', () => {
     for (const type of nodeTypes) {
       const text = readFileSync(join(playbooks, `${type}.yml`), 'utf8');
@@ -106,7 +130,7 @@ describe('[p20] the playbooks', () => {
           .map((line, index) => ({ where: `${path}:${String(index + 1)}`, line })),
       )
       .filter(({ line }) =>
-        /^\s*dest:\s*['"]?\/(?:etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/|wireguard\/|systemd\/system\/wg-quick)|.*authorized_keys)|authorized_key:|^\s*name:\s*(?:ssh|sshd|nftables|wg-quick@\S*)\s*$/u.test(
+        /^\s*(?:dest|path):\s*['"]?\/(?:etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/|wireguard\/|systemd\/system\/wg-quick)|.*authorized_keys)|authorized_key:|^\s*name:\s*(?:ssh|sshd|nftables|wg-quick@\S*)\s*$/u.test(
           line,
         ),
       );
