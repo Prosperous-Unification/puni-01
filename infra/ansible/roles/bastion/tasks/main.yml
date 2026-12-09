@@ -170,6 +170,13 @@
     content: "{{ bastion_jump_keys | map('regex_replace', '^', bastion_jump_key_options ~ ' ') | join('\n') }}\n"
   when: not ansible_check_mode or 'jump' in ansible_facts.getent_passwd
 
+# A second key file's keys would carry no forwarding limits. Removing it only takes access away, so
+# it goes live, not through guard.
+- name: Remove a second key file of the jump user
+  ansible.builtin.file:
+    path: /home/jump/.ssh/authorized_keys2
+    state: absent
+
 # A preview cannot give keys to a user it has not made, so it shows them instead: ping changes
 # nothing and echoes its data, so the preview's digest holds the keys the apply writes.
 - name: Show the keys a jump user yet to be made gets, each limited to forwarding
