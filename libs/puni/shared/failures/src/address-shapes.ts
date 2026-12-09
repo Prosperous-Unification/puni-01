@@ -42,13 +42,23 @@ export function isPrivateAddress(octets: readonly number[]): boolean {
   );
 }
 
+/** A network literal inside a URL or a user@host is a host followed by a path, not a network. */
+function inAddress(line: string, start: number, length: number): boolean {
+  const before = line.slice(0, start);
+  return /(?:\/\/|@)$/u.test(before) || line[start + length] === '/';
+}
+
 export function holdsAddress(
   line: string,
   admitted: (octets: readonly number[]) => boolean = () => false,
 ): boolean {
   return [...line.matchAll(dottedQuad)].some((match) => {
     const octets = match.slice(1, 5).map(Number);
-    if (match[5] !== undefined && specialPurposeBlocks.has(`${octets.join('.')}/${match[5]}`)) {
+    if (
+      match[5] !== undefined &&
+      specialPurposeBlocks.has(`${octets.join('.')}/${match[5]}`) &&
+      !inAddress(line, match.index, match[0].length)
+    ) {
       return false;
     }
     return octets.every((octet) => octet <= 255) && !isAllowedAddress(octets) && !admitted(octets);
