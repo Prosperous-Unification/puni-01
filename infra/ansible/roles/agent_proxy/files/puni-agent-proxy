@@ -267,8 +267,9 @@ cmd_host_keys() {
     fi
     out=$(ssh "${ssh_args[@]}" "${through[@]}" -o PreferredAuthentications=none -p "$port" \
       "root@$address" true 2>&1 || true)
+    # Only this server's own refusal counts: one from the hop names the jump user instead.
     case $out in
-      *'Permission denied'*) echo "$name: shows its pinned host key${via:+, through $via}" ;;
+      *"root@$address: Permission denied"*) echo "$name: shows its pinned host key${via:+, through $via}" ;;
       *)
         echo "$name: did not show its pinned host key${via:+ through $via}: $out"
         failed=1
