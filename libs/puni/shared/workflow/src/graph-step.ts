@@ -1,6 +1,12 @@
 import { GraphRecursionError } from '@langchain/langgraph';
 import { isRecord, PuniCheckoutMissing, PuniRegistryMissing } from '@puni-monorepo/shared-checkout';
-import { describeCause, settled } from '@puni-monorepo/shared-failures';
+import {
+  describeCause,
+  type PuniSpanException,
+  settled,
+  spanExceptionOf,
+  spanExceptionOfReport,
+} from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import type { PuniSessionAttributes } from './agent-port';
 import { labelsOfAgent, type PuniProfilesFile } from './agent-profiles';
@@ -20,6 +26,7 @@ import type {
 } from './contract';
 import type { PuniCompiledWorkflowGraph } from './graph-description';
 import { isBlockage, recordTaskEvents } from './graph-attempts';
+import { failuresKey, type PuniTaskFailureSink } from './task-failure';
 import { isTicket } from './graph-run-record';
 import { envKey, puniChannels } from './graph-tasks';
 import { refuseWorkflow, PuniSecretProviderMissing } from './failures';
@@ -289,7 +296,15 @@ export async function advanceStep(
   let stopped: { readonly cause: unknown } | undefined;
   try {
     const events = await graph.stream(input, {
-      configurable: { ...config.configurable, [visitGrantsKey]: visitGrantsOf(record.attempts) },
+      configurable: {
+        ...config.configurable,
+        [visitGrantsKey]: visitGrantsOf(record.attempts),
+        [failuresKey]: {
+          note: (note) => {
+            recorder.noteFailure(note);
+          },
+        } satisfies PuniTaskFailureSink,
+      },
       streamMode: ['tasks', 'custom'],
       signal: lost,
       recursionLimit: stepRoundLimit,
@@ -316,12 +331,12 @@ export async function advanceStep(
   const next: PuniGraphRunRecord = { ...record, attempts, paused };
   await store.records.replace(record.runId, next, revision, step.holder);
   const session = sessionAttributesOf(next, env);
-  const sendStepSpans = async (status: string): Promise<void> => {
+  const sendStepSpans = async (status: string, exception?: PuniSpanException): Promise<void> => {
     const end = host.clock.now();
     const parent = stepSpanIds(runId, revision).spanId;
     const spans = [
       ...recorder.ended().map((ended) => attemptSpan(runId, parent, session, ended, end)),
-      stepSpan(record, revision, session, { start: began, end }, status),
+      stepSpan(record, revision, session, { start: began, end }, status, exception),
       ...(status === 'done' ? [runSpanOf(record, session, end, 'done')] : []),
     ];
     await sendSpans(host.traceSender, step.telemetry, spans, step.options.observe);
@@ -330,10 +345,14 @@ export async function advanceStep(
   try {
     answer = await answerOf();
   } catch (cause) {
-    await sendStepSpans('stopped');
+    await sendStepSpans('stopped', spanExceptionOf(cause));
     throw cause;
   }
-  await sendStepSpans(answer.status);
+  const failed =
+    answer.status === 'failed' && failure?.report !== undefined
+      ? spanExceptionOfReport(failure.report, failure.reason)
+      : undefined;
+  await sendStepSpans(answer.status, failed);
   return { answer, record: next };
 
   async function answerOf(): Promise<PuniWorkflowAnswer> {

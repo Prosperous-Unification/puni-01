@@ -1,4 +1,5 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
+import { isFailureReport } from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallActor } from '@puni-monorepo/shared-service';
 import {
   type PuniRoundImpediment,
@@ -114,6 +115,8 @@ function readAttempt(value: unknown): PuniTaskAttempt | undefined {
   }
   if (endedAt !== undefined && typeof endedAt !== 'string') return undefined;
   if (reason !== undefined && typeof reason !== 'string') return undefined;
+  const { report } = value;
+  if (report !== undefined && !isFailureReport(report)) return undefined;
   const round = value['round'] === undefined ? undefined : readRoundPointer(value['round']);
   if (value['round'] !== undefined && round === undefined) return undefined;
   const impediment =
@@ -129,6 +132,7 @@ function readAttempt(value: unknown): PuniTaskAttempt | undefined {
     ...(endedBy === undefined ? {} : { endedBy }),
     ...(ending === undefined ? {} : { outcome: ending }),
     ...(reason === undefined ? {} : { reason }),
+    ...(report === undefined ? {} : { report }),
     ...(round === undefined ? {} : { round }),
     ...(impediment === undefined ? {} : { impediment }),
   };

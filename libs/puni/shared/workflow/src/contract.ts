@@ -22,6 +22,7 @@ import type {
   PuniWbsStep,
 } from '@puni-monorepo/shared-ports';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import type { PuniFailureReport } from '@puni-monorepo/shared-failures';
 
 import type { PuniGraphWorkflow } from './graph-description';
 
@@ -119,6 +120,8 @@ export interface PuniTaskAttempt {
   readonly actor: PuniServiceCallActor;
   readonly endedBy?: PuniServiceCallActor | undefined;
   readonly reason?: string | undefined;
+  /** The full redacted report of the failure that ended it, which `reason` names by its occurrence id. */
+  readonly report?: PuniFailureReport | undefined;
   readonly round?: PuniRoundTryPointer | undefined;
   readonly impediment?: PuniRoundImpediment | undefined;
 }

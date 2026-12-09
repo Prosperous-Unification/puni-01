@@ -54,13 +54,18 @@ test('[p20] a review asks for no more discovery runs than the visits of find, fr
   const begin = (inputs: Readonly<Record<string, string>>) =>
     start.runnable.invoke({ puniInputs: inputs }, { configurable: { [envKey]: env } });
   const tooMany = `the review asks for ${String(findVisits + 1)} discovery runs; a review run makes at most ${String(findVisits)}`;
+  /** A task's failure reaches the graph's caller as the cause of the one LangGraph checkpoints. */
+  const refusedTooMany = (caught: unknown) =>
+    caught instanceof Error && caught.cause instanceof Error && caught.cause.message === tooMany;
 
-  await rejects(begin({ template: 'code-quality', runs: String(findVisits + 1), save: 'off' }), {
-    message: tooMany,
-  });
+  await rejects(
+    begin({ template: 'code-quality', runs: String(findVisits + 1), save: 'off' }),
+    refusedTooMany,
+  );
   expect(started).toEqual([]);
-  await rejects(begin({ request: 'request.json', journal: '/repo/review.json', save: 'off' }), {
-    message: tooMany,
-  });
+  await rejects(
+    begin({ request: 'request.json', journal: '/repo/review.json', save: 'off' }),
+    refusedTooMany,
+  );
   expect(started).toHaveLength(1);
 });

@@ -9,7 +9,12 @@ import {
   type PuniConvergeTarget,
   refusalToApply,
 } from '@puni-monorepo/shared-converge';
-import { settled, describeCause } from '@puni-monorepo/shared-failures';
+import {
+  describeCause,
+  type PuniSpanException,
+  settled,
+  spanExceptionOf,
+} from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   createAgentTask,
@@ -124,7 +129,7 @@ async function traced(
     'puni.node': node.name,
     'puni.node.type': node.type,
   };
-  const body = (error: string | undefined): unknown => {
+  const body = (error: string | undefined, exception?: PuniSpanException): unknown => {
     const span: PuniRunSpan = {
       name: `converge ${step}`,
       traceId: ids.traceId,
@@ -133,6 +138,7 @@ async function traced(
       start,
       end: puni.converge.now(),
       error,
+      exception,
       attributes: { ...attributes, 'puni.step': step },
     };
     return otlpTraceBody(convergeService, [span]);
@@ -143,7 +149,7 @@ async function traced(
   } catch (caught) {
     const reason = describeCause(caught);
     // The work's own failure is the one to report; a span the collector does not take changes nothing.
-    await settled(puni.converge.send(endpoint, body(reason)));
+    await settled(puni.converge.send(endpoint, body(reason, spanExceptionOf(caught))));
     throw caught;
   }
   try {

@@ -12,7 +12,7 @@ import {
   createTask,
 } from './graph-tasks';
 import { createSubgraphTask } from './graph-subgraph-task';
-import { PuniTaskRouteUndeclared, PuniTaskVisitsSpent } from './failures';
+import { PuniTaskFailed, PuniTaskRouteUndeclared, PuniTaskVisitsSpent } from './failures';
 
 const State = Annotation.Root({
   ...puniChannels,
@@ -103,7 +103,9 @@ describe('[p20] puni tasks on LangGraph', () => {
   test('a task that routes itself where it declared no route is refused, so the described routes hold', async () => {
     const config = { configurable: { thread_id: 'run-1', [envKey]: testEnv('/w') } };
     const isUndeclared = (message: string) => (caught: unknown) =>
-      caught instanceof PuniTaskRouteUndeclared && caught.message === message;
+      caught instanceof PuniTaskFailed &&
+      caught.cause instanceof PuniTaskRouteUndeclared &&
+      caught.cause.message === message;
     const sneaky = new StateGraph(State)
       .addNode(
         ...createTask<Shape, Update>('loop', {
@@ -161,8 +163,10 @@ describe('[p20] puni tasks on LangGraph', () => {
       .compile({ checkpointer: new MemorySaver() });
     const config = { configurable: { thread_id: 'run-1', [envKey]: testEnv('/w') } };
     await rejects(graph.invoke({}, config), (caught) => {
-      expect(caught).toBeInstanceOf(PuniTaskVisitsSpent);
-      expect(String(caught)).toContain(
+      expect(caught).toBeInstanceOf(PuniTaskFailed);
+      const { cause } = caught as Error;
+      expect(cause).toBeInstanceOf(PuniTaskVisitsSpent);
+      expect(String(cause)).toContain(
         'the task spin was finished 3 times, the most its visits allow until the next step, which lets it finish 3 more',
       );
       return true;
@@ -368,9 +372,14 @@ describe('[p20] puni tasks on LangGraph', () => {
   test('a node run outside puni has no env and is refused naming the key', async () => {
     const { graph } = open(passOrFail);
 
-    await rejects(graph.invoke({}, { configurable: { thread_id: 'bare' } }), {
-      message: `the node ran without a puni env in configurable.${envKey}; run it through puni's engine`,
-    });
+    await rejects(
+      graph.invoke({}, { configurable: { thread_id: 'bare' } }),
+      (caught: unknown) =>
+        caught instanceof PuniTaskFailed &&
+        caught.cause instanceof Error &&
+        caught.cause.message ===
+          `the node ran without a puni env in configurable.${envKey}; run it through puni's engine`,
+    );
   });
 
   test('a subgraph with its own schema hands back one update, and a pause inside it resumes', async () => {
