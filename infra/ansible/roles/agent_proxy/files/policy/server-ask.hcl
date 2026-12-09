@@ -1,7 +1,7 @@
 # @NAME@ asks (proxy plan decision 11): listed reading commands pass; everything else waits for
 # the owner's approval on the dashboard, and is refused when that times out.
 endpoint "ssh" "@NAME@" {
-  hosts = ["@HOST@"]
+  hosts = [@HOSTS@]
   @TUNNEL@
 }
 

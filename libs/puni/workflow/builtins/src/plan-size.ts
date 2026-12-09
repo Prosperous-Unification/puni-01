@@ -24,7 +24,7 @@ export const planSizes: Readonly<
   risky: { askRounds: 3, draftsFullDesign: true, isStressTested: true, approvesDesign: true },
 };
 
-export const wantedConfidence: PuniPercent = 80;
+const wantedConfidence: PuniPercent = 80;
 
 export interface PuniPlanSizeSettings {
   readonly ask?:
@@ -42,7 +42,7 @@ export const askRoundsOf = (size: PuniPlanSize, settings: PuniPlanSizeSettings):
 export const isStressTested = (size: PuniPlanSize, settings: PuniPlanSizeSettings): boolean =>
   settings.stress.bySize?.[size] ?? planSizes[size].isStressTested;
 
-export function proposeSize(points: readonly PuniWorkflowPoint[], ownerAt: number): PuniPlanSize {
+function proposeSize(points: readonly PuniWorkflowPoint[], ownerAt: number): PuniPlanSize {
   if (points.some((point) => riskReasonOf(point) !== undefined)) return 'risky';
   return points.every(({ impact = 0 }) => impact < ownerAt) ? 'small' : 'normal';
 }

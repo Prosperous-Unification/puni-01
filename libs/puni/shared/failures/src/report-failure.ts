@@ -9,7 +9,7 @@ import { createFailureRedaction } from './redaction';
 
 const inspection: CorjInspection = 'no-invoke';
 
-export const failureReportLimits = {
+const failureReportLimits = {
   maxDepth: 4,
   maxChildren: 16,
   inspection,

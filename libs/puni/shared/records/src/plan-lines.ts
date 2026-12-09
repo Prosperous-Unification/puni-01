@@ -10,7 +10,7 @@ export function namedTexts(name: string, texts: readonly string[]): string {
   return texts.length === 0 ? '' : ` ${name}: ${texts.join('; ')}.`;
 }
 
-export function tracedIds(
+function tracedIds(
   traces: readonly { readonly kind: string; readonly id?: string | undefined }[],
 ): string {
   return traces.length === 0 ? '' : ` (${traces.map(({ kind, id }) => id ?? kind).join(', ')})`;

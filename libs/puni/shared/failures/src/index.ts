@@ -1,18 +1,6 @@
 export { holdsAddress, isPrivateAddress } from './address-shapes';
-export {
-  causeList,
-  describeCause,
-  errnoOf,
-  flatCauses,
-  isMissingPath,
-  isSyntaxError,
-  settled,
-} from './cause';
-export {
-  configuredCredential,
-  type PuniCredentialShape,
-  credentialShapes,
-} from './credential-shapes';
+export { causeList, describeCause, errnoOf, isMissingPath, isSyntaxError, settled } from './cause';
+export { configuredCredential, credentialShapes } from './credential-shapes';
 export {
   type PuniDefectRemedy,
   type PuniRuleFinding,

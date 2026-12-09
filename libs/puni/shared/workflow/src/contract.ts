@@ -29,27 +29,20 @@ export type {
   PuniProcessWorkspace,
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
-  PuniAgentName,
   PuniAgentPermissions,
   PuniAgentProfile,
   PuniAdapterRoundRequest,
-  PuniAgentSpec,
   PuniCloudName,
-  PuniAgentContinuation,
   PuniAgentConversation,
   PuniConversationId,
   PuniCredentialSource,
-  PuniEffortId,
   PuniAgentEndpoint,
   PuniExecutionKey,
   PuniRoundImpediment,
   PuniJsonSchema,
   PuniLoginName,
-  PuniModelChoice,
-  PuniModelId,
   PuniObservedLogin,
   PuniPermissionSetting,
-  PuniAgentPermissionName,
   PuniProfileChoice,
   PuniProfileHint,
   PuniProfileName,
@@ -59,10 +52,8 @@ export type {
   PuniRoundProgress,
   PuniRoundReceipt,
   PuniRoundTelemetry,
-  PuniSecretUse,
   PuniSessionAttributes,
   PuniSessionHandle,
-  PuniStrategyName,
   PuniTaskPin,
   PuniToolPermissions,
   PuniClock,
@@ -80,7 +71,6 @@ export type {
   PuniRoundJournal,
   PuniRunRecords,
   PuniRunStore,
-  PuniRunStores,
   PuniIds,
   PuniScheduledCall,
   PuniTimers,
@@ -89,7 +79,6 @@ export type {
   PuniWbsPlans,
   PuniWbsServer,
   PuniWbsStep,
-  PuniWorkflowModules,
 } from '@puni-monorepo/shared-ports';
 import type { PuniServiceCallActor, PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 
@@ -105,7 +94,7 @@ export interface PuniTaskWbsStep {
 
 export type PuniTaskPerformer = 'agent' | 'person';
 
-export interface PuniTaskFailure {
+interface PuniTaskFailure {
   readonly attempt: number;
   readonly reason: string;
 }
@@ -206,7 +195,7 @@ export type PuniWorkflowAnswer = { readonly runId: string } & (
 export type PuniTaskStatus =
   'waiting' | 'ready' | 'in_progress' | 'blocked' | 'failed' | 'cancelled' | 'done';
 
-export interface PuniTaskReport {
+interface PuniTaskReport {
   readonly task: string;
   readonly step?: PuniTaskWbsStep | undefined;
   readonly status: PuniTaskStatus;
@@ -276,7 +265,7 @@ export interface PuniDescribedRoute {
   readonly when?: readonly string[] | undefined;
 }
 
-export interface PuniWorkflowStart extends PuniRunStepOptions {
+interface PuniWorkflowStart extends PuniRunStepOptions {
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: PuniServiceCallEnv;
   readonly state: string;
@@ -285,7 +274,7 @@ export interface PuniWorkflowStart extends PuniRunStepOptions {
 }
 
 /** A reply to an attempt other than the open one, or to a pause no longer waiting, is refused as stale, so a reply sent twice never answers a later hand-out. */
-export interface PuniWorkflowSubmission {
+interface PuniWorkflowSubmission {
   readonly state: string;
   readonly task: string;
   readonly attempt?: number | undefined;

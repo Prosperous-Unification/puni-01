@@ -1,9 +1,7 @@
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 
-export const authorLabels = ['machine', 'user', 'harness', 'model', 'effort'] as const;
-
 /** A person works without a model, and a host may name nothing. */
-export const unnamedPart = 'none';
+const unnamedPart = 'none';
 
 const part = '[A-Za-z0-9][A-Za-z0-9._-]*';
 const authorPattern = new RegExp(

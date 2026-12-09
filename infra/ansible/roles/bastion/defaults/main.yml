@@ -3,5 +3,18 @@
 bastion_jump_keys: []
 # The servers' SSH addresses the jump user may forward to, as host:port. Nothing else is reachable.
 bastion_forward_to: []
+# The interface that faces the internet, where SSH is admitted, and the one on the servers' private
+# network, which admits nothing new. Both must be set and present on the bastion.
+bastion_public_interface: ''
+bastion_private_interface: ''
+# The forwards, as host:port, the jump user makes today that bastion_forward_to leaves out on
+# purpose. The bastion refuses to drop any other: a forward its SSH settings or jump keys allow now
+# must be in bastion_forward_to or here.
+bastion_forward_removed: []
 # A change to SSH or the firewall stays only once each forward works again from outside.
 bastion_guard_paths: "{{ bastion_forward_to | map('regex_replace', '^', 'jump ') | list }}"
+# The bastion's firewall file deletes the hand-made table its own replace, so a change owns it:
+# saved before, and put back by a revert.
+bastion_guard_tables: [inet filter]
+# The meters in bastion.nft, whose sources traffic puts in and no file says.
+bastion_guard_dynamic_sets: [inet puni_bastion ssh_sources_v4, inet puni_bastion ssh_sources_v6]

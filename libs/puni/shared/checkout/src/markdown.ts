@@ -1,4 +1,4 @@
-export interface PuniMarkdownSpan {
+interface PuniMarkdownSpan {
   readonly code: string;
   readonly line: number;
   readonly link: number | undefined;
@@ -10,7 +10,7 @@ export interface PuniMarkdownLink {
   readonly code: string | undefined;
 }
 
-export interface PuniMarkdownLine {
+interface PuniMarkdownLine {
   readonly text: string;
   readonly line: number;
 }

@@ -112,3 +112,9 @@ export const PuniOpsCommandFailed = defineException({
     said: string;
   }) => `${command} exited ${String(exitCode)}: ${said}`,
 });
+
+export const PuniRoleConstantsNotMapping = defineException({
+  tag: 'puni/dash-ops/RoleConstantsNotMapping',
+  message: ({ path }: { readonly path: string }) =>
+    `${path} does not define its constants as a mapping`,
+});

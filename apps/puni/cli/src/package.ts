@@ -46,7 +46,7 @@ function rewriteAliases(types: string): void {
   for (const file of listDeclarations(types)) {
     const text = readFileSync(file, 'utf8').replace(
       /(['"])(@puni-monorepo\/[\w-]+)\1/gu,
-      (whole, quote: string, alias: string) => {
+      (_whole, quote: string, alias: string) => {
         const target = aliases.get(alias);
         if (target === undefined)
           throw new PuniPackageUnbuildable({

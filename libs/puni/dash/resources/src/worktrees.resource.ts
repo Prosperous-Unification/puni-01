@@ -15,9 +15,9 @@ export interface PuniWorktreesResourceRequirements {
   readonly processRunner: PuniProcessRunner;
 }
 
-export const resourcesDirectory = '.worktrees';
+const resourcesDirectory = '.worktrees';
 
-export const resourceBranchPrefix = 'resources';
+const resourceBranchPrefix = 'resources';
 
 const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 

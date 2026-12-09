@@ -26,7 +26,7 @@ export async function settled(promise: Promise<unknown>): Promise<void> {
 }
 
 /** Joins (AggregateErrors, detail-less failures caused by one) unpacked, so reports reach each root. */
-export function flatCauses(causes: readonly unknown[]): unknown[] {
+function flatCauses(causes: readonly unknown[]): unknown[] {
   return causes.flatMap((cause): unknown[] => {
     if (cause instanceof AggregateError) return flatCauses(cause.errors);
     if (
