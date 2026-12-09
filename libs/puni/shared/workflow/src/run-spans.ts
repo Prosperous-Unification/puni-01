@@ -201,7 +201,7 @@ export function otlpTraceBody(service: string, spans: readonly PuniRunSpan[]): u
   };
 }
 
-export const engineService = 'puni';
+const engineService = 'puni';
 
 /** A failed send never fails the run: it is reported to `observe`, with no task, as `spans_unsent`. */
 export async function sendSpans(

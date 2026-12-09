@@ -1,4 +1,4 @@
-export interface PuniDefectDetails {
+interface PuniDefectDetails {
   readonly rule: string;
   readonly path: string;
 }

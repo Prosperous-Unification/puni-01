@@ -2,6 +2,7 @@ import { constants } from 'node:os';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { PuniSignalUnknown } from './failures';
+import { isUnusableCommand } from './agent-processes.repository';
 
 function exitCodeOfSignal(signalCode: string | number): number {
   if (typeof signalCode === 'number') return 128 + signalCode;
@@ -11,7 +12,7 @@ function exitCodeOfSignal(signalCode: string | number): number {
 }
 
 /** In milliseconds. */
-export const processTimeLimit = 600_000;
+const processTimeLimit = 600_000;
 
 export const createBunProcessRunner = (): PuniProcessRunner =>
   createBunProcessRunnerWithin(processTimeLimit);
@@ -111,8 +112,9 @@ export async function runAwaited(
       timeout: options.timeoutMs,
       killSignal: 'SIGKILL',
     });
-  } catch {
-    return 'unstarted';
+  } catch (cause) {
+    if (isUnusableCommand(cause)) return 'unstarted';
+    throw cause;
   }
   const [stdout, stderr, code] = await Promise.all([
     new Response(child.stdout).text(),

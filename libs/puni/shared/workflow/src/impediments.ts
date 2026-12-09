@@ -3,7 +3,9 @@ import type { PuniRoundImpediment } from './agent-port';
 export function impedimentReason(impediment: PuniRoundImpediment): string {
   switch (impediment.kind) {
     case 'adapter':
-      return `the host installs no ${impediment.strategy} adapter for ${impediment.agent}`;
+      return impediment.problem === undefined
+        ? `the host installs no ${impediment.strategy} adapter for ${impediment.agent}`
+        : `the ${impediment.strategy} adapter for ${impediment.agent} did not load: ${impediment.problem}`;
     case 'agentCommand':
       return `the agent's command ${impediment.command} is not on this host`;
     case 'login':

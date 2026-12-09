@@ -27,6 +27,7 @@ import { recordDirectories, recordPlaces } from './record-directories';
 import type { PuniRepositoryType } from './registry';
 import { seedFiles } from './seed-files';
 import { readOrRefuse } from './unreadable';
+import { errnoOf } from '@puni-monorepo/shared-failures';
 
 function refuse(path: string, reason: string): never {
   throw new PuniCheckoutPathRefused({ details: { path, reason } });
@@ -181,7 +182,7 @@ function openCheckout(
         fileSystem.writeNew(join(root, normal), text);
         return 'created';
       } catch (cause) {
-        if (cause instanceof Error && 'code' in cause && cause.code === 'EEXIST') return 'exists';
+        if (errnoOf(cause) === 'EEXIST') return 'exists';
         throw cause;
       }
     },

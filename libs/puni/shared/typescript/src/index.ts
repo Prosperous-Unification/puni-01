@@ -1,2 +1,2 @@
-export type { PuniTypescriptExports, PuniWorkflowDeclarationsReader } from './contract';
+export type { PuniTypescriptExports } from './contract';
 export { typescriptModule } from './module';

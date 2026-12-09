@@ -3,6 +3,7 @@ import { closeSync, lstatSync, openSync, readSync, readlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import type { PuniProcessRunner, PuniWorkingTreeDigest } from '@puni-monorepo/shared-ports';
 import { startGit } from './bun-git-run.repository';
+import { PuniToolFailed, PuniWorkingTreeUnfingerprintable } from './failures';
 
 function hashFile(path: string, buffer: Buffer): string {
   const hash = createHash('sha256');
@@ -31,8 +32,14 @@ export function createWorkingTreeDigest({
         '--exclude-standard',
         '-z',
       ]);
-      if (listed.kind === 'unstarted') throw new Error(`git ls-files: ${listed.reason}`);
-      if (listed.exitCode !== 0) throw new Error(`git ls-files: ${listed.stderr.trim()}`);
+      if (listed.kind === 'unstarted')
+        throw new PuniToolFailed({
+          details: { tool: 'git', reason: `git ls-files: ${listed.reason}` },
+        });
+      if (listed.exitCode !== 0)
+        throw new PuniToolFailed({
+          details: { tool: 'git', reason: `git ls-files: ${listed.stderr.trim()}` },
+        });
       const paths = [...new Set(listed.stdout.split('\0').filter(Boolean))].sort();
       const directories = new Map<string, boolean>([['.', true]]);
       const buffer = Buffer.alloc(64 * 1024);
@@ -65,9 +72,7 @@ export function createWorkingTreeDigest({
         } else if (info.isDirectory() && paths.some((child) => child.startsWith(`${path}/`))) {
           digest.update(JSON.stringify([path, info.mode, 'directory']));
         } else {
-          throw new Error(
-            `cannot fingerprint working-tree entry ${path}; review the committed tree instead`,
-          );
+          throw new PuniWorkingTreeUnfingerprintable({ details: { path } });
         }
       }
       return digest.digest('hex');

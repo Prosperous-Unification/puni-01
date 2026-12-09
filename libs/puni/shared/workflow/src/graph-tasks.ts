@@ -19,14 +19,21 @@ import {
 } from './agent-rounds';
 import type { PuniDescribedSubgraph, PuniTaskPerformer, PuniTaskWbsStep } from './contract';
 import { describeInside, type PuniWorkflowGraph } from './graph-description';
-import { PuniRoundTimedOut } from './failures';
+import {
+  PuniRoundTimedOut,
+  refuseOutsideEngine,
+  PuniWorkflowDefective,
+  PuniWorkflowStateFailed,
+  PuniRoundFailed,
+  PuniRoundCancelled,
+} from './failures';
 
 type RefusalCode =
   | { readonly code: 'unreadable' | 'schema' }
   | { readonly code: 'judge'; readonly judged?: string | undefined };
 
 /** The refusal's reason is not kept: it may quote the agent or name a path of the host. */
-export type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
+type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
 
 export interface PuniReplyStamp {
   readonly made: PuniReplyOrigin;
@@ -92,7 +99,7 @@ export function envOf(config: LangGraphRunnableConfig): PuniServiceCallEnv {
   const configurable: Readonly<Record<string, unknown>> = config.configurable ?? {};
   const env = parseEnv(configurable[envKey]);
   if (env === undefined) {
-    throw new Error(
+    refuseOutsideEngine(
       `the node ran without a puni env in configurable.${envKey}; run it through puni's engine`,
     );
   }
@@ -166,7 +173,10 @@ function replySchemaOf(id: string, schema: PuniReplySchema): PuniJsonSchema {
   try {
     return { ...schema.toJsonSchema({ dialect: null }) };
   } catch (cause) {
-    throw new Error(`the reply schema of the task ${id} has no JSON schema`, { cause });
+    throw new PuniWorkflowDefective({
+      details: { reason: `the reply schema of the task ${id} has no JSON schema` },
+      cause,
+    });
   }
 }
 
@@ -206,7 +216,9 @@ export function createAgentTask<
     new Command({ goto: id, update: { puniTurns: { [id]: turn } } });
   const blocked = (impediment: PuniRoundImpediment): never => {
     interrupt({ blocked: id, impediment } satisfies PuniGraphBlockage);
-    throw new Error(`the task ${id} was resumed while blocked by ${impediment.kind}`);
+    throw new PuniWorkflowStateFailed({
+      details: { reason: `the task ${id} was resumed while blocked by ${impediment.kind}` },
+    });
   };
   return [
     id,
@@ -277,13 +289,17 @@ export function createAgentTask<
         const { outcome } = performedRound;
         made = { kind: 'performed', tries: await triesOf(context, executionKey) };
         if (outcome.kind === 'blocked') return blocked(outcome.by);
-        if (outcome.kind === 'failed') throw new Error(outcome.reason);
+        if (outcome.kind === 'failed')
+          throw new PuniRoundFailed({ details: { reason: outcome.reason } });
         if (outcome.kind === 'timedOut') {
           throw new PuniRoundTimedOut({ details: { afterMs: outcome.afterMs } });
         }
-        if (outcome.kind === 'cancelled') throw config.signal?.reason ?? new Error('cancelled');
+        if (outcome.kind === 'cancelled') throw config.signal?.reason ?? new PuniRoundCancelled();
         if (outcome.kind === 'unsupported') {
-          if (pin === 'perform') throw new Error(`the agent cannot do the task: ${outcome.reason}`);
+          if (pin === 'perform')
+            throw new PuniRoundFailed({
+              details: { reason: `the agent cannot do the task: ${outcome.reason}` },
+            });
           return again({ ...turn, conversation, handOutNow: true });
         }
         reply = outcome.kind === 'replied' ? outcome.reply : undefined;
@@ -301,9 +317,11 @@ export function createAgentTask<
         const refusals = performed ? (turn.refusals ?? 0) + 1 : 0;
         if (performed && refusals >= limit) {
           if (pin === 'perform') {
-            throw new Error(
-              `the agent's reply was refused ${String(refusals)} times in a row: ${reason}`,
-            );
+            throw new PuniRoundFailed({
+              details: {
+                reason: `the agent's reply was refused ${String(refusals)} times in a row: ${reason}`,
+              },
+            });
           }
           return again({
             refusal: reason,

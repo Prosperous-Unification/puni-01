@@ -25,6 +25,7 @@ import {
 } from './agent-port';
 import { canonicalJson } from './graph-description';
 import { sha256 } from './sha256';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 /** Read only as far as every profile needs: a profile's agent and model are read by its adapter when a round chooses it. */
 export interface PuniProfilesFile {
@@ -250,8 +251,8 @@ export async function resolveProfile(
   let adapter: PuniAgentAdapter;
   try {
     adapter = await entry.load();
-  } catch {
-    return { blocked: { kind: 'adapter', strategy, agent } };
+  } catch (cause) {
+    return { blocked: { kind: 'adapter', strategy, agent, problem: describeCause(cause) } };
   }
   const spec = adapter.readSpec(raw['agent']);
   if (spec.problem !== undefined) return refuse(spec.problem);

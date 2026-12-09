@@ -79,6 +79,7 @@ import type { PuniWorkflowGroupExports } from '@puni-monorepo/workflow-run';
 
 import { puniProgram } from './root-parser';
 import { createPuniSdk, type PuniSdk, type PuniServices } from './sdk';
+import { PuniShippedRegistryInvalid } from './failures';
 
 /** One ACP client serves every agent; the name says which agent a profile's command starts. */
 const acpAgents = ['claude', 'codex', 'gemini'];
@@ -209,7 +210,7 @@ export const puniGraph = DiBag.createBuilder()
 let served = false;
 
 /** Idempotent; every module loaded afterwards builds on the LangGraph this puni runs. */
-export function serveWorkflowAuthoring(): void {
+function serveWorkflowAuthoring(): void {
   if (served) return;
   served = true;
   Bun.plugin({
@@ -236,7 +237,7 @@ function shippedOwner(): string {
   const remote = shippedRegistry['all-repos'].find((repo) => repo.type === 'system-state')?.remote;
   const owner = remote?.url.split('/').at(-2);
   if (owner === undefined || owner === '') {
-    throw new Error('the puni.json puni ships names no system-state remote with an owner');
+    throw new PuniShippedRegistryInvalid();
   }
   return owner;
 }
@@ -295,7 +296,7 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
 }
 
 /** Its opener closes it. */
-export function openPuniCall(container: PuniContainer, env: PuniServiceCallEnv) {
+function openPuniCall(container: PuniContainer, env: PuniServiceCallEnv) {
   return container.createChildContainer(['serviceEnv', 'workflowCatalog'], {
     serviceEnv: () => env,
     workflowCatalog: () => catalogOf(container),

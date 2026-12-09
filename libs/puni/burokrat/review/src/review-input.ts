@@ -6,6 +6,7 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniReviewBrief } from './contract';
 import { refuseReview } from './failures';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 const defaultRunLimit = 5;
 
@@ -44,7 +45,7 @@ function checkedCriteria(value: unknown) {
   try {
     return parseReviewCriteria(value);
   } catch (cause) {
-    return refuseReview(cause instanceof Error ? cause.message : String(cause));
+    return refuseReview(describeCause(cause));
   }
 }
 

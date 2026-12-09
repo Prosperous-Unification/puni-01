@@ -5,7 +5,7 @@ export interface PuniServiceCallActor {
   readonly id: string;
 }
 
-export interface PuniRunContextSubject {
+interface PuniRunContextSubject {
   readonly projectId: string;
   readonly projectRevision: number;
   readonly workPackageId: string;

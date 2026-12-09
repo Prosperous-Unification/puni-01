@@ -18,6 +18,7 @@ import {
   closeAfterEach,
   createHostFileSystem,
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createAbsentCheckouts,
   createPerformingProviders,
@@ -238,6 +239,7 @@ function openEngine() {
         clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
         runStores: createHostRunStores,
         timers: () => createManualTimers().timers,
+        ids: () => createCountingIds(),
         ...createPerformingProviders(),
         checkoutRegistry: createAbsentCheckouts,
       })

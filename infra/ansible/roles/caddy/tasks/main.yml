@@ -41,11 +41,7 @@
   when: not (ansible_check_mode and caddy_directories is changed)
 
 - name: Make Caddy's user
-  ansible.builtin.user:
-    name: caddy
-    system: true
-    home: /var/lib/caddy
-    shell: /usr/sbin/nologin
+  ansible.builtin.import_tasks: user.yml
 
 - name: Trust the test ACME server's CA
   ansible.builtin.copy:

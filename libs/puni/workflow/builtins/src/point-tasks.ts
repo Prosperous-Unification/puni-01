@@ -7,7 +7,6 @@ import {
   findReplySchema,
   hostPathIn,
   isPercent,
-  mayRedo,
   mergeInput,
   mergeReplySchema,
   needsOwner,
@@ -21,13 +20,10 @@ import {
   scorerProblem,
   settledPoints,
   type PuniPointSettlingSettings,
-  takeChecks,
   takeFound,
   takeMerged,
   type PuniWorkflowPointStepResult,
   takeScores,
-  verifyInput,
-  verifyReplySchema,
 } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
@@ -44,6 +40,7 @@ import mergeStep from './point-merge.md' with { type: 'text' };
 import scoreStep from './point-score.md' with { type: 'text' };
 import verifyStep from './point-verify.md' with { type: 'text' };
 import { stepText } from './step-text';
+import { PuniWorkflowInputInvalid } from './failures';
 
 const last = <Value>(initial: () => Value) =>
   Annotation<Value>({ reducer: (_, next) => next, default: initial });
@@ -98,7 +95,7 @@ const verdict = (
       : refused(taken.code, taken.reason),
   );
 
-export function pathProblem(reply: object, env: PuniServiceCallEnv): string | undefined {
+function pathProblem(reply: object, env: PuniServiceCallEnv): string | undefined {
   const path = hostPathIn(reply, env.workspace.root);
   return path === undefined
     ? undefined
@@ -187,34 +184,6 @@ export function createFindingTasks<State extends PuniWorkflowPointState>(
   };
 }
 
-export function createVerificationTask<State extends PuniWorkflowPointState>(
-  spec: PuniWorkflowPointSubject<State> & {
-    readonly digest: (state: State) => string;
-    readonly rounds: number;
-    readonly redo: string;
-    readonly done: string;
-  },
-): PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>> {
-  const { subject, criteria, digest, rounds, redo, done } = spec;
-  return createAgentTask<State, PuniWorkflowPointUpdate, typeof verifyReplySchema>('verify', {
-    ...performPoints.verify,
-    input: (state) => verifyInput(subject(state), criteria(state), state.points, digest(state)),
-    reply: {
-      schema: verifyReplySchema,
-      judge: (reply, state, env) => {
-        const path = pathProblem(reply, env);
-        if (path !== undefined) return Promise.resolve(refused('host-path', path));
-        return verdict(takeChecks(reply, state.points, digest(state), criteria(state)));
-      },
-    },
-    then: {
-      targets: [redo, done],
-      route: ({ points = [] }, state) =>
-        mayRedo({ points, passes: state.passes }, digest(state), rounds) ? redo : done,
-    },
-  });
-}
-
 const resolveReply = type({
   '+': 'reject',
   decisions: ownerDecisionSchema.array().atLeastLength(1),
@@ -228,7 +197,9 @@ export const resolveInput = {
 export function readResolve(inputs: Readonly<Record<string, string>>): 'off' | 'mixed' | 'owner' {
   const { resolve = 'off' } = inputs;
   if (resolve !== 'off' && resolve !== 'mixed' && resolve !== 'owner') {
-    throw new Error(`the input resolve is ${resolve}, which is not off, mixed or owner`);
+    throw new PuniWorkflowInputInvalid({
+      details: { reason: `the input resolve is ${resolve}, which is not off, mixed or owner` },
+    });
   }
   return resolve;
 }
@@ -253,7 +224,9 @@ export function readCuts(
     if (text === undefined) return undefined;
     const value = Number(text);
     if (text.trim() === '' || !valid(value)) {
-      throw new Error(`the input ${name} is ${text}, which is not ${range}`);
+      throw new PuniWorkflowInputInvalid({
+        details: { reason: `the input ${name} is ${text}, which is not ${range}` },
+      });
     }
     return value;
   };

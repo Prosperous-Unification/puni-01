@@ -1,4 +1,3 @@
-import { isRecord } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 
 export type PuniDeepReadonly<Value> = Value extends readonly (infer Item)[]
@@ -9,7 +8,7 @@ export type PuniDeepReadonly<Value> = Value extends readonly (infer Item)[]
 
 export const textSchemaText = 'string > 0';
 
-export const instantSchemaText = 'string.date.iso';
+const instantSchemaText = 'string.date.iso';
 
 export const countFromZeroSchemaText = 'number.integer >= 0';
 
@@ -17,13 +16,11 @@ export const commitSchema = type(/^[0-9a-f]{7,64}$/u);
 
 export const digestSchema = type(/^[0-9a-f]{64}$/u);
 
-export const questionIdSchema = type(/^Q[1-9]\d*$/u);
-
 export const replyStampIdSchema = type(/^S[1-9]\d*$/u);
 
 export const recordRefSchema = type({ '+': 'reject', path: textSchemaText, digest: digestSchema });
 
-export const actorSchema = type({
+const actorSchema = type({
   '+': 'reject',
   kind: "'person' | 'agent' | 'worker'",
   id: textSchemaText,
@@ -36,16 +33,7 @@ export const recordValuesSchema = type({
   summary: textSchemaText,
 });
 
-export type PuniRecordValues = PuniDeepReadonly<typeof recordValuesSchema.infer>;
-
-export const runSchema = type({
-  '+': 'reject',
-  id: textSchemaText,
-  startedAt: instantSchemaText,
-  endedAt: instantSchemaText,
-});
-
-export const runSubjectSchema = type({
+const runSubjectSchema = type({
   '+': 'reject',
   projectId: textSchemaText,
   projectRevision: countFromZeroSchemaText,
@@ -103,43 +91,6 @@ export const replyStampSchema = type({
 
 export type PuniStoredReplyStamp = PuniDeepReadonly<typeof replyStampSchema.infer>;
 
-function judgeStamp(
-  value: unknown,
-): { readonly stamp: PuniStoredReplyStamp } | { readonly problem: string } {
-  const judged = replyStampSchema(value);
-  return judged instanceof type.errors ? { problem: judged.summary } : { stamp: judged };
-}
-
-export interface PuniStampedReplyTurn {
-  readonly stamp: PuniStoredReplyStamp;
-  readonly at: string;
-}
-
-const time = type(instantSchemaText);
-
-export function judgeTurn(
-  given: { readonly stamp: unknown; readonly at: unknown },
-  node: string,
-  kept: number,
-): { readonly turn: PuniStampedReplyTurn } | { readonly problem: string } {
-  const id = `S${String(kept + 1)}`;
-  const stamped = judgeStamp({ ...(isRecord(given.stamp) ? given.stamp : {}), id });
-  if ('problem' in stamped) return { problem: `the stamp cannot be used: ${stamped.problem}` };
-  const { stamp: judged } = stamped;
-  if (judged.node !== node) {
-    return { problem: `the reply is of ${judged.node}; the next is of ${node}` };
-  }
-  const at = time(given.at);
-  if (at instanceof type.errors) return { problem: `the time cannot be used: ${at.summary}` };
-  return { turn: { stamp: judged, at } };
-}
-
-export const traceSchema = type({
-  '+': 'reject',
-  kind: "'goal' | 'question' | 'constraint' | 'requirement' | 'decision'",
-  'id?': textSchemaText,
-});
-
 export const draftReviewSchema = type({
   '+': 'reject',
   digest: digestSchema,
@@ -165,15 +116,3 @@ export const acceptanceSchema = type({
 });
 
 export type PuniStoredAcceptance = PuniDeepReadonly<typeof acceptanceSchema.infer>;
-
-/** `settings` is opaque, so a new setting needs no new version of the document. */
-export const draftedFields = {
-  '+': 'reject',
-  revision: countFromZeroSchemaText,
-  run: runSchema,
-  derivedFrom: recordRefSchema,
-  replaces: recordRefSchema.array(),
-  settings: 'object',
-  rounds: replyStampSchema.array(),
-  reviews: draftReviewSchema.array(),
-} as const;

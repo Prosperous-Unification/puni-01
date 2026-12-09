@@ -56,6 +56,8 @@ import {
 } from '@puni-monorepo/workflow-run';
 import { createPuniContainer, puniHostOf } from './composition';
 import { type PuniCommandAction, puniProgram, selectCommandAction } from './root-parser';
+import { PuniActorKindUnknown, PuniCommandCloseFailed } from './failures';
+import { causeList } from '@puni-monorepo/shared-failures';
 
 export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniResearchCommandSignatures &
@@ -72,7 +74,7 @@ export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniSkillsCommandSignatures &
   PuniWorkflowGroupCommandSignatures;
 
-export type PuniCommandPath = keyof PuniAllCommandSignatures;
+type PuniCommandPath = keyof PuniAllCommandSignatures;
 
 export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatures> = {
   ...planCommandBindings,
@@ -105,9 +107,12 @@ function actorKind(): PuniServiceCallActor['kind'] {
   if (named === undefined) return 'agent';
   const kind = actorKinds.find((known) => known === named);
   if (kind === undefined) {
-    throw new Error(
-      `PUNI_ACTOR_KIND is ${named}; it names the caller as ${actorKinds.slice(0, -1).join(', ')} or ${actorKinds.at(-1) ?? ''}`,
-    );
+    throw new PuniActorKindUnknown({
+      details: {
+        named,
+        known: `${actorKinds.slice(0, -1).join(', ')} or ${actorKinds.at(-1) ?? ''}`,
+      },
+    });
   }
   return kind;
 }
@@ -197,7 +202,7 @@ function writeLine(text: string): void {
   process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
 }
 
-/** If the command and the close both throw, throws an `AggregateError`, the command's first. */
+/** If the command and the close both throw, throws `PuniCommandCloseFailed`, the command's failure first. */
 export async function runProcess(
   select: (selection: PuniCommandSelection) => void,
   puni: { readonly host: PuniCliServiceHost; close(): Promise<void> } = openPuniProcess(),
@@ -223,11 +228,7 @@ export async function runProcess(
     await puni.close();
   } catch (closing) {
     if (failure === undefined) throw closing;
-    throw new AggregateError(
-      [failure.caught, closing],
-      'the command failed, then closing its services failed',
-      { cause: closing },
-    );
+    throw new PuniCommandCloseFailed({ cause: causeList([failure.caught, closing]) });
   }
   if (failure !== undefined) throw failure.caught;
 }

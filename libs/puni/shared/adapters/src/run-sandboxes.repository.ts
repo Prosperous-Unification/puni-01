@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { settled } from '@puni-monorepo/shared-failures';
 import { runGitAwaited } from './bun-git-run.repository';
 import { type PuniProcessExit, runAwaited } from './bun-process-runner.repository';
 import { hostStateDirectory } from './round-slots.repository';
@@ -18,6 +19,7 @@ import type {
   PuniRunSandbox,
   PuniRunSandboxes,
 } from '@puni-monorepo/shared-ports';
+import { PuniToolFailed, PuniWorktreeBroken, PuniSandboxRefused } from './failures';
 
 const hookNames = [
   'applypatch-msg',
@@ -42,9 +44,12 @@ const git = (directory: string, args: readonly string[]): Promise<PuniProcessExi
 async function gitText(directory: string, args: readonly string[]): Promise<string> {
   const run = await git(directory, args);
   if (run.code !== 0) {
-    throw new Error(
-      `git ${args.join(' ')} failed in ${directory}: ${run.stderr || `exit ${String(run.code)}`}`,
-    );
+    throw new PuniToolFailed({
+      details: {
+        tool: 'git',
+        reason: `git ${args.join(' ')} failed in ${directory}: ${run.stderr || `exit ${String(run.code)}`}`,
+      },
+    });
   }
   return run.stdout;
 }
@@ -74,7 +79,10 @@ function readPath(file: string): string | undefined {
 }
 
 function workspaceSandbox(root: string, opened: string = root): PuniRunSandbox {
-  if (!existsSync(opened)) throw new Error(`the workspace ${opened} it was opened in is gone`);
+  if (!existsSync(opened))
+    throw new PuniWorktreeBroken({
+      details: { reason: `the workspace ${opened} it was opened in is gone` },
+    });
   return {
     kind: 'workspace',
     directory: opened,
@@ -114,9 +122,11 @@ export function createRunSandboxes(): PuniRunSandboxes {
     const root = first !== undefined && existsSync(first) ? first : asking;
     const common = await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
     if (common.code !== 0) {
-      throw new Error(
-        `the workspace ${root} is not a git repository, so a run cannot have a worktree of it; run it with --sandbox workspace`,
-      );
+      throw new PuniSandboxRefused({
+        details: {
+          reason: `the workspace ${root} is not a git repository, so a run cannot have a worktree of it; run it with --sandbox workspace`,
+        },
+      });
     }
     const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
     const branch = `puni/runs/${runId}`;
@@ -130,7 +140,9 @@ export function createRunSandboxes(): PuniRunSandboxes {
       } else {
         const base = startCommit ?? (await gitText(root, ['rev-parse', 'HEAD']));
         if ((await git(root, ['cat-file', '-e', `${base}^{commit}`])).code !== 0) {
-          throw new Error(`the commit ${base} the run started at is gone from ${root}`);
+          throw new PuniWorktreeBroken({
+            details: { reason: `the commit ${base} the run started at is gone from ${root}` },
+          });
         }
         await gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
       }
@@ -165,7 +177,7 @@ export function createRunSandboxes(): PuniRunSandboxes {
   const sandboxes: PuniRunSandboxes = {
     async open(request) {
       const earlier = opening.get(request.runId) ?? Promise.resolve();
-      const mine = earlier.catch(() => undefined).then(() => openSandbox(request));
+      const mine = settled(earlier).then(() => openSandbox(request));
       opening.set(request.runId, mine);
       try {
         return await mine;
@@ -179,7 +191,9 @@ export function createRunSandboxes(): PuniRunSandboxes {
       if (existsSync(directory)) {
         const removed = await git(root, ['worktree', 'remove', '--force', directory]);
         if (removed.code !== 0) {
-          throw new Error(`the worktree ${directory} cannot be removed: ${removed.stderr}`);
+          throw new PuniWorktreeBroken({
+            details: { reason: `the worktree ${directory} cannot be removed: ${removed.stderr}` },
+          });
         }
       }
       const kept = await git(root, ['rev-parse', '--verify', '--quiet', branch]);

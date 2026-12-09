@@ -7,6 +7,7 @@ import {
   PuniScratchRemovalRefused,
   PuniTemporaryDirectoryUnresolved,
 } from './failures';
+import { errnoOf } from '@puni-monorepo/shared-failures';
 
 const scratchRootName = /^puni-test-(\d+)-[A-Za-z0-9]{6}$/u;
 
@@ -74,10 +75,8 @@ function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (cause) {
-    if (cause instanceof Error && 'code' in cause) {
-      if (cause.code === 'ESRCH') return false;
-      if (cause.code === 'EPERM') return true;
-    }
+    if (errnoOf(cause) === 'ESRCH') return false;
+    if (errnoOf(cause) === 'EPERM') return true;
     throw cause;
   }
 }

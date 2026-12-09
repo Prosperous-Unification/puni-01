@@ -1,8 +1,9 @@
 import type ts from 'typescript';
 import type { PuniTypescriptCompilerLoader, PuniWorkflowDeclarationsReader } from './contract';
+import { PuniDeclaredFunctionRun } from './failures';
 
 function declaredFunction(): never {
-  throw new Error('this function was read from a workflow module, not run');
+  throw new PuniDeclaredFunctionRun();
 }
 
 function unwrap(compiler: typeof ts, expression: ts.Expression): ts.Expression {

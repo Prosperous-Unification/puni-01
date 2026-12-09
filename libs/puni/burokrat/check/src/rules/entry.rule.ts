@@ -103,7 +103,7 @@ export function pinAgentsRules(digests: Readonly<Record<number, string>>): PuniR
 
 export const keepAgentsRules: readonly PuniRepositoryRule[] = pinAgentsRules(agentsRulesDigests);
 
-export function limitAgentsHeadings(type: PuniRepositoryType): PuniRepositoryRule {
+function limitAgentsHeadings(type: PuniRepositoryType): PuniRepositoryRule {
   const allowed = agentsSections[type];
   const listed = allowed.map((title) => `## ${title}`).join(', ');
   return {

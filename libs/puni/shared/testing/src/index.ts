@@ -1,8 +1,7 @@
 export { testEnv, testEnvServices } from './call-env';
 export { closeAfterEach } from './containers';
 export { PuniFixtureGitFailed } from './failures';
-export { fixedInstant, memoryHome, type PuniMemoryTree } from './memory-file-system';
-export { type PuniMemoryRepository } from './memory-git-history';
+export { memoryHome, type PuniMemoryTree } from './memory-file-system';
 export { type PuniMemoryHost, type PuniMemoryHostOptions, createMemoryHost } from './memory-host';
 export { nodeHostModule } from '@puni-monorepo/shared-adapters';
 export { type PuniTestCliCommandRun, runTestCliCommand } from './run-cli-command';
@@ -14,7 +13,7 @@ export {
   type PuniScratchDirectoryOwner,
 } from './scratch-directories';
 export { createHostFileSystem, createHostRunStores } from './run-stores';
-export { createManualTimers } from './timers';
+export { createCountingIds, createManualTimers } from './timers';
 export {
   createMemoryPerformanceLog,
   createMemorySlots,

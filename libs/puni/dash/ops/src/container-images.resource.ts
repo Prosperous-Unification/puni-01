@@ -1,6 +1,11 @@
 import { join } from 'node:path';
 import type { PuniFileSystem, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { sha256 } from '@puni-monorepo/shared-workflow';
+import {
+  PuniContainerImageFailed,
+  PuniOpsCommandFailed,
+  PuniOpsCommandUnstarted,
+} from './failures';
 
 export interface PuniContainerImageRequirements {
   readonly processRunner: PuniProcessRunner;
@@ -13,11 +18,14 @@ export function mustRun(
   cwd = '/',
 ): string {
   const done = processRunner.run(argv, { cwd });
-  if (done.kind === 'unstarted')
-    throw new Error(`${argv[0] ?? ''} could not start: ${done.reason}`);
+  if (done.kind === 'unstarted') {
+    throw new PuniOpsCommandUnstarted({ details: { command: argv[0] ?? '', reason: done.reason } });
+  }
   if (done.exitCode !== 0) {
     const said = `${done.stderr}${done.stdout}`.trim().split('\n').slice(-5).join('\n');
-    throw new Error(`${argv.slice(0, 3).join(' ')} exited ${String(done.exitCode)}: ${said}`);
+    throw new PuniOpsCommandFailed({
+      details: { command: argv.slice(0, 3).join(' '), exitCode: done.exitCode, said },
+    });
   }
   return done.stdout;
 }
@@ -29,7 +37,9 @@ export function ensureImage(
   directory: string,
 ): string {
   if (!fileSystem.exists(join(directory, 'Containerfile'))) {
-    throw new Error(`${directory} has no Containerfile to build the image ${name} from`);
+    throw new PuniContainerImageFailed({
+      details: { reason: `${directory} has no Containerfile to build the image ${name} from` },
+    });
   }
   const files = fileSystem
     .list(directory)

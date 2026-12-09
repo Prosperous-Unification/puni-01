@@ -14,23 +14,78 @@
     quiet: true
   loop: '{{ base_open_ports_from }}'
 
-# vim and lnav are for the people who log in: an editor, and a viewer for the journal and logs.
-- name: Install the packages every node needs
+# Without become, so the facts are the login's own: sudo drops SSH_CONNECTION.
+- name: Read the SSH session this run arrived on
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', env]
+  become: false
+
+- name: Refuse a session whose SSH connection cannot be read
+  ansible.builtin.assert:
+    that: (ansible_facts.env.SSH_CONNECTION | default('')).split() | length == 4
+    fail_msg: 'the login on {{ inventory_hostname }} has no SSH_CONNECTION, so the session it arrived on is unknown'
+    quiet: true
+
+- name: Note the SSH session, as the client's and the node's address and port and the login user
+  ansible.builtin.set_fact:
+    base_session:
+      client: '{{ ansible_facts.env.SSH_CONNECTION.split()[0] }}'
+      address: '{{ ansible_facts.env.SSH_CONNECTION.split()[2] }}'
+      port: '{{ ansible_facts.env.SSH_CONNECTION.split()[3] | int }}'
+      user: '{{ ansible_facts.env.USER }}'
+
+# A preview never runs the apt module: even without a refresh it runs `apt-get update` to repair
+# package lists it finds missing or corrupt. It reads dpkg's own record of what is installed, and
+# when the lists were last refreshed, and reports what the apply would do.
+- name: Refresh the package lists when they are more than an hour old
   ansible.builtin.apt:
-    name: [nftables, unattended-upgrades, ca-certificates, curl, vim, lnav]
-    state: present
-    # apt refreshes its package lists even in check mode, so a preview would change the node.
     update_cache: '{{ not ansible_check_mode }}'
     cache_valid_time: 3600
-  register: base_packages
-  # So a preview, which reads lists it may not refresh, shows a package they lack yet as one to
-  # install instead of failing; the apply refreshes them first.
-  failed_when: >-
-    base_packages.failed | default(false)
-    and not (ansible_check_mode and 'No package matching' in (base_packages.msg | default('')))
-  changed_when: >-
-    base_packages.changed | default(false)
-    or (ansible_check_mode and 'No package matching' in (base_packages.msg | default('')))
+  when: not ansible_check_mode
+
+- name: Install the packages every node needs
+  ansible.builtin.apt:
+    name: '{{ base_packages }}'
+    state: present
+  when: not ansible_check_mode
+
+- name: Read dpkg's record of the installed packages, for a preview
+  ansible.builtin.slurp:
+    src: /var/lib/dpkg/status
+  register: __base_dpkg_status
+  when: ansible_check_mode
+
+- name: Read when the package lists were last refreshed, for a preview
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    get_checksum: false
+  loop: [/var/lib/apt/periodic/update-success-stamp, /var/lib/apt/lists]
+  register: __base_apt_stamps
+  when: ansible_check_mode
+
+# dpkg writes each package's Status line right after its Package line.
+- name: Note the packages the node lacks, for a preview
+  ansible.builtin.set_fact:
+    base_missing: >-
+      {{ base_packages | reject('in', __base_dpkg_status.content | b64decode
+         | regex_findall('^Package: (\S+)\nStatus: install ok installed$', multiline=True)) | list }}
+    base_lists_refreshed: >-
+      {{ __base_apt_stamps.results | selectattr('stat.exists') | map(attribute='stat.mtime')
+         | first | default(0) }}
+  when: ansible_check_mode
+
+# ping changes nothing and echoes its data, which the preview's digest holds.
+- name: Show that the apply refreshes the package lists, which are more than an hour old
+  ansible.builtin.ping:
+    data: refresh the package lists
+  changed_when: ansible_facts.date_time.epoch | int - base_lists_refreshed | float > 3600
+  when: ansible_check_mode
+
+- name: Show the packages every node needs that the node lacks, which the apply installs
+  ansible.builtin.ping:
+    data: "install {{ base_missing | join(' ') }}"
+  changed_when: base_missing | length > 0
+  when: ansible_check_mode
 
 - name: Make the directories base writes into
   ansible.builtin.file:
@@ -41,7 +96,6 @@
     - /etc/systemd/journald.conf.d
     - /etc/puni
     - /etc/puni/nftables.d
-  register: base_directories
 
 - name: Keep the system journal on disk across reboots
   ansible.builtin.copy:
@@ -51,7 +105,6 @@
       [Journal]
       Storage=persistent
       SystemMaxUse=1G
-  when: not (ansible_check_mode and base_directories is changed)
   notify: Restart journald
 
 - name: Say what node this is, for the collector and for people
@@ -59,19 +112,94 @@
     dest: /etc/puni/node.json
     mode: '0644'
     content: "{{ {'name': inventory_hostname, 'type': puni_node_type} | to_nice_json }}\n"
-  when: not (ansible_check_mode and base_directories is changed)
 
-# SSH and the firewall change only through guard, which reverts a change that locks people out.
-- name: Allow SSH by key only, and root by key only
+# SSH and the firewall change only through guard, which installs what the roles staged as one
+# change and reverts it unless fresh logins confirm it. A role stages, and reloads nothing.
+- name: Allow SSH by key only, root by key only, with few tries, idle limits and no X11, tunnel or agent
   ansible.builtin.copy:
     dest: '{{ guard_next }}/etc/ssh/sshd_config.d/10-puni.conf'
     mode: '0644'
     content: |
-      PasswordAuthentication no
-      KbdInteractiveAuthentication no
-      PermitRootLogin prohibit-password
+      # Written by puni's base role. Do not edit; a drop-in read before this one would override it.
+      {% for setting, value in base_sshd_settings.items() %}
+      {{ setting }} {{ value }}
+      {% endfor %}
     validate: /usr/sbin/sshd -t -f %s
-  when: not (ansible_check_mode and '/etc/ssh/sshd_config.d' in guard_missing)
+
+- name: Find the hand-written SSH drop-ins that base's own replaces
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    get_checksum: false
+  loop: '{{ base_replaced_sshd_drop_ins }}'
+  register: __base_replaced_found
+
+# guard removes a path staged as PATH.puni-guard-absent; one already gone is not staged, so a
+# second apply stages nothing.
+- name: Remove the hand-written SSH drop-ins that base's own replaces, through guard
+  ansible.builtin.copy:
+    dest: '{{ guard_next }}{{ item.item }}.puni-guard-absent'
+    mode: '0600'
+    content: ''
+  loop: "{{ __base_replaced_found.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: '{{ item.item }}'
+  when: not ansible_check_mode
+
+# A preview stages nothing, so it shows each removal: ping changes nothing and echoes its data,
+# which the preview's digest holds.
+- name: Show the hand-written SSH drop-ins the apply removes
+  ansible.builtin.ping:
+    data: 'remove {{ item.item }}'
+  changed_when: true
+  loop: "{{ __base_replaced_found.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: '{{ item.item }}'
+  when: ansible_check_mode
+
+# sshd keeps the first value it reads, so any drop-in sorting before base's wins over it, and a
+# Match block can change what one connection gets. The read-back asks, for the connection this run
+# arrived on, as its own login and as root, what SSH would run with once the staged change is in:
+# guard reads the live files with the staged ones in their place, while none of them is live, so a
+# change this refuses never reaches SSH. A preview stages nothing, so only an apply reads back.
+- name: Read back the SSH server's effective settings for this run's connection, as staged
+  ansible.builtin.command: >-
+    /usr/local/sbin/puni-guard sshd-settings {{ guard_change_id }}
+    user={{ item }},host={{ base_session.client }},addr={{ base_session.client }},laddr={{ base_session.address }},lport={{ base_session.port }}
+  loop: "{{ [base_session.user, 'root'] | unique }}"
+  register: __base_sshd_effective
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Refuse an SSH server whose effective settings differ from base's
+  ansible.builtin.assert:
+    that: (__base_effective.get(item.1.key | lower) | default('(unset)')) in [item.1.value] + __base_aliases
+    fail_msg: >-
+      sshd would give {{ item.0.item }} on this connection {{ item.1.key | lower }}
+      {{ __base_effective.get(item.1.key | lower, '(unset)') }}, not {{ item.1.value }}; a file under
+      /etc/ssh/sshd_config.d read before 10-puni.conf, or a Match block, sets it
+    quiet: true
+  vars:
+    __base_effective: "{{ dict(item.0.stdout_lines | map('split', ' ', 1)) }}"
+    __base_aliases: "{{ base_sshd_older_spellings | selectattr('current', 'equalto', item.1.value) | map(attribute='older') | list }}"
+  loop: '{{ __base_sshd_effective.results | default([]) | product(base_sshd_settings | dict2items) | list }}'
+  loop_control:
+    label: '{{ item.0.item }} {{ item.1.key }}'
+  when: not ansible_check_mode
+
+- name: Reboot after unattended upgrades that need it, at 03:30, on a node that does
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52puni-auto-reboot
+    mode: '0644'
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "03:30";
+  when: base_auto_reboot | bool
+
+- name: Remove the automatic reboot from a node that does not reboot itself
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/52puni-auto-reboot
+    state: absent
+  when: not (base_auto_reboot | bool)
 
 - name: Refuse an SSH source that is not an IPv4 address
   ansible.builtin.assert:
@@ -80,29 +208,17 @@
     quiet: true
   loop: '{{ base_ssh_from }}'
 
-# The SSH server tells the session its connection's two ends (SSH_CONNECTION: client address and
-# port, server address and port). Read as the login user, since sudo drops it; reading facts
-# changes nothing, so a preview reads it too.
-- name: Read where this run's SSH connection comes from and arrives at
-  ansible.builtin.setup:
-    gather_subset: ['!all', '!min', env]
-  become: false
-  when: base_ssh_from | length > 0
-
 # A firewall that cuts people off is reverted by guard, as no fresh login confirms it. This refuses
 # earlier, before anything changes: SSH is limited to these addresses only by a run that comes from
-# one of them, as the controller's run through the bastion does.
+# one of them (base_session, read at the start), as the controller's run through the bastion does.
 - name: Refuse to limit SSH to addresses this run does not come from
   ansible.builtin.assert:
-    that: base_ssh_connection[0] | default('') in base_ssh_from
+    that: base_session.client in base_ssh_from
     fail_msg: >-
-      this run's SSH connection ({{ ansible_facts.env.SSH_CONNECTION | default('which SSH does not name') }})
-      does not come from an address base_ssh_from ({{ base_ssh_from | join(', ') }}) admits, so
-      limiting SSH to them would cut this run off. Run it through the bastion, or correct the
-      bastion's address
+      this run's SSH connection comes from {{ base_session.client }}, not an address base_ssh_from
+      ({{ base_ssh_from | join(', ') }}) admits, so limiting SSH to them would cut this run off.
+      Run it through the bastion, or correct the bastion's address
     quiet: true
-  vars:
-    base_ssh_connection: "{{ ansible_facts.env.SSH_CONNECTION | default('') | split(' ') }}"
   when: base_ssh_from | length > 0
 
 - name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
@@ -111,4 +227,3 @@
     dest: '{{ guard_next }}/etc/nftables.conf'
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
-  when: not (ansible_check_mode and '/etc' in guard_missing)

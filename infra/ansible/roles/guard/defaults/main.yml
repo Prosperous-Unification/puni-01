@@ -22,3 +22,11 @@ guard_units: "{{ query('ansible.builtin.vars', *query('ansible.builtin.varnames'
 # named <role>_guard_held, each entry 'NAME.service'. A revert stops and disables one that was not
 # running before the change.
 guard_held: "{{ query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^[a-z0-9_]+_guard_held$')) | flatten }}"
+# The loaded tables besides puni's (named puni*) that a change owns, saved and put back by a revert:
+# every list in a variable named <role>_guard_tables, each entry 'FAMILY NAME'. A table no role
+# declares is never touched by a revert.
+guard_tables: "{{ query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^[a-z0-9_]+_guard_tables$')) | flatten }}"
+# The sets of owned tables that traffic fills (a meter's), whose members no file says and a
+# snapshot leaves out: every list in a variable named <role>_guard_dynamic_sets, each entry
+# 'FAMILY TABLE SET'. Every other set keeps its members.
+guard_dynamic_sets: "{{ query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^[a-z0-9_]+_guard_dynamic_sets$')) | flatten }}"

@@ -7,7 +7,7 @@ export const docTypeKey = 'puni-doc-type';
 
 export const docTypesRulesVersion = 4;
 
-export type PuniDocJudging = 'documentation' | 'product' | 'record';
+type PuniDocJudging = 'documentation' | 'product' | 'record';
 
 export interface PuniDocType {
   readonly judgedAs: PuniDocJudging;

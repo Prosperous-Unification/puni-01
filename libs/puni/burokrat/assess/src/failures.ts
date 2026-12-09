@@ -34,3 +34,8 @@ export const PuniAcceptedOutcomesUnreadable = defineException({
   message: ({ root, reason }: { root: string; reason: string }) =>
     `the merges into main of ${root} cannot be listed: ${reason}`,
 });
+
+export const PuniBreakdownInconsistent = defineException({
+  tag: 'puni/burokrat-assess/BreakdownInconsistent',
+  message: ({ reason }: { reason: string }) => reason,
+});

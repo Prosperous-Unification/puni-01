@@ -28,6 +28,7 @@ import {
   resolvesInFile,
   usesCommonJs,
 } from './link-names';
+import { describeCause, isRangeError } from '@puni-monorepo/shared-failures';
 
 export const typescriptReadersSince = 3;
 
@@ -153,7 +154,7 @@ export function createTypescriptSourceReaders({
         );
         return readFile(compiler, file, isJavaScript);
       } catch (caught) {
-        if (caught instanceof RangeError) {
+        if (isRangeError(caught)) {
           throw new PuniSourceUnreadable({
             details: {
               reason: `the text nests deeper than the parser can follow: ${caught.message}`,
@@ -161,7 +162,7 @@ export function createTypescriptSourceReaders({
             cause: caught,
           });
         }
-        const problem = caught instanceof Error ? caught.message : String(caught);
+        const problem = describeCause(caught);
         throw new PuniSourceReaderFailed({
           details: { reader: 'TypeScript', problem },
           cause: caught,

@@ -1,6 +1,6 @@
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { causeList, describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallEnv } from './env';
-import { PuniEnvOutsideCall } from './failures';
+import { PuniEnvOutsideCall, PuniCallCloseFailed } from './failures';
 
 export interface PuniServiceCall<Input> {
   readonly input: Input;
@@ -53,10 +53,7 @@ export async function callService<Services, Input, Output>(
     answer = await service.run(call);
   } catch (failure) {
     await container.close().catch((closeFailure: unknown) => {
-      throw new AggregateError(
-        [failure, closeFailure],
-        'a service failed, then its call did not close',
-      );
+      throw new PuniCallCloseFailed({ cause: causeList([failure, closeFailure]) });
     });
     throw failure;
   }
@@ -93,7 +90,7 @@ export function serviceOf<Input, Output>(
   };
 }
 
-export interface PuniServiceSignature {
+interface PuniServiceSignature {
   readonly input: unknown;
   readonly output: unknown;
 }

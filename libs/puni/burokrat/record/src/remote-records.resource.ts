@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import type { PuniCheckoutFilesResource } from '@puni-monorepo/shared-checkout';
-import type { PuniClock, PuniGit } from '@puni-monorepo/shared-ports';
+import type { PuniClock, PuniGit, PuniIds } from '@puni-monorepo/shared-ports';
 import type { PuniRemoteRecords } from '@puni-monorepo/shared-records';
 import { defectCall } from '@puni-monorepo/shared-service';
 import { privateWorktrees } from './candidate-git.resource';
@@ -30,11 +30,13 @@ function staleReaders(git: PuniGit, root: string, now: number): string[] {
 export function createRemoteRecords({
   git,
   clock,
+  ids,
   checkoutFiles,
   candidateGit,
 }: {
   readonly git: PuniGit;
   readonly clock: PuniClock;
+  readonly ids: PuniIds;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly candidateGit: PuniCandidateGitResource;
 }): PuniRemoteRecords {
@@ -46,7 +48,7 @@ export function createRemoteRecords({
         return defectCall(`cannot ${doing}: ${tip.failure}`);
       }
       const now = clock.now().getTime();
-      const reader = `read-${String(now)}-${crypto.randomUUID()}`;
+      const reader = `read-${String(now)}-${ids.unique()}`;
       try {
         for (const stale of staleReaders(git, root, now)) candidateGit.close({ root }, stale);
         try {

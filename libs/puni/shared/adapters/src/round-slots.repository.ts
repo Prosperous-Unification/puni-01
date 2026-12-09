@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { errnoOf, isMissingPath } from '@puni-monorepo/shared-failures';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,6 +10,7 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import { stopGraceMs } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
+import { PuniToolFailed, PuniProcessUnstoppable } from './failures';
 
 export function hostStateDirectory(
   variables: Readonly<Record<string, string | undefined>>,
@@ -69,24 +71,34 @@ export function createPerformanceLog(): PuniPerformedRoundLog {
   };
 }
 
-async function startOf(pid: number): Promise<string | undefined> {
-  if (existsSync('/proc/self/stat')) {
-    let stat: string;
-    try {
-      stat = readFileSync(`/proc/${String(pid)}/stat`, 'utf8');
-    } catch {
-      return undefined;
-    }
-    // The fields after the command's name, which can hold spaces, closed by its last ')'.
-    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    // Field 3 is the state, field 22 the start time; a zombie has ended already.
-    return fields[0] === 'Z' ? undefined : fields[19];
+/** `undefined` once the process has ended: no stat file, or ESRCH when reaped mid-read. */
+export function readProcStart(
+  pid: number,
+  readText: (path: string) => string = (path) => readFileSync(path, 'utf8'),
+): string | undefined {
+  let stat: string;
+  try {
+    stat = readText(`/proc/${String(pid)}/stat`);
+  } catch (cause) {
+    if (isMissingPath(cause) || errnoOf(cause) === 'ESRCH') return undefined;
+    throw cause;
   }
+  // The fields after the command's name, which can hold spaces, closed by its last ')'.
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  // Field 3 is the state, field 22 the start time; a zombie has ended already.
+  return fields[0] === 'Z' ? undefined : fields[19];
+}
+
+async function startOf(pid: number): Promise<string | undefined> {
+  if (existsSync('/proc/self/stat')) return readProcStart(pid);
   const run = await runAwaited(['ps', '-o', 'lstart=', '-p', String(pid)], {
     env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', LC_ALL: 'C' },
     timeoutMs: 10_000,
   });
-  if (run === 'unstarted') throw new Error('ps could not be started to tell when a process began');
+  if (run === 'unstarted')
+    throw new PuniToolFailed({
+      details: { tool: 'ps', reason: 'ps could not be started to tell when a process began' },
+    });
   const start = run.stdout.trim();
   return run.code === 0 && start !== '' ? start : undefined;
 }
@@ -105,7 +117,7 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch (cause) {
-    if (!(cause instanceof Error && 'code' in cause && cause.code === 'ESRCH')) throw cause;
+    if (errnoOf(cause) !== 'ESRCH') throw cause;
   }
 }
 
@@ -119,7 +131,7 @@ export function createProcessStopper(): PuniProcessStopper {
       if (await endsWithin(pid, identity, stopGraceMs)) return;
       signalGroup(pid, 'SIGKILL');
       if (await endsWithin(pid, identity, stopGraceMs)) return;
-      throw new Error(`process ${String(pid)} is still running after it was killed`);
+      throw new PuniProcessUnstoppable({ details: { pid } });
     },
   };
 }

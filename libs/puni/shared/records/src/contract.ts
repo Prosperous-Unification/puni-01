@@ -103,7 +103,7 @@ export interface PuniRecordFiled {
   readonly path: string;
 }
 
-export type PuniRecordAddService = PuniService<PuniRecordAddInput, PuniRecordFiled>;
+type PuniRecordAddService = PuniService<PuniRecordAddInput, PuniRecordFiled>;
 
 export interface PuniRecordAddCommandSignature<Kind extends string> extends PuniCommandSignature {
   readonly request: PuniRecordAddRequest<Kind>;
@@ -111,12 +111,12 @@ export interface PuniRecordAddCommandSignature<Kind extends string> extends Puni
   readonly output: PuniRecordFiled;
 }
 
-export interface PuniRecordShape {
+interface PuniRecordShape {
   readonly kind: PuniRecordKind;
   readonly sections: readonly string[];
 }
 
-export type PuniRecordFilingOutcome =
+type PuniRecordFilingOutcome =
   | { readonly kind: 'filed'; readonly path: string }
   | { readonly kind: 'refused'; readonly reason: string; readonly repair?: 'record-values' }
   | { readonly kind: 'defective'; readonly reason: string };
@@ -137,12 +137,6 @@ export interface PuniRecordsRequirements {
   readonly fileSystem: PuniFileSystem;
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
-}
-
-export interface PuniRecordsExports {
-  readonly recordsCatalog: PuniRecordsCatalog;
-  readonly recordFiling: PuniRecordFiling;
-  readonly reviewTemplates: PuniReviewTemplates;
 }
 
 export interface PuniReviewTemplateReference {

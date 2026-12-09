@@ -5,12 +5,15 @@
 # its user dials, the time service for the agent host, the proxy's own keys and the servers'
 # pinned host keys, and the mode command `puni-agent-proxy`, the only writer of the chosen modes
 # and the live policy; this playbook never writes either. Only the agent host reaches the
-# WireGuard port and the time service.
+# WireGuard port and the time service, only the listed senders the collectors, and only the
+# bastion SSH.
 - name: Converge an agentproxy node
   hosts: agentproxy
   become: true
   vars:
-    base_open_tcp_ports: [4328, 4338]
+    # The proxy server admits SSH from the bastion only; the owner reaches it through the bastion.
+    base_ssh_from: ['{{ agent_proxy_bastion_address }}']
+    # The proxy's own collector sends to its own address, which arrives on loopback.
     base_open_ports_from:
       - protocol: udp
         port: '{{ agent_proxy_wireguard_port | default(51820) }}'
@@ -18,28 +21,86 @@
       - protocol: udp
         port: 123
         from: ['{{ agent_proxy_agent_host_address }}']
+      - protocol: tcp
+        port: 4328
+        from: "{{ gateway_collectors_senders | default([]) | map(attribute='address') | list }}"
+      - protocol: tcp
+        port: 4338
+        from: "{{ gateway_collectors_senders | default([]) | map(attribute='address') | list }}"
+    # Only Clawpatrol's user reaches port 443 on the private address, by TCP; HTTP/3's UDP would
+    # be another way in.
+    caddy_http3: false
     caddy_sites:
       - host: "{{ agentgateway_name | default('llm.puni.internal') }}"
         tls: internal
         bind: '{{ agentgateway_address | default(ansible_facts.default_ipv4.address) }}'
         upstream: '127.0.0.1:{{ agentgateway_port | default(4000) }}'
-  # Clawpatrol's user is made before any firewall rule that names it is written: nft refuses a
-  # rule naming a user that does not exist, so a reload in between would fail.
+    # The change is made before the services start and confirmed after the play, so its revert
+    # waits out the rest of the play.
+    guard_timeout: 900
+    # The services the play starts behind the change's firewall; a revert stops each that was not
+    # running before.
+    agentproxy_guard_held:
+      - otelcol-contrib.service
+      - otelcol-first.service
+      - otelcol-platform.service
+      - agentgateway.service
+      - caddy.service
+      - clawpatrol.service
+    # The time service's allow changes with the firewall; a revert runs it from its old settings.
+    agentproxy_guard_units:
+      - chrony.service started enabled /etc/chrony/conf.d/puni-agent-host.conf
+  pre_tasks:
+    - name: Refuse a proxy server without the bastion's private address
+      ansible.builtin.assert:
+        that: agent_proxy_bastion_address | default('') | length > 0
+        fail_msg: >-
+          agent_proxy_bastion_address must be the bastion's private address, the only one the
+          proxy server admits SSH from; it lives with the node's facts in the records repository
+        quiet: true
   roles:
     - guard
     - base
-    - otel_collector
-    - clawpatrol
-    - gateway_collectors
-    - agentgateway
-    - caddy
-    - agent_proxy
+  tasks:
+    # nft refuses a rule naming a user that does not exist, so the users come first; then every
+    # firewall file is staged and the change loads them, before any listener starts.
+    - name: Make the users the firewall names
+      ansible.builtin.include_role:
+        name: '{{ item }}'
+        tasks_from: user
+      loop: [clawpatrol, agentgateway, caddy]
+    - name: Limit the first collector's local port
+      ansible.builtin.include_role:
+        name: gateway_collectors
+        tasks_from: firewall
+    - name: Limit what Clawpatrol's user dials, and who reaches agentgateway
+      ansible.builtin.include_role:
+        name: agent_proxy
+        tasks_from: firewall
+    - name: Change SSH and the firewall before the services behind it start
+      ansible.builtin.include_role:
+        name: guard
+        tasks_from: change
+    - name: Refuse to start the services once the change is reverted
+      ansible.builtin.include_role:
+        name: guard
+        tasks_from: applying
+    - name: Converge the services
+      ansible.builtin.include_role:
+        name: '{{ item }}'
+      loop: [otel_collector, clawpatrol, gateway_collectors, agentgateway, caddy, agent_proxy]
+    - name: Refuse to restart the services once the change is reverted
+      ansible.builtin.include_role:
+        name: guard
+        tasks_from: applying
+    - name: Restart the services whose settings changed
+      ansible.builtin.meta: flush_handlers
   post_tasks:
     - name: Check that Caddy serves every site
       ansible.builtin.include_role:
         name: caddy
         tasks_from: listening
-    # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
+    # The change was made above; under the same id this fails if a later role staged more.
     - name: Change SSH and the firewall under a revert
       ansible.builtin.import_role:
         name: guard

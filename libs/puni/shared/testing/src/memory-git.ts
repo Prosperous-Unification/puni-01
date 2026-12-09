@@ -25,7 +25,7 @@ import {
 } from './memory-git-history';
 import { createMemoryIndex } from './memory-git-index';
 
-export type PuniMemoryStagedTexts = Readonly<Record<string, string>>;
+type PuniMemoryStagedTexts = Readonly<Record<string, string>>;
 
 export interface PuniMemoryGitOptions {
   readonly gitFailure?: string;

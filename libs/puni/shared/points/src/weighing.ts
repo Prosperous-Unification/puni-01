@@ -1,26 +1,25 @@
 import { roundedPercent, type PuniPercent } from './percent';
 import { compareImportance, needsOwner, type PuniWorkflowPoint } from './point';
-import { leadingOption } from './scoring';
 
-export interface PuniWeighedPoint {
+interface PuniWeighedPoint {
   readonly impact: PuniPercent;
   readonly chance: PuniPercent;
   readonly state: 'live' | 'settled' | 'moot';
 }
 
-export function riskOf({ impact, chance, state }: PuniWeighedPoint): number {
+function riskOf({ impact, chance, state }: PuniWeighedPoint): number {
   return state === 'live' ? impact * (1 - chance / 100) : 0;
 }
 
 /** As a share from 0 to 1, which {@link planConfidence} gives as a percentage. */
-export function shareNotAtRisk(all: readonly PuniWeighedPoint[]): number {
+function shareNotAtRisk(all: readonly PuniWeighedPoint[]): number {
   const impact = all.reduce((sum, one) => sum + (one.state === 'moot' ? 0 : one.impact), 0);
   if (impact === 0) return 1;
   const risk = all.reduce((sum, one) => sum + riskOf(one), 0);
   return Math.min(1, Math.max(0, 1 - risk / impact));
 }
 
-export function orderAfterAssumed<Member>(
+function orderAfterAssumed<Member>(
   members: readonly Member[],
   compare: (left: Member, right: Member) => number,
   assumedBy: (member: Member) => readonly Member[],
@@ -54,23 +53,12 @@ function brierOf({ options, other, choice }: PuniJudgedForecast): number {
   );
 }
 
-export function meanBrier(judged: readonly PuniJudgedForecast[]): {
+function meanBrier(judged: readonly PuniJudgedForecast[]): {
   readonly score: number | null;
   readonly of: number;
 } {
   const total = judged.reduce((sum, one) => sum + brierOf(one), 0);
   return { score: judged.length === 0 ? null : total / judged.length, of: judged.length };
-}
-
-export function countHits(judged: readonly PuniJudgedForecast[]): {
-  readonly hits: number;
-  readonly of: number;
-} {
-  const hits = judged.filter(
-    ({ options, other, choice }) =>
-      choice !== null && leadingOption(options, other)?.option === choice,
-  );
-  return { hits: hits.length, of: judged.length };
 }
 
 export interface PuniPointBlockerSettings {
