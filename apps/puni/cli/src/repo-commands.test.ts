@@ -82,7 +82,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     });
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 20 rules, no findings.\n',
+      stdout: 'ok: system-records, 21 rules, no findings.\n',
       stderr: '',
     });
   });
@@ -168,7 +168,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(await runPuni(checkRecords, state)).toEqual({
       code: 0,
       stdout:
-        'ok: system-records, 11 rules, no findings.\nnewer: puni.json pins rules version 5; later rules versions add or change: records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.layout, records.plan, records.points, records.supersession; run puni burokrat repo upgrade\n',
+        'ok: system-records, 11 rules, no findings.\nnewer: puni.json pins rules version 5; later rules versions add or change: records.agents-kinds, records.build-report, records.data, records.front-matter, records.idea, records.idea-due, records.layout, records.plan, records.points, records.supersession; run puni burokrat repo upgrade\n',
       stderr: '',
     });
     const refused = await runPuni(['burokrat', 'repo', 'upgrade'], state);
@@ -215,7 +215,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toBe(agents);
     expect(await runPuni(checkRecords, state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 20 rules, no findings.\n',
+      stdout: 'ok: system-records, 21 rules, no findings.\n',
       stderr: '',
     });
   });

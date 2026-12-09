@@ -1,7 +1,6 @@
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { readDraftedSettings, waivedAcceptanceOf } from '@puni-monorepo/shared-drafting';
+import { waivedAcceptanceOf } from '@puni-monorepo/shared-drafting';
 import { riskReasonOf } from '@puni-monorepo/shared-plan';
-import { planSettings } from '@puni-monorepo/shared-planning';
 import {
   pointsWith,
   changesToMake,
@@ -10,7 +9,6 @@ import {
   findInput,
   findReplySchema,
   judgeCandidates,
-  leakIn,
   nextPointId,
   planCriteria,
   pointCandidateSchema,
@@ -30,8 +28,6 @@ import {
   type PuniPlanForm2Draft,
   draftOfReply,
   planForm2DraftReplySchema,
-  stressTemplateId,
-  runLinkOf,
 } from '@puni-monorepo/shared-records';
 import {
   createAgentTask,
@@ -61,20 +57,20 @@ import {
   stageRoutes,
   type PuniPlanRunState,
   sizeNow,
-  replacedPlans,
   judgeAtRunPin,
   subjectOf,
   type PuniPlanRunTask,
-  unusedSettingProblem,
   type PuniPlanRunUpdate,
   valuesOf,
 } from './plan-run';
 import { droppedPoints } from './plan-limits';
+import { contextTask } from './plan-context';
+import { unraisedIdeasNote } from './plan-ideas';
 import { planSizes } from './plan-size';
 import { performPoints } from './point-tasks';
-import { hostRoots, refusedReply } from './reply-round';
+import { refusedReply } from './reply-round';
 import { stepText } from './step-text';
-import { refuseInput, refusePlan } from './failures';
+import { refusePlan } from './failures';
 
 export type { PuniPlanSdk } from './plan-run';
 
@@ -101,6 +97,10 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
         goal: state.puniInputs['goal'],
         criteria: planCriteria,
         firstId: nextPointId(state.points),
+        ...(state.carries === undefined ? {} : { idea: state.carries.path }),
+        ...(state.dueIdeas === undefined || state.dueIdeas.length === 0
+          ? {}
+          : { dueIdeas: state.dueIdeas }),
         ...(state.chosenSize === undefined ? {} : { size: state.chosenSize }),
       }),
       reply: {
@@ -111,7 +111,13 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
           const added = pointsWith(state.points, points);
           const unrelated = relationProblems(added);
           if (unrelated.length > 0) return refusedReply('relations', unrelated.join('; '));
-          return acceptReply({ facts, points: added, authors: [made] });
+          const note = unraisedIdeasNote(state.dueIdeas ?? [], added);
+          return acceptReply({
+            facts,
+            points: added,
+            authors: [made],
+            ...(note === undefined ? {} : { ideasDue: note }),
+          });
         }),
       },
       then: 'route',
@@ -280,47 +286,6 @@ function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   ];
 }
 
-function contextTask(puni: PuniPlanSdk) {
-  return createTask<PuniPlanRunState, PuniPlanRunUpdate>('context', {
-    run: async ({ puniInputs }, env) => {
-      const { size } = puniInputs;
-      if (size !== undefined && size !== 'small' && size !== 'normal' && size !== 'risky') {
-        refuseInput(`the input size is ${size}, which is not small, normal or risky`);
-      }
-      const run = runLinkOf(env);
-      const runId = run.id;
-      const { output, meta } = await puni.navigator.planning.pin.plan({
-        input: {
-          settings: puniInputs['settings-preset'],
-          set: puniInputs['settings-override'],
-        },
-        env,
-      });
-      const read = readDraftedSettings(planSettings, output.settings);
-      if ('problem' in read) refusePlan(`the settings of the run: ${read.problem}`);
-      const unused = unusedSettingProblem(read.settings.values);
-      if (unused !== undefined) refusePlan(unused);
-      const leak = leakIn({ goal: puniInputs['goal'] }, hostRoots(output.repositories, env));
-      if (leak !== undefined) refusePlan(`the goal cannot be kept: ${leak.problem}`);
-      const found = puni.checkoutRegistry.locate(env.workspace.root);
-      const { root } = puni.checkoutRegistry.resolve(found, 'system-state');
-      const { criteria } = puni.reviewTemplates.load(root, stressTemplateId);
-      const supersedes = puniInputs['supersedes'] ?? '';
-      const replaces = await replacedPlans(puni, supersedes, output.repositories, runId, env);
-      return {
-        replaces,
-        repositories: output.repositories,
-        commit: output.commit,
-        settings: output.settings,
-        run,
-        stressCriteria: criteria,
-        ...(size === undefined ? {} : { chosenSize: size }),
-        reachedAt: meta.finishedAt,
-      };
-    },
-  });
-}
-
 const routeTask = createTask<PuniPlanRunState, PuniPlanRunUpdate>('route', {
   // Every stage of the plan returns here; its review limits end the run long before this.
   visits: 1000,
@@ -356,6 +321,11 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
     goal: { description: 'What the plan is for, with the artifacts it names.' },
     supersedes: {
       description: 'The comma-separated paths of the current plans this one replaces.',
+      optional: true,
+    },
+    idea: {
+      description:
+        'The path of an idea in nav/ideas/020-confirmed/ this plan carries out; filing an accepted plan moves it to 040-completed.',
       optional: true,
     },
     size: {

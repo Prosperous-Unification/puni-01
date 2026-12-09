@@ -28,6 +28,7 @@ export function createRecordFiling({
           commit,
           rules: found.registry.rulesVersion,
           body: input.body,
+          appendix: input.appendix,
           bodyFile: input.bodyFile === undefined ? undefined : resolve(cwd, input.bodyFile),
           sections: shape.sections,
           supersedes: input.supersedes,

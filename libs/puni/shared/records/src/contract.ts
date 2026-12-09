@@ -31,6 +31,8 @@ export interface PuniRecordDraft {
   /** Without one the body is `# <title>`, then an empty `## <heading>` for each of `sections`. */
   readonly bodyFile?: string | undefined;
   readonly sections?: readonly string[] | undefined;
+  /** Generated text a command adds after the body, such as the data block `idea add` writes. */
+  readonly appendix?: string | undefined;
   readonly rules: number;
   readonly status?: PuniRecordStatus | undefined;
   readonly createdAt?: Date | undefined;
@@ -97,6 +99,7 @@ export interface PuniRecordAddCommandDefinition<Kind extends string> extends Pun
 
 export type PuniRecordAddInput = Omit<PuniRecordAddRequest<string>, 'kind'> & {
   readonly body?: string | undefined;
+  readonly appendix?: string | undefined;
 };
 
 export interface PuniRecordFiled {

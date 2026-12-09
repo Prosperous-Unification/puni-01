@@ -94,6 +94,7 @@ export {
   recordKindsAt,
   kindRulesVersion,
   ideaRulesVersion,
+  ideaDataRulesVersion,
   ideaSections,
   recordPlaces,
 } from './record-directories';

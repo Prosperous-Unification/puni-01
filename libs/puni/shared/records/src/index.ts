@@ -60,7 +60,8 @@ export {
   readRecordFields,
   slugifyTitle,
 } from './record-text';
-export { judgeIdeaBody } from './idea-body';
+export { judgeIdeaBody, readIdeaData } from './idea-body';
+export { formatIdeaData } from './idea-data';
 export {
   describeSchema,
   groupDirectories,
@@ -90,6 +91,7 @@ export {
   recordKindsAt,
   requireKindAt,
   ideaRulesVersion,
+  ideaDataRulesVersion,
   ideaSections,
   recordNamePattern,
   recordsTopLevel,

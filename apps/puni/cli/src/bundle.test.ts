@@ -73,7 +73,7 @@ describe('[p10] the built puni.js', () => {
     });
     expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 20 rules, no findings.\n',
+      stdout: 'ok: system-records, 21 rules, no findings.\n',
       stderr: '',
     });
   });
