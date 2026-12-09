@@ -15,8 +15,12 @@
     - otel_collector
     - k3s_server
     - caddy
-  # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
   post_tasks:
+    - name: Check that Caddy serves every site
+      ansible.builtin.include_role:
+        name: caddy
+        tasks_from: listening
+    # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
     - name: Change SSH and the firewall under a revert
       ansible.builtin.import_role:
         name: guard

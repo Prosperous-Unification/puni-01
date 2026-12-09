@@ -10,36 +10,91 @@ export function controllerContainerOf(node: string): string {
   return `puni-converge-${node}`;
 }
 
+export const agentSocketInContainer = '/run/puni/ssh-agent.sock';
+
+// SSH checks the pinned key under this alias, so a host certificate, which names the node's own
+// host, would not verify: converge pins plain keys only, and none of its nodes uses a certificate.
+const pinnedKeyAlias = 'puni-pinned';
+
+/** The only host keys a play trusts: those pinned when its run first reached the machine. */
+export function pinnedKnownHostsText(machine: PuniAppliedMachine): string {
+  return machine.knownHosts
+    .map((entry) =>
+      entry.startsWith('@')
+        ? entry.replace(' ', ` ${pinnedKeyAlias} `)
+        : `${pinnedKeyAlias} ${entry}`,
+    )
+    .map((line) => `${line}\n`)
+    .join('');
+}
+
 /**
- * The port goes to SSH, not `ansible_port`, which roles read as the node's own SSH port. The play
- * reuses its connection, as Ansible does on a real server, so a change that cuts SSH off shows up
- * in the fresh logins of `confirm`, not only on a real server.
+ * One play's SSH configuration, read with -F: the alias goes to the pinned machine and key, and
+ * no host, jump hosts included, forwards the agent or shares a connection. The test VMs' key
+ * reaches a test VM; the owner's agent socket alone an agentproxy node; the user's own
+ * configuration, included last, any other real node and every jump host.
  */
-export function testVmSshArguments(directory: string, port: number): string {
+export function playSshConfigText(play: {
+  readonly alias: string;
+  readonly machine: PuniAppliedMachine;
+  readonly reach: { readonly testVms: string } | { readonly agent: boolean };
+}): string {
+  const { alias, machine, reach } = play;
+  const lines = [
+    'Host *',
+    '  ForwardAgent no',
+    '  ControlMaster no',
+    '  ControlPath none',
+    '  ControlPersist no',
+    'agent' in reach && reach.agent
+      ? `  IdentityAgent ${agentSocketInContainer}`
+      : '  IdentityAgent none',
+    `Host ${alias}`,
+    `  HostName ${machine.address}`,
+    `  Port ${String(machine.port)}`,
+    `  User ${machine.user}`,
+    ...(machine.jump === undefined
+      ? ['  ProxyJump none', '  ProxyCommand none']
+      : [`  ProxyJump ${machine.jump}`]),
+    `  HostKeyAlias ${pinnedKeyAlias}`,
+    '  UserKnownHostsFile /puni/known_hosts',
+    '  GlobalKnownHostsFile /dev/null',
+    '  StrictHostKeyChecking yes',
+    '  UpdateHostKeys no',
+    '  CheckHostIP no',
+    ...('testVms' in reach
+      ? [`  IdentityFile ${join(reach.testVms, 'id_ed25519')}`, '  IdentitiesOnly yes']
+      : ['Host *', '  Include /home/controller/.ssh/config']),
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+/** Ansible's own SSH arguments, set as an extra var, which nothing a playbook sets outranks. */
+export function playSshArguments(sharing: boolean): string {
   return [
-    '-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes',
-    `-o Port=${String(port)}`,
-    `-o UserKnownHostsFile=${join(directory, 'known_hosts')}`,
-    `-o IdentitiesOnly=yes -i ${join(directory, 'id_ed25519')}`,
-    '-o ControlMaster=auto -o ControlPersist=60s',
+    '-F /puni/ssh_config',
+    sharing
+      ? '-C -o ControlMaster=auto -o ControlPersist=60s'
+      : '-o ControlMaster=no -o ControlPath=none',
   ].join(' ');
 }
 
 /**
- * After an apply, `infra/ansible/controller/confirm` keeps a change the play made to SSH or the
- * firewall only if fresh logins work; the node reverts it otherwise. The jump key, when the test
- * VMs have one, lets it check the bastion's forwards.
+ * `infra/ansible/controller/confirm`, by the play's own SSH configuration (on a real node the
+ * user's, with their jump key), and on a test VM with the VMs' jump key for the forwards.
  */
-export function confirmRun(
-  target: { readonly address: string; readonly user: string },
-  changeId: string,
-  play: Readonly<Record<string, string>>,
-  jumpKey: string,
-): { readonly env: Readonly<Record<string, string>>; readonly command: readonly string[] } {
-  const args = [play['ANSIBLE_SSH_ARGS'] ?? '', ...(jumpKey === '' ? [] : [`-i ${jumpKey}`])];
+export function confirmRun(play: {
+  readonly alias: string;
+  readonly changeId: string;
+  readonly jumpKey: string;
+}): { readonly env: Readonly<Record<string, string>>; readonly command: readonly string[] } {
+  const { alias, changeId, jumpKey } = play;
   return {
-    env: { PUNI_SSH_ARGS: args.join(' ').trim() },
-    command: ['controller/confirm', target.address, target.user, changeId],
+    env: {
+      PUNI_SSH_ARGS: '-F /puni/ssh_config',
+      PUNI_JUMP_ARGS: jumpKey === '' ? '' : `-i ${jumpKey}`,
+    },
+    command: ['controller/confirm', alias, changeId],
   };
 }
 
@@ -48,31 +103,31 @@ export function changeIdOf(node: string, stamp: string): string {
   return `${node}-${stamp}`.replaceAll(/[^A-Za-z0-9-]/gu, '-').slice(0, 64);
 }
 
-/** Why a change was not confirmed, from what `confirm` printed last; undefined when it was kept. */
-export function unconfirmedReason(done: ConfirmOutcome): string | undefined {
+/**
+ * Why a change was not kept, from confirm's last line; undefined when it was, or when a failed
+ * play stopped before its change (exit 3: the node knows no change by the id).
+ */
+export function unconfirmedReason(done: ConfirmOutcome, playFailed: boolean): string | undefined {
   if (done.kind === 'unstarted') return `the confirmation could not start: ${done.reason}`;
-  if (done.exitCode === 0) return undefined;
+  if (done.exitCode === 0 || (done.exitCode === 3 && playFailed)) return undefined;
   const last = done.stdout.trim().split('\n').at(-1) ?? '';
   return last === ''
     ? `the confirmation exited ${String(done.exitCode)} without saying why; the node's timer reverts the change`
     : last;
 }
 
-/** Runs `confirm` after an apply: the reason the change was not kept, or undefined when it was. */
+/** Runs confirm after a live play, failed or not: why its change was not kept, or undefined. */
 export async function keptOrWhy<Outcome extends ConfirmOutcome>(confirm: {
   readonly container: Omit<Parameters<typeof controllerArguments>[0], 'env' | 'command'>;
-  readonly target: { readonly address: string; readonly user: string };
-  readonly changeId: string;
-  readonly play: Readonly<Record<string, string>>;
-  readonly jumpKey: string;
+  readonly play: Parameters<typeof confirmRun>[0];
+  readonly playFailed: boolean;
   readonly run: (argv: readonly string[]) => Promise<Outcome>;
   readonly log: (done: Outcome) => string;
 }): Promise<string | undefined> {
-  const { target, changeId, play, jumpKey } = confirm;
   const done = await confirm.run(
-    controllerArguments({ ...confirm.container, ...confirmRun(target, changeId, play, jumpKey) }),
+    controllerArguments({ ...confirm.container, ...confirmRun(confirm.play) }),
   );
-  const reason = unconfirmedReason(done);
+  const reason = unconfirmedReason(done, confirm.playFailed);
   return reason === undefined
     ? undefined
     : `the change to SSH or the firewall was not kept: ${reason}; see ${confirm.log(done)}`;

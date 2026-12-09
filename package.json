@@ -52,7 +52,8 @@
     "caught-object-report-json": "15.0.0",
     "di-bag": "0.5.2",
     "pg": "8.23.1",
-    "typescript": "npm:@typescript/typescript6@6.0.2"
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "yaml": "2.9.0"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",

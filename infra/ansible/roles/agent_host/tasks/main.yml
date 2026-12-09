@@ -61,11 +61,26 @@
     label: '{{ item.name }}'
   register: agent_host_operator_accounts
 
+- name: Make each operator's SSH directory, live and staged
+  ansible.builtin.file:
+    path: '{{ item[1] }}/home/{{ item[0].name }}/.ssh'
+    state: directory
+    owner: '{{ item[0].name }}'
+    group: '{{ item[0].name }}'
+    mode: '0700'
+  loop: "{{ agent_host_operators | product([''] + ([] if ansible_check_mode else [guard_next])) | list }}"
+  loop_control:
+    label: '{{ item[1] }}/home/{{ item[0].name }}/.ssh'
+  when: not (ansible_check_mode and agent_host_operator_accounts is changed)
+
+# The key files change through guard, so a change that locks an operator out is undone.
 - name: Give each operator exactly their keys
-  ansible.posix.authorized_key:
-    user: '{{ item.name }}'
-    key: "{{ item.ssh_keys | join('\n') }}"
-    exclusive: true
+  ansible.builtin.copy:
+    dest: '{{ guard_next }}/home/{{ item.name }}/.ssh/authorized_keys'
+    owner: '{{ item.name }}'
+    group: '{{ item.name }}'
+    mode: '0600'
+    content: "{{ item.ssh_keys | join('\n') }}\n"
   loop: '{{ agent_host_operators }}'
   loop_control:
     label: '{{ item.name }}'
@@ -339,28 +354,40 @@
     validate: /usr/sbin/nft -c -f %s
   when: not (ansible_check_mode and guard_directories is changed)
 
+# The tunnel's service loads the marking itself before wg-quick runs. Not from wg0.conf (PreUp):
+# Ubuntu confines wg-quick with an AppArmor profile whose nft may read no file of puni's. The
+# drop-in, wg0.conf and the service's state change through guard, with the firewall's marking, so
+# a revert takes the tunnel and its routes back down with the marking (agent_host_guard_units).
+- name: Make the directories for the tunnel's settings
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item.path }}'
+    state: directory
+    mode: '{{ item.mode }}'
+  loop:
+    - { path: /etc/wireguard, mode: '0700' }
+    - { path: /etc/systemd, mode: '0755' }
+    - { path: /etc/systemd/system, mode: '0755' }
+    - { path: /etc/systemd/system/wg-quick@wg0.service.d, mode: '0755' }
+  loop_control:
+    label: '{{ guard_next }}{{ item.path }}'
+  register: agent_host_tunnel_directories
+  # A preview on a blank machine has no WireGuard yet, so /etc/wireguard is not there to compare.
+  when: not (ansible_check_mode and agent_host_packages is changed)
+
+- name: Make the tunnel's service load the firewall's marking before it starts
+  ansible.builtin.copy:
+    dest: '{{ guard_next }}/etc/systemd/system/wg-quick@wg0.service.d/puni.conf'
+    mode: '0644'
+    content: |
+      # Written by puni's agent_host role. Do not edit.
+      [Service]
+      ExecStartPre=/usr/sbin/nft -f /etc/puni/nftables.d/agent-tunnel.nft
+  when: not (ansible_check_mode and (agent_host_packages is changed or agent_host_tunnel_directories is changed))
+
 - name: Write the tunnel to the proxy server
   ansible.builtin.template:
     src: wg0.conf.j2
-    dest: /etc/wireguard/wg0.conf
+    dest: '{{ guard_next }}/etc/wireguard/wg0.conf'
     mode: '0600'
   no_log: true
-  notify: Restart the tunnel
-
-# The firewall must mark connections before the tunnel takes the host's traffic, or SSH replies
-# would go into the tunnel and the host would be cut off.
-- name: Load the firewall's marking before the tunnel starts
-  ansible.builtin.include_role:
-    name: guard
-    tasks_from: change
-
-- name: Restart the tunnel now if its settings changed
-  ansible.builtin.meta: flush_handlers
-
-- name: Run the tunnel from boot once the proxy takes the host's traffic
-  ansible.builtin.systemd_service:
-    name: wg-quick@wg0
-    enabled: '{{ agent_host_tunnel_up }}'
-    state: "{{ 'started' if agent_host_tunnel_up else 'stopped' }}"
-  # A preview on a blank machine has no WireGuard yet, so its service is not there to ask about.
-  when: not (ansible_check_mode and agent_host_packages is changed)
+  when: not (ansible_check_mode and (agent_host_packages is changed or agent_host_tunnel_directories is changed))

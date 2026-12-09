@@ -48,7 +48,7 @@ describe('[p20] the playbooks', () => {
     }
   });
 
-  test('no role writes SSH or firewall settings, or reloads them, except through guard', () => {
+  test('no role writes SSH, firewall, tunnel or SSH key settings, or reloads them, except through guard', () => {
     const roles = join(playbooks, '..', 'roles');
     const found = readdirSync(roles, { recursive: true, encoding: 'utf8' })
       .filter((path) => path.endsWith('.yml') && !path.startsWith('guard/'))
@@ -58,7 +58,7 @@ describe('[p20] the playbooks', () => {
           .map((line, index) => ({ where: `${path}:${String(index + 1)}`, line })),
       )
       .filter(({ line }) =>
-        /^\s*dest:\s*['"]?\/etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/)|^\s*name:\s*(?:ssh|sshd|nftables)\s*$/u.test(
+        /^\s*dest:\s*['"]?\/(?:etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/|wireguard\/|systemd\/system\/wg-quick)|.*authorized_keys)|authorized_key:|^\s*name:\s*(?:ssh|sshd|nftables|wg-quick@\S*)\s*$/u.test(
           line,
         ),
       );

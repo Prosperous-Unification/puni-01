@@ -1,71 +1,46 @@
 ---
-# Installs the SSH and firewall files the roles staged in guard_next, in one operation of
-# puni-guard's that arms a revert first. The change stays only once the controller confirms it
-# with fresh logins (infra/ansible/controller/confirm), which it does after the play.
-- name: Find the SSH and firewall files the roles want
-  ansible.builtin.find:
-    paths: '{{ guard_next }}'
-    recurse: true
-    get_checksum: true
-  register: guard_staged
-
-- name: Read the live files they would replace
-  ansible.builtin.stat:
-    path: '{{ item.path[guard_next | length :] }}'
-    get_checksum: true
-  loop: '{{ guard_staged.files }}'
+# Installs what the roles staged in guard_next and sets the services that go with it, in one
+# operation of puni-guard's that arms a revert first. The change stays only once the controller
+# confirms it with fresh logins (infra/ansible/controller/confirm), which it does after the play.
+# A preview's roles already showed each file that would change; this shows the services.
+# Each service as systemd has it (a oneshot such as the firewall is active once it ran). A service
+# a blank machine does not have yet counts as stopped and disabled.
+- name: Read the services' state, for a preview
+  ansible.builtin.systemd_service:
+    name: '{{ item.split(" ")[0] }}'
+  loop: "{{ ['nftables.service started enabled'] + guard_units }}"
   loop_control:
-    label: '{{ item.path[guard_next | length :] }}'
-  register: guard_live
+    label: '{{ item.split(" ")[0] }}'
+  register: guard_services
+  failed_when: false
+  when: ansible_check_mode
 
-- name: Start with no staged file differing
-  ansible.builtin.set_fact:
-    guard_pending: []
-
-- name: Note each staged file whose content or mode differs from the live one
-  ansible.builtin.set_fact:
-    guard_pending: '{{ guard_pending + [item.item.path[guard_next | length :]] }}'
-  loop: '{{ guard_live.results }}'
-  loop_control:
-    label: '{{ item.item.path[guard_next | length :] }}'
-  when: >-
-    not item.stat.exists or item.stat.checksum != item.item.checksum
-    or item.stat.mode != item.item.mode
-
-# Files that are right on disk do not make a firewall that is right in the kernel.
-- name: Read whether puni's loaded firewall tables are what the firewall's files load
-  puni_firewall_loaded:
-  register: guard_firewall
-
-- name: Say what the change would install
+- name: Say which services the change would start, stop, enable or disable
   ansible.builtin.debug:
-    msg: >-
-      SSH and the firewall would change, under a revert:
-      {{ (guard_pending + (guard_firewall.differs | map('regex_replace', '^', 'reload the table ')))
-         | join(', ') }}
+    msg: 'the change would set, under a revert: {{ guard_unit_changes | join(", ") }}'
   changed_when: true
-  when: ansible_check_mode and (guard_pending | length > 0 or not guard_firewall.loaded)
-
-- name: Refuse to change SSH or the firewall without the id the controller confirms the change by
-  ansible.builtin.assert:
-    that: guard_change_id | default('') is match('^[A-Za-z0-9][A-Za-z0-9-]{0,63}$')
-    fail_msg: >-
-      SSH or the firewall would change, which needs guard_change_id: the controller passes it and
-      confirms the change by it after the play, or the change is reverted
-    quiet: true
-  when: not ansible_check_mode and (guard_pending | length > 0 or not guard_firewall.loaded)
+  vars:
+    guard_unit_changes: >-
+      {%- set out = [] -%}
+      {%- for seen in guard_services.results -%}
+      {%- set unit = seen.item.split(' ') -%}
+      {%- set status = seen.status | default({}) -%}
+      {%- if (status.ActiveState | default('') == 'active') != (unit[1] == 'started') -%}
+      {%- set _ = out.append(unit[0] ~ ' ' ~ ('starts' if unit[1] == 'started' else 'stops')) -%}
+      {%- endif -%}
+      {%- if (status.UnitFileState | default('') == 'enabled') != (unit[2] == 'enabled') -%}
+      {%- set _ = out.append(unit[0] ~ ' is ' ~ unit[2]) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+  when: ansible_check_mode and guard_unit_changes | length > 0
 
 - name: Change SSH and the firewall, reverted unless the controller confirms it
   ansible.builtin.command:
     argv: >-
       {{ ['/usr/local/sbin/puni-guard', 'change', guard_change_id, guard_timeout | string]
-         + ([] if guard_firewall.loaded else ['--reload']) + guard_paths }}
+         + guard_paths | map('regex_replace', '^', '--path=') | list
+         + guard_units | map('regex_replace', '^', '--unit=') | list }}
   register: guard_change
   changed_when: guard_change.stdout.startswith('changed')
-  when: not ansible_check_mode and (guard_pending | length > 0 or not guard_firewall.loaded)
-
-- name: Run the firewall from boot
-  ansible.builtin.systemd_service:
-    name: nftables
-    enabled: true
-    state: started
+  when: not ansible_check_mode

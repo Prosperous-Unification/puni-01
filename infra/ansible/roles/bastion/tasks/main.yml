@@ -52,17 +52,32 @@
 - name: Make the jump user, who has no shell
   ansible.builtin.user:
     name: jump
+    home: /home/jump
     shell: /usr/sbin/nologin
     password: '!'
   register: bastion_jump_user
 
+- name: Make the jump user's SSH directory, live and staged
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: jump
+    group: jump
+    mode: '0700'
+  loop: "{{ ['/home/jump/.ssh'] + ([] if ansible_check_mode else [guard_next ~ '/home/jump/.ssh']) }}"
+  when: not (ansible_check_mode and bastion_jump_user is changed)
+
 # Each key may only forward to the listed servers' SSH: no shell, no terminal, no agent, no X11.
+# The key file changes through guard, so a change that breaks a forward is undone.
 - name: Give the jump user exactly the jump keys, each limited to forwarding
-  ansible.posix.authorized_key:
-    user: jump
-    key: "{{ bastion_jump_keys | join('\n') }}"
-    key_options: "restrict,port-forwarding,{{ bastion_forward_to | map('regex_replace', '^(.*)$', 'permitopen=\"\\1\"') | join(',') }}"
-    exclusive: true
+  ansible.builtin.copy:
+    dest: '{{ guard_next }}/home/jump/.ssh/authorized_keys'
+    owner: jump
+    group: jump
+    mode: '0600'
+    content: "{{ bastion_jump_keys | map('regex_replace', '^', bastion_key_options ~ ' ') | join('\n') }}\n"
+  vars:
+    bastion_key_options: "restrict,port-forwarding,{{ bastion_forward_to | map('regex_replace', '^(.*)$', 'permitopen=\"\\1\"') | join(',') }}"
   when: not (ansible_check_mode and bastion_jump_user is changed)
 
 - name: Limit the jump user in the SSH server too

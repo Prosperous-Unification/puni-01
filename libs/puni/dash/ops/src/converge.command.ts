@@ -15,10 +15,10 @@ export const opsConvergeParser = object({
     }),
   ),
   apply: option('--apply', {
-    description: message`Start the converge workflow, which applies the changes once a person approves the preview, on a test machine only.`,
+    description: message`Start the converge workflow, which applies the changes once a person approves the preview: to a test machine, or to a real node whose live apply the owner has released. Only the owner applies an agentproxy node.`,
   }),
   yes: option('--yes', {
-    description: message`With --apply, approve the preview without asking, on a test machine only.`,
+    description: message`With --apply, approve the preview without asking, on a test machine only; refused for an agentproxy node.`,
   }),
   state: optional(
     option('--state', string({ metavar: 'FILE' }), {
