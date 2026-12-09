@@ -1,7 +1,7 @@
 import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { checkoutModule, formatRegistry, ideaRulesVersion } from '@puni-monorepo/shared-checkout';
 import {
   type PuniRecordDataSchemas,
   type PuniRecordKind,
@@ -215,6 +215,22 @@ describe(command, () => {
     const { code, stderr } = await open({}).run({ recordKind: 'plans' as PuniRecordKind });
     expect(code).toBe(2);
     expect(stderr).toStartWith('error: kind "plans" is not one of plan, research, ');
+  });
+
+  test('[p20] ideas are refused where puni.json pins a rules version before them, and listed from it', async () => {
+    expect(await open({}).run({ recordKind: 'idea' })).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: `error: idea records are filed from rules version ${String(ideaRulesVersion)}, and puni.json pins 1; fix: run puni burokrat repo upgrade, then rerun\n`,
+    });
+    const pinned = {
+      [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, ideaRulesVersion),
+    };
+    expect(await open(pinned).run({ recordKind: 'idea' })).toEqual({
+      code: 0,
+      stdout: 'no records\n',
+      stderr: '',
+    });
   });
 });
 

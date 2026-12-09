@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatScalar } from '@puni-monorepo/shared-checkout';
 import { firstStatuses, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
@@ -52,7 +52,10 @@ describe.each([
     runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
     records = join(dirname(state), 'demo-records');
     mkdirSync(records);
-    writeFileSync(join(records, 'AGENTS.md'), '---\npuni-doc-type: agents\n---\n\n# records\n');
+    writeFileSync(
+      join(records, 'AGENTS.md'),
+      '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
+    );
     symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
     runGit(records, ['init', '-q']);
   });
@@ -73,7 +76,7 @@ describe.each([
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 17 rules, no findings.\n',
+      stdout: 'ok: system-records, 19 rules, no findings.\n',
       stderr: '',
     });
     expect(await runPuni(add, state)).toEqual({
@@ -97,6 +100,46 @@ describe.each([
   });
 });
 
+describe('[p20] navigator idea add in process, demo beside demo-records', () => {
+  test('an idea is refused until it says what it is, why not now and when it is a go', async () => {
+    const state = makeStateRepository(scratchDirectories);
+    runGit(state, ['add', '-A']);
+    runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
+    const records = join(dirname(state), 'demo-records');
+    mkdirSync(records);
+    writeFileSync(
+      join(records, 'AGENTS.md'),
+      '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
+    );
+    symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
+    runGit(records, ['init', '-q']);
+    const today = new Date().toISOString().slice(0, 10);
+    const path = `nav/ideas/${firstStatuses.idea}/${today}-first-note.md`;
+
+    expect(await runPuni(['navigator', 'idea', 'add', ...options], state)).toEqual({
+      code: 2,
+      stdout: '',
+      stderr:
+        'error: body has an empty "## Idea" section; has an empty "## Why not now" section; has an empty "## When it is a go" section; write each section and pass the body with --body-file\n',
+    });
+    expect(existsSync(join(records, path))).toBe(false);
+
+    const body = join(state, 'idea.md');
+    writeFileSync(
+      body,
+      '# First note\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\nThree.\n',
+    );
+    expect(
+      await runPuni(['navigator', 'idea', 'add', ...options, '--body-file', body], state),
+    ).toEqual({ code: 0, stdout: `${path}\n`, stderr: '' });
+    expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
+      code: 0,
+      stdout: 'ok: system-records, 19 rules, no findings.\n',
+      stderr: '',
+    });
+  });
+});
+
 describe('[p20] navigator plan add --supersedes in process, demo beside demo-records', () => {
   test('a second plan supersedes the first, check --repo system-records passes, a third is refused, and two merge', async () => {
     const state = makeStateRepository(scratchDirectories);
@@ -104,7 +147,10 @@ describe('[p20] navigator plan add --supersedes in process, demo beside demo-rec
     runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
     const records = join(dirname(state), 'demo-records');
     mkdirSync(records);
-    writeFileSync(join(records, 'AGENTS.md'), '---\npuni-doc-type: agents\n---\n\n# records\n');
+    writeFileSync(
+      join(records, 'AGENTS.md'),
+      '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
+    );
     symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
     runGit(records, ['init', '-q']);
     const today = new Date().toISOString().slice(0, 10);
@@ -130,7 +176,7 @@ describe('[p20] navigator plan add --supersedes in process, demo beside demo-rec
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 17 rules, no findings.\n',
+      stdout: 'ok: system-records, 19 rules, no findings.\n',
       stderr: '',
     });
     const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];
@@ -178,7 +224,10 @@ describe('[p20] burokrat record check in process, demo beside demo-records', () 
     const records = join(dirname(state), 'demo-records');
     const remote = join(dirname(state), 'remote.git');
     mkdirSync(records);
-    writeFileSync(join(records, 'AGENTS.md'), '---\npuni-doc-type: agents\n---\n\n# records\n');
+    writeFileSync(
+      join(records, 'AGENTS.md'),
+      '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
+    );
     symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
     runGit(records, ['init', '-q', '-b', 'trunk']);
     for (const [key, value] of [

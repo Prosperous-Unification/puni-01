@@ -2,6 +2,7 @@ import {
   percentSchema,
   type PuniWorkflowPoint,
   recordedPointScoreProblem,
+  statusOf,
   withStatuses,
 } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
@@ -32,6 +33,12 @@ function decodeRecordPoints(value: unknown): { document: Document } | { problem:
     seen.add(point.id);
     const problem = recordedPointScoreProblem(point);
     if (problem !== undefined) return { problem };
+    const status = statusOf(point, undefined);
+    if (point.status !== status) {
+      return {
+        problem: `the status of ${point.id} is ${point.status}, but the point is ${status}`,
+      };
+    }
   }
   return { document };
 }

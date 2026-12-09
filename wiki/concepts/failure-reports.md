@@ -28,6 +28,8 @@ ends the process, thrown, rejected unhandled or uncaught, exits 3: its report go
 | `file`           | no                      | yes                            |
 | `both`           | yes                     | yes                            |
 
+`PUNI_FAILURE_UNREDACTED=1` also writes it unredacted to `<reference>.raw.json` there, only there.
+
 An unknown value is warned of and read as `auto`; a file that cannot be written puts the report
 on stderr. In every case the last stderr line is
 `error: unexpected failure, reference <id>, report <where>`, stdout gets nothing, and the report
@@ -43,7 +45,7 @@ scrubs each field named in
 [`failureTextFields`](../../libs/puni/shared/failures/src/scrubbed-fields.ts#failureTextFields)
 and leaves a `report` as the maker made it. A converge log, plain text, is scrubbed whole. The
 `puni/scrubbed-writes` lint rule refuses a write of any library or app file that skips this; its
-JSDoc in `eslint.config.js` says what it judges. The gate's `postgres` part runs the run stores
+JSDoc in `eslint.config.js` says what it judges. `tests/repository-failure-text.test.ts` places every repository as scrubbing or not. The gate's `postgres` part runs the run stores
 contract against a PostgreSQL service.
 
 ## Run records and checkpoints

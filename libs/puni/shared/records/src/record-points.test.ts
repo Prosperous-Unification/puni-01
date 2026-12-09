@@ -82,6 +82,13 @@ describe('[p20] the shared points block', () => {
       expect(repeated.problems.join('\n')).toContain('repeats an option id');
   });
 
+  test('a stored status cannot hide an unanswered scored point', () => {
+    expect(readRecordPoints(block([{ ...point, status: 'decided' }]))).toEqual({
+      kind: 'invalid',
+      problems: ['the status of f-1 is decided, but the point is open'],
+    });
+  });
+
   test('refuses a second block or a marker that is not a JSON points fence', () => {
     expect(readRecordPoints(block([]) + block([])).kind).toBe('invalid');
     expect(readRecordPoints(block([]).replace('json puni-points', 'puni-points')).kind).toBe(

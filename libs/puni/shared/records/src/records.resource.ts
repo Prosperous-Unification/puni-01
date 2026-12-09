@@ -48,9 +48,10 @@ import {
   recordStatuses,
   statusMovesFrom,
   supersedesListRulesVersion,
+  requireKindAt,
 } from './records-schema';
 import { formatInstant, isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
-import { judgeReviewBody } from './review-markdown';
+import { judgeRecordBody } from './record-body';
 
 function readBody(
   draft: PuniRecordDraft,
@@ -271,6 +272,7 @@ export function createRecordsCatalog({
     locate,
     readFrontMatter: (files, path) => parseFrontMatter(files.readText(path)),
     file(files: PuniCheckoutFiles, draft) {
+      requireKindAt(draft.kind, draft.rules);
       const title = draft.title.trim();
       const isStamped = hasStatus(draft.rules);
       const now = clock.now();
@@ -331,7 +333,7 @@ export function createRecordsCatalog({
         throw new PuniRecordExists({ details: { path } });
       }
       const body = readBody(draft, title, fileSystem);
-      const problem = judgeReviewBody(draft.kind, body);
+      const problem = judgeRecordBody(draft.kind, body);
       if (problem !== undefined) throw new PuniRecordBodyRefused({ details: { problem } });
       if (!isHalfFiled && files.createFile(path, formatRecord(fields, body)) === 'exists') {
         throw new PuniRecordExists({ details: { path } });

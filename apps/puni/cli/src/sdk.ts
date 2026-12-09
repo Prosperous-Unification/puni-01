@@ -44,6 +44,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
         judge: bind('navigator plan judge'),
       },
       research: { add: bind('navigator research add') },
+      idea: { add: bind('navigator idea add') },
     },
     dash: {
       ops: {

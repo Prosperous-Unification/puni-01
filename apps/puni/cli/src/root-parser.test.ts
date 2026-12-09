@@ -138,6 +138,7 @@ describe('readInvocation', () => {
     ['d ops vm', ['up', 'down']],
     ['n plan', ['add', 'export', 'impact']],
     ['n research', ['add']],
+    ['n idea', ['add']],
     ['b repo', ['init', 'upgrade']],
     ['b adr', ['add']],
     ['b assess', ['outcomes', 'templates']],
@@ -147,7 +148,7 @@ describe('readInvocation', () => {
       'd',
       ['ops', 'run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'],
     ],
-    ['n', ['plan', 'research', 'progress']],
+    ['n', ['plan', 'research', 'idea', 'progress']],
   ])('[p30] %s --help lists %j', (line, names) => {
     expect(readListedNames(readPrinted([...line.split(' '), '--help']))).toEqual(names);
   });
@@ -262,6 +263,14 @@ describe('[p20] listCommands', () => {
       },
       { path: 'puni navigator research', brief: 'File research in the records repository.' },
       { path: 'puni navigator research add', brief: 'File research in the records repository.' },
+      {
+        path: 'puni navigator idea',
+        brief: 'File ideas kept for later in the records repository.',
+      },
+      {
+        path: 'puni navigator idea add',
+        brief: 'File an idea kept for later in the records repository.',
+      },
       {
         path: 'puni navigator progress',
         brief: 'Admit progress receipts and turn them into WBS commands.',

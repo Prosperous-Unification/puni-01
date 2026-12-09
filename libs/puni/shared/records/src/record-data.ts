@@ -18,8 +18,8 @@ export type PuniRecordDataSchemas = Readonly<
 >;
 
 /**
- * The data schemas of the records this `puni` knows. A plan may go without a block: those filed
- * before plans had one hold none. An assessment holds one only when it is a build report.
+ * The data schemas of the records this `puni` knows. Plan rules judge whether the record's
+ * status allows an absent block. An assessment holds one when it is a build report.
  */
 export const recordDataSchemas: PuniRecordDataSchemas = {
   assessment: {

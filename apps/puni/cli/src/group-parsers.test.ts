@@ -237,6 +237,7 @@ describe('[p20] navigatorParser', () => {
       },
     ],
     ['research', { kind: 'help', path: ['research'] }],
+    ['idea', { kind: 'help', path: ['idea'] }],
     ['progress', { kind: 'help', path: ['progress'] }],
     [
       'plan add --title T --topics a,b --summary S',
@@ -286,6 +287,18 @@ describe('[p20] navigatorParser', () => {
         status: undefined,
       },
     ],
+    [
+      'idea add --title T --topics a --summary S --status 020-confirmed',
+      {
+        kind: 'navigator idea add',
+        title: 'T',
+        topics: 'a',
+        summary: 'S',
+        bodyFile: undefined,
+        supersedes: undefined,
+        status: '020-confirmed',
+      },
+    ],
   ] as const)('%j parses to %j', (line, value) => {
     expect(parse(navigatorParser, line.split(' ').filter(Boolean))).toEqual({
       success: true,
@@ -303,6 +316,8 @@ describe('[p20] navigatorParser', () => {
     'research add',
     'research add --title T --topics a',
     'research stray',
+    'idea add --title T --topics a',
+    'idea stray',
     'progress admit',
     'plan add',
     'plan add --title T --topics a',

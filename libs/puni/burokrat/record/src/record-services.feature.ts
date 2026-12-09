@@ -1,4 +1,9 @@
-import { type PuniRecordDataSchemas, recordKinds } from '@puni-monorepo/shared-records';
+import {
+  type PuniRecordDataSchemas,
+  PuniRecordKindUnpinned,
+  recordKinds,
+  requireKindAt,
+} from '@puni-monorepo/shared-records';
 import { refuseCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/shared-service';
 import type { PuniRecordCommandSignatures, PuniRecordRequirements } from './contract';
 import { listRecords } from './record-listing';
@@ -24,6 +29,13 @@ export function createRecordServices(schemas: PuniRecordDataSchemas) {
         return refuseCall(`kind ${JSON.stringify(kind)} is not one of ${recordKinds.join(', ')}`);
       }
       const found = checkoutRegistry.locate(root);
+      const pinned = checkoutRegistry.resolve(found, 'system-state').registry.rulesVersion;
+      try {
+        requireKindAt(kind, pinned);
+      } catch (caught) {
+        if (caught instanceof PuniRecordKindUnpinned) return refuseCall(caught.message);
+        throw caught;
+      }
       const repository = checkoutRegistry.resolve(found, 'system-records');
       const files = checkoutFiles.open(repository.root, repository.type);
       return listRecords(recordsCatalog, files, schemas, { kind, current });
