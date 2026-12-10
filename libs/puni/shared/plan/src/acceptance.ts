@@ -1,5 +1,10 @@
 import { digestOfDraft, judgeAcceptance } from '@puni-monorepo/shared-drafting';
-import { openPoints, type PuniWorkflowPoint } from '@puni-monorepo/shared-points';
+import {
+  delegatedForOwner,
+  openPoints,
+  type PuniWorkflowPoint,
+} from '@puni-monorepo/shared-points';
+import { type } from 'arktype';
 import {
   inPercent,
   type PuniPlanForm2,
@@ -27,7 +32,22 @@ export function acceptedForm2Digest({
   return digestOfDraft([plan, points, { replaces, reshaped, size }]);
 }
 
-/** A plan a point makes risky, or whose points agents decided, is accepted by its owner, never waived. */
+/** The bars of `autonomy.accept` in the settings a plan was filed under; other keys may be there. */
+const filedAcceptBars = type({
+  values: {
+    'autonomy?': { 'accept?': { ownerAt: '0 <= number <= 100', agentFrom: '0 <= number <= 100' } },
+  },
+});
+
+function acceptBarsOf(settings: unknown) {
+  const read = filedAcceptBars(settings);
+  return read instanceof type.errors ? undefined : read.values.autonomy?.accept;
+}
+
+/**
+ * A plan a point makes risky is accepted by its owner, never waived; so is one whose points agents
+ * decided for the owner, unless each is under the bars of its settings' `autonomy.accept`.
+ */
 export function judgeForm2Acceptance(document: PuniPlanForm2): string | undefined {
   if (document.outcome !== 'accepted') return `it is ${document.outcome}`;
   const { plan, points, acceptance } = document;
@@ -37,10 +57,10 @@ export function judgeForm2Acceptance(document: PuniPlanForm2): string | undefine
   if (acceptance.kind === 'waived' && risky.length > 0) {
     return `a risky plan is accepted by its owner, never under a waiver: ${risky.join('; ')}`;
   }
-  const delegated = points.filter(({ resolution }) => resolution?.by === 'delegate');
+  const delegated = delegatedForOwner(inPercent(document).points, acceptBarsOf(document.settings));
   if (acceptance.kind === 'waived' && delegated.length > 0) {
-    const ids = delegated.map(({ id }) => id).join(', ');
-    return `the run's agents decided ${ids} for its owner, who must accept it, never a waiver`;
+    const ids = delegated.join(', ');
+    return `the run's agents decided ${ids} for its owner, who must accept it: no bars of autonomy.accept in its settings let a waiver stand for them`;
   }
   return judgeAcceptance('plan', document, acceptedForm2Digest({ ...document, plan }));
 }

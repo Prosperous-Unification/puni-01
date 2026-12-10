@@ -116,6 +116,28 @@ export function recommendationsTaken(
   });
 }
 
+/** The bars under which a delegate run's own decisions may stand without the owner's acceptance. */
+interface PuniDelegatedAcceptBars {
+  readonly ownerAt: PuniPercent;
+  readonly agentFrom: PuniPercent;
+}
+
+/**
+ * The ids of the points decided for the owner that keep their acceptance: every one a delegate run
+ * left open or deferred, every one it chose with no impact, and every one it chose at impact `ownerAt`
+ * or more with confidence below `agentFrom`. Without bars, every point decided for the owner does.
+ */
+export function delegatedForOwner(
+  points: readonly PuniWorkflowPoint[],
+  bars: PuniDelegatedAcceptBars | undefined,
+): readonly string[] {
+  return points.flatMap(({ id, resolution, impact, confidence = 0 }) => {
+    if (resolution?.by !== 'delegate') return [];
+    if (bars === undefined || resolution.outcome !== 'chosen' || impact === undefined) return [id];
+    return impact >= bars.ownerAt && confidence < bars.agentFrom ? [id] : [];
+  });
+}
+
 /** Nothing irreversible and nothing without a recommendation is decided for the owner. */
 export function delegatedPoints(
   points: readonly PuniWorkflowPoint[],

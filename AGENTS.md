@@ -11,8 +11,8 @@ repository it governs.
 
 - The gate is `bun run gate`; `bun run fix` repairs what a tool can. Bun and Nx only.
 - Asked to build, implement or ship something? Use the `puni` skill: it plans, builds
-  and reviews, and the work is done only when merged into `main` and deployed, or its
-  production image built.
+  and reviews with no questions asked, and the work is done only when merged into `main`
+  and deployed, or its production image built. "Let's plan for ..." plans with the user.
 - Unsure where something lives? `bun run puni burokrat wiki map` maps a
   task to the file to read first.
 - Every commit, commit message and pull request here is public: no

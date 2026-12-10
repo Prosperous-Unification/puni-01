@@ -50,6 +50,7 @@ export {
   settledPoints,
   recommendationsTaken,
   delegatedPoints,
+  delegatedForOwner,
   type PuniPointSettlingSettings,
   verifiedPoints,
 } from './resolving';

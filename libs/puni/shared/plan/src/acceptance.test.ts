@@ -207,7 +207,21 @@ test('[p20] a plan whose points the run decided for its owner is not accepted un
   };
   expect(judgeForm2(waived, Infinity)).toEqual([]);
   expect(judgeForm2Acceptance(waived)).toBe(
-    "the run's agents decided f-1 for its owner, who must accept it, never a waiver",
+    "the run's agents decided f-1 for its owner, who must accept it: no bars of autonomy.accept in its settings let a waiver stand for them",
+  );
+  const barred = (ownerAt: number, agentFrom: number): Accepted => ({
+    ...waived,
+    settings: {
+      ...settings,
+      values: {
+        acceptance: 'waived',
+        autonomy: { mode: 'delegate', accept: { ownerAt, agentFrom } },
+      },
+    },
+  });
+  expect(judgeForm2Acceptance(barred(60, 80))).toBeUndefined();
+  expect(judgeForm2Acceptance(barred(50, 80))).toBe(
+    "the run's agents decided f-1 for its owner, who must accept it: no bars of autonomy.accept in its settings let a waiver stand for them",
   );
 });
 

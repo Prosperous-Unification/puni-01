@@ -170,4 +170,13 @@ describe('[p20] the puni router on a request to build something', () => {
     expect(routerSkill).toContain('only in a local checkout or worktree is not delivered');
     expect(routerSkill).toContain('production image is built from `main`');
   });
+
+  test('builds away from keyboard by default and plans with the user only when asked', () => {
+    expect(routerSkill).toContain('`settings-preset=nav/settings/plan/afk.json`');
+    expect(routerSkill).toContain('`settings-preset=nav/settings/plan/interactive.json`');
+    for (const bar of ['autonomy.accept.ownerAt', 'autonomy.accept.agentFrom', 'stress.ownerAt']) {
+      expect(routerSkill).toContain(`\`${bar}\``);
+    }
+    expect(routerSkill).toContain('Track confidence at every step');
+  });
 });
