@@ -29,6 +29,7 @@ import {
   hostPathIn,
   withStatuses,
 } from './index';
+import type { PuniProofTest } from './proof';
 
 const option = (id: string, over: Partial<PuniWorkflowPointCandidate['options'][number]> = {}) => ({
   id,
@@ -64,6 +65,12 @@ const score = (impact: number, weights: readonly [number, number], other = 0, id
   ],
   other,
 });
+const testOf = (title: string, expected = `Expected ${title}.`): PuniProofTest => ({
+  name: `a.test.ts > ${title}`,
+  files: [{ path: 'a.test.ts', content: `test('${title}')` }],
+  expect: expected,
+});
+const unprovable = (why: string) => ({ reason: 'documentation' as const, why });
 const valueOf = <Value>(judged: PuniValueOrProblem<Value>): Value => {
   if (judged.problem !== undefined) throw new Error(judged.problem);
   return judged.value;
@@ -123,6 +130,100 @@ describe('[p20] finding points', () => {
     [{ candidate: 1, earlier: 1 }, 'must name an earlier candidate'],
   ])('the duplicate %p is refused', (duplicate, problem) => {
     expect(mergedCandidates([point()], [found('Tea')], [duplicate]).problem).toContain(problem);
+  });
+
+  test('merged duplicates keep every distinct test', () => {
+    const held = point({ proof: { tests: [testOf('a'), testOf('b')] } });
+    const candidates = [
+      found('Tea again', { proof: { tests: [testOf('b', 'Another message.'), testOf('c')] } }),
+      found('Tea once more', { proof: { tests: [testOf('d')] } }),
+    ];
+    const [merged] = valueOf(
+      mergedCandidates([held], candidates, [
+        { candidate: 1, point: 'f-1' },
+        { candidate: 2, point: 'f-1' },
+      ]),
+    );
+    expect(merged?.proof).toEqual({ tests: [testOf('a'), testOf('b'), testOf('c'), testOf('d')] });
+  });
+
+  test("a merged point with a test drops its duplicates' unprovable reasons", () => {
+    const tested = { tests: [testOf('a')] } as const;
+    const inWiki = found('Tea', { proof: { unprovable: [unprovable('A wiki page.')] } });
+    const inAnotherPage = found('Tea again', {
+      proof: { unprovable: [unprovable('Another page.')] },
+    });
+    const merged = valueOf(
+      mergedCandidates(
+        [],
+        [inWiki, found('Tea tested', { proof: tested }), inAnotherPage],
+        [
+          { candidate: 2, earlier: 1 },
+          { candidate: 3, earlier: 1 },
+        ],
+      ),
+    );
+    expect(merged.map(({ id, proof }) => [id, proof])).toEqual([['f-1', tested]]);
+    const [untested] = valueOf(
+      mergedCandidates([], [inWiki, inAnotherPage], [{ candidate: 2, earlier: 1 }]),
+    );
+    expect(untested?.proof).toEqual({
+      unprovable: [unprovable('A wiki page.'), unprovable('Another page.')],
+    });
+  });
+
+  test('with bugSurvives a bug merged into an earlier improvement survives as a bug with its proof', () => {
+    const proof = { tests: [testOf('a')] } as const;
+    const candidates = [found('Tea', { kind: 'improvement' }), found('Tea is cold', { proof })];
+    const duplicates = [{ candidate: 2, earlier: 1 }];
+    const [survived] = valueOf(mergedCandidates([], candidates, duplicates, { bugSurvives: true }));
+    expect([survived?.kind, survived?.proof]).toEqual(['bug', proof]);
+    const [kept] = valueOf(mergedCandidates([], candidates, duplicates));
+    expect([kept?.kind, kept?.proof]).toEqual(['improvement', proof]);
+  });
+
+  test('merged duplicates whose tests share a name but differ in files keep both tests', () => {
+    const helper = { path: 'tea.ts', content: 'export const tea = 1;' };
+    const [file] = testOf('a').files;
+    const withHelper: PuniProofTest = { ...testOf('a'), files: [file, helper] };
+    const reordered: PuniProofTest = { ...withHelper, files: [helper, file], expect: 'Later.' };
+    const candidates = [
+      found('Tea', { proof: { tests: [testOf('a')] } }),
+      found('Tea again', { proof: { tests: [withHelper] } }),
+      found('Tea once more', { proof: { tests: [reordered, testOf('a', 'Later.')] } }),
+    ];
+    const [merged] = valueOf(
+      mergedCandidates([], candidates, [
+        { candidate: 2, earlier: 1 },
+        { candidate: 3, earlier: 1 },
+      ]),
+    );
+    expect(merged?.proof).toEqual({ tests: [testOf('a'), withHelper] });
+  });
+
+  test('with bugSurvives a bug merged into an earlier question without options keeps its own options', () => {
+    const first = { tests: [testOf('a')] } as const;
+    const second = { tests: [testOf('b')] } as const;
+    const candidates = [
+      found('Tea?', { kind: 'question', options: [] }),
+      found('Tea is cold', { proof: first }),
+      found('Tea is too cold', { proof: second, options: [option('c'), option('d')] }),
+    ];
+    const [survived] = valueOf(
+      mergedCandidates(
+        [],
+        candidates,
+        [
+          { candidate: 2, earlier: 1 },
+          { candidate: 3, earlier: 1 },
+        ],
+        { bugSurvives: true },
+      ),
+    );
+    expect(survived).toMatchObject({ id: 'f-1', title: 'Tea?', kind: 'bug' });
+    expect(survived?.options).toEqual(found('Tea is cold').options);
+    expect(survived?.proof).toEqual({ tests: [testOf('a'), testOf('b')] });
+    expect(survived && judgeCandidates([survived], ['facts']).problem).toBeUndefined();
   });
 
   test('a new point takes an id past the highest held, so a dropped one is never given again', () => {
