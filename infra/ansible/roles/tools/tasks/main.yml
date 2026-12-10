@@ -1,12 +1,23 @@
 ---
 # The command-line tools every node has, for the people and agents who log in: Node.js, Claude
-# Code and Codex, the AWS CLI and psql, each at a locked version. They are installed only: none
+# Code and Codex and the AWS CLI, each at a locked version, and the everyday tools from apt. They are installed only: none
 # runs as a service, and none is given credentials here.
-- name: Install psql and what Node.js needs
+- name: Install the everyday command-line tools, psql and what Node.js needs
   ansible.builtin.apt:
     name: '{{ tools_packages }}'
     state: present
   register: tools_apt
+
+- name: Give fd and bat the names upstream gives them
+  ansible.builtin.file:
+    src: '{{ item.value }}'
+    dest: '/usr/local/bin/{{ item.key }}'
+    state: link
+    force: true
+  loop: '{{ tools_renamed | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+  when: not (ansible_check_mode and tools_apt is changed)
 
 - name: Make the download directory
   ansible.builtin.file:

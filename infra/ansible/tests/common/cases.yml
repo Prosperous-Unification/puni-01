@@ -211,19 +211,25 @@ cases:
     expect: { exit: 0, stdout: ['^aws-cli/{{ verify_versions.awscli.version | regex_escape }} '] }
     break: 'ln -sf /bin/true /usr/local/bin/aws'
 
-  - id: common.tools.psql
+  - id: common.tools.everyday
     leaf: '040.2'
-    claim: psql, PostgreSQL's client, is installed.
+    claim: The everyday command-line tools and psql are installed, fd and bat under their own names.
     probe:
       kind: command
       argv:
         - bash
         - -c
-        - for p in $1; do dpkg-query --show --showformat='${db:Status-Abbrev}' "$p" | grep -q '^[ih]i' || echo "missing $p"; done; psql --version
+        - >-
+          for p in $1; do dpkg-query --show --showformat='${db:Status-Abbrev}' "$p" | grep -q '^[ih]i' || echo "missing $p"; done;
+          psql --version; rg --version | head -1; jq --version;
+          /usr/local/bin/fd --version; /usr/local/bin/bat --version
         - packages
         - "{{ tools_packages | join(' ') }}"
-    expect: { exit: 0, stdout: ['^psql \(PostgreSQL\) '], excludes: ['missing'] }
-    break: DEBIAN_FRONTEND=noninteractive apt-get -oDPkg::Lock::Timeout=300 remove -y -q postgresql-client
+    expect:
+      exit: 0
+      stdout: ['^psql \(PostgreSQL\) ', '^ripgrep ', '^jq-', '^fd ', '^bat ']
+      excludes: ['missing']
+    break: DEBIAN_FRONTEND=noninteractive apt-get -oDPkg::Lock::Timeout=300 remove -y -q jq
 
   - id: common.journal.persistent
     leaf: '040.2'
