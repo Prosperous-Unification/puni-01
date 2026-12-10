@@ -82,6 +82,9 @@ function dispatch() {
       break;
     }
     case 'start':
+      if (required('GATE_PART') === 'postgres') {
+        save('PUNI_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres');
+      }
       save(`GATE_STARTED=${String(now())}`);
       break;
     case 'time-budget': {

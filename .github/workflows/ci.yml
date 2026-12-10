@@ -136,7 +136,7 @@ jobs:
         env:
           MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
         run: bun scripts/ci.ts merge-group
-      - name: start the clock
+      - name: set up the gate part
         run: bun scripts/ci.ts start
       - name: ${{ matrix.part }}
         timeout-minutes: ${{ fromJSON(env.GATE_MINUTES) }}
@@ -144,7 +144,6 @@ jobs:
           NX_BASE: ${{ github.event.pull_request.base.sha }}
           GATE_WHOLE: ${{ matrix.whole }}
           GATE_AFFECTED: ${{ matrix.affected }}
-          PUNI_TEST_POSTGRES_URL: ${{ matrix.part == 'postgres' && 'postgres://postgres@127.0.0.1:5432/postgres' || '' }}
         run: bun scripts/ci.ts part
       # A part that nears its cap fails while it still finishes, so the gate is made faster before
       # a timeout leaves nothing to fix.
