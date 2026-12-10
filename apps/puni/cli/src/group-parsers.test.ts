@@ -343,13 +343,19 @@ describe('[p20] dashParser', () => {
     ...(
       ['run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'] as const
     ).map((group) => [group, { kind: 'help', path: [group] }] as const),
-    ['ops ssh n1', { kind: 'dash ops ssh', node: 'n1', command: [] }],
-    ['ops ssh n1 -- hostname', { kind: 'dash ops ssh', node: 'n1', command: ['hostname'] }],
+    ['ops node ssh n1', { kind: 'dash ops node ssh', node: 'n1', command: [] }],
     [
-      'ops ssh n1 sh -c true -- x',
-      { kind: 'dash ops ssh', node: 'n1', command: ['sh', '-c', 'true', '--', 'x'] },
+      'ops node ssh n1 -- hostname',
+      { kind: 'dash ops node ssh', node: 'n1', command: ['hostname'] },
     ],
-    ['ops ssh n1 -- -v --help', { kind: 'dash ops ssh', node: 'n1', command: ['-v', '--help'] }],
+    [
+      'ops node ssh n1 sh -c true -- x',
+      { kind: 'dash ops node ssh', node: 'n1', command: ['sh', '-c', 'true', '--', 'x'] },
+    ],
+    [
+      'ops node ssh n1 -- -v --help',
+      { kind: 'dash ops node ssh', node: 'n1', command: ['-v', '--help'] },
+    ],
     [
       'ops k3s get pods -n kube-system -o wide',
       { kind: 'dash ops k3s', args: ['get', 'pods', '-n', 'kube-system', '-o', 'wide'] },
@@ -357,9 +363,9 @@ describe('[p20] dashParser', () => {
     ['ops k3s get --help', { kind: 'dash ops k3s', args: ['get', '--help'] }],
     ['ops k3s -- -n x get', { kind: 'dash ops k3s', args: ['-n', 'x', 'get'] }],
     [
-      'ops converge t1bast1 --test-vms',
+      'ops node converge t1bast1 --test-vms',
       {
-        kind: 'dash ops converge',
+        kind: 'dash ops node converge',
         node: 't1bast1',
         testVms: true,
         vars: undefined,
@@ -369,9 +375,9 @@ describe('[p20] dashParser', () => {
       },
     ],
     [
-      'ops converge m1plat1 --vars v.json --apply --yes --state s.sqlite',
+      'ops node converge m1plat1 --vars v.json --apply --yes --state s.sqlite',
       {
-        kind: 'dash ops converge',
+        kind: 'dash ops node converge',
         node: 'm1plat1',
         testVms: false,
         vars: 'v.json',
@@ -381,9 +387,9 @@ describe('[p20] dashParser', () => {
       },
     ],
     [
-      'ops verify m2bast1',
+      'ops node verify m2bast1',
       {
-        kind: 'dash ops verify',
+        kind: 'dash ops node verify',
         node: 'm2bast1',
         inventory: 'records',
         vars: undefined,
@@ -391,9 +397,9 @@ describe('[p20] dashParser', () => {
       },
     ],
     [
-      'ops verify t1bast1 --inventory test-vms --vars v.json --json',
+      'ops node verify t1bast1 --inventory test-vms --vars v.json --json',
       {
-        kind: 'dash ops verify',
+        kind: 'dash ops node verify',
         node: 't1bast1',
         inventory: 'test-vms',
         vars: 'v.json',
@@ -401,17 +407,26 @@ describe('[p20] dashParser', () => {
       },
     ],
     [
-      'ops test bast',
-      { kind: 'dash ops test', types: ['bast'], quick: false, keep: false, json: false },
+      'ops vm test bast',
+      { kind: 'dash ops vm test', types: ['bast'], quick: false, keep: false, json: false },
     ],
     [
-      'ops test bast agentproxy --quick --keep --json',
+      'ops vm test bast agentproxy --quick --keep --json',
       {
-        ...{ kind: 'dash ops test', types: ['bast', 'agentproxy'] },
-        ...{ quick: true, keep: true, json: true },
+        kind: 'dash ops vm test',
+        types: ['bast', 'agentproxy'],
+        quick: true,
+        keep: true,
+        json: true,
       },
     ],
     ['ops vm', { kind: 'help', path: ['ops', 'vm'] }],
+    ['ops node', { kind: 'help', path: ['ops', 'node'] }],
+    ['ops node list', { kind: 'dash ops node list', inventory: 'records', json: false }],
+    [
+      'ops node list --inventory test-vms --json',
+      { kind: 'dash ops node list', inventory: 'test-vms', json: true },
+    ],
     ['ops vm up t1bast1 2201', { kind: 'dash ops vm up', name: 't1bast1', port: 2201 }],
     ['ops vm down t1bast1', { kind: 'dash ops vm down', target: { name: 't1bast1' } }],
     ['ops vm down --all', { kind: 'dash ops vm down', target: { all: true } }],
@@ -457,14 +472,19 @@ describe('[p20] dashParser', () => {
   test.each([
     'stray',
     'ops stray',
-    'ops ssh',
-    'ops ssh -x',
+    'ops ssh n1',
+    'ops verify m2bast1',
+    'ops converge t1bast1',
+    'ops test bast',
+    'ops node list --inventory elsewhere',
+    'ops node ssh',
+    'ops node ssh -x',
     'ops k3s',
     'ops k3s -n x get',
-    'ops converge',
-    'ops converge t1bast1 --vars',
-    'ops verify',
-    'ops verify t1bast1 --inventory elsewhere',
+    'ops node converge',
+    'ops node converge t1bast1 --vars',
+    'ops node verify',
+    'ops node verify t1bast1 --inventory elsewhere',
     'ops vm up t1bast1',
     'ops vm up t1bast1 22',
     'ops vm up t1bast1 port',

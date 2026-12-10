@@ -106,7 +106,7 @@ function targetsMeet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 }
 
 /**
- * The cases with breaks, in batches whose breaks `puni dash ops test` runs together: one verify
+ * The cases with breaks, in batches whose breaks `puni dash ops vm test` runs together: one verify
  * must then fail on exactly the batch's cases, and one apply repair them all. A case runs alone
  * (a batch of one) when {@link aloneBecause} says so; others join the first batch, in file order,
  * that holds fewer than {@link largestBatch} and no case whose {@link targetsOf} meet theirs.

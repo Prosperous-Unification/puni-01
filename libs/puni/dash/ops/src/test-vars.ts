@@ -3,7 +3,7 @@ import { describeValue, isRecord } from '@puni-monorepo/shared-checkout';
 import { PuniCaseFileInvalid } from './failures';
 import type { PuniNodeType } from './nodes';
 
-/** Where a type's test vars live, under `infra/ansible`: the vars `puni dash ops test` applies. */
+/** Where a type's test vars live, under `infra/ansible`: the vars `puni dash ops vm test` applies. */
 export function testVarsPath(type: PuniNodeType): string {
   return `tests/${type}/test-vars.json`;
 }

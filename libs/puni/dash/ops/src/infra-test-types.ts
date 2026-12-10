@@ -24,7 +24,7 @@ import { nodeTypes, type PuniNodeType, testVmNameOf, testVmPortOf } from './node
 import { filledTestVars, testVarsPath } from './test-vars';
 import { caseFilePath, type PuniCaseScope, readCaseFile } from './verify-cases';
 
-/** What `puni dash ops test` needs of the ops services beside its own records. */
+/** What `puni dash ops vm test` needs of the ops services beside its own records. */
 export interface PuniInfraTestServiceTools {
   readonly infraTestRecords: PuniInfraTestRecordsResource;
   readonly convergeController: PuniConvergeControllerResource;

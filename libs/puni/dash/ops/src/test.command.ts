@@ -5,7 +5,7 @@ import { nodeTypes } from './nodes';
 import { scrubbedDeep, withoutAddresses } from './verify.command';
 
 export const opsTestParser = object({
-  kind: constant('dash ops test'),
+  kind: constant('dash ops vm test'),
   types: multiple(
     argument(choice(nodeTypes, { metavar: 'TYPE' }), {
       description: message`A node type to test on a fresh test VM; repeat for more.`,
@@ -32,7 +32,7 @@ function lines(outcome: PuniOpsTestOutcome): string[] {
   ]);
 }
 
-export const opsTestCommandBinding: PuniOpsCommandBindings['dash ops test'] = {
+export const opsTestCommandBinding: PuniOpsCommandBindings['dash ops vm test'] = {
   input: ({ types, keep, quick }) => ({ types, keep, quick }),
   print(outcome, io, request) {
     io.stdout(

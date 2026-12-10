@@ -697,7 +697,10 @@ describe('[p10] the apply service', () => {
         resolve: () => ({ root: '/w/demo-records', type: 'system-records' }),
       } as never,
       checkoutFiles: { open: () => ({ describe: () => 'absent' }) } as never,
-      nodeInventory: { find: () => node, findByRole: () => node, findTestVm: () => node },
+      nodeInventory: {
+        ...{ find: () => node, findByRole: () => node, findTestVm: () => node },
+        ...{ list: () => [node], listTestVms: () => [node] },
+      },
       testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
     });
     const approval: PuniConvergeApproval = {
@@ -869,7 +872,7 @@ describe('[p10] the apply service', () => {
     expect(await play()).toContain(
       "m1bast1 is a real node, applied only once its type's test has passed",
     );
-    expect(await play()).toContain('run puni dash ops test bast at this commit first');
+    expect(await play()).toContain('run puni dash ops vm test bast at this commit first');
     expect(ran).toEqual([
       'ssh -G alias',
       'git -C /w/demo rev-parse --verify c1:infra/ansible',
@@ -934,7 +937,10 @@ describe('[p10] the converge log', () => {
         resolve: () => ({ root: '/w/demo-records', type: 'system-records' }),
       } as never,
       checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
-      nodeInventory: { find: () => node, findByRole: () => node, findTestVm: () => node },
+      nodeInventory: {
+        ...{ find: () => node, findByRole: () => node, findTestVm: () => node },
+        ...{ list: () => [node], listTestVms: () => [node] },
+      },
       testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
     });
 
@@ -1138,6 +1144,7 @@ describe('[p20] the test VMs', () => {
     const services = createOpsServices({
       infraTestRecords: {} as never,
       nodeShell: {} as never,
+      nodeInventory: {} as never,
       dashOpsConvergeHost: {} as never,
       convergeController: {} as never,
       certificates: {} as never,

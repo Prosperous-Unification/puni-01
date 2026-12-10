@@ -56,7 +56,7 @@ describe('[p10] what verify prints as JSON', () => {
     let printed = '';
     const io = { cwd: '/', stdout: (text: string) => (printed += text), stderr: () => undefined };
     opsVerifyCommandBinding.print(outcome, io, {
-      kind: 'dash ops verify',
+      kind: 'dash ops node verify',
       node: 'm9bast1',
       inventory: 'records',
       json: true,
@@ -82,10 +82,10 @@ describe('[p10] what verify says of a scenario', () => {
         log: 'v',
       },
       io,
-      { kind: 'dash ops verify', node: 't1bast1', inventory: 'test-vms', json: false },
+      { kind: 'dash ops node verify', node: 't1bast1', inventory: 'test-vms', json: false },
     );
     expect(printed).toContain(
-      'note  scenario tests/bast/jump.sh (040.10) is not a probe; puni dash ops test runs it on a test VM',
+      'note  scenario tests/bast/jump.sh (040.10) is not a probe; puni dash ops vm test runs it on a test VM',
     );
   });
 });
@@ -105,7 +105,7 @@ describe('[p10] what verify says of the preview', () => {
         log: 'v',
       },
       io,
-      { kind: 'dash ops verify', node: 't1bast1', inventory: 'test-vms', json: false },
+      { kind: 'dash ops node verify', node: 't1bast1', inventory: 'test-vms', json: false },
     );
     expect(printed).toContain('ok    preview: the play would change nothing but upkeep\n');
     expect(printed).toContain(

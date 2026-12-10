@@ -47,7 +47,7 @@ export function puniCacheDirectory(
 }
 
 /**
- * The test VM `puni dash ops test` makes for a type, and its SSH port on 127.0.0.1: one per type,
+ * The test VM `puni dash ops vm test` makes for a type, and its SSH port on 127.0.0.1: one per type,
  * so the types can be tested side by side, apart from the VMs a person starts by hand.
  */
 export function testVmNameOf(type: PuniNodeType): string {

@@ -161,7 +161,7 @@ let root: string;
 let fake: string;
 let collector: ReturnType<typeof serveCollector>;
 const saved: Record<string, string | undefined> = {};
-/** A passing `puni dash ops test TYPE` stamp at the committed tree, as a real apply needs. */
+/** A passing `puni dash ops vm test TYPE` stamp at the committed tree, as a real apply needs. */
 function stampTest(type: string, passed = true, scope = 'full') {
   const tree = Bun.spawnSync(['git', '-C', root, 'rev-parse', 'HEAD:infra/ansible'])
     .stdout.toString()
@@ -365,7 +365,8 @@ const approve = (state: string, said: string) => {
   );
 };
 
-const converge = (...args: string[]) => puni.run(['dash', 'ops', 'converge', ...args], root);
+const converge = (...args: string[]) =>
+  puni.run(['dash', 'ops', 'node', 'converge', ...args], root);
 const applyVm = () => converge('t1bast1', '--test-vms', '--apply', '--yes');
 
 describe('[p10] the converge log', () => {
@@ -381,7 +382,7 @@ describe('[p10] the converge log', () => {
   });
 });
 
-describe('[p20] puni dash ops converge, over the real composition with a fake docker', () => {
+describe('[p20] puni dash ops node converge, over the real composition with a fake docker', () => {
   test('previews a test VM: the tasks that would change, their digest, and where the output is', async () => {
     plays('t1bast1', []);
     const run = await converge('t1bast1', '--test-vms');
@@ -715,7 +716,7 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       const refused = await converge('m2bast1', '--apply', '--yes');
       expect(refused.code).toBe(2);
       expect(refused.stderr).toContain('m2bast1 is a real node, applied only once');
-      expect(refused.stderr).toContain('run puni dash ops test bast at this commit first');
+      expect(refused.stderr).toContain('run puni dash ops vm test bast at this commit first');
       expect(playsSeen()).toEqual([]);
     },
   );

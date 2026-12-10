@@ -23,6 +23,7 @@ async function verifyWith(probed: { varsSha256: string; machine: typeof machine 
   const services = createOpsServices({
     infraTestRecords: {} as never,
     nodeShell: {} as never,
+    nodeInventory: {} as never,
     dashOpsConvergeHost: {
       collector: () => Promise.resolve('http://127.0.0.1:4318'),
       node: () => Promise.resolve({ name: 't1bast1' }),
@@ -44,7 +45,7 @@ async function verifyWith(probed: { varsSha256: string; machine: typeof machine 
     checkoutRegistry: {} as never,
     checkoutFiles: {} as never,
   });
-  const answer = (await services['dash ops verify'].run({
+  const answer = (await services['dash ops node verify'].run({
     input: { node: 't1bast1', inventory: 'test-vms' },
     env: { workspace: { root: '/repo' } } as never,
   })) as { output: PuniOpsVerifyOutcome };

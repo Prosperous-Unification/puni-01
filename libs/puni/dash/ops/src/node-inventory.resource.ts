@@ -183,27 +183,35 @@ export function createNodeInventory({
       nodes: parseInventory(files.readText(nodeInventoryPath), file, nodeInventoryPath),
     };
   };
+  /** The test VMs' inventory, every node a test machine whose SSH alias is its name. */
+  const readTestVms = (directory: string): readonly PuniOpsNode[] => {
+    const file = join(directory, testInventoryFile);
+    const nodes = parseInventory(fileSystem.readText(file), file, file);
+    const refuse = refuserOf(file, file);
+    for (const [index, node] of nodes.entries()) {
+      const where = `nodes[${String(index)}]`;
+      if (node.test !== true) {
+        refuse(`${where} is not a test machine; every test VM says test: true`);
+      }
+      if (node.ssh !== node.name) {
+        refuse(`${where}.ssh is ${node.ssh}; a test VM's SSH alias is its name, ${node.name}`);
+      }
+    }
+    return nodes;
+  };
   return {
     find: (files, name) => named(read(files).nodes, name),
+    list: (files) => read(files).nodes,
+    listTestVms: (directory) =>
+      fileSystem.exists(join(directory, testInventoryFile)) ? readTestVms(directory) : [],
     findTestVm(directory, name) {
-      const file = join(directory, testInventoryFile);
-      if (!fileSystem.exists(file)) {
+      if (!fileSystem.exists(join(directory, testInventoryFile))) {
+        const file = join(directory, testInventoryFile);
         throw new PuniTestInventoryMissing({
           details: { rule: 'ops.inventory', path: file, file },
         });
       }
-      const nodes = parseInventory(fileSystem.readText(file), file, file);
-      const refuse = refuserOf(file, file);
-      for (const [index, node] of nodes.entries()) {
-        const where = `nodes[${String(index)}]`;
-        if (node.test !== true) {
-          refuse(`${where} is not a test machine; every test VM says test: true`);
-        }
-        if (node.ssh !== node.name) {
-          refuse(`${where}.ssh is ${node.ssh}; a test VM's SSH alias is its name, ${node.name}`);
-        }
-      }
-      return named(nodes, name);
+      return named(readTestVms(directory), name);
     },
     findByRole(files, role) {
       const { file, nodes } = read(files);

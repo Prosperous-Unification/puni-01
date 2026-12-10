@@ -1,5 +1,5 @@
 ---
-# The read-only half of `puni dash ops verify`: it runs every case's probe and reads what the
+# The read-only half of `puni dash ops node verify`: it runs every case's probe and reads what the
 # inventory's allow-lists judge, in normal mode, and changes nothing. Every task reads; a command
 # says changed_when: false and is a reading one, and a case's own command or port probe runs in
 # verify_sandbox, the transient unit puni gives (verifySandbox in verify-inputs.ts). A sandboxed

@@ -13,13 +13,13 @@ export const opsSshParser = map(
     }),
   }),
   ({ node, command }): PuniOpsSshRequest => ({
-    kind: 'dash ops ssh',
+    kind: 'dash ops node ssh',
     node,
     command: command[0] === '--' ? command.slice(1) : command,
   }),
 );
 
-export const opsSshCommandBinding: PuniOpsCommandBindings['dash ops ssh'] = {
+export const opsSshCommandBinding: PuniOpsCommandBindings['dash ops node ssh'] = {
   input: ({ node, command }) => ({ node, command }),
   print: ({ exitCode }) => exitCode,
 };

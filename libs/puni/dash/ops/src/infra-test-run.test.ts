@@ -105,7 +105,7 @@ const inventory = {
   packages: [],
 };
 
-describe('[p10] puni dash ops test of a type', () => {
+describe('[p10] puni dash ops vm test of a type', () => {
   test('applies twice, verifies, fails each case by its break and repairs it, runs the scenarios, and removes the VM', async () => {
     const { ran, run } = harness(
       {
@@ -369,7 +369,7 @@ describe('[p10] what the test runs on a VM', () => {
     });
     assert.throws(
       () => records.readAnsibleFile('/a', 'tests/bast/test-vars.json'),
-      /\/a\/tests\/bast\/test-vars\.json is missing, and puni dash ops test reads it to test a node type/u,
+      /\/a\/tests\/bast\/test-vars\.json is missing, and puni dash ops vm test reads it to test a node type/u,
     );
   });
 });

@@ -12,6 +12,7 @@ import { opsK3sCommandBinding, opsK3sParser } from './k3s.command';
 import { opsVerifyCommandBinding, opsVerifyParser } from './verify.command';
 import { opsTestCommandBinding, opsTestParser } from './test.command';
 import { opsSshCommandBinding, opsSshParser } from './ssh.command';
+import { opsNodeListCommandBinding, opsNodeListParser } from './node-list.command';
 import {
   opsVmDownCommandBinding,
   opsVmDownParser,
@@ -21,6 +22,7 @@ import {
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['ops'] };
 const vmHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'vm'] };
+const nodeHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'node'] };
 const certsHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'certs'] };
 
 const certsParser = map(
@@ -44,19 +46,22 @@ const vmParser = map(
         brief: message`Start a throwaway test VM and add it to the test VMs' inventory.`,
       }),
       command('down', opsVmDownParser, { brief: message`Remove a test VM, or every one.` }),
+      command('test', opsTestParser, {
+        brief: message`Test node types on fresh test VMs, breaking each case, and stamp them.`,
+      }),
     ),
   ),
   (parsed) => parsed ?? vmHelpRequest,
 );
 
-export const opsParser = map(
+const nodeParser = map(
   optional(
     or(
+      command('list', opsNodeListParser, {
+        brief: message`List the nodes of an inventory: each one's name, type and release.`,
+      }),
       command('ssh', opsSshParser, {
         brief: message`Open a shell on a node, or run a command there.`,
-      }),
-      command('k3s', opsK3sParser, {
-        brief: message`Run kubectl on the node that runs the k3s server.`,
       }),
       command('converge', opsConvergeParser, {
         brief: message`Preview a node's playbook, or apply it once it is released.`,
@@ -64,10 +69,23 @@ export const opsParser = map(
       command('verify', opsVerifyParser, {
         brief: message`Decide, read-only, whether a node is configured just right.`,
       }),
-      command('test', opsTestParser, {
-        brief: message`Test node types on fresh test VMs, breaking each case, and stamp them.`,
+    ),
+  ),
+  (parsed) => parsed ?? nodeHelpRequest,
+);
+
+export const opsParser = map(
+  optional(
+    or(
+      command('node', nodeParser, {
+        brief: message`List the nodes, reach one over SSH, converge it or verify it.`,
       }),
-      command('vm', vmParser, { brief: message`Start and remove throwaway test VMs.` }),
+      command('k3s', opsK3sParser, {
+        brief: message`Run kubectl on the node that runs the k3s server.`,
+      }),
+      command('vm', vmParser, {
+        brief: message`Start and remove throwaway test VMs, and test node types on them.`,
+      }),
       command('certs', certsParser, {
         brief: message`Make the certificates servers send their telemetry with.`,
       }),
@@ -77,11 +95,12 @@ export const opsParser = map(
 );
 
 export const opsCommandBindings: PuniOpsCommandBindings = {
-  'dash ops ssh': opsSshCommandBinding,
+  'dash ops node list': opsNodeListCommandBinding,
+  'dash ops node ssh': opsSshCommandBinding,
   'dash ops k3s': opsK3sCommandBinding,
-  'dash ops converge': opsConvergeCommandBinding,
-  'dash ops verify': opsVerifyCommandBinding,
-  'dash ops test': opsTestCommandBinding,
+  'dash ops node converge': opsConvergeCommandBinding,
+  'dash ops node verify': opsVerifyCommandBinding,
+  'dash ops vm test': opsTestCommandBinding,
   'dash ops vm up': opsVmUpCommandBinding,
   'dash ops vm down': opsVmDownCommandBinding,
   'dash ops certs ca': opsCertsCaCommandBinding,

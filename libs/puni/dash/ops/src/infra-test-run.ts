@@ -12,7 +12,7 @@ import type { PuniCaseFile, PuniVerifyCase } from './verify-cases';
  */
 export const scenarioArgumentPattern = /^\{\{ ([a-z_][a-z0-9_]*)(?:\[(\d+)\])? \}\}$/u;
 
-/** A live apply of a test VM through guard, as `puni dash ops test` makes it. */
+/** A live apply of a test VM through guard, as `puni dash ops vm test` makes it. */
 interface PuniTestApplied {
   readonly changed: readonly string[];
   readonly failed?: string | undefined;
@@ -27,7 +27,7 @@ export interface PuniScriptRun {
   readonly log: string;
 }
 
-/** What `puni dash ops test` needs of the rest of puni to test one type on one test VM. */
+/** What `puni dash ops vm test` needs of the rest of puni to test one type on one test VM. */
 export interface PuniInfraTestTools {
   readonly testVms: Pick<PuniTestVmsResource, 'up' | 'down' | 'names' | 'runAsRoot' | 'fixtures'>;
   /** The common case file joined with the type's, read from the checkout's infra/ansible. */
