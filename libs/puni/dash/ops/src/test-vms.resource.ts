@@ -72,16 +72,29 @@ export const forwardedPorts: readonly {
   { protocol: 'udp', port: 51820 },
 ];
 
-export const bootScript = [
-  'test -f /vm/disk.qcow2 || qemu-img create -q -f qcow2 -F qcow2 -b /base.img /vm/disk.qcow2 20G',
-  'cloud-localds /vm/seed.img /vm/user-data /vm/meta-data',
-  'exec qemu-system-x86_64 -enable-kvm -cpu host -m 3072 -smp 2 -nographic -serial file:/vm/console.log -monitor none' +
-    ' -drive file=/vm/disk.qcow2,if=virtio -drive file=/vm/seed.img,if=virtio,format=raw' +
-    ` -netdev user,id=n0,${forwardedPorts.map(({ protocol, port }) => `hostfwd=${protocol}::${String(port)}-:${String(port)}`).join(',')} -device virtio-net-pci,netdev=n0`,
-].join(' && ');
-
-const waitScript =
-  'i=0; until ssh -F "$1" -o ConnectTimeout=5 -o BatchMode=yes "$2" "cloud-init status --wait >/dev/null; true" >/dev/null 2>&1; do i=$((i+1)); [ "$i" -ge 100 ] && exit 1; sleep 3; done';
+export const bootCommand = [
+  'qemu-system-x86_64',
+  '-enable-kvm',
+  '-cpu',
+  'host',
+  '-m',
+  '3072',
+  '-smp',
+  '2',
+  '-nographic',
+  '-serial',
+  'file:/vm/console.log',
+  '-monitor',
+  'none',
+  '-drive',
+  'file=/vm/disk.qcow2,if=virtio',
+  '-drive',
+  'file=/vm/seed.img,if=virtio,format=raw',
+  '-netdev',
+  `user,id=n0,${forwardedPorts.map(({ protocol, port }) => `hostfwd=${protocol}::${String(port)}-:${String(port)}`).join(',')}`,
+  '-device',
+  'virtio-net-pci,netdev=n0',
+] as const;
 
 export function createTestVms({
   processRunner,
@@ -221,16 +234,57 @@ export function createTestVms({
       );
       tryRun(['docker', 'network', 'create', vmNetwork]);
       tryRun(['docker', 'rm', '--force', containerOf(name)]);
+      const mounts = ['--volume', `${vm}:/vm`, '--volume', `${base}:/base.img:ro`];
+      const initialize = ['docker', 'run', '--rm', ...mounts, image];
+      if (!fileSystem.exists(join(vm, 'disk.qcow2'))) {
+        run([
+          ...initialize,
+          'qemu-img',
+          'create',
+          '-q',
+          '-f',
+          'qcow2',
+          '-F',
+          'qcow2',
+          '-b',
+          '/base.img',
+          '/vm/disk.qcow2',
+          '20G',
+        ]);
+      }
+      run([...initialize, 'cloud-localds', '/vm/seed.img', '/vm/user-data', '/vm/meta-data']);
       run([
         ...['docker', 'run', '--detach', '--name', containerOf(name), '--hostname', name],
         ...['--network', vmNetwork, '--device', '/dev/kvm'],
         ...['--publish', `127.0.0.1:${String(port)}:22`],
-        ...['--volume', `${vm}:/vm`, '--volume', `${base}:/base.img:ro`],
-        ...[image, 'sh', '-c', bootScript],
+        ...mounts,
+        image,
+        ...bootCommand,
       ]);
       writeNames();
-      const waited = tryRun(['sh', '-c', waitScript, 'sh', join(directory(), 'ssh_config'), name]);
-      if (waited.kind !== 'exited' || waited.exitCode !== 0) {
+      let reached = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const waited = tryRun([
+          'ssh',
+          '-F',
+          join(directory(), 'ssh_config'),
+          '-o',
+          'ConnectTimeout=5',
+          '-o',
+          'BatchMode=yes',
+          name,
+          'cloud-init',
+          'status',
+          '--wait',
+        ]);
+        // A cloud-init exit code still proves SSH answered. OpenSSH uses 255 for connection failure.
+        if (waited.kind === 'exited' && waited.exitCode !== 255) {
+          reached = true;
+          break;
+        }
+        if (attempt < 99) run(['sleep', '3']);
+      }
+      if (!reached) {
         throw new PuniTestVmFailed({
           details: {
             reason: `${name} did not answer SSH within five minutes; see ${join(vm, 'console.log')}`,

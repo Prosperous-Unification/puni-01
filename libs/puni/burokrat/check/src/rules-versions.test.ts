@@ -414,7 +414,8 @@ describe('[p10] the production rules', () => {
     expect(latestRulesVersion).toBe(latestRulesVersionOf(listEveryRule(checkRules)));
   });
 
-  test('the due days of ideas at rules version 16 are the latest rules version', () => {
-    expect(latestRulesVersion).toBe(16);
+  test('the TypeScript and Bun rule takes effect at rules version 17', () => {
+    const rule = checkRules.sets['system-state'].find(({ rule }) => rule.id === 'code.bun');
+    expect(rule?.rule.since).toBe(17);
   });
 });

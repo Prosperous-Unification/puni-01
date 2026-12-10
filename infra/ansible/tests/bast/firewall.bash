@@ -1,8 +1,7 @@
-#!/bin/bash
 # The bastion's loaded rule set, tried from both sides, on a disposable bast test VM converged with
 # the bast playbook. Never point this at a real server: it adds network namespaces.
 #
-# Usage: firewall.sh VM PUBLIC PRIVATE   (the bastion's public and private interface names)
+# Usage: firewall.ts VM PUBLIC PRIVATE   (the bastion's public and private interface names)
 #
 # On the VM, as root, it loads the deployed /etc/nftables.conf (base's table and the bastion's, as
 # the play wrote them) into a namespace "fw" whose interfaces carry the bastion's own names, with
@@ -12,10 +11,10 @@
 # Prints PASS or FAIL per case and exits 1 on any FAIL.
 set -uo pipefail
 if [ "${1:-}" != --on-vm ]; then
-  usage='usage: firewall.sh VM PUBLIC PRIVATE'
+  usage='usage: firewall.ts VM PUBLIC PRIVATE'
   vm=${1:?$usage} pub=${2:?$usage} priv=${3:?$usage}
   [[ $vm =~ ^t[0-9]+bast[0-9]+$ ]] || {
-    echo "firewall.sh runs on a test bastion VM only, named like t1bast1; $vm is not" >&2
+    echo "firewall.ts runs on a test bastion VM only, named like t1bast1; $vm is not" >&2
     exit 2
   }
   vms=${XDG_CACHE_HOME:-$HOME/.cache}/puni/test-vms

@@ -3,7 +3,7 @@
 # other nodes send to, agentgateway behind Caddy at the proxy's private address, Clawpatrol kept
 # off until the owner approves its build, the time service for the agent host, and a firewall that
 # admits each port from its own senders alone. The format is common/cases.yml's. Read-only probes
-# here; what needs the modes set or a revert is in scenarios.sh.
+# here; what needs the modes set or a revert is in scenarios.ts.
 roles:
   guard:
     [
@@ -208,11 +208,11 @@ cases:
     break: systemctl stop otelcol-platform.service
 
 scenarios:
-  - path: tests/agentproxy/scenarios.sh
+  - path: tests/agentproxy/scenarios.ts
     leaf: 'proxy:5.2'
     claim: Every mode renders a policy Clawpatrol takes, and the time service's allow and held services revert with a change.
     args: ['{{ vm }}', '{{ first_change_id }}']
-  - path: tests/agentproxy/inputs.sh
+  - path: tests/agentproxy/inputs.ts
     leaf: 'proxy:5.1'
     claim: The proxy server's inputs are refused when a real node would get a test value.
     args: ['{{ controller_image }}']

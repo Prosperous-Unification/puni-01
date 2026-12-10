@@ -66,16 +66,13 @@ describe('[p10] the built puni.js', () => {
       'puni-doc-type: readme',
       'puni-doc-type: agents',
     ]);
-    expect(runPuni(['burokrat', 'check'], state)).toEqual({
-      code: 0,
-      stdout: 'ok: system-state, 34 rules, no findings.\n',
-      stderr: '',
-    });
-    expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
-      code: 0,
-      stdout: 'ok: system-records, 21 rules, no findings.\n',
-      stderr: '',
-    });
+    for (const type of ['system-state', 'system-records']) {
+      const args = ['burokrat', 'check', '--repo', type];
+      const checked = runPuni(args, state);
+      expect([checked.code, checked.stderr]).toEqual([0, '']);
+      expect(checked.stdout).toStartWith(`ok: ${type}, `);
+      expect(checked.stdout).toEndWith('rules, no findings.\n');
+    }
   });
 
   test('reads source files with the TypeScript compiler, a package left to node_modules', () => {

@@ -35,8 +35,8 @@
 
 - name: Install the guard that keeps Clawpatrol off until its build is approved
   ansible.builtin.copy:
-    src: clawpatrol-guard
-    dest: /usr/local/sbin/puni-clawpatrol-guard
+    src: clawpatrol-guard.ts
+    dest: /usr/local/lib/puni-clawpatrol-guard.ts
     mode: '0755'
 
 - name: Record the approved build
@@ -61,7 +61,7 @@
       [Service]
       User=clawpatrol
       Group=clawpatrol
-      ExecStartPre=+/usr/local/sbin/puni-clawpatrol-guard
+      ExecStartPre=+/usr/local/bin/bun /usr/local/lib/puni-clawpatrol-guard.ts
       ExecStart=/usr/local/bin/clawpatrol gateway /etc/clawpatrol/policy.hcl
       WorkingDirectory=/var/lib/clawpatrol
       Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319

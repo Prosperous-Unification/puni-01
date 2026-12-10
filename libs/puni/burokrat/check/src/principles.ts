@@ -8,6 +8,7 @@ export const principles = {
   state: 'State, not history',
   'one-home': 'One home for every fact',
   'fail-loudly': 'Fail loudly',
+  'typescript-bun': 'TypeScript on Bun',
 } as const;
 
 type PuniPrincipleId = keyof typeof principles;
@@ -29,6 +30,7 @@ export const ruleBacking: Readonly<Record<string, PuniCheckBacking>> = {
   'changes.docs': 'one-home',
   'ci.gate': 'shape',
   'claude.symlink': 'one-home',
+  'code.bun': 'typescript-bun',
   'code.header': 'one-home',
   'docs.commands': 'one-home',
   'docs.comment-links': 'one-home',

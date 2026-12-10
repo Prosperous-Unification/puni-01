@@ -1,11 +1,10 @@
-#!/usr/bin/env bash
 # What the platform server's firewall admits, tried from each network of a disposable plat test VM.
 # Never point this at a real server: the lockout case cuts SSH off until the guard reverts it.
 #
-# Usage: scenarios.sh VM [CASE...]   (every case but held_reverted when none is named)
+# Usage: scenarios.ts VM [CASE...]   (every case but held_reverted when none is named)
 #
-# The VM must come from `puni dash ops vm up` (a plat name), have had network.sh run on it as root,
-# and have been converged with the plat playbook and the vars network.sh names (private ens3 at
+# The VM must come from `puni dash ops vm up` (a plat name), have had `bun network.ts VM` run
+# from the controller, and have been converged with the plat playbook and the matching vars (private ens3 at
 # its address, the controller's source address as the bastion, public pub0), with root logging in by
 # the VMs' key.
 #
@@ -13,15 +12,15 @@
 # change was never confirmed: KILLED_ID names that change. After its timer the host answers SSH,
 # and the services the play started behind the firewall are stopped and disabled.
 set -euo pipefail
-vm=${1:?usage: scenarios.sh VM [CASE...]}
+vm=${1:?usage: scenarios.ts VM [CASE...]}
 shift
 [[ $vm =~ ^t[0-9]+plat[0-9]+$ ]] || {
-  echo "scenarios.sh runs on a test plat VM only, named like t1plat1; $vm is not" >&2
+  echo "scenarios.ts runs on a test plat VM only, named like t1plat1; $vm is not" >&2
   exit 2
 }
 vms=${XDG_CACHE_HOME:-$HOME/.cache}/puni/test-vms
 here=$(cd "$(dirname "$0")" && pwd)
-confirm=${PUNI_CONFIRM:-$here/../../controller/confirm}
+confirm=${PUNI_CONFIRM:-$here/../../controller/confirm.ts}
 fresh=(-F "$vms/ssh_config" -o ControlMaster=no -o ControlPath=none -o BatchMode=yes -o ConnectTimeout=10)
 export PUNI_SSH_ARGS="-F $vms/ssh_config"
 run=$(date +%s)
@@ -134,7 +133,7 @@ case_lockout_reverted() {
   root "puni-guard stage $id && sed -i 's/ip saddr $bastion /ip saddr 192.0.2.99 /g' $stage$table"
   root "puni-guard change $id 20" >/dev/null
   local status=0
-  "$confirm" "$vm" "$id" >/dev/null 2>&1 || status=$?
+  bun "$confirm" "$vm" "$id" >/dev/null 2>&1 || status=$?
   check 'confirm fails: no fresh login gets through' test "$status" -ne 0
   local tries=0
   until root true 2>/dev/null || [ "$tries" -ge 12 ]; do

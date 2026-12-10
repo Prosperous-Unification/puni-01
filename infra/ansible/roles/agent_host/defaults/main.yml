@@ -17,7 +17,7 @@ agent_host_openclaw_home: '/home/{{ agent_host_openclaw_user }}'
 # OpenClaw's lock, files/openclaw/package-lock.json, by its hash: a new lock is a new install.
 agent_host_openclaw_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/openclaw/package-lock.json', rstrip=false) | hash('sha1') }}"
 # Where root lays out this lock's files for OpenClaw's account to install from: a directory per
-# lock, root's own. OpenClaw installs it under its home (files/openclaw-install).
+# lock, root's own. OpenClaw installs it under its home (files/openclaw-install.ts).
 agent_host_openclaw_stage: '/opt/puni-openclaw/{{ agent_host_openclaw_lock }}'
 # OpenClaw's package.json, whose one dependency is OpenClaw's locked version.
 agent_host_openclaw_packages: "{{ lookup('ansible.builtin.file', role_path ~ '/files/openclaw/package.json') | from_json }}"

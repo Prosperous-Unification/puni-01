@@ -147,12 +147,12 @@ cases:
     expect: { exists: true, matches: ['^\s+admin unix//run/caddy/admin\.sock\|0600$'] }
     break: "sed -i 's#admin unix//run/caddy/admin.sock|0600#admin localhost:2019#' /etc/caddy/Caddyfile"
 
-# Run as root on a fresh test VM before its first apply: gives it the networks a platform server
-# sits on, which scenarios.sh tries the firewall from.
-prepare: tests/plat/network.sh
+# Run from the controller against a fresh test VM before its first apply: gives it the networks a platform server
+# sits on, which scenarios.ts tries the firewall from.
+prepare: tests/plat/network.ts
 
 scenarios:
-  - path: tests/plat/scenarios.sh
+  - path: tests/plat/scenarios.ts
     leaf: '040.9'
     claim: The firewall admits SSH from the bastion alone, from every network the node sits on, and a lockout is reverted.
     args: ['{{ vm }}']

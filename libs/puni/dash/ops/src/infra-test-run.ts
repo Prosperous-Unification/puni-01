@@ -171,9 +171,26 @@ export async function testNodeType(
   tools.progress(`${type}: starting the test VM ${name}`);
   tools.testVms.up(vm.ansible, name, vm.port);
   if (file.prepare !== undefined) {
-    const prepared = await tools.testVms.runAsRoot(name, tools.readAnsibleFile(file.prepare));
+    const prepared = file.prepare.endsWith('.ts')
+      ? await tools.runScript(file.prepare, [name], 'prepare')
+      : await tools.testVms.runAsRoot(name, tools.readAnsibleFile(file.prepare));
     const ok = prepared.exitCode === 0;
-    if (!record(`prepare ${file.prepare}`, ok, ok ? undefined : ranWhy(prepared))) return ended();
+    if (
+      !record(
+        `prepare ${file.prepare}`,
+        ok,
+        ok
+          ? undefined
+          : ranWhy({
+              exitCode: prepared.exitCode,
+              lastError:
+                'lastError' in prepared
+                  ? prepared.lastError
+                  : prepared.lastLine || `see ${prepared.log}`,
+            }),
+      )
+    )
+      return ended();
   }
   const { path: varsPath, vars } = tools.writeVars(type, name, tools.testVms.fixtures(name));
   const applied = async (step: string) => {

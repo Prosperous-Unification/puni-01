@@ -148,7 +148,7 @@ describe('[p20] the playbooks', () => {
 
   test('guard has SSH come up under the old firewall before it loads the new one', () => {
     const guard = readFileSync(
-      join(playbooks, '..', 'roles', 'guard', 'files', 'puni-guard'),
+      join(playbooks, '..', 'roles', 'guard', 'files', 'puni-guard.bash'),
       'utf8',
     );
     const ssh = guard.indexOf('    apply_ssh "$listeners"');

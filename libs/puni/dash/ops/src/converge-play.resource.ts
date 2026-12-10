@@ -222,10 +222,20 @@ function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
   const { directory, ansible, image, read, machine, files, mounts, connection } = context;
   const { socket, confirmKeys, vars, commit, telemetry, signal, decideAgain } = context;
   const { decideBeforeConfirm } = context;
+  const confirmation = fileSystem.exists(join(ansible, 'controller', 'confirm.ts'))
+    ? 'bun'
+    : fileSystem.exists(join(ansible, 'controller', 'confirm'))
+      ? 'archive'
+      : undefined;
   return async (
     how: 'check' | 'live',
     what: string,
   ): Promise<PuniConvergePlayReport & { readonly changeId: string }> => {
+    if (how === 'live' && confirmation === undefined) {
+      return refuse(
+        'this revision has no controller confirmation program, so it cannot safely apply changes',
+      );
+    }
     const changeId =
       how === 'live' ? changeIdOf(read.name, `${tools.stamp()}-${commit.slice(0, 8)}`) : '';
     fileSystem.write(
@@ -262,7 +272,13 @@ function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
         ? undefined
         : await keptOrWhy({
             container: { image, node: read.name, ansible, files, mounts },
-            play: { alias: read.ssh, changeId, agent: socket !== '', ...confirmKeys },
+            play: {
+              alias: read.ssh,
+              changeId,
+              agent: socket !== '',
+              ...confirmKeys,
+              ...(confirmation === undefined ? {} : { confirmation }),
+            },
             playFailed: report.failed !== undefined,
             beforeConfirm: decideBeforeConfirm,
             run: (confirm) =>

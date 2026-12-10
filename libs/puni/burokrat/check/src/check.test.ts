@@ -69,7 +69,7 @@ import {
 } from './rules/references.rule';
 import { judgeSourceReading } from './rules/sources.rule';
 import { requireProjectTargets } from './rules/project.rule';
-import { forbidFileHeaders } from './rules/code.rule';
+import { forbidFileHeaders, requireBunScripts } from './rules/code.rule';
 import { forbidPlaintextSecrets, forbidStateAddresses } from './rules/secrets.rule';
 import { matchReadRecordsLocation, requireCiGate } from './rules/workspace.rule';
 import { credentialLookalikes, credentialSamples, forbiddenAddress } from './secrets.test-host';
@@ -98,6 +98,152 @@ const pinnedCodeRules = codeRules.filter(({ rule }) => appliesAt(rule, latestRul
 function judge(rule: PuniRepositoryRule): PuniTestFindingWithoutRemedy[] {
   return dropRemedies(host.judge(rule, root));
 }
+
+describe('[p20] the TypeScript and Bun rule', () => {
+  test('the repository check rejects shell files and executable scripts using the wrong runtime', async () => {
+    writeRepositoryFile(root, 'scripts/task.sh', 'echo hello\n');
+    writeRepositoryFile(root, 'scripts/extensionless', '#!/usr/bin/env -S bash -eu\n');
+    writeRepositoryFile(root, 'scripts/server.ts', '#!/usr/bin/env node\n');
+    writeRepositoryFile(root, 'scripts/server.py', '#!/usr/bin/env python3\n');
+    writeRepositoryFile(
+      root,
+      'infra/ansible/roles/demo/library/native-module.py',
+      '#!/usr/bin/python3\n',
+    );
+    writeRepositoryFile(root, 'scripts/task.js', '#!/usr/bin/env bun\n');
+    writeRepositoryFile(root, 'scripts/allowed.ts', '#!/usr/bin/env -S bun run\n');
+    writeRepositoryFile(
+      root,
+      'scripts/call-tool.ts',
+      "Bun.spawnSync(['sh', '-c', 'printf example']);\n",
+    );
+    writeRepositoryFile(root, 'scripts/firewall.nft', '#!/usr/sbin/nft -f\n');
+
+    const run = await host.runCheck({}, root);
+    expect(run.code).toBe(1);
+    expect(
+      run.stdout
+        .split('\n')
+        .filter((line) => line.startsWith('code.bun '))
+        .map((line) => line.split(':')[0]),
+    ).toEqual([
+      'code.bun scripts/extensionless',
+      'code.bun scripts/server.py',
+      'code.bun scripts/server.ts',
+      'code.bun scripts/task.js',
+      'code.bun scripts/task.sh',
+    ]);
+  });
+
+  test('checks package, CI, Nx and service launch commands for shell code and non-Bun entry points', async () => {
+    writeRepositoryFile(
+      root,
+      'package.json',
+      JSON.stringify({
+        scripts: {
+          start: 'node src/server.ts',
+          deploy: 'bun run prepare && bun run publish',
+          prepare: 'bun scripts/prepare.ts',
+          publish: 'bun run scripts/publish.js',
+          bypass: 'bun --cwd . run infra/setup.bash',
+          runNode: 'bun x node src/server.ts',
+        },
+      }),
+    );
+    writeRepositoryFile(
+      root,
+      '.github/workflows/example.yml',
+      'jobs:\n  check:\n    steps:\n      - run: |\n          bun run prepare\n          bun run deploy\n      - run: bash -c true\n      - run: bun scripts/prepare.ts\n',
+    );
+    writeRepositoryFile(
+      root,
+      'project.json',
+      JSON.stringify({
+        targets: { serve: { options: { command: '/usr/bin/node src/server.ts' } } },
+      }),
+    );
+    writeRepositoryFile(root, 'sample.service', '[Service]\nExecStart=/usr/bin/node server.ts\n');
+
+    const run = await host.runCheck({}, root);
+    const runtimeFindings = run.stdout.split('\n').filter((line) => line.startsWith('code.bun '));
+    expect(runtimeFindings.map((line) => line.split(':')[0])).toEqual([
+      'code.bun .github/workflows/example.yml',
+      'code.bun .github/workflows/example.yml',
+      'code.bun package.json',
+      'code.bun package.json',
+      'code.bun package.json',
+      'code.bun package.json',
+      'code.bun package.json',
+      'code.bun project.json',
+      'code.bun sample.service',
+    ]);
+    expect(runtimeFindings.join('\n')).toContain('scripts.start');
+    expect(runtimeFindings.join('\n')).toContain('scripts.deploy');
+    expect(runtimeFindings.join('\n')).toContain('scripts.publish');
+    expect(runtimeFindings.join('\n')).toContain('scripts.bypass');
+    expect(runtimeFindings.join('\n')).toContain('scripts.runNode');
+  });
+
+  test('rejects shell forms in Ansible tasks and container build commands', async () => {
+    writeRepositoryFile(
+      root,
+      'infra/ansible/roles/demo/tasks/main.yml',
+      '- ansible.builtin.shell:\n    cmd: printf example\n- ansible.builtin.command:\n    argv: [bun, script.ts]\n',
+    );
+    writeRepositoryFile(
+      root,
+      'infra/Containerfile',
+      'FROM example\nRUN echo example\nRUN ["bun", "build.ts"]\nCMD ["node", "server.ts"]\n',
+    );
+    const verdict = await host.runCheck({}, root);
+    expect(
+      verdict.stdout
+        .split('\n')
+        .filter((line) => line.startsWith('code.bun '))
+        .map((line) => line.split('; fix:')[0]),
+    ).toEqual([
+      'code.bun infra/Containerfile: CMD uses node instead of Bun',
+      'code.bun infra/Containerfile: RUN uses the shell form',
+      'code.bun infra/ansible/roles/demo/tasks/main.yml: ansible.builtin.shell runs a shell program',
+    ]);
+  });
+
+  test('an infrastructure helper is paired with a Bun driver and ordinary shell scripts still fail', async () => {
+    const driver =
+      "import { runInfraShell } from '../../shell-driver';\nprocess.exitCode = await runInfraShell(import.meta.path);\n";
+    writeRepositoryFile(
+      root,
+      'infra/ansible/shell-driver.ts',
+      'export const runInfraShell = () => 0;\n',
+    );
+    writeRepositoryFile(root, 'infra/ansible/tests/plat/probe.ts', `#!/usr/bin/env bun\n${driver}`);
+    writeRepositoryFile(root, 'infra/ansible/tests/plat/probe.bash', 'printf example\n');
+    writeRepositoryFile(root, 'infra/ansible/tests/plat/orphan.bash', 'printf example\n');
+    writeRepositoryFile(
+      root,
+      'infra/ansible/tests/plat/direct.bash',
+      '#!/bin/bash\nprintf example\n',
+    );
+    writeRepositoryFile(
+      root,
+      'infra/ansible/tests/plat/direct.ts',
+      `#!/usr/bin/env bun\n${driver}`,
+    );
+    writeRepositoryFile(root, 'tasks/probe.ts', `#!/usr/bin/env bun\n${driver}`);
+    writeRepositoryFile(root, 'tasks/probe.bash', 'printf example\n');
+    const verdict = await host.runCheck({}, root);
+    expect(
+      verdict.stdout
+        .split('\n')
+        .filter((line) => line.startsWith('code.bun '))
+        .map((line) => line.split(':')[0]),
+    ).toEqual([
+      'code.bun infra/ansible/tests/plat/direct.bash',
+      'code.bun infra/ansible/tests/plat/orphan.bash',
+      'code.bun tasks/probe.bash',
+    ]);
+  });
+});
 
 function words(count: number): string {
   return `${'word '.repeat(count - 4)}puni burokrat wiki map\n`;
@@ -1120,6 +1266,18 @@ const negatives: readonly (readonly [
       rule: 'code.header',
       path: 'apps/one/src/restart.ts',
       message: 'opens with a header comment',
+    },
+  ],
+  [
+    'a shell script in the repository',
+    requireBunScripts,
+    () => {
+      writeRepositoryFile(root, 'scripts/prepare.sh', 'echo prepare\n');
+    },
+    {
+      rule: 'code.bun',
+      path: 'scripts/prepare.sh',
+      message: 'is a shell script',
     },
   ],
   [

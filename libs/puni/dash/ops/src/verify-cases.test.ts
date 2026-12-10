@@ -60,9 +60,9 @@ describe('[p10] a case file', () => {
   test('reads a case, its inventory and its scenarios', () => {
     const file = read(
       `${oneCase(`${sshd}\n    break: rm /etc/ssh/sshd_config.d/10-puni.conf`)}scenarios:
-  - { path: tests/bast/guard.sh, leaf: '040.4', claim: A change that locks out is reverted., args: ['{{ vm }}'] }
+  - { path: tests/bast/guard.ts, leaf: '040.4', claim: A change that locks out is reverted., args: ['{{ vm }}'] }
   - { path: tests/bast/by-hand.sh, leaf: '040.4', claim: Read by a person., manual: It kills the controller. }
-prepare: tests/bast/prepare.sh
+prepare: tests/bast/prepare.ts
 `,
     );
     expect(file.cases).toEqual([
@@ -79,7 +79,7 @@ prepare: tests/bast/prepare.sh
     expect(file.inventory.authorizedKeys).toEqual({ root: ['{{ verify_root_keys }}'] });
     expect(file.scenarios).toEqual([
       {
-        path: 'tests/bast/guard.sh',
+        path: 'tests/bast/guard.ts',
         leaf: '040.4',
         claim: 'A change that locks out is reverted.',
         args: ['{{ vm }}'],
@@ -91,7 +91,7 @@ prepare: tests/bast/prepare.sh
         manual: 'It kills the controller.',
       },
     ]);
-    expect(file.prepare).toBe('tests/bast/prepare.sh');
+    expect(file.prepare).toBe('tests/bast/prepare.ts');
   });
 
   test.each<[string, string, string]>([

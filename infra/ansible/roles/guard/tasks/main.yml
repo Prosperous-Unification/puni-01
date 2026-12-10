@@ -19,12 +19,67 @@
     mode: '0700'
   loop: [/var/lib/puni, /var/lib/puni/guard]
 
-- name: Install the program that changes SSH and the firewall and reverts what is not confirmed
+- name: Install the controller image's Bun on the node
   ansible.builtin.copy:
-    src: puni-guard
-    dest: /usr/local/sbin/puni-guard
+    src: /usr/local/bin/bun
+    dest: /usr/local/bin/bun
+    owner: root
+    group: root
     mode: '0755'
+  register: guard_bun
+
+- name: Make the infrastructure program directory for guard
+  ansible.builtin.file:
+    path: /usr/local/lib/puni/roles/guard/files
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  register: guard_program_directory
+
+- name: Install the infrastructure shell driver
+  ansible.builtin.copy:
+    src: '{{ role_path }}/../../shell-driver.ts'
+    dest: /usr/local/lib/puni/shell-driver.ts
+    owner: root
+    group: root
+    mode: '0644'
+  register: guard_shell_driver
+  when: not (ansible_check_mode and guard_program_directory is changed)
+
+- name: Install the Bun entry point and shell helper for guard
+  ansible.builtin.copy:
+    src: '{{ item.name }}'
+    dest: '/usr/local/lib/puni/roles/guard/files/{{ item.name }}'
+    owner: root
+    group: root
+    mode: '{{ item.mode }}'
+  loop:
+    - { name: puni-guard.bash, mode: '0644' }
+    - { name: puni-guard.ts, mode: '0755' }
   register: guard_program
+  when: not (ansible_check_mode and guard_program_directory is changed)
+
+- name: Publish the Bun entry point at guard's command path
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/puni-guard
+    owner: root
+    group: root
+    mode: '0755'
+    content: |
+      #!/usr/local/bin/bun
+      await import('/usr/local/lib/puni/roles/guard/files/puni-guard.ts');
+  register: guard_command
+  when: not (ansible_check_mode and guard_program_directory is changed)
+
+- name: Install the Bun driver for verification probes
+  ansible.builtin.copy:
+    src: verify-probe.ts
+    dest: /usr/local/lib/puni/verify-probe.ts
+    owner: root
+    group: root
+    mode: '0644'
+  when: not (ansible_check_mode and guard_program_directory is changed)
 
 - name: Install the unit that reverts an unconfirmed change at boot, enabled only while one waits
   ansible.builtin.copy:

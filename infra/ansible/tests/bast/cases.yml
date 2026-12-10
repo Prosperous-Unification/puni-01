@@ -147,20 +147,20 @@ cases:
       matches: ['^Unattended-Upgrade::Automatic-Reboot "true";$', 'Automatic-Reboot-Time "03:30";']
     break: rm /etc/apt/apt.conf.d/52puni-auto-reboot
 
-# Run as root on a fresh test VM before its first apply: gives it the bastion's private interface.
-prepare: tests/bast/prepare.sh
+# Run from the controller against a fresh test VM before its first apply: gives it the bastion's private interface.
+prepare: tests/bast/prepare.ts
 
 scenarios:
-  - path: tests/bast/firewall.sh
+  - path: tests/bast/firewall.ts
     leaf: '040.11'
     claim: The loaded rule set admits public SSH within its limit and nothing new from the private side.
     args: ['{{ vm }}', '{{ bastion_public_interface }}', '{{ bastion_private_interface }}']
-  - path: tests/bast/jump.sh
+  - path: tests/bast/jump.ts
     leaf: '040.10'
     claim: The jump key gets no shell and forwards only to the listed servers' SSH.
     args: ['{{ vm }}', '{{ bastion_forward_to[0] }}']
   # Last: it reboots the VM, which takes the prepared private interface away.
-  - path: tests/bast/guard.sh
+  - path: tests/bast/guard.ts
     leaf: '040.4'
     claim: A change to SSH or the firewall that locks out, or is never confirmed, is reverted.
     args: ['{{ vm }}']

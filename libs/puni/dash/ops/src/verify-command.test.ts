@@ -50,7 +50,7 @@ describe('[p10] what verify prints as JSON', () => {
       inventory: [
         { list: 'listening', passed: false, found: [`tcp ${privateV4}:80 (nc)`], reason: 'x' },
       ],
-      scenarios: [{ path: 'tests/bast/jump.sh', leaf: '040.10', claim: 'The jump key forwards.' }],
+      scenarios: [{ path: 'tests/bast/jump.ts', leaf: '040.10', claim: 'The jump key forwards.' }],
       log: '/cache/verify.log',
     };
     let printed = '';
@@ -78,14 +78,14 @@ describe('[p10] what verify says of a scenario', () => {
         preview: { changed: [], upkeep: [], log: 'p' },
         cases: [],
         inventory: [],
-        scenarios: [{ path: 'tests/bast/jump.sh', leaf: '040.10', claim: 'c' }],
+        scenarios: [{ path: 'tests/bast/jump.ts', leaf: '040.10', claim: 'c' }],
         log: 'v',
       },
       io,
       { kind: 'dash ops node verify', node: 't1bast1', inventory: 'test-vms', json: false },
     );
     expect(printed).toContain(
-      'note  scenario tests/bast/jump.sh (040.10) is not a probe; puni dash ops vm test runs it on a test VM',
+      'note  scenario tests/bast/jump.ts (040.10) is not a probe; puni dash ops vm test runs it on a test VM',
     );
   });
 });

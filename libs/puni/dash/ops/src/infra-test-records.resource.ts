@@ -65,9 +65,12 @@ export function createInfraTestRecords({
       };
     },
     async runScript(ansible, path, args, what) {
-      const done = await processRunner.runAwaited(['bash', join(ansible, path), ...args], {
-        cwd: ansible,
-      });
+      const done = await processRunner.runAwaited(
+        [path.endsWith('.ts') ? 'bun' : 'bash', join(ansible, path), ...args],
+        {
+          cwd: ansible,
+        },
+      );
       const logs = join(directory(), 'logs');
       fileSystem.makeDirectory(logs);
       const log = join(logs, `${stampOf()}-${what}.log`);

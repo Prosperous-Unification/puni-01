@@ -126,7 +126,7 @@ cases:
     no_break: guard sets a service's state only within a change of its files, and a host never joined stages none, so a tunnel enabled by hand stays until verify reports it; a test breaking it would see no repair.
 
 scenarios:
-  - path: tests/agent/scenarios.sh
+  - path: tests/agent/scenarios.ts
     leaf: '040.8'
     claim: The tunnel carries the host's way out once joined, and a removed operator is locked out.
     manual: Each case needs an apply whose controller is killed after the play, which puni dash ops vm test does not do.

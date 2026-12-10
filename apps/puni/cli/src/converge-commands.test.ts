@@ -217,6 +217,7 @@ beforeEach(() => {
   for (const name of variables) saved[name] = process.env[name];
   root = makeStateRepository(scratchDirectories);
   writeRepositoryFile(root, 'infra/ansible/controller/Containerfile', 'FROM scratch\n');
+  writeRepositoryFile(root, 'infra/ansible/controller/confirm.ts', 'void 0;\n');
   writeRepositoryFile(root, 'infra/ansible/playbooks/bast.yml', '- hosts: bast\n');
   writeRepositoryFile(root, 'infra/ansible/playbooks/agentproxy.yml', '- hosts: agentproxy\n');
   commit();
@@ -559,7 +560,9 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       expect(line).toContain(
         `--env PUNI_KEYS=${vms} --env PUNI_JUMP_KNOWN_HOSTS=${vms}/jump_known_hosts`,
       );
-      expect(line.endsWith(` controller/confirm t1bast1 ${ids[index + 2] ?? ''}`)).toBe(true);
+      expect(line.endsWith(` bun controller/confirm.ts t1bast1 ${ids[index + 2] ?? ''}`)).toBe(
+        true,
+      );
     });
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
     expect(log).not.toContain('/home/controller/.ssh');
@@ -591,7 +594,29 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       'its change to SSH or the firewall is not kept (reverted c1: the node put back what the play changed)',
     );
     expect(confirms()).toHaveLength(1);
-    expect(confirms()[0]).toContain(' controller/confirm --revert t1bast1 ');
+    expect(confirms()[0]).toContain(' bun controller/confirm.ts --revert t1bast1 ');
+  });
+
+  test('a pinned archive with the original helper confirms using that archive', async () => {
+    rmSync(join(root, 'infra/ansible/controller/confirm.ts'));
+    writeRepositoryFile(root, 'infra/ansible/controller/confirm', 'archive helper\n');
+    commit();
+    plays('t1bast1', [true, false]);
+    expect((await applyVm()).code).toBe(0);
+    expect(confirms()[0]).toContain(' controller/confirm t1bast1 ');
+  });
+
+  test('an archive without a confirmation helper is refused before any live play', async () => {
+    rmSync(join(root, 'infra/ansible/controller/confirm.ts'));
+    commit();
+    plays('t1bast1', [true, false]);
+    const run = await applyVm();
+    expect(run.code).not.toBe(0);
+    expect(run.stdout + run.stderr).toContain(
+      'this revision has no controller confirmation program',
+    );
+    expect(playsSeen().every(({ mode }) => mode !== 'apply')).toBe(true);
+    expect(confirms()).toHaveLength(0);
   });
 
   test.each([

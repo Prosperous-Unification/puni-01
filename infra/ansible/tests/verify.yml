@@ -125,18 +125,9 @@
       ansible.builtin.command:
         argv: >-
           {{ verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
-             + ['--', 'bash', '-c', __verify_try, item.probe.address | string, item.probe.port | string] }}
+             + ['--', '/usr/local/bin/bun', '/usr/local/lib/puni/verify-probe.ts', 'port',
+                item.probe.address | string, item.probe.port | string] }}
         expand_argument_vars: false
-      vars:
-        # Says reached or refused: a connection made, refused (1) or timed out (124). Any other
-        # exit, such as no timeout program, is a probe that did not run, and so is an endpoint
-        # that is no address literal and port, which bash would also fail with 1.
-        __verify_try: >-
-          echo 'Verify: started';
-          [[ $1 =~ ^[0-9]{1,5}$ ]] && (( $1 >= 1 && $1 <= 65535 )) || exit 3;
-          [[ $0 =~ ^[0-9.]+$ || $0 =~ ^[0-9A-Fa-f:]+$ ]] || exit 3;
-          timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$0" "$1" 2>/dev/null;
-          case $? in 0) echo reached ;; 1|124) echo refused ;; *) exit 3 ;; esac
       loop: "{{ __verify_cases | selectattr('probe.kind', 'equalto', 'port') | list }}"
       loop_control:
         label: '{{ item.id }}'
@@ -147,7 +138,7 @@
       ansible.builtin.command:
         argv: >-
           {{ verify_sandbox + (['--uid=' ~ item.probe.as] if item.probe.as is defined else [])
-             + ['--', 'sh', '-c', 'echo "Verify: started"; exec "$@"', 'sh']
+             + ['--', '/usr/local/bin/bun', '/usr/local/lib/puni/verify-probe.ts', 'command']
              + (item.probe.argv | map('string') | list) }}
         expand_argument_vars: false
       loop: "{{ __verify_cases | selectattr('probe.kind', 'equalto', 'command') | list }}"

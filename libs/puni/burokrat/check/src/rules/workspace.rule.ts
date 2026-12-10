@@ -55,7 +55,7 @@ function runsScript(text: string, script: string): boolean {
   return new RegExp(`\\bbun run ${script}(?![\\w:-])`, 'u').test(text);
 }
 
-/** Parts of `bun run <part>` steps joined by `&&`, which CI may run as separate jobs. */
+/** Named gate parts, which CI may run as separate jobs. */
 function readGateParts(files: PuniCheckoutFiles, script: string): readonly string[] {
   if (!files.exists('package.json')) return [];
   const read = parseJson(files.readText('package.json'));
@@ -63,6 +63,11 @@ function readGateParts(files: PuniCheckoutFiles, script: string): readonly strin
   const scripts = isRecord(read.value) ? read.value['scripts'] : undefined;
   const body = isRecord(scripts) ? scripts[script] : undefined;
   if (typeof body !== 'string') return [];
+  const driver = 'bun scripts/workspace.ts gate ';
+  if (body.startsWith(driver)) {
+    const named = body.slice(driver.length).trim().split(/\s+/u);
+    return named.every((part) => /^gate:[\w:-]+$/u.test(part)) ? named : [];
+  }
   const parts = body.split('&&').map((step) => /^\s*bun run ([\w:-]+)\s*$/u.exec(step)?.[1]);
   return parts.every((part): part is string => part !== undefined) ? parts : [];
 }

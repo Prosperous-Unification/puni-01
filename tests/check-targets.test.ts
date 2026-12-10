@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { smokeTests } from '@puni-monorepo/burokrat-check';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -217,9 +218,27 @@ function readStepScript(job: string, name: string): string {
   return script;
 }
 
+function ciArgs(job: string, step: string): string[] {
+  const task = /^bun scripts\/ci\.ts ([\w-]+)$/u.exec(readStepScript(job, step))?.[1];
+  if (task === undefined) throw new Error(`the CI step ${step} does not invoke a Bun task`);
+  return [join(root, 'scripts/ci.ts'), task];
+}
+
+function workspaceArgs(name: string): string[] {
+  const script = field(readJson('package.json'), 'scripts', name);
+  if (typeof script !== 'string' || !/^bun scripts\/workspace\.ts [\w: -]+$/u.test(script)) {
+    throw new Error(`the package script ${name} does not invoke a Bun task`);
+  }
+  return [process.execPath, join(root, 'scripts/workspace.ts'), ...script.split(' ').slice(2)];
+}
+
+function writeBunStub(path: string, code: string): void {
+  writeFileSync(path, `#!${process.execPath}\n${code}\n`, { mode: 0o755 });
+}
+
 /**
  * Runs the time-budget step of the gate part `part` `elapsed` seconds after its clock started, with `date`
- * a stub, through `sh` as GitHub runs a step.
+ * fixed in the subprocess.
  */
 function runTimeBudget(part: string, elapsed: number) {
   const parts = field(workflow, 'jobs', 'part', 'strategy', 'matrix', 'include');
@@ -229,19 +248,22 @@ function runTimeBudget(part: string, elapsed: number) {
     'budget',
   );
   if (typeof budget !== 'number') throw new Error(`the gate part ${part} has no budget`);
-  const bin = scratchDirectories.createDirectory('puni-time-budget-');
-  writeFileSync(join(bin, 'date'), `#!/bin/sh\necho ${String(1000 + elapsed)}\n`, { mode: 0o755 });
-  const child = Bun.spawnSync(['sh', '-e', '-c', readStepScript('part', 'time budget')], {
-    env: {
-      PATH: `${bin}:/usr/bin:/bin`,
-      GATE_STARTED: '1000',
-      GATE_MINUTES: String(field(workflow, 'jobs', 'part', 'env', 'GATE_MINUTES')),
-      GATE_BUDGET: String(budget),
-      GATE_PART: part,
+  const dir = scratchDirectories.createDirectory('puni-time-budget-');
+  const clock = join(dir, 'clock.ts');
+  writeFileSync(clock, `Date.now = () => ${String((1000 + elapsed) * 1000)};\n`);
+  const child = Bun.spawnSync(
+    [process.execPath, '--preload', clock, ...ciArgs('part', 'time budget')],
+    {
+      env: {
+        GATE_STARTED: '1000',
+        GATE_MINUTES: String(field(workflow, 'jobs', 'part', 'env', 'GATE_MINUTES')),
+        GATE_BUDGET: String(budget),
+        GATE_PART: part,
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
     },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
+  );
   return {
     exitCode: child.exitCode,
     stdout: child.stdout.toString(),
@@ -257,6 +279,30 @@ describe('[p10] the CI workflow', () => {
       '  pull_request:',
       '  merge_group:',
     ]);
+  });
+
+  test('the branch smoke task sends the changed paths to the smoke gate', () => {
+    const bin = scratchDirectories.createDirectory('puni-ci-smoke-');
+    writeBunStub(
+      join(bin, 'git'),
+      `const args = Bun.argv.slice(2).join(' ');
+if (args === 'merge-base origin/main after') console.log('merge-base');
+else if (args === '-c core.quotePath=false diff --no-renames --name-only merge-base after') console.log('path with spaces.ts');
+else process.exitCode = 1;`,
+    );
+    writeBunStub(
+      join(bin, 'bun'),
+      `if ('bun ' + Bun.argv.slice(2).join(' ') !== ${JSON.stringify(`${smokeTests.run} --stdin`)}) process.exitCode = 1;
+else console.log(await Bun.stdin.text());`,
+    );
+    const child = Bun.spawnSync([process.execPath, join(root, 'scripts/ci.ts'), 'smoke'], {
+      env: { PATH: bin, NX_BASE: '0'.repeat(40), NX_HEAD: 'after' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    expect(child.stderr.toString()).toBe('');
+    expect(child.exitCode).toBe(0);
+    expect(child.stdout.toString()).toBe('path with spaces.ts\n\n');
   });
 
   test('a gate part within its budget passes; one past it fails, naming the part', () => {
@@ -291,17 +337,14 @@ describe('[p10] the CI workflow', () => {
     expect(field(workflow, 'jobs', 'gate', 'if')).toBe(
       "always() && (github.event_name != 'push' || github.ref == 'refs/heads/main')",
     );
-    const steps = field(workflow, 'jobs', 'gate', 'steps');
-    const script = field(Array.isArray(steps) ? steps[0] : undefined, 'run');
-    if (typeof script !== 'string') throw new Error('the CI job gate runs no script');
     for (const [ending, exitCode] of [
       ['success', 0],
       ['failure', 1],
       ['cancelled', 1],
       ['skipped', 1],
     ] as const) {
-      const child = Bun.spawnSync(['sh', '-e', '-c', script], {
-        env: { PATH: '/usr/bin:/bin', PARTS: ending },
+      const child = Bun.spawnSync([process.execPath, ...ciArgs('gate', 'gate result')], {
+        env: { PARTS: ending },
         stderr: 'pipe',
       });
       expect([ending, child.exitCode]).toEqual([ending, exitCode]);
@@ -317,7 +360,7 @@ describe('[p30] versions', () => {
 });
 
 /**
- * Runs the root package script `name` through `sh` in a scratch directory holding `.bun-version`
+ * Runs the root package script `name` in a scratch directory holding `.bun-version`
  * as `pin` (none when undefined), with `bun` a stub whose `bun --revision` prints `revision` and
  * whose other calls are recorded and pass.
  */
@@ -327,14 +370,13 @@ function runBunScript(name: string, pin: string | undefined, revision: string) {
   mkdirSync(bin);
   const calls = join(directory, 'calls');
   if (pin !== undefined) writeFileSync(join(directory, '.bun-version'), `${pin}\n`);
-  writeFileSync(
+  writeBunStub(
     join(bin, 'bun'),
-    `#!/bin/sh\nif [ "$1" = --revision ]; then echo '${revision}'; exit 0; fi\necho "$@" >> ${calls}\n`,
-    { mode: 0o755 },
+    `import { appendFileSync } from 'node:fs';
+if (Bun.argv[2] === '--revision') console.log(${JSON.stringify(revision)});
+else appendFileSync(${JSON.stringify(calls)}, Bun.argv.slice(2).join(' ') + '\\n');`,
   );
-  const script = field(readJson('package.json'), 'scripts', name);
-  if (typeof script !== 'string') throw new Error(`package.json has no script ${name}`);
-  const child = Bun.spawnSync(['sh', '-c', script], {
+  const child = Bun.spawnSync(workspaceArgs(name), {
     cwd: directory,
     env: { PATH: `${bin}:/usr/bin:/bin` },
     stdout: 'pipe',
@@ -355,11 +397,9 @@ function runBunScript(name: string, pin: string | undefined, revision: string) {
  * features the code may use; a newer one passes, saying how to adopt it in one step.
  */
 describe('[p20] the Bun version check', () => {
-  test('both checks scripts run it first, silently but for what it says', () => {
+  test('both checks scripts run it before formatting and dead-code checks', () => {
     for (const name of ['gate:checks', 'gate:checks:affected']) {
-      expect(field(readJson('package.json'), 'scripts', name)).toStartWith(
-        'bun run --silent bun:check && ',
-      );
+      expect(workspaceArgs(name).join(' ')).toContain('bun:check gate:format gate:dead-code');
     }
   });
 
@@ -446,19 +486,18 @@ describe('[p20] the postgres part', () => {
       'bun run gate:test:postgres',
       'bun run gate:test:postgres',
     ]);
-    expect(field(readJson('package.json'), 'scripts', 'gate:test:postgres')).toEndWith(
-      'bun test --timeout=20000 libs/puni/shared/testing/src/run-stores-contract.test.ts',
+    expect(workspaceArgs('gate:test:postgres').at(-1)).toBe('test-postgres');
+    const steps = field(workflow, 'jobs', 'part', 'steps');
+    const part: unknown = (Array.isArray(steps) ? steps : []).find(
+      (step: unknown) => field(step, 'name') === '${{ matrix.part }}',
     );
-    expect(readStepScript('part', 'the PostgreSQL service')).toContain(
-      'PUNI_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres',
+    expect(field(part, 'env', 'PUNI_TEST_POSTGRES_URL')).toBe(
+      "${{ matrix.part == 'postgres' && 'postgres://postgres@127.0.0.1:5432/postgres' || '' }}",
     );
   });
 
   test('without PUNI_TEST_POSTGRES_URL it fails, naming it', () => {
-    const script = field(readJson('package.json'), 'scripts', 'gate:test:postgres');
-    if (typeof script !== 'string')
-      throw new Error('package.json has no script gate:test:postgres');
-    const child = Bun.spawnSync(['/bin/sh', '-c', script], {
+    const child = Bun.spawnSync(workspaceArgs('gate:test:postgres'), {
       env: { PATH: '/usr/bin:/bin' },
       stderr: 'pipe',
     });
@@ -483,9 +522,7 @@ describe('[p20] the infra lint part', () => {
     expect(workflowText).toContain(
       '- part: infra-lint\n            budget: 72\n            whole: bun run infra:lint\n            affected: bun run infra:lint\n',
     );
-    expect(field(readJson('package.json'), 'scripts', 'infra:lint')).toEndWith(
-      'cd infra/ansible && yamllint --strict . && ansible-lint',
-    );
+    expect(workspaceArgs('infra:lint').at(-1)).toBe('infra-lint');
   });
 
   test("sets up the controller image's Python and installs its locked linters and collections", () => {
@@ -495,16 +532,17 @@ describe('[p20] the infra lint part', () => {
     expect(image).toBeDefined();
     expect(field(infraSteps[0], 'with', 'python-version')).toBe(image);
     expect(field(infraSteps[1], 'run')).toBe(
-      'python -m pip install --require-hashes --requirement infra/ansible/controller/requirements.txt\nansible-galaxy collection install --no-cache --requirements-file infra/ansible/controller/collections.yml\n',
+      'python -m pip install --require-hashes --requirement infra/ansible/controller/requirements.txt',
     );
-    expect(infraSteps).toHaveLength(2);
+    expect(field(infraSteps[2], 'run')).toBe(
+      'ansible-galaxy collection install --no-cache --requirements-file infra/ansible/controller/collections.yml',
+    );
+    expect(infraSteps).toHaveLength(3);
   });
 
   test('without the linters on PATH it fails, naming them and how to install them', () => {
-    const script = field(readJson('package.json'), 'scripts', 'infra:lint');
-    if (typeof script !== 'string') throw new Error('package.json has no script infra:lint');
     const bin = scratchDirectories.createDirectory('puni-infra-lint-');
-    const child = Bun.spawnSync(['/bin/sh', '-c', script], {
+    const child = Bun.spawnSync(workspaceArgs('infra:lint'), {
       env: { PATH: bin },
       stderr: 'pipe',
     });
@@ -515,26 +553,14 @@ describe('[p20] the infra lint part', () => {
   });
 });
 
-/** The scripts of the root `package.json` that run the gate's `bun fmt --check`. */
-const gateScripts = ['gate:checks', 'gate:checks:affected'];
-
-/** The `&&`-joined step of the `name` script that runs `bun fmt --check`. */
-function readFormatStep(name: string): string {
-  const script = field(readJson('package.json'), 'scripts', name);
-  if (typeof script !== 'string') throw new Error(`package.json has no script ${name}`);
-  const step = script.split(' && ').find((part) => part.includes('bun fmt --check'));
-  if (step === undefined) throw new Error(`the ${name} script runs no bun fmt --check`);
-  return step;
-}
-
-/**
- * Runs `step` with `bun` replaced by a stub exiting `exitCode`, through the shell `bun run` uses
- * for a package script.
- */
-function runFormatStep(step: string, exitCode: number) {
+/** Runs the gate's format task with a stub that accepts only the format check. */
+function runFormatStep(exitCode: number) {
   const bin = scratchDirectories.createDirectory('puni-format-step-');
-  writeFileSync(join(bin, 'bun'), `#!/bin/sh\nexit ${String(exitCode)}\n`, { mode: 0o755 });
-  const child = Bun.spawnSync(['sh', '-c', step], {
+  writeBunStub(
+    join(bin, 'bun'),
+    `process.exitCode = Bun.argv.slice(2).join(' ') === 'fmt --check' ? ${String(exitCode)} : 2;`,
+  );
+  const child = Bun.spawnSync(workspaceArgs('gate:format'), {
     env: { PATH: `${bin}:/usr/bin:/bin` },
     stderr: 'pipe',
   });
@@ -550,12 +576,10 @@ test('[p30] prettier is not a dependency', () => {
 
 /** knip judges the whole repository in about a second, so the affected gate runs all of it too. */
 test('[p20] the checks part, whole and affected, runs the dead-code gate', () => {
-  const scripts = field(readJson('package.json'), 'scripts');
   for (const part of ['gate:checks', 'gate:checks:affected']) {
-    const steps = String(field(scripts, part)).split(' && ');
-    expect([part, steps.includes('bun run gate:dead-code')]).toEqual([part, true]);
+    expect(workspaceArgs(part)).toContain('gate:dead-code');
   }
-  expect(field(scripts, 'gate:dead-code')).toStartWith('knip ');
+  expect(workspaceArgs('gate:dead-code').at(-1)).toBe('dead-code');
 });
 
 /** knip.jsonc ignores lefthook as unused, so this test, not knip, keeps the hook's runner installed. */
@@ -578,28 +602,24 @@ test('[p10] the pre-commit hook runs only the staged secrets check', () => {
   });
 });
 
-/** The `&&`-joined step of the `gate:checks:affected` script that judges the pull request's commits. */
-function readCommitsStep(): string {
-  const script = field(readJson('package.json'), 'scripts', 'gate:checks:affected');
-  if (typeof script !== 'string')
-    throw new Error('package.json has no script gate:checks:affected');
-  const step = script.split(' && ').find((part) => part.includes('--commits'));
-  if (step === undefined) throw new Error('gate:checks:affected judges no commits');
-  return step;
-}
-
 describe('[p10] gate:affected judges every commit of the pull request for secrets', () => {
   test('over NX_BASE..HEAD', () => {
-    expect(readCommitsStep()).toBe(
-      'bun run puni burokrat check --commits "${NX_BASE:?set NX_BASE to the base of the range, as NX_BASE=origin/main}..HEAD"',
-    );
+    expect(workspaceArgs('gate:checks:affected')).toContain('gate:commits');
+    const bin = scratchDirectories.createDirectory('puni-commits-step-');
+    writeBunStub(join(bin, 'bun'), "console.log(Bun.argv.slice(2).join(' '));");
+    const child = Bun.spawnSync(workspaceArgs('gate:commits'), {
+      env: { PATH: bin, NX_BASE: 'origin/main' },
+      stdout: 'pipe',
+    });
+    expect(child.exitCode).toBe(0);
+    expect(child.stdout.toString()).toBe('run puni burokrat check --commits origin/main..HEAD\n');
   });
 
   test('without NX_BASE it stops, naming NX_BASE, before running anything', () => {
     const bin = scratchDirectories.createDirectory('puni-commits-step-');
-    writeFileSync(join(bin, 'bun'), '#!/bin/sh\necho ran\n', { mode: 0o755 });
-    const child = Bun.spawnSync(['sh', '-c', readCommitsStep()], {
-      env: { PATH: `${bin}:/usr/bin:/bin` },
+    writeBunStub(join(bin, 'bun'), "console.log('ran');");
+    const child = Bun.spawnSync(workspaceArgs('gate:commits'), {
+      env: { PATH: bin },
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -624,20 +644,45 @@ describe('[p10] the CI workflow judges every push for secrets', () => {
   });
 
   test('over the pushed range, from main for a new ref, as merged history on main and tags', () => {
-    for (const line of [
-      'if [ "$base" = 0000000000000000000000000000000000000000 ]; then base=origin/main; fi',
-      'git cat-file -e "$base^{commit}"',
-      'case "$GITHUB_REF" in refs/heads/main | refs/tags/*) merged=--merged ;; esac',
-      'bun run puni burokrat check --commits "$base..$PUSHED_RANGE_HEAD" $merged',
-      'bun run puni burokrat check --commits "$MERGE_GROUP_BASE..HEAD"',
-    ]) {
-      expect([line, workflow.includes(line)]).toEqual([line, true]);
+    const bin = scratchDirectories.createDirectory('puni-ci-commits-');
+    for (const tool of ['bun', 'git']) {
+      writeFileSync(
+        join(bin, tool),
+        `#!${process.execPath}\nconsole.log(JSON.stringify([${JSON.stringify(tool)}, ...Bun.argv.slice(2)]));\n`,
+        { mode: 0o755 },
+      );
+    }
+    for (const [ref, before, base, merged] of [
+      ['refs/heads/topic', '0'.repeat(40), 'origin/main', []],
+      ['refs/heads/main', 'base', 'base', ['--merged']],
+      ['refs/tags/v1', 'base', 'base', ['--merged']],
+    ] as const) {
+      const child = Bun.spawnSync(
+        [process.execPath, ...ciArgs('pushed-commits', 'secrets in the pushed commits')],
+        {
+          env: { PATH: bin, PUSHED_RANGE_BASE: before, PUSHED_RANGE_HEAD: 'head', GITHUB_REF: ref },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+      );
+      expect(child.stderr.toString()).toBe('');
+      expect(child.exitCode).toBe(0);
+      expect(
+        child.stdout
+          .toString()
+          .trim()
+          .split('\n')
+          .map((line): unknown => JSON.parse(line)),
+      ).toEqual([
+        ['git', 'cat-file', '-e', `${base}^{commit}`],
+        ['bun', 'run', 'puni', 'burokrat', 'check', '--commits', `${base}..head`, ...merged],
+      ]);
     }
   });
 });
 
 /**
- * Runs the `gate:lint:fast` script through `sh` with `bun` a stub: one whose `bun lint --help`
+ * Runs the `gate:lint:fast` script with `bun` a stub: one whose `bun lint --help`
  * describes the linter when `hasLint`, and whose `bun lint` run records its arguments and exits
  * `exitCode`.
  */
@@ -645,16 +690,18 @@ function runFastLint(hasLint: boolean, exitCode: number) {
   const bin = scratchDirectories.createDirectory('puni-fast-lint-');
   const calls = join(bin, 'calls');
   const help = hasLint
-    ? "echo '  Find and fix problems in JavaScript and TypeScript.'; exit 0"
-    : 'exit 1';
-  writeFileSync(
+    ? "console.log('Find and fix problems in JavaScript and TypeScript.');"
+    : 'process.exitCode = 1;';
+  writeBunStub(
     join(bin, 'bun'),
-    `#!/bin/sh\nif [ "$2" = --help ]; then ${help}; fi\necho "$@" >> ${calls}\nexit ${String(exitCode)}\n`,
-    { mode: 0o755 },
+    `import { appendFileSync } from 'node:fs';
+if (Bun.argv[3] === '--help') { ${help} }
+else {
+  appendFileSync(${JSON.stringify(calls)}, Bun.argv.slice(2).join(' ') + '\\n');
+  process.exitCode = ${String(exitCode)};
+}`,
   );
-  const script = field(readJson('package.json'), 'scripts', 'gate:lint:fast');
-  if (typeof script !== 'string') throw new Error('package.json has no script gate:lint:fast');
-  const child = Bun.spawnSync(['sh', '-c', script], {
+  const child = Bun.spawnSync(workspaceArgs('gate:lint:fast'), {
     env: { PATH: `${bin}:/usr/bin:/bin` },
     stderr: 'pipe',
   });
@@ -673,10 +720,11 @@ function runFastLint(hasLint: boolean, exitCode: number) {
 describe('[p20] the fast lint step', () => {
   test('the lint part runs it, then ESLint over the shared libraries and over all the rest, on any change', () => {
     const scripts = field(readJson('package.json'), 'scripts');
-    expect(field(scripts, 'gate')).toContain('bun run gate:lint:rest && bun run gate:lint:shared');
+    expect(field(scripts, 'gate')).toContain('gate:lint:rest gate:lint:shared');
     expect(field(scripts, 'gate:lint:rest')).toBe(
-      'bun run gate:lint:fast && nx run workspace:lint-rest',
+      'bun scripts/workspace.ts gate gate:lint:fast gate:lint:eslint',
     );
+    expect(field(scripts, 'gate:lint:eslint')).toBe('nx run workspace:lint-rest');
     expect(field(scripts, 'gate:lint:shared')).toBe('nx run workspace:lint-shared');
     for (const [target, files] of [
       ['lint-shared', 'libs/puni/shared'],
@@ -746,8 +794,8 @@ describe('[p20] the parts of the command line tests', () => {
     for (const part of parts) {
       const script = `gate:test:cli:${String(part)}`;
       expect(field(scripts, script)).toBe(`nx run puni-cli:test-${String(part)}`);
-      expect(field(scripts, 'gate')).toContain(`bun run ${script}`);
-      expect(field(scripts, 'gate:affected')).toContain(`bun run ${script}`);
+      expect(workspaceArgs('gate')).toContain(script);
+      expect(workspaceArgs('gate:affected')).toContain(script);
       expect(workflowText).toContain(
         `- part: test-cli-${String(part)}\n            budget: 72\n            whole: bun run ${script}\n            affected: bun run ${script}\n`,
       );
@@ -760,25 +808,23 @@ test('[p20] typecheck and build run as the build part, whole and affected', () =
   const scripts = field(readJson('package.json'), 'scripts');
   expect(field(scripts, 'gate:build')).toBe('nx run-many -t typecheck build');
   expect(field(scripts, 'gate:build:affected')).toBe('nx affected -t typecheck build');
-  expect(field(scripts, 'gate')).toContain('bun run gate:checks && bun run gate:build && ');
-  expect(field(scripts, 'gate:affected')).toContain(
-    'bun run gate:checks:affected && bun run gate:build:affected && ',
-  );
+  expect(field(scripts, 'gate')).toContain('gate:checks gate:build ');
+  expect(field(scripts, 'gate:affected')).toContain('gate:checks:affected gate:build:affected ');
   expect(workflowText).toContain(
     '- part: build\n            budget: 72\n            whole: bun run gate:build\n            affected: bun run gate:build:affected\n',
   );
 });
 
 describe('[p30] the gate format step', () => {
-  test.each(gateScripts)('%s prints the remedy when bun fmt --check fails', (name) => {
-    expect(runFormatStep(readFormatStep(name), 1)).toEqual({
+  test('prints the remedy when bun fmt --check fails', () => {
+    expect(runFormatStep(1)).toEqual({
       exitCode: 1,
       stderr: 'fix: run bun run fix\n',
     });
   });
 
-  test.each(gateScripts)('%s passes quietly when bun fmt --check passes', (name) => {
-    expect(runFormatStep(readFormatStep(name), 0)).toEqual({ exitCode: 0, stderr: '' });
+  test('passes quietly when bun fmt --check passes', () => {
+    expect(runFormatStep(0)).toEqual({ exitCode: 0, stderr: '' });
   });
 });
 
