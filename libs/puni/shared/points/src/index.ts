@@ -22,7 +22,7 @@ export {
   statusOf,
   withStatuses,
 } from './point';
-export { pointProofSchema } from './proof';
+export { pointProofSchema, proofText } from './proof';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export {
   pointsWith,

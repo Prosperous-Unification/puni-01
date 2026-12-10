@@ -89,3 +89,29 @@ export function proofStanding({
   if (outcomes.includes('failed-as-claimed')) return 'proven';
   return outcomes.every((outcome) => outcome === 'passed') ? 'refuted' : 'unproven';
 }
+
+const outcomeTexts: Readonly<Record<PuniProofRun['outcome'], string>> = {
+  'failed-as-claimed': 'failed as claimed',
+  'failed-otherwise': 'failed otherwise',
+  passed: 'passed',
+  broken: 'broke',
+};
+
+function testText({ name, run }: PuniProofTest): string {
+  if (run === undefined) return `${name} not yet run`;
+  const { outcome, commit, snapshot } = run;
+  const source = snapshot === undefined ? commit : `${commit} with snapshot ${snapshot}`;
+  return `${name} ${outcomeTexts[outcome]} at ${source}`;
+}
+
+/**
+ * The one text of a proof: its {@link proofStanding}, then each test's outcome and source, or
+ * `not yet run`, or each reason no test can prove the point.
+ */
+export function proofText({ proof }: { readonly proof: PuniPointProof }): string {
+  const parts =
+    'tests' in proof
+      ? proof.tests.map(testText)
+      : proof.unprovable.map(({ reason, why }) => `no test, as it lies in ${reason}: ${why}`);
+  return `${proofStanding({ proof })}: ${parts.join('; ')}`;
+}

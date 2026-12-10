@@ -1,10 +1,17 @@
 import { parseFrontMatter, parseJson, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import type { PuniRunLink } from './document-parts';
-import { percentOfTenths, percentText, roundedPercent } from '@puni-monorepo/shared-points';
+import {
+  percentOfTenths,
+  percentText,
+  pointProofSchema,
+  proofText,
+  type PuniWorkflowPoint,
+  roundedPercent,
+} from '@puni-monorepo/shared-points';
 import { parseReviewRecord, type PuniReviewRecord, type PuniReviewScale } from './review-record';
 import { PuniReviewRecordInvalid } from './failures';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import { beforeRecordPoints } from './record-points';
+import { beforeRecordPoints, readRecordPoints } from './record-points';
 
 function bullet(label: string, value: string): string {
   return `- ${label}: ${JSON.stringify(value).slice(1, -1)}`;
@@ -39,7 +46,21 @@ function scoreText(value: number, scale: PuniReviewScale): string {
   return scale === 'percent' ? percentText(value) : String(value);
 }
 
-function renderBody(review: PuniReviewRecord, scale: PuniReviewScale = 'percent'): string {
+interface PuniReviewPointsContext {
+  readonly points?: readonly Pick<PuniWorkflowPoint, 'id' | 'proof'>[] | undefined;
+}
+
+function proofLine({ points }: PuniReviewPointsContext, id: string): string | undefined {
+  const proof = points?.find((point) => point.id === id)?.proof;
+  return proof === undefined ? undefined : proofText({ proof });
+}
+
+/** A review's Markdown; a finding whose point in `points` has a proof gets a {@link proofText} Proof bullet. */
+function renderBody(
+  review: PuniReviewRecord,
+  scale: PuniReviewScale,
+  context: PuniReviewPointsContext,
+): string {
   const {
     subject,
     instruction,
@@ -94,13 +115,18 @@ function renderBody(review: PuniReviewRecord, scale: PuniReviewScale = 'percent'
               finding.confidence === undefined ? undefined : scoreText(finding.confidence, scale),
             ),
             bullet('Rationale', finding.rationale),
+            ...optionalBullet('Proof', proofLine(context, finding.id)),
           ].join('\n'),
         )),
   ].join('\n\n');
 }
 
-export function formatReviewBody(review: PuniReviewRecord): string {
-  return renderBody(parseReviewRecord(review));
+/** {@link renderBody}; pass the `points` the record files, as its reader regenerates each Proof from them. */
+export function formatReviewBody(
+  review: PuniReviewRecord,
+  context: PuniReviewPointsContext = {},
+): string {
+  return renderBody(parseReviewRecord(review), 'percent', context);
 }
 
 function value(line: string, label: string): string {
@@ -161,8 +187,9 @@ function readFinding(block: string) {
     ...(confidence === undefined ? {} : { confidence: scoreOf(confidence) }),
     rationale: fields.take('Rationale'),
   };
+  const proof = fields.optional('Proof');
   fields.finish('the finding');
-  return { finding, scale: impact.endsWith('%') ? 'percent' : 'tenths' } as const;
+  return { finding, proof, scale: impact.endsWith('%') ? 'percent' : 'tenths' } as const;
 }
 
 const scoreOf = (text: string): number => Number(text.replace(/%$/u, ''));
@@ -260,7 +287,7 @@ function readRuns(block: string) {
   return { runs, maxRuns, stop };
 }
 
-function parseBody(body: string): PuniReviewRecord {
+function parseBody(body: string, context: PuniReviewPointsContext): PuniReviewRecord {
   const [header = '', criteriaHeader, ...blocks] = body.split('\n\n');
   const fields = readHeader(header);
   if (criteriaHeader !== '## Criteria')
@@ -282,6 +309,15 @@ function parseBody(body: string): PuniReviewRecord {
       ? []
       : findingBlocks.map(readFinding);
   const scale = read[0]?.scale ?? 'percent';
+  for (const { finding, proof } of read) {
+    if (proof !== proofLine(context, finding.id)) {
+      throw new PuniReviewRecordInvalid({
+        details: {
+          reason: `the Proof of ${finding.id} must be generated from its point's proof in the puni-points block, and absent when the point has none`,
+        },
+      });
+    }
+  }
   const review = parseReviewRecord(
     {
       ...fields,
@@ -291,7 +327,7 @@ function parseBody(body: string): PuniReviewRecord {
     },
     scale,
   );
-  if (renderBody(review, scale) !== body) {
+  if (renderBody(review, scale, context) !== body) {
     throw new PuniReviewRecordInvalid({
       details: { reason: 'must use the generated review Markdown format' },
     });
@@ -308,7 +344,20 @@ export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'a
  * reads with them as percentages: an impact `n` as `n × 10`, a confidence as the nearest percentage.
  */
 function readReviewBody(body: string): PuniReviewRecord {
-  return parseBody(beforeRecordPoints(body).replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
+  const markdown = beforeRecordPoints(body).replaceAll('\r\n', '\n').replace(/\n+$/u, '');
+  return parseBody(markdown, filedPoints(body));
+}
+
+function filedPoints(body: string): PuniReviewPointsContext {
+  const held = readRecordPoints(body);
+  if (held.kind !== 'document') return {};
+  return {
+    points: held.document.points.map(({ id, proof }) => ({
+      id,
+      // The block's type loses the proof's non-empty lists, which its schema gives back.
+      proof: proof === undefined ? undefined : pointProofSchema.assert(proof),
+    })),
+  };
 }
 
 export interface PuniFiledReviewRecord {

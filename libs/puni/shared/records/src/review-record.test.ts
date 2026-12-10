@@ -149,6 +149,85 @@ describe('[p20] review record', () => {
     );
   });
 
+  test('a Proof bullet renders from its fence point and reads back, and a hand-edited one fails to read', () => {
+    const unrun = {
+      name: 'libs/a/src/a.test.ts > a holds',
+      files: [{ path: 'libs/a/src/a.test.ts', content: "test('a holds', () => {});" }],
+      expect: 'Expected: 1',
+    } as const;
+    const unproved = {
+      id: finding.id,
+      kind: 'bug',
+      title: finding.title,
+      criteria: finding.criteria,
+      evidence: finding.evidence,
+      options: [
+        { id: 'a', text: 'Fix it', consequences: 'It holds.', effect: 'change', reversible: true },
+        { id: 'b', text: 'Leave it', consequences: 'It fails.', effect: 'none', reversible: true },
+      ],
+      status: 'open',
+      impact: finding.impact,
+      rationale: finding.rationale,
+      forecast: [
+        { option: 'a', chance: 90 },
+        { option: 'b', chance: 10 },
+      ],
+      other: 0,
+      recommended: 'a',
+      confidence: 90,
+    } as const;
+    const bug = {
+      ...unproved,
+      proof: {
+        tests: [
+          {
+            ...unrun,
+            run: {
+              commit: 'abc123',
+              outcome: 'failed-as-claimed',
+              why: 'Expected: 1, received: 2',
+            },
+          },
+        ],
+      },
+    } as const;
+    const filedWith = (points: readonly (typeof bug | typeof unproved)[]) =>
+      `${formatReviewBody(review, { points })}\n\n${formatRecordPoints(points)}`;
+    const body = filedWith([bug]);
+    expect(body).toContain(
+      '- Rationale: The reader cannot reproduce the outcome.\n' +
+        '- Proof: proven: libs/a/src/a.test.ts > a holds failed as claimed at abc123\n',
+    );
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
+    expect(readFiledReview(`---\ncommit: abc\n---\n\n${body}`).review).toEqual(
+      parseReviewRecord(review),
+    );
+    expect(formatReviewBody(review, { points: [{ ...bug, proof: { tests: [unrun] } }] })).toContain(
+      '- Proof: unproven: libs/a/src/a.test.ts > a holds not yet run',
+    );
+    const unprovable = {
+      unprovable: [{ reason: 'documentation', why: 'A page says it.' }],
+    } as const;
+    expect(formatReviewBody(review, { points: [{ ...bug, proof: unprovable }] })).toContain(
+      '- Proof: unproven: no test, as it lies in documentation: A page says it.',
+    );
+    const [markdown = '', fence = ''] = body.split('\n\n```');
+    const edited = `${markdown.replace('failed as claimed at', 'passed at')}\n\n\`\`\`${fence}`;
+    expect(judgeReviewBody('finding', edited)).toContain('the Proof of f-1');
+    const dropped = body.replace(/- Proof: .*\n/u, '');
+    expect(judgeReviewBody('finding', dropped)).toContain('the Proof of f-1');
+    const unprovedBody = filedWith([unproved]);
+    expect(unprovedBody).not.toContain('- Proof: ');
+    expect(judgeReviewBody('finding', unprovedBody)).toBeUndefined();
+    const [unprovedMarkdown = '', unprovedFence = ''] = unprovedBody.split('\n\n```');
+    expect(
+      judgeReviewBody(
+        'finding',
+        `${unprovedMarkdown}\n- Proof: proven: by hand\n\n\`\`\`${unprovedFence}`,
+      ),
+    ).toContain('the Proof of f-1');
+  });
+
   test('keeps the confidence of a finding through its Markdown', () => {
     const body = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 83 }] });
     expect(body).toContain('- Impact: 80%\n- Confidence: 83%\n- Rationale: ');
