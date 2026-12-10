@@ -234,7 +234,7 @@ cases:
         - "{{ tools_packages | join(' ') }}"
     expect:
       exit: 0
-      stdout: ['^psql \(PostgreSQL\) ', '^ripgrep ', '^jq-', '^fd ', '^bat ']
+      stdout: ['^psql \(PostgreSQL\) ', '^ripgrep ', '^jq-', '^fd(find)? ', '^bat ']
       excludes: ['missing']
     break: DEBIAN_FRONTEND=noninteractive apt-get -oDPkg::Lock::Timeout=300 remove -y -q jq
 
