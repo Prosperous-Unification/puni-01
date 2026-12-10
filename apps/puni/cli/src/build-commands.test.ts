@@ -29,11 +29,13 @@ case "$1 $2" in
     merge=$(git commit-tree "$head^{tree}" -p "$tip" -p "$head" -m "Merge pull request of $3")
     git push -q --no-verify origin "$merge:refs/heads/$base"
     echo "$merge" > "$st/merged" ;;
-  "pr view")
+  "pr list")
     if [ -f "$st/merged" ]; then
-      printf '{"state":"MERGED","mergeCommit":{"oid":"%s"}}\\n' "$(cat "$st/merged")"
+      printf '[{"state":"MERGED","mergeCommit":{"oid":"%s"}}]\\n' "$(cat "$st/merged")"
+    elif [ -f "$st/base" ]; then
+      echo '[{"state":"OPEN"}]'
     else
-      echo '{"state":"OPEN"}'
+      echo '[]'
     fi ;;
   *) echo "the fake gh has no $1 $2" >&2; exit 1 ;;
 esac
