@@ -3,7 +3,8 @@ import type { PuniInfraTestStep } from './infra-tests';
 import type { PuniNodeType } from './nodes';
 import { scenarioArguments } from './infra-test-scenarios';
 import { driftOf } from './verify-upkeep';
-import { breakBatches, rolesOfCases, targetsMeetOf } from './infra-test-breaks';
+import { breakBatches, rolesOfCases, unexplainedBy } from './infra-test-breaks';
+import { dropReach, keepReach, reachDelay, settleApt } from './infra-test-vm-scripts';
 import {
   afterBreaksApply,
   afterBreaksVerify,
@@ -103,20 +104,6 @@ function notJustRight(outcome: PuniOpsVerifyOutcome): string {
   ].join(', ');
 }
 
-// How long a batch's breaks and repair may take before the VM puts SSH back itself.
-export const reachDelay = 900;
-
-const reachDirectory = '/var/lib/puni-test';
-
-/** Keeps SSH's settings and root's keys, and arms a VM timer that puts them back unless stopped. */
-export const keepReach = [
-  `set -e; install -d -m 0700 ${reachDirectory}`,
-  `tar -C / -cpf ${reachDirectory}/reach.tar etc/ssh root/.ssh`,
-  `systemd-run --quiet --unit=puni-test-reach --on-active=${String(reachDelay)} /bin/sh -c 'rm -rf /etc/ssh /root/.ssh && tar -C / -xpf ${reachDirectory}/reach.tar && systemctl try-restart ssh.service'`,
-].join('; ');
-
-export const dropReach = `systemctl stop puni-test-reach.timer 2>/dev/null; systemctl reset-failed puni-test-reach.service 2>/dev/null; rm -rf ${reachDirectory} && test ! -e ${reachDirectory}`;
-
 /**
  * Tests one node type on a fresh test VM `name`: prepares it, applies its playbook through guard,
  * applies again (nothing may change but upkeep), verifies it just right, runs the breaks in
@@ -177,6 +164,11 @@ export async function testNodeType(
     const ok = prepared.exitCode === 0;
     if (!record(`prepare ${file.prepare}`, ok, ok ? undefined : ranWhy(prepared))) return ended();
   }
+  const settled = await tools.testVms.runAsRoot(name, settleApt);
+  if (settled.exitCode !== 0) {
+    fail('the daily apt upgrade runs before the test', ranWhy(settled));
+    return ended();
+  }
   const { path: varsPath, vars } = tools.writeVars(type, name, tools.testVms.fixtures(name));
   const applied = async (step: string) => {
     const done = await tools.apply(name, varsPath);
@@ -228,9 +220,11 @@ export async function testNodeType(
     const noted = (detail: string | undefined) =>
       note === undefined ? detail : detail === undefined ? note : `${note}; ${detail}`;
     const broken = await tools.testVms.runAsRoot(name, one.break);
+    let strays: string[] = []; // failing after the break, though its targets name none of them
     if (broken.exitCode === 0) {
       const after = await tools.probe(name, varsPath);
       const failed = failedCasesOf(after);
+      strays = unexplainedBy([one], failed, file.cases);
       record(
         `break ${one.id}: ${probesOnly} fails on it`,
         // A verify play that did not run fails every case, and proves none of them can fail.
@@ -253,10 +247,14 @@ export async function testNodeType(
     }
     const roles = rolesOfCases([one], file.roles);
     const done = await repair(roles);
+    const before =
+      strays.length === 0
+        ? ''
+        : `; failing already after the break, though it names none of them: ${strays.join(', ')}`;
     return record(
       `break ${one.id}: an apply of its roles repairs it, by ${probesOnly}`,
       done.ok,
-      done.why === undefined ? applying(roles) : `${applying(roles)}; ${done.why}`,
+      done.why === undefined ? applying(roles) : `${applying(roles)}; ${done.why}${before}`,
     );
   };
   // Whether root's SSH reaches the VM; once a batch cut it, after the VM's timer put it back.
@@ -298,14 +296,9 @@ export async function testNodeType(
     const explained: string[] = [];
     if (after !== undefined) {
       const missed = ids.filter((id) => !failed.includes(id));
-      const more = failed.filter((id) => !ids.includes(id));
       // A case outside the batch may fail too when a mate's break names what it probes.
-      const byMate = (id: string) => {
-        const other = file.cases.find((one) => one.id === id);
-        return other !== undefined && batch.some((one) => targetsMeetOf(one, other));
-      };
-      explained.push(...more.filter(byMate));
-      const unexplained = more.filter((id) => !byMate(id));
+      const unexplained = unexplainedBy(batch, failed, file.cases);
+      explained.push(...failed.filter((id) => !ids.includes(id) && !unexplained.includes(id)));
       const lists = after.inventory.filter((one) => !one.passed).map((one) => one.list);
       // A failed list could hide what else a break did.
       why =
