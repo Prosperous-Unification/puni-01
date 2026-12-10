@@ -49,6 +49,7 @@ function renderBody(review: PuniReviewRecord, scale: PuniReviewScale = 'percent'
     model,
     effort,
     run,
+    filing,
     runs,
     maxRuns,
     stop,
@@ -64,6 +65,7 @@ function renderBody(review: PuniReviewRecord, scale: PuniReviewScale = 'percent'
       ...optionalBullet('Effort', effort),
       ...optionalBullet('Template', template?.id),
       ...optionalBullet('Template version', template?.version),
+      ...optionalBullet('Filing', filing),
       ...runBullets(run),
     ].join('\n'),
     '## Criteria',
@@ -205,6 +207,7 @@ function readHeader(block: string) {
   const effort = fields.optional('Effort');
   const template = fields.optional('Template');
   const version = template === undefined ? undefined : fields.take('Template version');
+  const filing = fields.optional('Filing');
   const run = readRunBullets(fields);
   fields.finish('the Review section');
   return {
@@ -215,6 +218,7 @@ function readHeader(block: string) {
     effort,
     template: template === undefined ? undefined : { id: template, version },
     run,
+    filing,
   };
 }
 

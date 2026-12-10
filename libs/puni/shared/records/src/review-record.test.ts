@@ -126,6 +126,29 @@ describe('[p20] review record', () => {
     );
   });
 
+  test('a Filing bullet renders in the review header and reads back', () => {
+    const run = {
+      id: 'run-1',
+      workflow: 'review',
+      definitionDigest: 'd'.repeat(64),
+      startedAt: '2031-01-01T00:00:00.000Z',
+    };
+    const filed = { ...review, filing: 'filing-1', run };
+    const body = formatReviewBody(filed);
+    expect(body).toContain(
+      '- Instruction: Use the supplied criteria.\n- Filing: filing-1\n- Run: run-1\n',
+    );
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
+    expect(readFiledReview(`---\ncommit: abc\n---\n\n${body}`).review).toEqual(
+      parseReviewRecord(filed),
+    );
+    const unfiled = formatReviewBody(review);
+    expect(unfiled).not.toContain('- Filing: ');
+    expect(readFiledReview(`---\ncommit: abc\n---\n\n${unfiled}`).review).toEqual(
+      parseReviewRecord(review),
+    );
+  });
+
   test('keeps the confidence of a finding through its Markdown', () => {
     const body = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 83 }] });
     expect(body).toContain('- Impact: 80%\n- Confidence: 83%\n- Rationale: ');

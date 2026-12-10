@@ -3,6 +3,7 @@ import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import type {
   PuniCheckoutFilesResource,
   PuniRepositoryRegistryResource,
+  PuniRepositoryType,
 } from '@puni-monorepo/shared-checkout';
 import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type {
@@ -43,6 +44,8 @@ export interface PuniReviewBrief {
   readonly root: string;
   readonly commit: string;
   readonly snapshot?: string;
+  readonly snapshotRef?: string;
+  readonly snapshotCommit?: string;
   readonly subject: string;
   readonly instruction: string;
   readonly criteria: readonly PuniReviewCriterion[];
@@ -74,7 +77,7 @@ export interface PuniReviewProgress {
 }
 
 export interface PuniJournaledReview {
-  start(cwd: string, request: PuniReviewStartInput): PuniReviewStage;
+  start(cwd: string, request: PuniReviewStartInput, runId: string | undefined): PuniReviewStage;
   next(cwd: string, request: PuniReviewNextInput): PuniReviewStage;
   submit(cwd: string, request: PuniReviewSubmitInput): PuniReviewStage;
   file(
@@ -85,20 +88,61 @@ export interface PuniJournaledReview {
   ): PuniFiledReview;
 }
 
+export interface PuniReviewStartIntent {
+  readonly runId: string;
+  readonly root: string;
+  readonly ref: string;
+  readonly snapshotCommit: string;
+}
+
+export interface PuniReviewRecordDraft {
+  readonly kind: 'finding' | 'assessment-review';
+  readonly title: string;
+  readonly topics: string;
+  readonly summary: string;
+  readonly commit: string;
+  readonly rules: number;
+  readonly author: string;
+  readonly body: string;
+  readonly date: string;
+  readonly createdAt: string;
+}
+
+export interface PuniReviewFilingClaim {
+  readonly filing: string;
+  readonly draft: PuniReviewRecordDraft;
+  readonly records: { readonly root: string; readonly type: PuniRepositoryType };
+  readonly findings: PuniReviewRecord['findings'];
+}
+
 export interface PuniReviewJournalResource {
   readInput(path: string): unknown;
   create(path: string, input: PuniReviewBrief): void;
   read(path: string): { readonly input: PuniReviewBrief; readonly results: readonly unknown[] };
   /** Appends at its expected index; a competing write fails. */
   append(path: string, index: number, response: unknown): void;
+  runLocked<Value>(path: string, work: () => Value): Value;
+  isJournal(path: string): boolean;
+  startIntent(path: string): PuniReviewStartIntent | undefined;
+  writeStartIntent(path: string, intent: PuniReviewStartIntent): void;
+  removeStartIntent(path: string): void;
+  filingClaim(path: string): PuniReviewFilingClaim | undefined;
+  writeFilingClaim(path: string, claim: PuniReviewFilingClaim): void;
+  removeFilingClaim(path: string): void;
+  filedReview(path: string): PuniFiledReview | undefined;
+  writeFiledReview(path: string, filed: PuniFiledReview): void;
 }
 
 export interface PuniReviewSourceResource {
+  head(root: string): string;
   capture(
     root: string,
-    options: { readonly workingTree: boolean },
-  ): Pick<PuniReviewBrief, 'commit' | 'snapshot'>;
+    commit: string,
+    start: { readonly runId: string; readonly nonce: string },
+  ): { readonly snapshot: string; readonly snapshotCommit: string };
+  publish(root: string, ref: string, snapshotCommit: string): void;
   verify(input: PuniReviewBrief): void;
+  release(root: string, ref: string, snapshotCommit: string): void;
 }
 
 export interface PuniReviewRequirements {

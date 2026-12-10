@@ -4,10 +4,6 @@ import {
   authorOf,
   formatRecordPoints,
   formatReviewBody,
-  PuniRecordExists,
-  PuniRecordTitleUnsluggable,
-  PuniRecordValueRefused,
-  isRecordValuesRefusal,
   PuniReviewTemplateFailed,
   runLinkOf,
 } from '@puni-monorepo/shared-records';
@@ -26,7 +22,8 @@ import type {
   PuniJournaledReview,
 } from './contract';
 import { refuseReview, PuniReviewInputFailed, PuniReviewRefused } from './failures';
-import { readReviewRequest } from './review-input';
+import { fileReview } from './review-filing';
+import { readReviewRequest, snapshotRefOf } from './review-input';
 import { advanceReview, completeReview, openReview } from './review-progress';
 
 function journalPath(cwd: string, path: string, root: string, needsOutside: boolean): string {
@@ -46,9 +43,13 @@ export function createJournaledReview({
   reviewTemplates,
   reviewJournal,
   reviewSource,
+  ids,
+  clock,
 }: PuniReviewRequirements & {
   readonly reviewJournal: PuniReviewJournalResource;
   readonly reviewSource: PuniReviewSourceResource;
+  readonly ids: { unique(): string };
+  readonly clock: { now(): Date };
 }): PuniJournaledReview {
   function reopen(cwd: string, location: string) {
     const found = checkoutRegistry.locate(cwd);
@@ -71,7 +72,7 @@ export function createJournaledReview({
   }
 
   return {
-    start(cwd, request) {
+    start(cwd, request, runId) {
       const found = checkoutRegistry.locate(cwd);
       const { root } = checkoutRegistry.resolve(found, 'system-state');
       const { workingTree, ...settings } = readReviewRequest(
@@ -82,9 +83,46 @@ export function createJournaledReview({
         reviewTemplates,
       );
       const path = journalPath(cwd, request.state, root, workingTree);
-      const input = { ...settings, root, ...reviewSource.capture(root, { workingTree }) };
-      reviewJournal.create(path, input);
-      return openReview(input).task;
+      if (!workingTree) {
+        return reviewJournal.runLocked(path, () => {
+          const input = { ...settings, root, commit: reviewSource.head(root) };
+          reviewJournal.create(path, input);
+          return openReview(input).task;
+        });
+      }
+      const id = runId ?? ids.unique();
+      const ref = snapshotRefOf(id);
+      return reviewJournal.runLocked(path, () => {
+        const stopped = reviewJournal.startIntent(path);
+        if (stopped !== undefined) {
+          const isFinished = reviewJournal.isJournal(path);
+          if (!isFinished) reviewSource.release(stopped.root, stopped.ref, stopped.snapshotCommit);
+          reviewJournal.removeStartIntent(path);
+          if (isFinished) refuseReview(`${path} already exists`);
+        }
+        const commit = reviewSource.head(root);
+        const { snapshot, snapshotCommit } = reviewSource.capture(root, commit, {
+          runId: id,
+          nonce: ids.unique(),
+        });
+        const input = { ...settings, root, commit, snapshot, snapshotRef: ref, snapshotCommit };
+        reviewJournal.writeStartIntent(path, { runId: id, root, ref, snapshotCommit });
+        try {
+          reviewSource.publish(root, ref, snapshotCommit);
+        } catch (cause) {
+          reviewJournal.removeStartIntent(path);
+          throw cause;
+        }
+        try {
+          reviewJournal.create(path, input);
+        } catch (cause) {
+          reviewSource.release(root, ref, snapshotCommit);
+          reviewJournal.removeStartIntent(path);
+          throw cause;
+        }
+        reviewJournal.removeStartIntent(path);
+        return openReview(input).task;
+      });
     },
     next(cwd, request) {
       return reopen(cwd, request.state).progress.task;
@@ -100,40 +138,46 @@ export function createJournaledReview({
       return next.progress.task;
     },
     file(cwd, request, author, run) {
-      const { input, found, progress } = reopen(cwd, request.state);
-      const { completed } = request;
-      const { task } =
-        completed === undefined
-          ? progress
-          : completeReview(input, completed.runs, completed.findings);
-      if (task.kind !== 'complete')
-        refuseReview(`finish the ${task.kind} step before filing this review`);
-      const records = checkoutRegistry.resolve(found, 'system-records');
-      const review = formatReviewBody(run === undefined ? task : { ...task, run });
-      const points = completed?.points;
-      const body = points === undefined ? review : `${review}\n\n${formatRecordPoints(points)}`;
-      try {
-        const path = recordsCatalog.file(checkoutFiles.open(records.root, records.type), {
-          kind: task.template === undefined ? 'finding' : 'assessment-review',
-          title: request.title,
-          topics: request.topics,
-          summary: request.summary,
-          commit: input.commit,
-          rules: found.registry.rulesVersion,
-          author,
-          body,
-        });
-        return { path, findings: task.findings };
-      } catch (cause) {
-        if (
-          cause instanceof PuniRecordExists ||
-          cause instanceof PuniRecordValueRefused ||
-          cause instanceof PuniRecordTitleUnsluggable
-        ) {
-          refuseReview(cause.message, isRecordValuesRefusal(cause) ? 'record-values' : undefined);
-        }
-        throw cause;
-      }
+      const parts = {
+        reviewJournal,
+        recordsCatalog,
+        checkoutFiles,
+        release: (root: string, ref: string, snapshotCommit: string) => {
+          reviewSource.release(root, ref, snapshotCommit);
+        },
+      };
+      return fileReview(parts, resolve(cwd, request.state), () => {
+        const { input, found, progress } = reopen(cwd, request.state);
+        const { completed } = request;
+        const { task } =
+          completed === undefined
+            ? progress
+            : completeReview(input, completed.runs, completed.findings);
+        if (task.kind !== 'complete')
+          refuseReview(`finish the ${task.kind} step before filing this review`);
+        const records = checkoutRegistry.resolve(found, 'system-records');
+        const filing = ids.unique();
+        const review = formatReviewBody({ ...task, filing, ...(run === undefined ? {} : { run }) });
+        const points = completed?.points;
+        const createdAt = clock.now().toISOString();
+        return {
+          filing,
+          draft: {
+            kind: task.template === undefined ? 'finding' : 'assessment-review',
+            title: request.title,
+            topics: request.topics,
+            summary: request.summary,
+            commit: input.commit,
+            rules: found.registry.rulesVersion,
+            author,
+            body: points === undefined ? review : `${review}\n\n${formatRecordPoints(points)}`,
+            date: createdAt.slice(0, 10),
+            createdAt,
+          },
+          records: { root: records.root, type: records.type },
+          findings: task.findings,
+        };
+      });
     },
   };
 }
@@ -161,9 +205,13 @@ export function createReviewServices({
   readonly journaledReview: PuniJournaledReview;
 }): PuniServiceTable<PuniReviewCommandSignatures> {
   return {
-    'burokrat review start': serviceOf('burokrat review start', (root, input) =>
-      answer(() => journaledReview.start(root, input)),
-    ),
+    'burokrat review start': {
+      name: 'burokrat review start',
+      run: ({ input, env }) =>
+        Promise.resolve().then(() => ({
+          output: answer(() => journaledReview.start(env.workspace.root, input, env.run?.runId)),
+        })),
+    },
     'burokrat review next': serviceOf('burokrat review next', (root, input) =>
       answer(() => journaledReview.next(root, input)),
     ),
