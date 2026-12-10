@@ -5,7 +5,7 @@ import {
   createTestVmApply,
   type PuniConvergePlayTools,
 } from './converge-play.resource';
-import { type PuniInfraTestStamp, stampRefusal } from './infra-tests';
+import { type PuniInfraTestStamp, quickBase, stampRefusal } from './infra-tests';
 import { createOpsServices } from './ops-services.feature';
 
 const real: PuniConvergeNode = {
@@ -27,6 +27,7 @@ const testVm: PuniConvergeNode = {
 
 const passing: PuniInfraTestStamp = {
   type: 'plat',
+  scope: 'full',
   tree: 'tree1',
   commit: 'c1',
   at: '2026-12-09T00:00:00.000Z',
@@ -86,6 +87,12 @@ describe('[p10] the stamp a real apply needs', () => {
       'did not pass a second apply changes nothing, verify: just right',
     ],
     ['a passing stamp of no steps', { ...passing, steps: [] }, 'did not pass apply'],
+    ['a stamp of no scope', { ...passing, scope: undefined }, 'says neither scope: full nor quick'],
+    [
+      "a quick test's passing stamp",
+      { ...passing, scope: 'quick', base: 'c0' },
+      'the last test of plat at this tree was quick (--quick: it broke only the cases of the roles changed since c0, and ran no scenario), which never lets a real node through',
+    ],
   ])('%s refuses a real node, naming the command to run', (_, stamp, said) => {
     const refusal =
       typeof stamp === 'string'
@@ -94,6 +101,30 @@ describe('[p10] the stamp a real apply needs', () => {
     expect(refusal).toContain(said);
     expect(refusal).toContain('run puni dash ops test plat at this commit first');
     expect(refusal).toContain('m1plat1 is a real node');
+  });
+});
+
+describe('[p10] what a quick test compares against', () => {
+  const base = (stamp: unknown) =>
+    quickBase('plat', '/s/plat.json', stamp === undefined ? undefined : JSON.stringify(stamp));
+
+  test("the last passing full test's commit, or the one a quick stamp carries on", () => {
+    expect(base(passing)).toEqual({ commit: 'c1' });
+    expect(base({ ...passing, scope: 'quick', base: 'c0', passed: false })).toEqual({
+      commit: 'c0',
+    });
+  });
+
+  test.each<[string, unknown, string]>([
+    ['no stamp', undefined, '/s/plat.json does not exist'],
+    ['a failed full test', { ...passing, passed: false }, 'the last full test of plat'],
+    ['a stamp of no scope', { ...passing, scope: undefined }, 'says neither scope'],
+  ])('%s refuses, naming the full test to run', (_, stamp, said) => {
+    const read = base(stamp);
+    expect('problem' in read ? read.problem : '').toContain(said);
+    expect('problem' in read ? read.problem : '').toContain(
+      'run puni dash ops test plat without --quick first',
+    );
   });
 });
 
@@ -269,7 +300,7 @@ describe('[p10] puni dash ops test, as a service', () => {
     });
     const said = await services['dash ops test']
       .run({
-        input: { types: ['plat'], keep: false },
+        input: { types: ['plat'], keep: false, quick: false },
         env: { workspace: { root: '/repo' }, actor: { kind: 'agent' } } as never,
       })
       .then(

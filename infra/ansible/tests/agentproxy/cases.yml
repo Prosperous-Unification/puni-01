@@ -4,6 +4,22 @@
 # off until the owner approves its build, the time service for the agent host, and a firewall that
 # admits each port from its own senders alone. The format is common/cases.yml's. Read-only probes
 # here; what needs the modes set or a revert is in scenarios.sh.
+roles:
+  guard: [agentproxy.ssh, agentproxy.collectors.senders-only, agentproxy.wireguard, agentproxy.gateway, agentproxy.time]
+  base: [agentproxy.ssh]
+  agent_proxy:
+    - agentproxy.ssh
+    - agentproxy.collectors.senders-only
+    - agentproxy.wireguard
+    - agentproxy.gateway
+    - agentproxy.time
+    - agentproxy.mode-command
+    - agentproxy.servers-pinned
+  agentgateway: [agentproxy.gateway]
+  caddy: [agentproxy.caddy, agentproxy.gateway.loopback-for-caddy]
+  clawpatrol: [agentproxy.clawpatrol]
+  gateway_collectors: [agentproxy.collectors]
+  otel_collector: [agentproxy.collectors]
 cases:
   - id: agentproxy.ssh.bastion-only
     leaf: '040.3'

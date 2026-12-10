@@ -1,5 +1,5 @@
 import { driftOf } from './verify-upkeep';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import {
   type PuniCheckoutFilesResource,
   explainDefect,
@@ -35,13 +35,8 @@ import type {
   PuniOpsCommandSignatures,
   PuniTestVmsResource,
   PuniInfraTestRecordsResource,
-  PuniOpsTestInput,
-  PuniOpsTestOutcome,
 } from './contract';
-import { testNodeType } from './infra-test-run';
-import { filledTestVars, testVarsPath } from './test-vars';
-import { joinCaseFiles } from './case-files';
-import { caseFilePath, type PuniCaseScope, readCaseFile } from './verify-cases';
+import { testNodeTypes } from './infra-test-types';
 import {
   PuniAnsibleMissing,
   PuniCaseFileInvalid,
@@ -53,7 +48,7 @@ import {
   PuniNodeUnknown,
   opsDefects,
 } from './failures';
-import { nodeTypes, testVmNameOf, testVmPortOf, typeInName } from './nodes';
+import { nodeTypes, typeInName } from './nodes';
 import { describeCause } from '@puni-monorepo/shared-failures';
 
 function answerShell(outcome: PuniNodeShellOutcome): PuniAttachedProcessExited {
@@ -255,88 +250,22 @@ export function createOpsServices({
       log: checked.log,
     };
   };
-  const test = async (
-    input: PuniOpsTestInput,
-    env: PuniServiceCallEnv,
-  ): Promise<PuniOpsTestOutcome> => {
-    const root = env.workspace.root;
-    const ansible = ansibleDirectoryOf(checkoutRegistry, checkoutFiles, root);
-    // The stamp is for one committed tree: the playbooks the test applies, the cases it judges by.
-    const commit = convergeController.pin(root);
-    const tree = convergeController.treeOf(root, commit);
-    const endpoint = await convergeHost.collector(env);
-    const read = (path: string) => infraTestRecords.readAnsibleFile(ansible, path);
-    const caseFileOf = (scope: PuniCaseScope) =>
-      readCaseFile(caseFilePath(scope), read(caseFilePath(scope)), scope);
-    const runs: PuniOpsTestOutcome['runs'][number][] = [];
-    for (const type of input.types) {
-      // Until this test ends, the type is unproven: one that dies leaves no earlier pass standing.
-      const at = infraTestRecords.now().toISOString();
-      const unended = { step: 'the test ran to its end', verdict: 'failed' as const };
-      infraTestRecords.writeStamp({ type, tree, commit, at, passed: false, steps: [unended] });
-      const progress = infraTestRecords.progress(type);
-      const target = (name: string, vars: string) => ({
-        ...{ node: name, inventory: 'test-vms' as const, cwd: root, vars },
-      });
-      const run = await testNodeType(
-        {
-          testVms,
-          caseFile: (scope) => joinCaseFiles(caseFileOf('common'), caseFileOf(scope)),
-          readAnsibleFile: read,
-          writeVars: (scope, name, fixtures) => {
-            const vars = filledTestVars(testVarsPath(scope), read(testVarsPath(scope)), fixtures);
-            const path = join(testVms.directory(), 'vms', name, 'fixtures', 'test-vars.json');
-            infraTestRecords.writePrivate(path, JSON.stringify(vars));
-            return { path, vars };
-          },
-          apply: async (name, vars) => {
-            const report = await convergeController.testApply(
-              target(name, vars),
-              { commit, telemetry: { endpoint } },
-              env,
-            );
-            return {
-              changed: report.changed,
-              ...(report.failed === undefined ? {} : { failed: report.failed }),
-              changeId: report.changeId,
-              image: report.image,
-            };
-          },
-          verify: (name, vars) => verify({ node: name, inventory: 'test-vms', vars }, env),
-          runScript: (path, args, what) =>
-            infraTestRecords.runScript(ansible, path, args, `${type}-${what}`),
-          progress: progress.write,
-        },
-        type,
-        {
-          ...{ name: testVmNameOf(type), port: testVmPortOf(type), ansible },
-          keep: input.keep,
-        },
-      );
-      // infra/ansible changed while the test ran: the stamp would name a tree it did not test.
-      const moved = convergeController.treeOf(root, convergeController.pin(root)) !== tree;
-      const steps = moved
-        ? [
-            ...run.steps,
-            {
-              step: 'infra/ansible stayed at the tree tested',
-              verdict: 'failed' as const,
-              detail: `infra/ansible changed from ${commit.slice(0, 12)} while the test ran`,
-            },
-          ]
-        : run.steps;
-      const passed = run.passed && !moved;
-      const stamp = infraTestRecords.writeStamp({
-        ...{ type, tree, commit, at: infraTestRecords.now().toISOString(), passed, steps },
-      });
-      runs.push({ ...run, passed, steps, stamp, progress: progress.path, commit, tree });
-    }
-    return { runs };
-  };
   return {
     'dash ops test': {
       name: 'dash ops test',
-      run: async ({ input, env }) => ({ output: await converging(() => test(input, env)) }),
+      run: async ({ input, env }) => ({
+        output: await converging(() =>
+          testNodeTypes(
+            {
+              ...{ infraTestRecords, convergeController, convergeHost, testVms },
+              ...{ checkoutRegistry, checkoutFiles },
+              verify: (input, env) => verify(input, env),
+            },
+            input,
+            env,
+          ),
+        ),
+      }),
     },
     'dash ops ssh': serviceOf('dash ops ssh', (root, input) =>
       answerShell(nodeShell.open(root, input.node, input.command)),

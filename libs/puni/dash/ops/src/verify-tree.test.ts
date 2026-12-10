@@ -38,6 +38,24 @@ describe('[p10] the case files of infra/ansible', () => {
     for (const role of ['guard', 'base', 'otel_collector']) expect(roles).toContain(role);
   });
 
+  test.each(nodeTypes)(
+    "the roles %s's case files name are the roles its playbook runs, every one",
+    (type) => {
+      const joined = joinCaseFiles(caseFile('common'), caseFile(type));
+      const roles = playbookRoles(read(`playbooks/${type}.yml`));
+      expect(Object.keys(joined.roles).sort()).toEqual([...roles].sort());
+    },
+  );
+
+  test("the common file's roles are run by every playbook", () => {
+    for (const type of nodeTypes) {
+      const roles = playbookRoles(read(`playbooks/${type}.yml`));
+      for (const role of Object.keys(caseFile('common').roles)) {
+        expect({ type, role, run: roles.includes(role) }).toEqual({ type, role, run: true });
+      }
+    }
+  });
+
   test.each(scopes)("%s's scenarios are scripts that exist and run", (scope) => {
     for (const { path } of caseFile(scope).scenarios) {
       expect({ path, exists: existsSync(join(ansible, path)) }).toEqual({ path, exists: true });

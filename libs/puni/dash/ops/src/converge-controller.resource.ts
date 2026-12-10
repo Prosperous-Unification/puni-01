@@ -334,6 +334,14 @@ export function createConvergeController({
     testApply: createTestVmApply(playTools),
     verify: createNodeVerify(playTools),
     treeOf,
+    changedSince(cwd, base, commit) {
+      const root = checkoutRegistry.locate(cwd).root;
+      const prefix = 'infra/ansible/';
+      return run(['git', '-C', root, 'diff', '--name-only', base, commit, '--', 'infra/ansible'])
+        .split('\n')
+        .filter((path) => path.startsWith(prefix))
+        .map((path) => path.slice(prefix.length));
+    },
     stampGate,
     newRunState(name) {
       const directory = join(cache(), 'converge-runs');

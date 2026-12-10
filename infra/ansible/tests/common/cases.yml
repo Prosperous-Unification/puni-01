@@ -4,12 +4,21 @@
 #
 # A case: id, the plan leaf it proves (040.2 is the infrastructure plan's, proxy:5.1 the proxy
 # plan's), a one-sentence claim, a read-only probe and what it must find, and optionally a break
-# (a shell command, run as root on a test VM only, after which the case must fail). Values name
+# (a shell command, run as root on a test VM only, after which the case must fail), and
+# break_alone: true when that break must not share a batch with another, as one that fails other
+# cases too must not. Values name
 # the inventory, the vars file, the roles' defaults and constants and the playbook's vars, as
 # templates; a case never holds a copy of one. verify_versions is infra/ansible/versions.json.
 #
 # The inventory lists what may exist beyond the image's baseline (tests/baseline.json); anything
 # else on the node fails verify and names itself.
+#
+# roles names, for each role a change to which can break them, the cases by id or id prefix
+# (common.ssh is every common.ssh.* case); puni dash ops test --quick breaks only those.
+roles:
+  guard: [common.ssh, common.firewall, common.guard]
+  base: [common.ssh, common.packages, common.updates, common.journal, common.node-name, common.firewall]
+  otel_collector: [common.collector]
 cases:
   - id: common.ssh.key-only
     leaf: '040.2'

@@ -17,11 +17,26 @@ export interface PuniInfraTestStep {
 }
 
 /**
+ * How much a test broke: `full` every case with a break, and its scenarios; `quick` only the cases
+ * of the roles changed since the last passing full test, and no scenario. Only a full test lets
+ * a real node through.
+ */
+const infraTestScopes = ['full', 'quick'] as const;
+
+export type PuniInfraTestScope = (typeof infraTestScopes)[number];
+
+/**
  * What `puni dash ops test TYPE` proved, at one tree of `infra/ansible`: written to
  * {@link infraTestStampPath} whether it passed or not, and read by converge before a real apply.
  */
 export interface PuniInfraTestStamp {
   readonly type: PuniNodeType;
+  readonly scope: PuniInfraTestScope;
+  /**
+   * The commit of the last passing full test of the type: a quick test's stamp carries the one it
+   * compared against, so the next quick test compares against it too. A full test's has none.
+   */
+  readonly base?: string | undefined;
   /** `git rev-parse COMMIT:infra/ansible`: the tree the test ran, committed and clean. */
   readonly tree: string;
   readonly commit: string;
@@ -33,6 +48,31 @@ export interface PuniInfraTestStamp {
 /** The stamps' directory in puni's cache: one file per type. */
 export function infraTestsDirectory(cache: string): string {
   return join(cache, 'infra-tests');
+}
+
+/**
+ * The commit a quick test of a type compares against: the last passing full test's, as its stamp
+ * says or a later quick stamp carries on; or the problem, when no passing full test stands.
+ */
+export function quickBase(
+  type: string,
+  path: string,
+  stampText: string | undefined,
+): { readonly commit: string } | { readonly problem: string } {
+  const full = `run ${infraTestCommand(type)} without --quick first`;
+  if (stampText === undefined) {
+    return {
+      problem: `a quick test of ${type} compares against its last passing full test, and ${path} does not exist; ${full}`,
+    };
+  }
+  const read = readInfraTestStamp(stampText);
+  if ('problem' in read) return { problem: `${path} ${read.problem}; ${full}` };
+  const { stamp } = read;
+  if (stamp.scope === 'quick' && stamp.base !== undefined) return { commit: stamp.base };
+  if (stamp.scope === 'full' && stamp.passed) return { commit: stamp.commit };
+  return {
+    problem: `a quick test of ${type} compares against its last passing full test, and the last full test of ${type} (${path}) did not pass; ${full}`,
+  };
 }
 
 export function infraTestStampPath(cache: string, type: string): string {
@@ -58,7 +98,7 @@ function readInfraTestStamp(
     return { problem: `is not JSON (${describeCause(cause)})` };
   }
   if (!isRecord(parsed)) return { problem: `holds ${describeValue(parsed)}, not an object` };
-  const { type, tree, commit, at, passed, steps } = parsed;
+  const { type, scope, base, tree, commit, at, passed, steps } = parsed;
   if (!nodeTypes.some((known) => known === type)) {
     return { problem: `names the type ${describeValue(type)}, none of ${nodeTypes.join(', ')}` };
   }
@@ -68,6 +108,9 @@ function readInfraTestStamp(
     return { problem: 'holds no tree, commit and time as text' };
   }
   if (typeof passed !== 'boolean') return { problem: 'says neither passed: true nor false' };
+  const scoped = infraTestScopes.find((known) => known === scope);
+  if (scoped === undefined) return { problem: 'says neither scope: full nor quick' };
+  if (base !== undefined && typeof base !== 'string') return { problem: 'holds a base not text' };
   if (!Array.isArray(steps)) return { problem: 'holds no list of steps' };
   const read = steps.map((step: unknown): PuniInfraTestStep => {
     const verdict = isRecord(step)
@@ -79,12 +122,18 @@ function readInfraTestStamp(
       verdict: verdict ?? 'failed',
     };
   });
-  return { stamp: { type: named, tree, commit, at, passed, steps: read } };
+  return {
+    stamp: {
+      ...{ type: named, scope: scoped, tree, commit, at, passed, steps: read },
+      ...(base === undefined ? {} : { base }),
+    },
+  };
 }
 
 /**
- * Why a live apply of a real node is refused for want of a passing `puni dash ops test` of its
- * type at the tree it would apply, or undefined when one stands. A test machine needs no stamp:
+ * Why a live apply of a real node is refused for want of a passing full `puni dash ops test` of
+ * its type at the tree it would apply, or undefined when one stands; a quick test's stamp is
+ * refused, naming itself. A test machine needs no stamp:
  * the test itself applies to them. `stampText` is the stamp file's text, undefined when absent.
  * The stamp lies in the caller's own cache, so this catches mistakes only, as the release does;
  * what holds a real apply is the person who approves its preview by its digest.
@@ -108,6 +157,9 @@ export function stampRefusal(gate: {
   }
   if (stamp.tree !== tree) {
     return `${prefix}, and the last test of ${node.type} ran at another tree (${stamp.tree.slice(0, 12)}, commit ${stamp.commit.slice(0, 12)}); ${run}`;
+  }
+  if (stamp.scope === 'quick') {
+    return `${prefix}, and the last test of ${node.type} at this tree was quick (--quick: it broke only the cases of the roles changed since ${stamp.base?.slice(0, 12) ?? 'its base'}, and ran no scenario), which never lets a real node through; ${run}, without --quick`;
   }
   const failed = stamp.steps.filter((step) => step.verdict === 'failed').map((step) => step.step);
   if (!stamp.passed || failed.length > 0) {

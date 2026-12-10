@@ -3,6 +3,10 @@
 # with exactly their keys and passwordless sudo, an OpenClaw account kept from private addresses
 # and from sudo, the agents' harnesses, herdr, Node and OpenClaw at their locked versions, and SSH
 # from the bastion alone. The format is common/cases.yml's.
+roles:
+  guard: [agent.ssh, agent.openclaw.refused-addresses, agent.tunnel]
+  base: [agent.ssh]
+  agent_host: [agent]
 cases:
   - id: agent.ssh.bastion-only
     leaf: '040.6'
@@ -81,6 +85,7 @@ cases:
     probe: { kind: command, argv: [/usr/local/bin/node, --version] }
     expect: { exit: 0, stdout: ['^{{ verify_versions.node.version | regex_escape }}$'] }
     break: 'ln -sf /bin/true /usr/local/bin/node'
+    break_alone: true
 
   - id: agent.herdr.locked
     leaf: '040.7'

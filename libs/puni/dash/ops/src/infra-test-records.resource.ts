@@ -43,6 +43,10 @@ export function createInfraTestRecords({
   const stampOf = () => clock.now().toISOString().replaceAll(/[:.]/gu, '');
   return {
     stampPath: (type) => infraTestStampPath(cache(), type),
+    stampText(type) {
+      const path = infraTestStampPath(cache(), type);
+      return fileSystem.exists(path) ? fileSystem.readText(path) : undefined;
+    },
     writeStamp(stamp) {
       directory();
       const path = infraTestStampPath(cache(), stamp.type);

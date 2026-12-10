@@ -647,6 +647,7 @@ describe('[p10] the apply service', () => {
         infraTestStampPath(puniCacheDirectory({}, fileSystem.homeDirectory()), node.type ?? ''),
         JSON.stringify({
           type: node.type,
+          scope: 'full',
           tree: 'tree1',
           commit: 'c1',
           at: 'now',

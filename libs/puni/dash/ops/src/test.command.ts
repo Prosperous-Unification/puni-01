@@ -12,6 +12,9 @@ export const opsTestParser = object({
     }),
     { min: 1 },
   ),
+  quick: option('--quick', {
+    description: message`Break only the cases of the roles changed since the type's last passing full test, and run no scenario; its stamp never lets a real node through.`,
+  }),
   keep: option('--keep', {
     description: message`Keep each test VM after its test; a VM whose test failed is kept anyway.`,
   }),
@@ -20,17 +23,17 @@ export const opsTestParser = object({
 
 function lines(outcome: PuniOpsTestOutcome): string[] {
   return outcome.runs.flatMap((run) => [
-    `${run.type} on ${run.vm}, commit ${run.commit.slice(0, 12)}, infra/ansible tree ${run.tree.slice(0, 12)}:`,
+    `${run.type} on ${run.vm}, commit ${run.commit.slice(0, 12)}, infra/ansible tree ${run.tree.slice(0, 12)}${run.quick === undefined ? '' : `, quick against ${run.quick.base.slice(0, 12)} (${run.quick.selected})`}:`,
     ...run.steps.map(
       (step) =>
         `  ${step.verdict === 'passed' ? 'ok     ' : step.verdict === 'failed' ? 'FAIL   ' : 'not run'} ${step.step}${step.detail === undefined ? '' : `: ${step.detail}`}`,
     ),
-    `${run.type}: ${run.passed ? 'passed' : 'FAILED'}; stamp ${run.stamp}; progress ${run.progress}${run.kept ? `; ${run.vm} is kept (puni dash ops vm down ${run.vm})` : ''}`,
+    `${run.type}: ${run.passed ? 'passed' : 'FAILED'}${run.scope === 'quick' ? ' (quick: no real apply rests on it)' : ''}; stamp ${run.stamp}; progress ${run.progress}${run.kept ? `; ${run.vm} is kept (puni dash ops vm down ${run.vm})` : ''}`,
   ]);
 }
 
 export const opsTestCommandBinding: PuniOpsCommandBindings['dash ops test'] = {
-  input: ({ types, keep }) => ({ types, keep }),
+  input: ({ types, keep, quick }) => ({ types, keep, quick }),
   print(outcome, io, request) {
     io.stdout(
       request.json
