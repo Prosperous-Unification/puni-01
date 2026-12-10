@@ -9,7 +9,7 @@ export {
   isSyntaxError,
   settled,
 } from './cause';
-export { corj } from './corj';
+export { corj, longTextCorj } from './corj';
 export { configuredCredential, credentialShapes } from './credential-shapes';
 export {
   type PuniDefectRemedy,

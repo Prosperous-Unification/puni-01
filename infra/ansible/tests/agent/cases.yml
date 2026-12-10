@@ -38,6 +38,7 @@ cases:
     claim: OpenClaw has an account of its own.
     probe: { kind: user, name: '{{ agent_host_openclaw_user }}' }
     expect: { present: true, home: '{{ agent_host_openclaw_home }}' }
+    no_break: OpenClaw runs as this account, and usermod refuses to change the home of an account with processes, so no apply could repair a break.
 
   - id: agent.openclaw.no-sudo
     leaf: '040.6'
@@ -79,6 +80,7 @@ cases:
     claim: Node.js is the version infra/ansible locks, on everyone's path.
     probe: { kind: command, argv: [/usr/local/bin/node, --version] }
     expect: { exit: 0, stdout: ['^{{ verify_versions.node.version | regex_escape }}$'] }
+    break: 'ln -sf /bin/true /usr/local/bin/node'
 
   - id: agent.herdr.locked
     leaf: '040.7'
@@ -98,6 +100,7 @@ cases:
       stdout:
         - "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/harnesses/package.json') | from_json).dependencies['@anthropic-ai/claude-code'] | regex_escape }}"
         - "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/harnesses/package.json') | from_json).dependencies['@openai/codex'] | regex_escape }}"
+    break: 'ln -sf /bin/true /usr/local/bin/codex'
 
   - id: agent.openclaw.installed
     leaf: '040.7'
@@ -106,6 +109,7 @@ cases:
       kind: file
       path: "/opt/puni-openclaw/{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/openclaw/package-lock.json', rstrip=false) | hash('sha1') }}/package-lock.json"
     expect: { exists: true, owner: root, mode: '0644' }
+    break: 'ls /opt/puni-openclaw/*/package-lock.json && chmod 0600 /opt/puni-openclaw/*/package-lock.json'
 
   - id: agent.tunnel.off-until-joined
     leaf: '040.8'
@@ -114,11 +118,13 @@ cases:
     expect:
       active: '{{ agent_host_tunnel_up }}'
       enabled: '{{ agent_host_tunnel_up }}'
+    no_break: guard sets a service's state only within a change of its files, and a host never joined stages none, so a tunnel enabled by hand stays until verify reports it; a test breaking it would see no repair.
 
 scenarios:
   - path: tests/agent/scenarios.sh
     leaf: '040.8'
     claim: The tunnel carries the host's way out once joined, and a removed operator is locked out.
+    manual: Each case needs an apply whose controller is killed after the play, which puni dash ops test does not do.
 
 inventory:
   listening:

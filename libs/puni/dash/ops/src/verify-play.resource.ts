@@ -5,7 +5,8 @@ import { controllerArguments } from './controller-run';
 import type { PuniConvergePlayTools } from './converge-play.resource';
 import { nodeTypes } from './nodes';
 import { refuseRoleConstants, setUpReach } from './play-reach.resource';
-import { caseFilePath, joinCaseFiles, type PuniCaseScope, readCaseFile } from './verify-cases';
+import { joinCaseFiles } from './case-files';
+import { caseFilePath, type PuniCaseScope, readCaseFile } from './verify-cases';
 import {
   playbookRoles,
   playbookVars,

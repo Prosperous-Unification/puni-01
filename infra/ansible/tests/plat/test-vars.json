@@ -1,0 +1,8 @@
+{
+  "platform_host_private_interface": "ens3",
+  "platform_host_private_address": "${puni:vm_address}",
+  "platform_host_bastion_address": "${puni:ssh_source}",
+  "platform_host_public_interfaces": ["pub0"],
+  "caddy_sites": [{ "host": "app.example.test", "tls": "internal" }],
+  "verify_root_keys": ["${puni:vm_key}"]
+}

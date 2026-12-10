@@ -6,6 +6,8 @@
  */
 export const upkeepTasks: readonly string[] = [
   'base : Show that the apply refreshes the package lists, which are more than an hour old',
+  // What an apply reports when it does refresh them: a test's second apply, if the first was long.
+  'base : Refresh the package lists when they are more than an hour old',
 ];
 
 /** A preview's changed tasks, split into drift, which fails verify, and upkeep, which does not. */

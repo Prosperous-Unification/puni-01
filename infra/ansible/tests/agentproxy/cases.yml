@@ -14,6 +14,7 @@ cases:
       matches:
         - 'tcp dport {{ base_ssh_port }} ip saddr != [^\n]*{{ agent_proxy_bastion_address | regex_escape }}[^\n]* drop'
       excludes: ['^\s*tcp dport {{ base_ssh_port }} accept$']
+    break: 'nft delete table inet puni'
 
   # The base role writes one rule per family, each holding that family's senders, or dropping
   # every sender of a family it lists none of. nft prints a set's members in its own order.
@@ -56,6 +57,7 @@ cases:
       matches:
         - 'udp dport {{ agent_proxy_wireguard_port }} ip saddr != [^\n]*{{ agent_proxy_agent_host_address | regex_escape }}'
         - 'udp dport 123 ip saddr != [^\n]*{{ agent_proxy_agent_host_address | regex_escape }}'
+    break: 'nft delete table inet puni'
 
   - id: agentproxy.gateway.loopback-for-caddy
     leaf: 'proxy:5.1'
@@ -63,6 +65,7 @@ cases:
     probe:
       { kind: port, address: 127.0.0.1, port: '{{ agent_proxy_model_gateway_port }}', as: caddy }
     expect: { reached: true }
+    break: 'systemctl stop agentgateway.service'
 
   - id: agentproxy.gateway.refused-to-others
     leaf: 'proxy:5.1'
@@ -83,6 +86,7 @@ cases:
         as: clawpatrol,
       }
     expect: { reached: false }
+    break: 'nft delete table inet puni-agent-proxy'
 
   - id: agentproxy.gateway.admin-refused
     leaf: 'proxy:5.1'
@@ -104,12 +108,14 @@ cases:
       exit: 0
       stdout: ['^refused ']
       excludes: ['^reached ']
+    break: 'nft delete table inet puni-agent-proxy'
 
   - id: agentproxy.caddy.no-http3
     leaf: 'proxy:5.1'
     claim: Caddy serves no HTTP/3, so no UDP port 443 skips the TCP limit.
     probe: { kind: command, argv: [ss, -Huln, 'sport = :443'] }
     expect: { exit: 0, excludes: ['\S'] }
+    no_break: HTTP/3 is off by a line of the Caddyfile the role writes; turning it on would mean editing that file to a shape the case is not about.
 
   # systemd calls Caddy started though it cannot bind; the inventory allows the socket, this
   # requires it. Which process holds it the inventory judges, outside the probe's own PIDs.
@@ -132,6 +138,7 @@ cases:
       exists: true
       matches: ['^allow {{ agent_proxy_agent_host_address | regex_escape }}$']
       excludes: ['^allow (?!{{ agent_proxy_agent_host_address | regex_escape }}$)']
+    break: 'printf ''allow all\n'' > /etc/chrony/conf.d/puni-agent-host.conf'
 
   # No build is approved yet; when one is, this case changes with the policy that starts it.
   - id: agentproxy.clawpatrol.off
@@ -139,12 +146,14 @@ cases:
     claim: Clawpatrol stays off, as no build of it is approved.
     probe: { kind: service, unit: clawpatrol.service }
     expect: { active: false }
+    no_break: No Clawpatrol build is approved, so there is nothing on a test VM to start.
 
   - id: agentproxy.mode-command
     leaf: 'proxy:5.2'
     claim: The mode command, the only writer of the modes and the live policy, is installed.
     probe: { kind: file, path: /usr/local/sbin/puni-agent-proxy }
     expect: { exists: true, mode: '0755', owner: root }
+    break: 'chmod 0700 /usr/local/sbin/puni-agent-proxy'
 
   - id: agentproxy.servers-pinned
     leaf: 'proxy:5.1'
@@ -159,12 +168,14 @@ cases:
         - "{{ agent_proxy_servers | map(attribute='host_key') | join('\n') }}"
         - '{{ agent_proxy_etc }}'
     expect: { exit: 0, excludes: ['^unpinned'] }
+    break: ': > /etc/puni/agent-proxy/known_hosts'
 
   - id: agentproxy.collectors.first-runs
     leaf: '070.4'
     claim: The first gateway collector runs from boot.
     probe: { kind: service, unit: otelcol-first.service }
     expect: { active: true, enabled: true }
+    break: 'systemctl stop otelcol-first.service'
 
   - id: agentproxy.collectors.platform-runs
     leaf: '070.4'
@@ -177,9 +188,11 @@ scenarios:
   - path: tests/agentproxy/scenarios.sh
     leaf: 'proxy:5.2'
     claim: Every mode renders a policy Clawpatrol takes, and the time service's allow and held services revert with a change.
+    args: ['{{ vm }}', '{{ first_change_id }}']
   - path: tests/agentproxy/inputs.sh
     leaf: 'proxy:5.1'
     claim: The proxy server's inputs are refused when a real node would get a test value.
+    args: ['{{ controller_image }}']
 
 inventory:
   listening:

@@ -1,0 +1,22 @@
+{
+  "agent_host_operators": [{ "name": "alice", "ssh_keys": ["${puni:vm_key}"] }],
+  "agent_host_wireguard_private_key": "${puni:wg_private_key}",
+  "agent_host_wireguard_address": "198.51.100.2/32, 2001:db8:200::2/128",
+  "agent_host_proxy_public_key": "${puni:wg_public_key}",
+  "agent_host_proxy_endpoint": "192.0.2.52:51820",
+  "agent_host_openclaw_refused": [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "169.254.0.0/16",
+    "100.64.0.0/10",
+    "fc00::/7",
+    "fe80::/10"
+  ],
+  "agent_host_tunnel_dns": "192.0.2.54",
+  "agent_host_proxy_ca": "${puni:tls_ca}",
+  "agent_host_tunnel_up": false,
+  "agent_host_gateway_address": "192.0.2.53",
+  "agent_host_bastion_address": "${puni:ssh_source}",
+  "verify_root_keys": ["${puni:vm_key}"]
+}

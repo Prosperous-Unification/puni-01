@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { joinCaseFiles, type PuniCaseFile } from './verify-cases';
+import { joinCaseFiles } from './case-files';
+import type { PuniCaseFile } from './verify-cases';
 import {
   playbookRoles,
   playbookVars,

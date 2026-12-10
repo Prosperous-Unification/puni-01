@@ -21,6 +21,7 @@ const preview: PuniConvergePlayReport = {
 /** Verify's outcome when the probe play read the vars and machine given, every case passing. */
 async function verifyWith(probed: { varsSha256: string; machine: typeof machine }) {
   const services = createOpsServices({
+    infraTestRecords: {} as never,
     nodeShell: {} as never,
     dashOpsConvergeHost: {
       collector: () => Promise.resolve('http://127.0.0.1:4318'),

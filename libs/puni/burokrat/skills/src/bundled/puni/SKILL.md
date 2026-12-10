@@ -43,7 +43,12 @@ Use the live catalog for repository-defined workflows as well as these built-in 
   file with `subject`, `instruction`, and `criteria` containing `id`, `goal`, and optional `guidance`.
   Keep the journal outside the checkout.
 - **Preview or apply node changes.** For preview only use `puni dash ops converge NODE`. For apply
-  use `converge` and follow its approval step.
+  use `converge` and follow its approval step. A real node's apply needs a passing
+  `puni dash ops test TYPE` of its type at the commit applied; after it, run
+  `puni dash ops verify NODE`, which also checks a node at any time and only reads.
+- **Change `infra/ansible`.** Give each new behaviour a case with a `break`, or a `no_break` saying
+  why not. Commit, run `puni dash ops test TYPE...` for each type touched, and paste each summary
+  into the pull request.
 - **Export, file, or check.** Use `puni navigator plan export --format wbs-plan PATH`,
   `puni navigator idea add`, or `puni burokrat check` as appropriate. Use the repository's documented
   gate for a full gate request.

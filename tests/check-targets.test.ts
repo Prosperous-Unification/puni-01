@@ -495,7 +495,7 @@ describe('[p20] the infra lint part', () => {
     expect(image).toBeDefined();
     expect(field(infraSteps[0], 'with', 'python-version')).toBe(image);
     expect(field(infraSteps[1], 'run')).toBe(
-      'python -m pip install --require-hashes --requirement infra/ansible/controller/requirements.txt\nansible-galaxy collection install --requirements-file infra/ansible/controller/collections.yml\n',
+      'python -m pip install --require-hashes --requirement infra/ansible/controller/requirements.txt\nansible-galaxy collection install --no-cache --requirements-file infra/ansible/controller/collections.yml\n',
     );
     expect(infraSteps).toHaveLength(2);
   });

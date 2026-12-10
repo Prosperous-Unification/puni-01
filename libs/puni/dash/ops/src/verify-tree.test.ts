@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { scenarioArguments } from './infra-test-run';
 import { nodeTypes } from './nodes';
-import { caseFilePath, joinCaseFiles, readCaseFile, type PuniCaseScope } from './verify-cases';
+import { filledTestVars, testVarsFixtures, testVarsPath } from './test-vars';
+import { joinCaseFiles } from './case-files';
+import { caseFilePath, readCaseFile, type PuniCaseScope } from './verify-cases';
 import { playbookRoles, verifyPlayProblem } from './verify-inputs';
 import { baselinePath, readBaseline, verifyTasks } from './verify-report';
 
@@ -44,6 +47,64 @@ describe('[p10] the case files of infra/ansible', () => {
       });
     }
   });
+});
+
+describe('[p10] the tests of infra/ansible are paired with what they test', () => {
+  const playbooks = readdirSync(join(ansible, 'playbooks')).filter((file) => file.endsWith('.yml'));
+
+  test('every playbook is a node type with a case file and test vars, so each type can be stamped', () => {
+    for (const playbook of playbooks) {
+      const type = nodeTypes.find((known) => `${known}.yml` === playbook);
+      expect({ playbook, type: type !== undefined }).toEqual({ playbook, type: true });
+      if (type === undefined) continue;
+      for (const path of [caseFilePath(type), testVarsPath(type)]) {
+        expect({ path, exists: existsSync(join(ansible, path)) }).toEqual({ path, exists: true });
+      }
+    }
+  });
+
+  test.each(scopes)('every case of %s has a break, or says why it has none', (scope) => {
+    for (const one of caseFile(scope).cases) {
+      expect({
+        id: one.id,
+        either: (one.break === undefined) !== (one.noBreak === undefined),
+      }).toEqual({ id: one.id, either: true });
+    }
+  });
+
+  test.each(nodeTypes)(
+    "%s's test vars name only values puni makes for a test VM, and fill",
+    (type) => {
+      const text = read(testVarsPath(type));
+      const named = [...text.matchAll(/\$\{puni:([a-z_]+)\}/gu)].map(([, name]) => name);
+      for (const name of named) expect(testVarsFixtures).toContain(name as never);
+      const values = Object.fromEntries(testVarsFixtures.map((name) => [name, `<${name}>`]));
+      expect(JSON.stringify(filledTestVars(testVarsPath(type), text, values))).not.toContain(
+        '${puni:',
+      );
+    },
+  );
+
+  test.each(nodeTypes)(
+    "%s's scenarios run with values the test has, and its prepare script exists",
+    (type) => {
+      const joined = joinCaseFiles(caseFile('common'), caseFile(type));
+      const vars = JSON.parse(read(testVarsPath(type))) as Record<string, unknown>;
+      for (const scenario of joined.scenarios) {
+        if (scenario.args === undefined) continue;
+        const args = scenarioArguments(scenario.args, {
+          ...{ vm: 't9x1', firstChangeId: 'id', image: 'image', vars },
+        });
+        expect({ path: scenario.path, args: 'problem' in args ? args.problem : 'ok' }).toEqual({
+          path: scenario.path,
+          args: 'ok',
+        });
+      }
+      if (joined.prepare !== undefined) {
+        expect(statSync(join(ansible, joined.prepare)).mode & 0o111).toBe(0o111);
+      }
+    },
+  );
 });
 
 describe('[p10] the verify play', () => {

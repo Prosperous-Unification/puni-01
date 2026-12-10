@@ -59,7 +59,9 @@ describe('[p10] a case file', () => {
   test('reads a case, its inventory and its scenarios', () => {
     const file = read(
       `${oneCase(`${sshd}\n    break: rm /etc/ssh/sshd_config.d/10-puni.conf`)}scenarios:
-  - { path: tests/bast/guard.sh, leaf: '040.4', claim: A change that locks out is reverted. }
+  - { path: tests/bast/guard.sh, leaf: '040.4', claim: A change that locks out is reverted., args: ['{{ vm }}'] }
+  - { path: tests/bast/by-hand.sh, leaf: '040.4', claim: Read by a person., manual: It kills the controller. }
+prepare: tests/bast/prepare.sh
 `,
     );
     expect(file.cases).toEqual([
@@ -79,8 +81,48 @@ describe('[p10] a case file', () => {
         path: 'tests/bast/guard.sh',
         leaf: '040.4',
         claim: 'A change that locks out is reverted.',
+        args: ['{{ vm }}'],
+      },
+      {
+        path: 'tests/bast/by-hand.sh',
+        leaf: '040.4',
+        claim: 'Read by a person.',
+        manual: 'It kills the controller.',
       },
     ]);
+    expect(file.prepare).toBe('tests/bast/prepare.sh');
+  });
+
+  test.each<[string, string, string]>([
+    [
+      'a case with a break and a reason for none',
+      oneCase(`${sshd}\n    break: 'true'\n    no_break: Never.`),
+      'cases[0] has a break and says why it has none (no_break); keep one',
+    ],
+    [
+      'a scenario that says neither how it runs nor why a person runs it',
+      `${oneCase(sshd)}scenarios:\n  - { path: tests/bast/a.sh, leaf: '040.4', claim: A. }\n`,
+      'scenarios[0] says neither, or both, how puni dash ops test runs it (args) and why a person does (manual)',
+    ],
+    [
+      'a scenario argument that is not a name',
+      `${oneCase(sshd)}scenarios:\n  - { path: tests/bast/a.sh, leaf: '040.4', claim: A., args: ['{{ vm | upper }}'] }\n`,
+      'scenarios[0].args[0] is {{ vm | upper }}; expected {{ NAME }} or {{ NAME[N] }}',
+    ],
+  ])('refuses %s', (_, text, said) => {
+    throwsSaying(() => read(text), said);
+  });
+
+  test('refuses a prepare script in the common file, which no single type runs', () => {
+    throwsSaying(
+      () =>
+        readCaseFile(
+          'tests/common/cases.yml',
+          `${oneCase(sshd).replace('bast.', 'common.')}prepare: tests/common/p.sh\n`,
+          'common',
+        ),
+      "prepare is a type's own: the common file holds none",
+    );
   });
 
   test('takes a leaf of the proxy plan by its prefix', () => {
