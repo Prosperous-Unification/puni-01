@@ -4,6 +4,7 @@
 # for TLS. The format is common/cases.yml's.
 roles:
   guard: [plat.firewall]
+  base: [plat.firewall]
   platform_host: [plat.firewall, plat.k3s]
   k3s_server: [plat.k3s]
   caddy: [plat.caddy]

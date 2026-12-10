@@ -27,15 +27,13 @@ export type PuniInfraTestScope = (typeof infraTestScopes)[number];
 
 /**
  * What `puni dash ops test TYPE` proved, at one tree of `infra/ansible`: written to
- * {@link infraTestStampPath} whether it passed or not, and read by converge before a real apply.
+ * {@link infraTestStampPath} whether it passed or not. Converge reads the full test's file alone
+ * before a real apply; a quick test writes its own file, so it never replaces a full test's.
  */
 export interface PuniInfraTestStamp {
   readonly type: PuniNodeType;
   readonly scope: PuniInfraTestScope;
-  /**
-   * The commit of the last passing full test of the type: a quick test's stamp carries the one it
-   * compared against, so the next quick test compares against it too. A full test's has none.
-   */
+  /** A quick test's: the commit of the passing full test it compared against. */
   readonly base?: string | undefined;
   /** `git rev-parse COMMIT:infra/ansible`: the tree the test ran, committed and clean. */
   readonly tree: string;
@@ -51,32 +49,31 @@ export function infraTestsDirectory(cache: string): string {
 }
 
 /**
- * The commit a quick test of a type compares against: the last passing full test's, as its stamp
- * says or a later quick stamp carries on; or the problem, when no passing full test stands.
+ * The commit a quick test of a type compares against: the commit of its full test's stamp, when
+ * that test passed as a real apply needs ({@link fullStampProblem}); or the problem.
  */
 export function quickBase(
   type: string,
   path: string,
   stampText: string | undefined,
 ): { readonly commit: string } | { readonly problem: string } {
+  const lead = `a quick test of ${type} compares against its last passing full test, and`;
   const full = `run ${infraTestCommand(type)} without --quick first`;
-  if (stampText === undefined) {
-    return {
-      problem: `a quick test of ${type} compares against its last passing full test, and ${path} does not exist; ${full}`,
-    };
-  }
+  if (stampText === undefined) return { problem: `${lead} ${path} does not exist; ${full}` };
   const read = readInfraTestStamp(stampText);
-  if ('problem' in read) return { problem: `${path} ${read.problem}; ${full}` };
-  const { stamp } = read;
-  if (stamp.scope === 'quick' && stamp.base !== undefined) return { commit: stamp.base };
-  if (stamp.scope === 'full' && stamp.passed) return { commit: stamp.commit };
-  return {
-    problem: `a quick test of ${type} compares against its last passing full test, and the last full test of ${type} (${path}) did not pass; ${full}`,
-  };
+  if ('problem' in read) return { problem: `${lead} ${path} ${read.problem}; ${full}` };
+  const problem = fullStampProblem(read.stamp, type);
+  if (problem !== undefined) return { problem: `${lead} ${path} ${problem}; ${full}` };
+  return { commit: read.stamp.commit };
 }
 
-export function infraTestStampPath(cache: string, type: string): string {
-  return join(infraTestsDirectory(cache), `${type}.json`);
+/** Where a type's stamp is: `TYPE.json` for a full test, `TYPE.quick.json` for a quick one. */
+export function infraTestStampPath(
+  cache: string,
+  type: string,
+  scope: PuniInfraTestScope = 'full',
+): string {
+  return join(infraTestsDirectory(cache), scope === 'full' ? `${type}.json` : `${type}.quick.json`);
 }
 
 /** The command that writes a type's stamp, as a refusal names it. */
@@ -132,8 +129,8 @@ function readInfraTestStamp(
 
 /**
  * Why a live apply of a real node is refused for want of a passing full `puni dash ops test` of
- * its type at the tree it would apply, or undefined when one stands; a quick test's stamp is
- * refused, naming itself. A test machine needs no stamp:
+ * its type at the tree it would apply, or undefined when one stands. A quick test's stamp never
+ * stands; a refusal names one at the tree (`quickText`). A test machine needs no stamp:
  * the test itself applies to them. `stampText` is the stamp file's text, undefined when absent.
  * The stamp lies in the caller's own cache, so this catches mistakes only, as the release does;
  * what holds a real apply is the person who approves its preview by its digest.
@@ -143,33 +140,49 @@ export function stampRefusal(gate: {
   readonly tree: string;
   readonly path: string;
   readonly stampText: string | undefined;
+  /** The type's quick stamp's text, undefined when absent: a refusal names one at this tree. */
+  readonly quickText?: string | undefined;
 }): string | undefined {
   const { node, tree, path, stampText } = gate;
   if (node.isTestMachine) return undefined;
-  const run = `run ${infraTestCommand(node.type)} at this commit first`;
-  const prefix = `${node.name} is a real node, applied only once its type's test has passed at the infra/ansible it would apply (tree ${tree.slice(0, 12)})`;
-  if (stampText === undefined) return `${prefix}, and ${path} does not exist; ${run}`;
+  const quick = gate.quickText === undefined ? undefined : readInfraTestStamp(gate.quickText);
+  const quickHere =
+    quick !== undefined && 'stamp' in quick && quick.stamp.tree === tree
+      ? `; a quick test (--quick) of ${node.type} ran at this tree, and a quick test never lets a real node through`
+      : '';
+  const run = `run ${infraTestCommand(node.type)} at this commit first, without --quick`;
+  const prefix = `${node.name} is a real node, applied only once a full test of its type has passed at the infra/ansible it would apply (tree ${tree.slice(0, 12)})`;
+  const refused = (why: string) => `${prefix}, and ${why}${quickHere}; ${run}`;
+  if (stampText === undefined) return refused(`${path} does not exist`);
   const read = readInfraTestStamp(stampText);
-  if ('problem' in read) return `${prefix}, and ${path} ${read.problem}; ${run}`;
+  if ('problem' in read) return refused(`${path} ${read.problem}`);
   const { stamp } = read;
-  if (stamp.type !== node.type) {
-    return `${prefix}, and ${path} is the stamp of ${stamp.type}, not ${node.type}; ${run}`;
-  }
+  const problem = fullStampProblem(stamp, node.type);
+  if (problem !== undefined) return refused(`${path} ${problem}`);
   if (stamp.tree !== tree) {
-    return `${prefix}, and the last test of ${node.type} ran at another tree (${stamp.tree.slice(0, 12)}, commit ${stamp.commit.slice(0, 12)}); ${run}`;
+    return refused(
+      `the last full test of ${node.type} ran at another tree (${stamp.tree.slice(0, 12)}, commit ${stamp.commit.slice(0, 12)})`,
+    );
   }
-  if (stamp.scope === 'quick') {
-    return `${prefix}, and the last test of ${node.type} at this tree was quick (--quick: it broke only the cases of the roles changed since ${stamp.base?.slice(0, 12) ?? 'its base'}, and ran no scenario), which never lets a real node through; ${run}, without --quick`;
+  return undefined;
+}
+
+/**
+ * Why a stamp is no passing full test of `type`, whatever its tree, or undefined when it is one:
+ * of the type, full, passed, with no failed step and every step of {@link everyTestPasses}.
+ */
+function fullStampProblem(stamp: PuniInfraTestStamp, type: string): string | undefined {
+  if (stamp.type !== type) return `is the stamp of ${stamp.type}, not ${type}`;
+  if (stamp.scope !== 'full') {
+    return `is a quick test's (--quick: it broke only the cases of the roles changed since ${stamp.base?.slice(0, 12) ?? 'its base'}, and ran no scenario), which never lets a real node through`;
   }
   const failed = stamp.steps.filter((step) => step.verdict === 'failed').map((step) => step.step);
   if (!stamp.passed || failed.length > 0) {
-    return `${prefix}, and the test of ${node.type} at this tree failed (${failed.join('; ') || 'no step named'}); ${run}`;
+    return `says the test of ${type} failed (${failed.join('; ') || 'no step named'})`;
   }
   const missing = everyTestPasses.filter(
     (step) => !stamp.steps.some((one) => one.step === step && one.verdict === 'passed'),
   );
-  if (missing.length > 0) {
-    return `${prefix}, and the test of ${node.type} at this tree did not pass ${missing.join(', ')}; ${run}`;
-  }
+  if (missing.length > 0) return `says the test of ${type} did not pass ${missing.join(', ')}`;
   return undefined;
 }

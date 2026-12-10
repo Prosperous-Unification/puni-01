@@ -71,8 +71,8 @@ export async function testNodeTypes(
     for (const type of input.types) {
       const base = quickBase(
         type,
-        infraTestRecords.stampPath(type),
-        infraTestRecords.stampText(type),
+        infraTestRecords.stampPath(type, 'full'),
+        infraTestRecords.stampText(type, 'full'),
       );
       if ('problem' in base) throw new PuniConvergeRefused({ details: { reason: base.problem } });
       const file = fileOf(type);

@@ -249,11 +249,15 @@ export function createConvergeController({
   const stampGate = (cwd: string, commit: string, read: PuniConvergeNode) => {
     if (read.isTestMachine) return undefined;
     const path = infraTestStampPath(cache(), read.type);
+    const quick = infraTestStampPath(cache(), read.type, 'quick');
+    const textOf = (file: string) =>
+      fileSystem.exists(file) ? fileSystem.readText(file) : undefined;
     return stampRefusal({
       node: read,
       tree: treeOf(cwd, commit),
       path,
-      stampText: fileSystem.exists(path) ? fileSystem.readText(path) : undefined,
+      stampText: textOf(path),
+      quickText: textOf(quick),
     });
   };
 
@@ -337,8 +341,27 @@ export function createConvergeController({
     changedSince(cwd, base, commit) {
       const root = checkoutRegistry.locate(cwd).root;
       const prefix = 'infra/ansible/';
-      return run(['git', '-C', root, 'diff', '--name-only', base, commit, '--', 'infra/ansible'])
-        .split('\n')
+      const known = processRunner.run(['git', '-C', root, 'cat-file', '-e', `${base}^{commit}`], {
+        cwd: '/',
+      });
+      if (known.kind !== 'exited' || known.exitCode !== 0) {
+        refuse(
+          `a quick test compares against the commit of the last passing full test, ${base.slice(0, 12)}, and ${root} does not hold it; run puni dash ops test without --quick`,
+        );
+      }
+      // Without renames, a file moved out of a role names that role too.
+      const argv = [
+        'diff',
+        '--no-renames',
+        '--name-only',
+        '-z',
+        base,
+        commit,
+        '--',
+        'infra/ansible',
+      ];
+      return run(['git', '-C', root, ...argv])
+        .split('\0')
         .filter((path) => path.startsWith(prefix))
         .map((path) => path.slice(prefix.length));
     },

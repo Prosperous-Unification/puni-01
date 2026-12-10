@@ -46,6 +46,10 @@ function harness(
     readonly only?: ReadonlySet<string>;
     /** Cases an apply does not repair. */
     readonly stay?: readonly string[];
+    /** Breaks that exit 1, having done nothing. */
+    readonly unrun?: readonly string[];
+    /** Whether an inventory list fails while any case does. */
+    readonly listFails?: boolean;
   } = {},
 ) {
   const ran: string[] = [];
@@ -59,6 +63,10 @@ function harness(
       runAsRoot: (_, script) => {
         ran.push(`root ${script}`);
         failing = [...failing, ...(breaks[script] ?? [])];
+        if (options.unrun?.includes(script) === true) {
+          failing = failing.filter((id) => !(breaks[script] ?? []).includes(id));
+          return Promise.resolve({ exitCode: 1, lastError: 'no such file' });
+        }
         return Promise.resolve({ exitCode: 0, lastError: '' });
       },
       fixtures: () => ({}) as never,
@@ -78,7 +86,12 @@ function harness(
     },
     verify: () => {
       ran.push('verify');
-      return Promise.resolve(verdict(failing));
+      const said = verdict(failing);
+      return Promise.resolve(
+        options.listFails === true && failing.length > 0
+          ? { ...said, inventory: [{ list: 'users' as const, passed: false, found: ['x'] }] }
+          : said,
+      );
     },
     runScript: (path, args) => {
       ran.push(`script ${path} ${args.join(' ')}`);
@@ -94,7 +107,7 @@ function harness(
   return { ran, run };
 }
 
-const roles = { bastion: ['bast'] };
+const roles = { one: ['bast.a'], two: ['bast.b'], three: ['bast.c'] };
 
 const inventory = {
   listening: [],
@@ -262,6 +275,38 @@ describe('[p10] breaks run in batches', () => {
       detail: `${note}; fails ${breaks['break a'].join(', ')}`,
     });
     expect(outcome.passed).toBe(why === 'bast.c failed too');
+  });
+
+  test('a break of a batch that does not run sends the batch back to one break at a time', async () => {
+    const { ran, run } = harness(
+      twoBreaks,
+      { 'break a': ['bast.a'], 'break b': ['bast.b'] },
+      { unrun: ['break b'] },
+    );
+    const outcome = await run();
+    expect(ran.filter((one) => /^(?:root break|verify|apply)/u.test(one)).slice(3, 6)).toEqual([
+      'root break a',
+      'root break b',
+      'apply',
+    ]);
+    expect(outcome.steps.find((step) => step.step === 'break bast.b: verify fails on it')).toEqual({
+      step: 'break bast.b: verify fails on it',
+      verdict: 'failed',
+      detail:
+        'alone, after its batch fell back (the break of bast.b did not run: exit 1: no such file); the break did not run: exit 1: no such file',
+    });
+  });
+
+  test('a batch whose verify fails an inventory list as well is sent back to one break at a time', async () => {
+    const { run } = harness(
+      twoBreaks,
+      { 'break a': ['bast.a'], 'break b': ['bast.b'] },
+      { listFails: true },
+    );
+    const outcome = await run();
+    expect(
+      outcome.steps.find((step) => step.step === 'break bast.a: verify fails on it')?.detail,
+    ).toBe('alone, after its batch fell back (inventory users failed too); fails bast.a');
   });
 
   test('a batch the apply cannot repair fails each break of it and ends the test', async () => {

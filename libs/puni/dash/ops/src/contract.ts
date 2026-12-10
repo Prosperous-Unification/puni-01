@@ -276,9 +276,9 @@ export interface PuniOpsTestOutcome {
 
 /** Where `puni dash ops test` keeps its stamps, progress and scripts' output. */
 export interface PuniInfraTestRecordsResource {
-  stampPath(type: PuniNodeType): string;
-  /** The type's stamp file's text, or undefined when it has none. */
-  stampText(type: PuniNodeType): string | undefined;
+  stampPath(type: PuniNodeType, scope: PuniInfraTestScope): string;
+  /** The type's stamp file's text, full or quick, or undefined when it has none. */
+  stampText(type: PuniNodeType, scope: PuniInfraTestScope): string | undefined;
   writeStamp(stamp: PuniInfraTestStamp): string;
   /** Starts a type's progress file afresh; each line written to it is stamped with the time. */
   progress(type: PuniNodeType): { readonly path: string; readonly write: (line: string) => void };

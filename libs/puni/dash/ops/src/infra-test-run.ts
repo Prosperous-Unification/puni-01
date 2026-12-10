@@ -268,14 +268,20 @@ export async function testNodeType(
     if (after !== undefined) {
       const missed = ids.filter((id) => !failed.includes(id));
       const more = failed.filter((id) => !ids.includes(id));
+      const lists = after.inventory.filter((one) => !one.passed).map((one) => one.list);
+      // Only the cases may fail: a failed list or preview could hide what else a break did.
       why =
         after.failed !== undefined
           ? `the verify play failed: ${after.failed}`
-          : missed.length > 0
-            ? `${missed.join(', ')} still passed`
-            : more.length > 0
-              ? `${more.join(', ')} failed too`
-              : undefined;
+          : after.preview.failed !== undefined
+            ? 'the preview failed'
+            : lists.length > 0
+              ? `inventory ${lists.join(', ')} failed too`
+              : missed.length > 0
+                ? `${missed.join(', ')} still passed`
+                : more.length > 0
+                  ? `${more.join(', ')} failed too`
+                  : undefined;
     }
     const repair = await tools.apply(name, varsPath);
     const again = repair.failed === undefined ? await tools.verify(name, varsPath) : undefined;
@@ -315,7 +321,7 @@ export async function testNodeType(
     (one): one is PuniVerifyCase & { readonly break: string } =>
       one.break !== undefined && (vm.only === undefined || vm.only.has(one.id)),
   );
-  for (const batch of breakBatches(breakable)) {
+  for (const batch of breakBatches(breakable, file.roles)) {
     const [first] = batch;
     if (first === undefined) continue;
     const held = batch.length === 1 ? await alone(first) : await together(batch);

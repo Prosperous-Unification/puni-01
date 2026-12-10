@@ -3,7 +3,7 @@
 # forwards to the servers' SSH and nothing else, and the firewall that admits new SSH from the
 # public side alone, limited per source. The format is common/cases.yml's.
 roles:
-  guard: [bast.jump.sshd, bast.jump.drop-in, bast.jump.hand-drop-in-gone, bast.firewall]
+  guard: [bast.jump, bast.firewall]
   base: [bast.firewall.base-admits-ssh, bast.auto-reboot]
   bastion: [bast]
 cases:
