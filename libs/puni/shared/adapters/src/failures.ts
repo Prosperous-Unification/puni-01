@@ -133,6 +133,31 @@ export const PuniWorkingTreeUnfingerprintable = defineException({
     `cannot fingerprint working-tree entry ${path}; review the committed tree instead`,
 });
 
+export const PuniWorkingTreeMoved = defineException({
+  tag: 'puni/shared-adapters/WorkingTreeMoved',
+  message: ({ root }: { root: string }) =>
+    `the working tree in ${root} changed while it was captured; capture it again once it is still`,
+});
+
+// Published only where absent, so no review repoints another's ref.
+export const PuniSnapshotRefExists = defineException({
+  tag: 'puni/shared-adapters/SnapshotRefExists',
+  message: ({ root, ref }: { root: string; ref: string }) =>
+    `the snapshot ref ${ref} already exists in ${root}; another review holds it, so start this one under another run`,
+});
+
+export const PuniSnapshotMissing = defineException({
+  tag: 'puni/shared-adapters/SnapshotMissing',
+  message: ({ root, ref }: { root: string; ref: string }) =>
+    `no snapshot ref ${ref} is kept in ${root}; it was released or never captured, so start a new review`,
+});
+
+export const PuniSnapshotReplayDiffers = defineException({
+  tag: 'puni/shared-adapters/SnapshotReplayDiffers',
+  message: ({ digest, replayed }: { digest: string; replayed: string }) =>
+    `the replayed snapshot reads as ${replayed}, not ${digest}: the reviewed working tree holds what a Git tree does not keep (an unstaged deletion, or a mode other than Git's), so commit or stage it and start a new review`,
+});
+
 export const PuniAcpRoundFailed = defineException({
   tag: 'puni/shared-adapters/AcpRoundFailed',
   message: ({ reason }: { reason: string }) => reason,

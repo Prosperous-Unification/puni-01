@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { createBunProcessRunner } from './bun-process-runner.repository';
 import type { PuniGitTestRunOptions } from './git-test-runs.repository';
+import { createWorkingTreeDigest } from './working-tree-digest.repository';
 
 const identity = {
   GIT_AUTHOR_NAME: 'fixture',
@@ -51,6 +54,19 @@ async function testRuns(options?: PuniGitTestRunOptions) {
 }
 
 const lines = (...text: readonly string[]) => [...text, ''].join('\n');
+
+const workingTreeDigest = createWorkingTreeDigest({ processRunner: createBunProcessRunner() });
+
+/** `source` with its root's working tree captured for the review run `runId`, as its start does. */
+function withSnapshot(source: { readonly root: string; readonly commit: string }, runId = 'run-1') {
+  const ref = `refs/puni/snapshots/${runId}`;
+  const { digest, snapshotCommit } = workingTreeDigest.capture(source.root, source.commit, {
+    runId,
+    nonce: `${runId}-nonce`,
+  });
+  workingTreeDigest.publish(source.root, ref, snapshotCommit);
+  return { ...source, snapshot: { ref, digest }, snapshotCommit };
+}
 
 /** A credential-shaped token, assembled so that no file holds it whole. */
 const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
@@ -382,6 +398,82 @@ describe('[p20] createGitTestRuns', () => {
     expect(
       why.startsWith('it wrote no test report: ') || why.includes("Cannot find module './helper'"),
     ).toBe(true);
+  });
+
+  test('a run replays the snapshot over its commit and runs the test on its files', async () => {
+    const source = repository({ 'sum.ts': 'export const sum = (): number => 2;\n' });
+    writeFileSync(join(source.root, 'sum.ts'), 'export const sum = (): number => 3;\n');
+    const outcome = await (
+      await testRuns()
+    ).run({
+      source: withSnapshot(source),
+      selector: { kind: 'case', file: 'sum.test.ts', title: 'sums to three' },
+      files: [
+        {
+          path: 'sum.test.ts',
+          content: lines(
+            "import { expect, test } from 'bun:test';",
+            "import { sum } from './sum';",
+            "test('sums to three', () => { expect(sum()).toBe(3); });",
+          ),
+        },
+      ],
+    });
+    expect(outcome).toEqual({ kind: 'passed' });
+  });
+
+  test("a run whose source names the second review's ref replays and runs after the first review's ref is released", async () => {
+    const source = repository({ 'sum.ts': 'export const sum = (): number => 2;\n' });
+    writeFileSync(join(source.root, 'sum.ts'), 'export const sum = (): number => 3;\n');
+    const first = withSnapshot(source, 'run-1');
+    const second = withSnapshot(source, 'run-2');
+    expect(second.snapshot.digest).toBe(first.snapshot.digest);
+    workingTreeDigest.release(source.root, first.snapshot.ref, first.snapshotCommit);
+    const outcome = await (
+      await testRuns()
+    ).run({
+      source: { root: source.root, commit: source.commit, snapshot: second.snapshot },
+      selector: { kind: 'case', file: 'sum.test.ts', title: 'sums to three' },
+      files: [
+        {
+          path: 'sum.test.ts',
+          content: lines(
+            "import { expect, test } from 'bun:test';",
+            "import { sum } from './sum';",
+            "test('sums to three', () => { expect(sum()).toBe(3); });",
+          ),
+        },
+      ],
+    });
+    expect(outcome).toEqual({ kind: 'passed' });
+  });
+
+  test('a run refuses when the replayed digest differs from the pinned snapshot', async () => {
+    const source = repository({
+      'a.test.ts': lines("import { test } from 'bun:test';", "test('holds', () => {});"),
+    });
+    // An unstaged deletion is in the digest, yet no Git tree holds it.
+    rmSync(join(source.root, 'README.md'));
+    const run = (await testRuns()).run({
+      source: withSnapshot(source),
+      selector: { kind: 'case', file: 'a.test.ts', title: 'holds' },
+      files: [],
+    });
+    await rejects(run, {
+      message: /^the replayed snapshot reads as [a-f0-9]{64}, not [a-f0-9]{64}: /u,
+    });
+  });
+
+  test('newTestFiles refuses a path present in the snapshot tree', async () => {
+    const source = repository({});
+    writeFileSync(join(source.root, 'held.test.ts'), 'uncommitted\n');
+    const outcome = await (
+      await testRuns()
+    ).newTestFiles(withSnapshot(source), ['held.test.ts', 'new.test.ts']);
+    expect(outcome).toEqual({
+      problems: ['held.test.ts is already in the reviewed working tree'],
+      accepted: [{ sent: 'new.test.ts', path: 'new.test.ts' }],
+    });
   });
 
   test('a title that is a describe title or part of a case title names no case', async () => {

@@ -10,14 +10,12 @@ export function createReviewSource({
   readonly git: PuniGit;
   readonly workingTreeDigest: PuniWorkingTreeDigest;
 }): PuniReviewSourceResource {
-  function snapshotOf(root: string, commit: string): string {
+  function snapshotStep<Value>(doing: string, step: () => Value): Value {
     try {
-      return workingTreeDigest.read(root, commit);
+      return step();
     } catch (cause) {
       throw new PuniReviewInputFailed({
-        details: {
-          reason: `cannot fingerprint the working tree in ${root}: ${describeCause(cause)}`,
-        },
+        details: { reason: `cannot ${doing}: ${describeCause(cause)}` },
         cause,
       });
     }
@@ -33,13 +31,26 @@ export function createReviewSource({
   }
 
   return {
-    capture(root, { workingTree }) {
-      const commit = head(root);
-      return workingTree ? { commit, snapshot: snapshotOf(root, commit) } : { commit };
+    head,
+    capture(root, commit, start) {
+      const { digest, snapshotCommit } = snapshotStep(`capture the working tree in ${root}`, () =>
+        workingTreeDigest.capture(root, commit, start),
+      );
+      return { snapshot: digest, snapshotCommit };
+    },
+    publish(root, ref, snapshotCommit) {
+      snapshotStep(`publish the snapshot ref ${ref} in ${root}`, () => {
+        workingTreeDigest.publish(root, ref, snapshotCommit);
+      });
     },
     verify({ snapshot, root, commit }) {
       if (snapshot === undefined) return;
-      if (head(root) !== commit || snapshotOf(root, commit) !== snapshot) {
+      const unchanged =
+        head(root) === commit &&
+        snapshotStep(`fingerprint the working tree in ${root}`, () =>
+          workingTreeDigest.read(root, commit),
+        ) === snapshot;
+      if (!unchanged) {
         throw new PuniReviewInputFailed({
           details: {
             reason:
@@ -47,6 +58,11 @@ export function createReviewSource({
           },
         });
       }
+    },
+    release(root, ref, snapshotCommit) {
+      snapshotStep(`release the snapshot ref ${ref} in ${root}`, () => {
+        workingTreeDigest.release(root, ref, snapshotCommit);
+      });
     },
   };
 }

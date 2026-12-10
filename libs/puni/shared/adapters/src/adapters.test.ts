@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import { rejects } from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { rejects, throws } from 'node:assert/strict';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -101,6 +112,148 @@ describe('[p20] createWorkingTreeDigest', () => {
       expect(digest.read(mine, 'commit')).toBe(own);
     } finally {
       delete process.env['GIT_DIR'];
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  /** Runs git in `directory` as a fixture author, answering its trimmed output; throws if it fails. */
+  function fixtureGit(directory: string, args: readonly string[]): string {
+    const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'fixture',
+        GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+        GIT_COMMITTER_NAME: 'fixture',
+        GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+      },
+    });
+    if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
+    return run.stdout.toString().trim();
+  }
+
+  /**
+   * A repository whose commit holds a.txt, staged-gone.txt, run.sh and hidden.txt, and whose
+   * working tree changes a.txt, stages a deletion and a new file, leaves an untracked file, an
+   * ignored one and a symlink, makes run.sh executable and edits hidden.txt behind an
+   * assume-unchanged mark: all of it what a Git tree keeps, or what Git ignores.
+   */
+  function changedRepository(scratch: string) {
+    const root = join(scratch, 'root');
+    fixtureGit(scratch, ['init', '-q', '-b', 'main', root]);
+    for (const [path, content] of Object.entries({
+      '.gitignore': 'ignored.txt\n',
+      'a.txt': 'a\n',
+      'staged-gone.txt': 'gone\n',
+      'run.sh': '#!/bin/sh\n',
+      'hidden.txt': 'hidden\n',
+    })) {
+      writeFileSync(join(root, path), content);
+    }
+    fixtureGit(root, ['add', '.']);
+    fixtureGit(root, ['commit', '-q', '-m', 'base']);
+    const commit = fixtureGit(root, ['rev-parse', 'HEAD']);
+    writeFileSync(join(root, 'a.txt'), 'changed\n');
+    fixtureGit(root, ['rm', '-q', 'staged-gone.txt']);
+    writeFileSync(join(root, 'staged.txt'), 'staged\n');
+    fixtureGit(root, ['add', 'staged.txt']);
+    mkdirSync(join(root, 'new'));
+    writeFileSync(join(root, 'new', 'untracked.test.ts'), 'untracked\n');
+    writeFileSync(join(root, 'ignored.txt'), 'ignored\n');
+    symlinkSync('a.txt', join(root, 'link'));
+    // Git checks an executable out under the umask: each read bit also allows executing it.
+    const mode = statSync(join(root, 'run.sh')).mode & 0o777;
+    chmodSync(join(root, 'run.sh'), mode | ((mode & 0o444) >> 2));
+    fixtureGit(root, ['update-index', '--assume-unchanged', 'hidden.txt']);
+    writeFileSync(join(root, 'hidden.txt'), 'edited behind the index\n');
+    return { root, commit };
+  }
+
+  const digest = createWorkingTreeDigest({ processRunner: createBunProcessRunner() });
+
+  /** `root` captured over `commit` for the review run `runId`, and published under its ref. */
+  function snapshotOf(root: string, commit: string, runId = 'run-1') {
+    const ref = `refs/puni/snapshots/${runId}`;
+    const captured = digest.capture(root, commit, { runId, nonce: `${runId}-nonce` });
+    digest.publish(root, ref, captured.snapshotCommit);
+    return { ref, ...captured };
+  }
+
+  test('a captured tree replayed over the commit gives the pinned digest', () => {
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'puni-snapshot-')));
+    try {
+      const { root, commit } = changedRepository(scratch);
+      const pinned = digest.read(root, commit);
+      const snapshot = snapshotOf(root, commit);
+      expect(snapshot.digest).toBe(pinned);
+      expect(fixtureGit(root, ['log', '-1', '--format=%B', snapshot.ref])).toBe(
+        'puni review snapshot\n\nRun: run-1\nNonce: run-1-nonce',
+      );
+      const replay = join(scratch, 'replay');
+      fixtureGit(root, ['worktree', 'add', '-q', '--detach', replay, commit]);
+      digest.replay(replay, commit, snapshot);
+      expect(digest.read(replay, commit)).toBe(pinned);
+      expect(readFileSync(join(replay, 'hidden.txt'), 'utf8')).toBe('edited behind the index\n');
+      expect(existsSync(join(replay, 'staged-gone.txt'))).toBe(false);
+      expect(existsSync(join(replay, 'ignored.txt'))).toBe(false);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test('a replay refuses a snapshot whose tree reads as another digest', () => {
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'puni-snapshot-')));
+    try {
+      const { root, commit } = changedRepository(scratch);
+      // Unstaged, the deletion is a listed absent path, which no tree holds.
+      rmSync(join(root, 'a.txt'));
+      const snapshot = snapshotOf(root, commit);
+      const replay = join(scratch, 'replay');
+      fixtureGit(root, ['worktree', 'add', '-q', '--detach', replay, commit]);
+      throws(
+        () => {
+          digest.replay(replay, commit, snapshot);
+        },
+        {
+          message: new RegExp(
+            `^the replayed snapshot reads as [a-f0-9]{64}, not ${snapshot.digest}: `,
+            'u',
+          ),
+        },
+      );
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test('publish creates a snapshot ref only when absent and fails naming an existing one, and release given a snapshot commit leaves a ref that points at another', () => {
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'puni-snapshot-')));
+    try {
+      const { root, commit } = changedRepository(scratch);
+      const first = snapshotOf(root, commit);
+      const second = digest.capture(root, commit, { runId: 'run-1', nonce: 'another' });
+      expect(second.digest).toBe(first.digest);
+      expect(second.snapshotCommit).not.toBe(first.snapshotCommit);
+      const pointed = () => fixtureGit(root, ['rev-parse', first.ref]);
+      throws(
+        () => {
+          digest.publish(root, first.ref, second.snapshotCommit);
+        },
+        {
+          message: `the snapshot ref ${first.ref} already exists in ${root}; another review holds it, so start this one under another run`,
+        },
+      );
+      expect(pointed()).toBe(first.snapshotCommit);
+      digest.release(root, first.ref, second.snapshotCommit);
+      expect(pointed()).toBe(first.snapshotCommit);
+      expect(digest.holds(root, first.ref, 'new/untracked.test.ts')).toBe(true);
+      expect(digest.holds(root, first.ref, 'staged-gone.txt')).toBe(false);
+      digest.release(root, first.ref, first.snapshotCommit);
+      expect(fixtureGit(root, ['for-each-ref', 'refs/puni/'])).toBe('');
+      digest.release(root, first.ref, first.snapshotCommit);
+      throws(() => digest.holds(root, first.ref, 'a.txt'), {
+        message: `no snapshot ref ${first.ref} is kept in ${root}; it was released or never captured, so start a new review`,
+      });
+    } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   });

@@ -28,6 +28,7 @@ export interface PuniReviewRecord {
   readonly effort?: string;
   /** Absent for a review filed outside a run, and in records filed before reviews named theirs. */
   readonly run?: PuniRunLink;
+  readonly filing?: string;
   readonly runs: readonly number[];
   readonly maxRuns: number;
   readonly stop: 'no-new-findings' | 'run-limit';
@@ -278,6 +279,7 @@ export function parseReviewRecord(
     ...(review['model'] === undefined ? {} : { model: string(review['model'], 'model') }),
     ...(review['effort'] === undefined ? {} : { effort: string(review['effort'], 'effort') }),
     ...(review['run'] === undefined ? {} : { run: readRun(review['run']) }),
+    ...(review['filing'] === undefined ? {} : { filing: string(review['filing'], 'filing') }),
     runs,
     maxRuns,
     stop: readStop(review['stop'], runs, maxRuns, findings.length),

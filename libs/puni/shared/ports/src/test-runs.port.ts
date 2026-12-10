@@ -2,6 +2,8 @@
 export interface PuniTestSource {
   readonly root: string;
   readonly commit: string;
+  /** A working-tree review's ref, replayed first and read as its digest; a path it holds is not new. */
+  readonly snapshot?: { readonly ref: string; readonly digest: string };
 }
 
 /** A whole file, or the one case whose own unredacted JUnit title is `title`; paths normalized. */

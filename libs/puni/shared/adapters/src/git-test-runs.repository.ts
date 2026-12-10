@@ -11,12 +11,14 @@ import type {
   PuniTestRuns,
   PuniTestSelector,
   PuniTestSource,
+  PuniWorkingTreeDigest,
 } from '@puni-monorepo/shared-ports';
 import { checkedEnvironment } from './agent-processes.repository';
 import { runGitAwaited } from './bun-git-run.repository';
-import type { PuniProcessExit } from './bun-process-runner.repository';
+import { createBunProcessRunner, type PuniProcessExit } from './bun-process-runner.repository';
 import { PuniToolFailed } from './failures';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
+import { createWorkingTreeDigest } from './working-tree-digest.repository';
 import { prepareDependencies } from './worktree-dependencies.repository';
 
 type PuniSerialiser = <Value>(step: () => Promise<Value>) => Promise<Value>;
@@ -27,6 +29,7 @@ export interface PuniGitTestRunOptions {
   /** Queues worktree adds; a caller that fetches passes its queue, as a fetch reads every HEAD. */
   readonly inTurn?: PuniSerialiser;
   readonly runCommand?: typeof runCommand;
+  readonly workingTreeDigest?: PuniWorkingTreeDigest;
 }
 
 type PuniCommandRun = Awaited<ReturnType<typeof runCommand>>;
@@ -238,6 +241,9 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
   const timeLimit = options.timeLimit ?? commandTimeLimit;
   const inTurn = options.inTurn ?? ownSerialiser();
   const runTestCommand = options.runCommand ?? runCommand;
+  const workingTreeDigest =
+    options.workingTreeDigest ??
+    createWorkingTreeDigest({ processRunner: createBunProcessRunner() });
 
   const inWorktree = async <Value>(
     source: PuniTestSource,
@@ -249,6 +255,9 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
         gitText(source.root, ['worktree', 'add', '--quiet', '--detach', directory, source.commit]),
       );
       try {
+        if (source.snapshot !== undefined) {
+          workingTreeDigest.replay(directory, source.commit, source.snapshot);
+        }
         await prepareDependencies(source.root, directory, ambientEnvironment());
         return await work(directory);
       } finally {
@@ -312,6 +321,11 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
           (await git(source.root, ['cat-file', '-e', `${source.commit}:${path}`])).code === 0
         ) {
           problems.push(`${named} is already at ${source.commit}`);
+        } else if (
+          source.snapshot !== undefined &&
+          workingTreeDigest.holds(source.root, source.snapshot.ref, path)
+        ) {
+          problems.push(`${named} is already in the reviewed working tree`);
         } else accepted.push({ sent, path });
       }
       return { problems, accepted };

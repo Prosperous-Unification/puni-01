@@ -1,7 +1,13 @@
-import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
+import { isRecord, parseJson, repositoryTypes } from '@puni-monorepo/shared-checkout';
 import { describeCause, errnoOf, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
-import type { PuniReviewJournalResource } from './contract';
+import type {
+  PuniFiledReview,
+  PuniReviewFilingClaim,
+  PuniReviewJournalResource,
+  PuniReviewRecordDraft,
+  PuniReviewStartIntent,
+} from './contract';
 import { refuseReview, PuniReviewInputFailed } from './failures';
 import { readReviewInput } from './review-input';
 
@@ -9,6 +15,52 @@ const version = 1;
 
 function eventPath(path: string, index: number): string {
   return `${path}.${String(index + 1)}.json`;
+}
+
+// Beside the journal, so a state path's start and filing steps never interleave and two journals never wait on each other.
+const lockPath = (path: string): string => `${path}.lock`;
+const intentPath = (path: string): string => `${path}.start.json`;
+const claimPath = (path: string): string => `${path}.claim.json`;
+const filedPath = (path: string): string => `${path}.filed.json`;
+
+function readIntent(value: unknown): PuniReviewStartIntent | undefined {
+  if (!isRecord(value)) return undefined;
+  const { runId, root, ref, snapshotCommit } = value;
+  if (typeof runId !== 'string' || typeof root !== 'string') return undefined;
+  if (typeof ref !== 'string' || typeof snapshotCommit !== 'string') return undefined;
+  return { runId, root, ref, snapshotCommit };
+}
+
+function readDraft(value: unknown): PuniReviewRecordDraft | undefined {
+  if (!isRecord(value)) return undefined;
+  const { kind, title, topics, summary, commit, rules, author, body, date, createdAt } = value;
+  if (kind !== 'finding' && kind !== 'assessment-review') return undefined;
+  if (typeof rules !== 'number' || !Number.isSafeInteger(rules)) return undefined;
+  if (typeof title !== 'string' || typeof topics !== 'string') return undefined;
+  if (typeof summary !== 'string' || typeof commit !== 'string') return undefined;
+  if (typeof author !== 'string' || typeof body !== 'string') return undefined;
+  if (typeof date !== 'string' || typeof createdAt !== 'string') return undefined;
+  return { kind, title, topics, summary, commit, rules, author, body, date, createdAt };
+}
+
+function readClaim(value: unknown): PuniReviewFilingClaim | undefined {
+  if (!isRecord(value) || !isRecord(value['records'])) return undefined;
+  const { filing, findings } = value;
+  const draft = readDraft(value['draft']);
+  const { root, type: named } = value['records'];
+  const type = repositoryTypes.find((each) => each === named);
+  if (typeof filing !== 'string' || draft === undefined || !Array.isArray(findings)) {
+    return undefined;
+  }
+  if (typeof root !== 'string' || type === undefined) return undefined;
+  return { filing, draft, records: { root, type }, findings };
+}
+
+function readFiled(value: unknown): PuniFiledReview | undefined {
+  if (!isRecord(value) || typeof value['path'] !== 'string') return undefined;
+  const { findings } = value;
+  if (!Array.isArray(findings)) return undefined;
+  return { path: value['path'], findings };
 }
 
 export function createReviewJournal({
@@ -56,11 +108,36 @@ export function createReviewJournal({
     }
   }
 
+  function remove(path: string): void {
+    try {
+      fileSystem.remove(path);
+    } catch (cause) {
+      throw new PuniReviewInputFailed({
+        details: { reason: `cannot remove ${path}: ${describeCause(cause)}` },
+        cause,
+      });
+    }
+  }
+
+  // What `path` holds, read by `read`, or undefined where it is absent; a file `read` refuses fails naming it.
+  function held<Value>(path: string, read: (value: unknown) => Value | undefined) {
+    if (shape(path) === 'absent') return undefined;
+    const value = read(readInput(path));
+    if (value === undefined) {
+      throw new PuniReviewInputFailed({
+        details: { reason: `${path} is not one puni wrote; move it aside and repeat` },
+      });
+    }
+    return value;
+  }
+
   return {
     readInput,
     create(path, input) {
-      if (shape(eventPath(path, 0)) !== 'absent') {
-        refuseReview(`result files already exist for ${path}; use a new state path`);
+      for (const taken of [eventPath(path, 0), claimPath(path), filedPath(path)]) {
+        if (shape(taken) !== 'absent') {
+          refuseReview(`${taken} already exists for ${path}; use a new state path`);
+        }
       }
       create(path, { version, input });
     },
@@ -78,6 +155,26 @@ export function createReviewJournal({
     },
     append(path, index, response) {
       create(eventPath(path, index), response);
+    },
+    runLocked: (path, work) => fileSystem.withLock(lockPath(path), work),
+    isJournal: (path) => shape(path) !== 'absent',
+    startIntent: (path) => held(intentPath(path), readIntent),
+    writeStartIntent(path, intent) {
+      create(intentPath(path), intent);
+    },
+    removeStartIntent(path) {
+      remove(intentPath(path));
+    },
+    filingClaim: (path) => held(claimPath(path), readClaim),
+    writeFilingClaim(path, claim) {
+      create(claimPath(path), claim);
+    },
+    removeFilingClaim(path) {
+      remove(claimPath(path));
+    },
+    filedReview: (path) => held(filedPath(path), readFiled),
+    writeFiledReview(path, filed) {
+      create(filedPath(path), filed);
     },
   };
 }

@@ -1,5 +1,13 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
-import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { readRecordBody, readRecordPoints } from '@puni-monorepo/shared-records';
@@ -62,26 +70,26 @@ const adHoc = {
   criteria: [{ id: 'clarity', goal: 'Make diagnostics actionable.' }],
 };
 
-function start(request: unknown) {
+function start(request: unknown, at = state) {
   return puni.run(
-    ['burokrat', 'review', 'start', '--request', input('request.json', request), '--state', state],
+    ['burokrat', 'review', 'start', '--request', input('request.json', request), '--state', at],
     root,
   );
 }
-function submit(response: unknown) {
+function submit(response: unknown, at = state) {
   return puni.run(
-    ['burokrat', 'review', 'submit', '--state', state, '--result', input('result.json', response)],
+    ['burokrat', 'review', 'submit', '--state', at, '--result', input('result.json', response)],
     root,
   );
 }
-function file(title: string) {
+function file(title: string, at = state) {
   return puni.run(
     [
       'burokrat',
       'review',
       'file',
       '--state',
-      state,
+      at,
       '--title',
       title,
       '--topics',
@@ -170,7 +178,39 @@ test('[p20] files the scored union of fresh passes and prints highest impact fir
   expect(text).not.toContain('- Run: ');
   expect(text.indexOf(higher.title)).toBeLessThan(text.indexOf(candidate.title));
   expect((await puni.run(['burokrat', 'check', '--repo', 'system-records'], root)).code).toBe(0);
-  expect((await file('Diagnostic review')).code).toBe(2);
+});
+
+/** Completes the empty review journaled at `at`: two discovery runs that find nothing. */
+async function completeEmpty(at = state) {
+  await submit({ kind: 'discover', run: 1, candidates: [] }, at);
+  await submit({ kind: 'discover', run: 2, candidates: [] }, at);
+}
+
+describe('[p20] review filing', () => {
+  test('filing one journal again returns its first path and findings, and another journal filed under the same title the same day is refused', async () => {
+    await start(adHoc);
+    await submit({ kind: 'discover', run: 1, candidates: [candidate] });
+    await submit({ kind: 'compare', run: 1, duplicates: [] });
+    await submit({ kind: 'discover', run: 2, candidates: [] });
+    await submit({
+      kind: 'score',
+      scores: [{ id: 'f-1', impact: 40, rationale: 'Improves infrequent timeouts.' }],
+    });
+    const first = await file('Diagnostic review');
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(first.stdout).toMatch(/^bur\/findings\/[^\n]+\n40% f-1 Explain timeouts\n$/u);
+    const again = await file('Diagnostic review');
+    expect([again.code, again.stdout, again.stderr]).toEqual([0, first.stdout, '']);
+
+    const other = join(dirname(root), 'other-review.json');
+    await start(adHoc, other);
+    await completeEmpty(other);
+    const collision = await file('Diagnostic review', other);
+    expect(collision.code).toBe(2);
+    expect(collision.stderr).toContain(first.stdout.split('\n')[0] ?? '');
+    const filed = readdirSync(join(records, 'bur', 'findings'), { recursive: true });
+    expect(filed.filter((name) => String(name).endsWith('.md'))).toHaveLength(1);
+  });
 });
 
 test('[p30] an empty first pass gets a fresh confirmation', async () => {
@@ -258,6 +298,105 @@ test('[p20] a working tree review refuses a changed snapshot rather than mixing 
   const next = await submit({ kind: 'discover', run: 1, candidates: [] });
   expect(next.code).toBe(1);
   expect(next.stderr).toContain('working tree changed');
+});
+
+/** The snapshot refs the reviewed repository holds, each with the tree it names. */
+function snapshotRefs(): readonly string[] {
+  const listed = Bun.spawnSync(
+    ['git', 'for-each-ref', '--format=%(refname) %(objectname:short)', 'refs/puni/snapshots/'],
+    { cwd: root },
+  );
+  return listed.stdout.toString().split('\n').filter(Boolean);
+}
+
+function treeOf(ref: string): string {
+  return Bun.spawnSync(['git', 'rev-parse', `${ref}^{tree}`], { cwd: root })
+    .stdout.toString()
+    .trim();
+}
+
+async function startWorkingTree(at = state) {
+  const started = await start({ ...adHoc, workingTree: true }, at);
+  expect([started.code, started.stderr]).toEqual([0, '']);
+  return JSON.parse(started.stdout) as {
+    readonly snapshot: string;
+    readonly snapshotRef: string;
+    readonly snapshotCommit: string;
+  };
+}
+
+describe('[p20] review snapshot refs', () => {
+  test('a working-tree review keeps its snapshot ref until filed, then releases it', async () => {
+    writeRepositoryFile(root, 'local.txt', 'First');
+    const { snapshotRef, snapshotCommit } = await startWorkingTree();
+    expect(snapshotRef).toMatch(/^refs\/puni\/snapshots\/[0-9a-f-]{36}$/u);
+    const kept = [`${snapshotRef} ${snapshotCommit.slice(0, 7)}`];
+    expect(snapshotRefs()).toEqual(kept);
+    await submit({ kind: 'discover', run: 1, candidates: [] });
+    expect(snapshotRefs()).toEqual(kept);
+    await submit({ kind: 'discover', run: 2, candidates: [] });
+    expect(snapshotRefs()).toEqual(kept);
+    const filed = await file('Snapshot review');
+    expect([filed.code, filed.stderr]).toEqual([0, '']);
+    expect(snapshotRefs()).toEqual([]);
+  });
+
+  test("two working-tree reviews of one unchanged tree hold two refs, and filing the first leaves the second's naming the same tree", async () => {
+    writeRepositoryFile(root, 'local.txt', 'First');
+    const second = join(dirname(root), 'second-review.json');
+    const a = await startWorkingTree();
+    const b = await startWorkingTree(second);
+    expect(b.snapshot).toBe(a.snapshot);
+    expect(b.snapshotRef).not.toBe(a.snapshotRef);
+    expect(snapshotRefs()).toHaveLength(2);
+    expect(treeOf(b.snapshotRef)).toBe(treeOf(a.snapshotRef));
+    const tree = treeOf(a.snapshotRef);
+    await completeEmpty();
+    expect((await file('First snapshot review')).code).toBe(0);
+    expect(snapshotRefs()).toEqual([`${b.snapshotRef} ${b.snapshotCommit.slice(0, 7)}`]);
+    expect(treeOf(b.snapshotRef)).toBe(tree);
+    expect((await submit({ kind: 'discover', run: 1, candidates: [] }, second)).code).toBe(0);
+  });
+
+  test("a start refused for an existing state path leaves only the first review's snapshot ref", async () => {
+    writeRepositoryFile(root, 'local.txt', 'First');
+    const { snapshotRef, snapshotCommit } = await startWorkingTree();
+    const again = await start({ ...adHoc, workingTree: true });
+    expect(again.code).toBe(2);
+    expect(again.stderr).toContain(`${state} already exists`);
+    expect(snapshotRefs()).toEqual([`${snapshotRef} ${snapshotCommit.slice(0, 7)}`]);
+  });
+
+  test('a start at a state path that holds a filing claim or filed marker is refused naming it and leaves no snapshot ref', async () => {
+    writeRepositoryFile(root, 'local.txt', 'First');
+    for (const leftover of [`${state}.claim.json`, `${state}.filed.json`]) {
+      writeFileSync(leftover, '{}\n');
+      const started = await start({ ...adHoc, workingTree: true });
+      expect([started.code, started.stderr]).toEqual([
+        2,
+        `error: ${leftover} already exists for ${state}; use a new state path\n`,
+      ]);
+      expect(existsSync(state)).toBe(false);
+      expect(snapshotRefs()).toEqual([]);
+      rmSync(leftover);
+    }
+  });
+
+  test('a working-tree journal holding a digest and no ref is refused naming the missing ref', async () => {
+    writeRepositoryFile(root, 'local.txt', 'First');
+    await startWorkingTree();
+    const journal = JSON.parse(readFileSync(state, 'utf8')) as {
+      input: Record<string, unknown>;
+    };
+    delete journal.input['snapshotRef'];
+    delete journal.input['snapshotCommit'];
+    writeFileSync(state, `${JSON.stringify(journal)}\n`);
+    const next = await puni.run(['burokrat', 'review', 'next', '--state', state], root);
+    expect([next.code, next.stderr]).toEqual([
+      2,
+      'error: review state holds a snapshot but no snapshotRef; it was started before reviews kept their snapshot under a ref, so start a new review\n',
+    ]);
+  });
 });
 
 test('[p30] a working tree review reads HEAD of its own repository, though a hook set GIT_DIR to another', async () => {

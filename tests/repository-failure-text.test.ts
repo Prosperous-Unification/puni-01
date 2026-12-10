@@ -77,7 +77,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'imports workflow modules; writes nothing',
   },
   'libs/puni/shared/adapters/src/working-tree-digest.repository.ts': {
-    none: 'reads files to digest them',
+    none: 'digests files and keeps snapshot refs; writes no failure text',
   },
   'libs/puni/shared/adapters/src/worktree-dependencies.repository.ts': {
     none: 'links node_modules',

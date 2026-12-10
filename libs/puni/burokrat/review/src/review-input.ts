@@ -10,6 +10,55 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 
 const defaultRunLimit = 5;
 
+const snapshotRefs = 'refs/puni/snapshots/';
+
+function isRefComponent(text: string): boolean {
+  return (
+    /^[A-Za-z0-9._-]+$/u.test(text) &&
+    !text.startsWith('.') &&
+    !text.endsWith('.') &&
+    !text.includes('..') &&
+    !text.endsWith('.lock')
+  );
+}
+
+export function snapshotRefOf(runId: string): string {
+  if (!isRefComponent(runId)) {
+    refuseReview(
+      `the run id ${JSON.stringify(runId)} cannot name a snapshot ref: use letters, digits, '.', '_' and '-', not starting or ending with '.', holding no '..' and not ending in '.lock'`,
+    );
+  }
+  return `${snapshotRefs}${runId}`;
+}
+
+function readSnapshot(value: Record<string, unknown>) {
+  const { snapshot, snapshotRef, snapshotCommit } = value;
+  if (snapshot === undefined) {
+    if (snapshotRef !== undefined || snapshotCommit !== undefined)
+      refuseReview('review state holds a snapshotRef or snapshotCommit but no snapshot');
+    return {};
+  }
+  if (typeof snapshot !== 'string' || !/^[a-f0-9]{64}$/u.test(snapshot)) {
+    refuseReview('snapshot must be a SHA-256 digest');
+  }
+  if (snapshotRef === undefined) {
+    refuseReview(
+      'review state holds a snapshot but no snapshotRef; it was started before reviews kept their snapshot under a ref, so start a new review',
+    );
+  }
+  if (
+    typeof snapshotRef !== 'string' ||
+    !snapshotRef.startsWith(snapshotRefs) ||
+    !isRefComponent(snapshotRef.slice(snapshotRefs.length))
+  ) {
+    refuseReview(`snapshotRef must be ${snapshotRefs}<run id>, the run id one valid ref component`);
+  }
+  if (typeof snapshotCommit !== 'string' || !/^[a-f0-9]{40}$/u.test(snapshotCommit)) {
+    refuseReview('snapshotCommit must be a full git commit hash');
+  }
+  return { snapshot, snapshotRef, snapshotCommit };
+}
+
 export function reviewText(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim() === '')
     refuseReview(`${field} must be nonempty text`);
@@ -78,13 +127,6 @@ export function readReviewInput(value: unknown): PuniReviewBrief {
   const root = reviewText(value['root'], 'root');
   const commit = reviewText(value['commit'], 'commit');
   if (!/^[a-f0-9]{40}$/u.test(commit)) refuseReview('commit must be a full git commit hash');
-  const snapshot = value['snapshot'];
-  if (
-    snapshot !== undefined &&
-    (typeof snapshot !== 'string' || !/^[a-f0-9]{64}$/u.test(snapshot))
-  ) {
-    refuseReview('snapshot must be a SHA-256 digest');
-  }
   const reference = value['template'];
   const template = reference === undefined ? undefined : templateReference(reference);
   if (template !== undefined && template.version === undefined)
@@ -94,7 +136,7 @@ export function readReviewInput(value: unknown): PuniReviewBrief {
     root,
     commit,
     criteria: checkedCriteria(value['criteria']),
-    ...(snapshot === undefined ? {} : { snapshot }),
+    ...readSnapshot(value),
     ...(template?.version === undefined
       ? {}
       : { template: { id: template.id, version: template.version } }),
