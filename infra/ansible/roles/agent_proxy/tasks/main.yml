@@ -57,14 +57,24 @@
   loop: '{{ agent_proxy_keys }}'
   register: agent_proxy_public_files
 
-- name: Make a lost public half again from its private key
-  ansible.builtin.shell:
-    cmd: 'ssh-keygen -y -f {{ agent_proxy_etc }}/keys/{{ item.item }} > {{ agent_proxy_etc }}/keys/{{ item.item }}.pub'
+- name: Derive a lost public half from its private key
+  ansible.builtin.command:
+    argv: [ssh-keygen, -y, -f, '{{ agent_proxy_etc }}/keys/{{ item.item }}']
   loop: '{{ agent_proxy_public_files.results }}'
   loop_control:
     label: '{{ item.item }}'
-  when: not item.stat.exists and not (ansible_check_mode and agent_proxy_directories is changed)
-  changed_when: true
+  when: not item.stat.exists and not ansible_check_mode
+  changed_when: false
+  register: agent_proxy_recovered_public_keys
+
+- name: Write the recovered public half
+  ansible.builtin.copy:
+    dest: '{{ agent_proxy_etc }}/keys/{{ item.item.item }}.pub'
+    content: "{{ item.stdout }}\n"
+    mode: '0644'
+  loop: "{{ agent_proxy_recovered_public_keys.results | rejectattr('skipped', 'defined') | list }}"
+  loop_control:
+    label: '{{ item.item.item }}'
 
 - name: Read the proxy's public keys
   ansible.builtin.slurp:
@@ -202,11 +212,37 @@
     content: "{{ agent_proxy_roots.results | map(attribute='content') | map('b64decode') | join('\n') }}"
   when: agent_proxy_roots.results | selectattr('content', 'defined') | list | length == 2
 
-- name: Install the mode command
-  ansible.builtin.copy:
-    src: puni-agent-proxy
-    dest: /usr/local/sbin/puni-agent-proxy
+- name: Make the infrastructure program directory for the mode command
+  ansible.builtin.file:
+    path: /usr/local/lib/puni/roles/agent_proxy/files
+    state: directory
+    owner: root
+    group: root
     mode: '0755'
+  register: agent_proxy_program_directory
+
+- name: Install the Bun entry point and shell helper for the mode command
+  ansible.builtin.copy:
+    src: '{{ item.name }}'
+    dest: '/usr/local/lib/puni/roles/agent_proxy/files/{{ item.name }}'
+    owner: root
+    group: root
+    mode: '{{ item.mode }}'
+  loop:
+    - { name: puni-agent-proxy.bash, mode: '0644' }
+    - { name: puni-agent-proxy.ts, mode: '0755' }
+  when: not (ansible_check_mode and agent_proxy_program_directory is changed)
+
+- name: Publish the Bun entry point at the mode command path
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/puni-agent-proxy
+    owner: root
+    group: root
+    mode: '0755'
+    content: |
+      #!/usr/local/bin/bun
+      await import('/usr/local/lib/puni/roles/agent_proxy/files/puni-agent-proxy.ts');
+  when: not (ansible_check_mode and agent_proxy_program_directory is changed)
 
 # stop-everything's table is the mode command's, not the converge's: its file lives outside the
 # firewall's files and guard's tables (guard keeps only tables named puni*), and this loads it

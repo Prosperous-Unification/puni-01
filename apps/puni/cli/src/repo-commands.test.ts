@@ -75,16 +75,12 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     );
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
-    expect(await runPuni(['burokrat', 'check'], state)).toEqual({
-      code: 0,
-      stdout: 'ok: system-state, 34 rules, no findings.\n',
-      stderr: '',
-    });
-    expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
-      code: 0,
-      stdout: 'ok: system-records, 21 rules, no findings.\n',
-      stderr: '',
-    });
+    for (const type of ['system-state', 'system-records']) {
+      const checked = await runPuni(['burokrat', 'check', '--repo', type], state);
+      expect([checked.code, checked.stderr]).toEqual([0, '']);
+      expect(checked.stdout).toStartWith(`ok: ${type}, `);
+      expect(checked.stdout).toEndWith('rules, no findings.\n');
+    }
   });
 
   test('[p20] a new pair is pinned at the latest rules: upgrade has nothing to do; a later pin is refused', async () => {

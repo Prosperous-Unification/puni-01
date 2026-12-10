@@ -1,16 +1,15 @@
-#!/bin/bash
 # What the jump key may do, tried from this machine against a disposable bast test VM converged
 # with the bast playbook, bastion_forward_to [LISTED] and the jump key whose private half is
 # jump_ed25519 in the test VMs' directory: no command, no terminal, and a forward to LISTED alone.
 #
-# Usage: jump.sh VM LISTED   (LISTED as host:port, the one entry of bastion_forward_to)
+# Usage: jump.ts VM LISTED   (LISTED as host:port, the one entry of bastion_forward_to)
 #
 # Prints PASS or FAIL per case and exits 1 on any FAIL.
 set -uo pipefail
-usage='usage: jump.sh VM LISTED'
+usage='usage: jump.ts VM LISTED'
 vm=${1:?$usage} listed=${2:?$usage}
 [[ $vm =~ ^t[0-9]+bast[0-9]+$ ]] || {
-  echo "jump.sh runs on a test bastion VM only, named like t1bast1; $vm is not" >&2
+  echo "jump.ts runs on a test bastion VM only, named like t1bast1; $vm is not" >&2
   exit 2
 }
 vms=${XDG_CACHE_HOME:-$HOME/.cache}/puni/test-vms

@@ -276,24 +276,21 @@
 # the native programs they run, such as Codex's.
 - name: Copy the harnesses' package and lock files
   ansible.builtin.copy:
-    src: 'harnesses/{{ item }}'
-    dest: '{{ agent_host_harness_home }}/{{ item }}'
+    src: '{{ item }}'
+    dest: '{{ agent_host_harness_home }}/{{ item | basename }}'
     mode: '0644'
-  loop: [package.json, package-lock.json, check-installed.js]
+  loop: [harnesses/package.json, harnesses/package-lock.json, locked-packages.ts]
 
 # npm ci installs exactly what the lock names, and refuses any package whose checksum differs
 # from the lock. The check then fails the install if npm skipped a package this machine needs.
 # The marker is written only after both pass, so a failed install is tried again next time.
 - name: Install the locked agent harnesses
-  ansible.builtin.shell:
-    cmd: |
-      set -eu
-      PATH=/usr/local/bin:$PATH npm ci --omit=dev --no-fund --no-audit
-      /usr/local/bin/node check-installed.js
-      touch .puni-installed
+  ansible.builtin.command:
+    argv: [/usr/local/bin/bun, locked-packages.ts]
     chdir: '{{ agent_host_harness_home }}'
-    executable: /bin/bash
     creates: '{{ agent_host_harness_home }}/.puni-installed'
+  environment:
+    PATH: '/usr/local/bin:{{ ansible_facts.env.PATH }}'
   # A preview made neither the download directory nor this one, so it has nothing to install into.
   when: not (ansible_check_mode and (agent_host_cache is changed or agent_host_harness_directory is changed))
 
@@ -370,23 +367,15 @@
     mode: '0755'
   register: agent_host_openclaw_stage_directory
 
-- name: Lay out OpenClaw's package and lock files
+- name: Lay out OpenClaw's package, lock and installer
   ansible.builtin.copy:
     src: '{{ item }}'
     dest: '{{ agent_host_openclaw_stage }}/{{ item | basename }}'
     owner: root
     group: root
     mode: '0644'
-  loop: [openclaw/package.json, openclaw/package-lock.json, harnesses/check-installed.js]
+  loop: [openclaw/package.json, openclaw/package-lock.json, locked-packages.ts, openclaw-install.ts]
   when: not (ansible_check_mode and agent_host_openclaw_stage_directory is changed)
-
-- name: Write the script that installs OpenClaw as its own account
-  ansible.builtin.copy:
-    src: openclaw-install
-    dest: /usr/local/lib/puni-openclaw-install
-    owner: root
-    group: root
-    mode: '0755'
   register: agent_host_openclaw_script
 
 # The firewall's refusal of private addresses for OpenClaw's account is loaded only by guard's
@@ -401,7 +390,8 @@
           '--uid=' ~ agent_host_openclaw_user, '--gid=' ~ agent_host_openclaw_user,
           '--setenv=HOME=' ~ agent_host_openclaw_home, '--setenv=PATH=/usr/local/bin:/usr/bin:/bin',
           '--property=IPAddressDeny=' ~ (agent_host_openclaw_refused | join(' ')),
-          '/usr/local/lib/puni-openclaw-install', agent_host_openclaw_stage, agent_host_openclaw_lock,
+          '/usr/local/bin/bun', agent_host_openclaw_stage ~ '/openclaw-install.ts',
+          agent_host_openclaw_stage, agent_host_openclaw_lock,
           agent_host_openclaw_packages.dependencies.openclaw] }}
   register: agent_host_openclaw_install_run
   changed_when: "'changed' in agent_host_openclaw_install_run.stdout_lines"

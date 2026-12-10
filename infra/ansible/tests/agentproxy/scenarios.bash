@@ -1,17 +1,16 @@
-#!/usr/bin/env bash
 # The proxy server's cases on a disposable agentproxy test VM, converged with the agentproxy
 # playbook and vars that name SENDER among gateway_collectors_senders. Never point this at a real
 # server: it sets the modes.
 #
-# Usage: scenarios.sh VM CHANGE_ID
+# Usage: scenarios.ts VM CHANGE_ID
 #   CHANGE_ID: the id of the apply that first converged the VM, whose saved state shows the
 #   services it held.
 set -euo pipefail
-usage='usage: scenarios.sh VM CHANGE_ID'
+usage='usage: scenarios.ts VM CHANGE_ID'
 vm=${1:?$usage}
 id=${2:?$usage}
 [[ $vm =~ ^t[0-9]+agentproxy[0-9]+$ ]] || {
-  echo "scenarios.sh runs on a test agentproxy VM only, named like t1agentproxy1; $vm is not" >&2
+  echo "scenarios.ts runs on a test agentproxy VM only, named like t1agentproxy1; $vm is not" >&2
   exit 2
 }
 vms=${XDG_CACHE_HOME:-$HOME/.cache}/puni/test-vms

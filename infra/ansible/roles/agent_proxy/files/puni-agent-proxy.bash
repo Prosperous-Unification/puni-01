@@ -1,4 +1,3 @@
-#!/bin/bash
 # shellcheck disable=SC2154 # the settings come from the configuration it sources
 # The proxy server's one mode command (proxy plan decision 23), installed by puni's agent_proxy
 # role. Do not edit here. Run it as root.

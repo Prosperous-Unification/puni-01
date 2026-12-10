@@ -54,19 +54,30 @@ async function gitText(directory: string, args: readonly string[]): Promise<stri
   return run.stdout;
 }
 
-function shellWord(text: string): string {
-  return `'${text.replaceAll("'", `'\\''`)}'`;
-}
-
 function writeHooks(hooks: string, ownHooks: string): void {
   mkdirSync(hooks, { recursive: true });
+  writeFileSync(join(hooks, 'puni-own-hooks'), ownHooks);
+  const script = `#!/usr/bin/env bun
+import { accessSync, constants, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+const name = basename(import.meta.path);
+const own = join(readFileSync(join(import.meta.dirname, 'puni-own-hooks'), 'utf8'), name);
+if (name === 'pre-push' && Bun.env['PUNI_PUSH'] === 'forbidden') {
+  console.error('puni: this round may not push');
+  process.exitCode = 1;
+} else {
+  let executable = true;
+  try { accessSync(own, constants.X_OK); } catch (error) {
+    if (!error || !['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) throw error;
+    executable = false;
+  }
+  if (executable) {
+    const child = Bun.spawn([own, ...Bun.argv.slice(2)], { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
+    process.exitCode = await child.exited;
+  }
+}
+`;
   for (const name of hookNames) {
-    const guard =
-      name === 'pre-push'
-        ? 'if [ "$PUNI_PUSH" = "forbidden" ]; then\n  echo "puni: this round may not push" >&2\n  exit 1\nfi\n'
-        : '';
-    const own = shellWord(join(ownHooks, name));
-    const script = `#!/bin/sh\n${guard}if [ -x ${own} ]; then exec ${own} "$@"; fi\nexit 0\n`;
     const path = join(hooks, name);
     writeFileSync(path, script);
     chmodSync(path, 0o755);

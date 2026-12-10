@@ -106,6 +106,7 @@ const seeds: readonly (readonly [string, () => void])[] = [
       symlinkSync('package.json', join(root, 'CLAUDE.md'));
       rmSync(join(root, 'README.md'));
       writeRepositoryFile(root, 'notes.txt', `see ${recordsName}\n`);
+      writeRepositoryFile(root, 'apps/one/src/prepare.sh', 'echo prepare\n');
       writeRepositoryFile(root, 'puni-workflows/notes.md', '# notes\n');
       writeRepositoryFile(root, 'wiki/ops/page.md', page('On 2031-04-05, see [gone](gone.md).\n'));
       writeRepositoryFile(
@@ -265,6 +266,7 @@ describe('[p10] every project check and the cross-project check are the whole ch
         'agents.rules',
         'secrets.addresses',
         'code.header',
+        'code.bun',
         'entries.kind',
         'workflows.valid',
       ].sort(),

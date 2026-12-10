@@ -5,17 +5,29 @@
 # HTTPS at every address its sites bind: each of an internal site's bind addresses, and every
 # address for a public site.
 - name: Fail unless Caddy itself listens on each site's addresses
-  ansible.builtin.shell:
-    cmd: |
-      set -euo pipefail
-      listeners=$(ss -Htlnp 'sport = :443')
-      for address in {% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) | quote }}:443 {% endfor %}{% else %}'*:443' {% endif %}{% endfor %}; do
-        printf '%s\n' "$listeners" | awk -v want="$address" '$4 == want && /"caddy"/ { found = 1 } END { exit !found }' \
-          || { echo "Caddy does not listen on $address"; exit 1; }
-      done
-    executable: /bin/bash
+  ansible.builtin.command:
+    argv: [ss, -Htlnp, 'sport = :443']
+  vars:
+    caddy_https_addresses: >-
+      {%- set result = namespace(addresses=[]) -%}
+      {%- for site in caddy_sites -%}
+        {%- if site.tls | default('') == 'internal' -%}
+          {%- for bound in (site.bind | default('127.0.0.1')).split() -%}
+            {%- set bare = bound.strip('[]') -%}
+            {%- set address = '[' ~ bare ~ ']' if ':' in bare else bare -%}
+            {%- set result.addresses = result.addresses + [address ~ ':443'] -%}
+          {%- endfor -%}
+        {%- else -%}
+          {%- set result.addresses = result.addresses + ['*:443'] -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ result.addresses | unique | list }}
+    caddy_https_listener: '{{ ''^\s*\S+\s+\S+\s+\S+\s+'' ~ (item | regex_escape) ~ ''\s+.*"caddy"'' }}'
+  loop: '{{ caddy_https_addresses }}'
   register: caddy_listening
-  until: caddy_listening.rc == 0
+  until:
+    - caddy_listening.rc == 0
+    - caddy_listening.stdout_lines | select('match', caddy_https_listener) | list | length > 0
   retries: 10
   delay: 3
   changed_when: false

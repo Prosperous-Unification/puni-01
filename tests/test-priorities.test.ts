@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { smokeTests, testPriorities } from '@puni-monorepo/burokrat-check';
+import { testPriorities } from '@puni-monorepo/burokrat-check';
 import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { testPriorityRule } from '../eslint.config.js';
@@ -110,9 +110,8 @@ describe('[p10] the smoke tests', () => {
           NX_BASE: '${{ github.event.before }}',
           NX_HEAD: '${{ github.event.after }}',
         },
-        shell: 'bash',
+        run: 'bun scripts/ci.ts smoke',
       },
     ]);
-    expect(runs[1]?.run).toContain(`${smokeTests.run} --stdin`);
   });
 });

@@ -13,7 +13,7 @@ import {
   type PuniRepositoryRule,
   type PuniRuleLevel,
 } from './finding';
-import { forbidFileHeaders } from './rules/code.rule';
+import { forbidFileHeaders, requireBunScripts } from './rules/code.rule';
 import { requireValidWorkflows } from './rules/workflows.rule';
 import {
   requireAgents,
@@ -92,6 +92,7 @@ export const codeRules: readonly PuniLeveledRule[] = [
     forbidPlaintextSecrets,
     forbidStateAddresses,
     forbidFileHeaders,
+    requireBunScripts,
     requireProjectTargets,
     judgeTypedDocPaths,
     judgeTypedDocCommands,

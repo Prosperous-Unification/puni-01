@@ -207,14 +207,14 @@ cases:
     claim: No change to SSH or the firewall waits unconfirmed.
     probe: { kind: file, path: /var/lib/puni/guard/marker }
     expect: { exists: false }
-    no_break: A waiting change is guard's own state, which the next apply reverts or refuses on; tests/bast/guard.sh proves it.
+    no_break: A waiting change is guard's own state, which the next apply reverts or refuses on; tests/bast/guard.ts proves it.
 
   - id: common.guard.disarmed
     leaf: '040.4'
     claim: The boot revert is off while no change waits.
     probe: { kind: service, unit: puni-guard-boot.service }
     expect: { enabled: false }
-    no_break: guard arms the boot revert around a change and confirm disarms it; tests/bast/guard.sh proves it.
+    no_break: guard arms the boot revert around a change and confirm disarms it; tests/bast/guard.ts proves it.
 
   - id: common.guard.firewall-kept-on-stop
     leaf: '040.4'

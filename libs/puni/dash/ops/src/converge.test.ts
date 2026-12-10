@@ -1206,10 +1206,10 @@ describe('[p10] the confirmation of a change to SSH or the firewall', () => {
         ...{ PUNI_SSH_ARGS: '-F /puni/ssh_config', PUNI_LOGIN_HOST: 't1bast1.puni-login' },
         ...{ PUNI_KEYS: '/v', PUNI_JUMP_KNOWN_HOSTS: '/v/jump_known_hosts' },
       },
-      command: ['controller/confirm', 't1bast1', 't1bast1-x'],
+      command: ['bun', 'controller/confirm.ts', 't1bast1', 't1bast1-x'],
     });
     expect(confirmRun({ ...play, revert: true }).command).toEqual([
-      ...['controller/confirm', '--revert', 't1bast1', 't1bast1-x'],
+      ...['bun', 'controller/confirm.ts', '--revert', 't1bast1', 't1bast1-x'],
     ]);
     expect(confirmRun({ ...play, keys: [], agent: true, revert: false }).env).toMatchObject({
       PUNI_KEYS: '',
