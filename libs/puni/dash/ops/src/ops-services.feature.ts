@@ -32,6 +32,7 @@ import type {
   PuniConvergeRunStatus,
   PuniNodeInventoryResource,
   PuniOpsNode,
+  PuniOpsNodeListInput,
   PuniOpsNodeListOutcome,
   PuniNodeShell,
   PuniNodeShellOutcome,
@@ -257,7 +258,7 @@ export function createOpsServices({
   };
   /** The inventory's nodes, as `puni dash ops node list` shows them. */
   const listNodes = (
-    inventory: PuniOpsNodeListOutcome['inventory'],
+    { inventory }: PuniOpsNodeListInput,
     env: PuniServiceCallEnv,
   ): PuniOpsNodeListOutcome => {
     const records = (): readonly PuniOpsNode[] => {
@@ -298,7 +299,7 @@ export function createOpsServices({
     'dash ops node list': {
       name: 'dash ops node list',
       run: async ({ input, env }) => ({
-        output: await converging(() => Promise.resolve(listNodes(input.inventory, env))),
+        output: await converging(() => Promise.resolve(listNodes(input, env))),
       }),
     },
     'dash ops node ssh': serviceOf('dash ops node ssh', (root, input) =>

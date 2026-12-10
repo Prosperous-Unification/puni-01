@@ -261,6 +261,8 @@ export type PuniOpsConvergeOutcome =
 
 export type PuniOpsVerifyInput = Omit<PuniOpsVerifyRequest, 'kind' | 'json'>;
 
+export type PuniOpsNodeListInput = Omit<PuniOpsNodeListRequest, 'kind' | 'json'>;
+
 /**
  * A node is configured just right when its play previews with no change, every case of its type
  * passes and nothing on it is outside its inventory's lists.
@@ -332,7 +334,7 @@ type PuniOpsCertsIssueInput = PuniCertificateSpec;
 export interface PuniOpsCommandSignatures {
   readonly 'dash ops node list': {
     readonly request: PuniOpsNodeListRequest;
-    readonly input: Omit<PuniOpsNodeListRequest, 'kind' | 'json'>;
+    readonly input: PuniOpsNodeListInput;
     readonly output: PuniOpsNodeListOutcome;
   };
   readonly 'dash ops node ssh': {
