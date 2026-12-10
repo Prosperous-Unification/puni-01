@@ -17,6 +17,7 @@ export type {
   PuniProcessWorkspace,
   PuniTaskPerformer,
   PuniTaskWbsStep,
+  PuniTestRuns,
   PuniTraceSender,
   PuniWbsCommand,
   PuniWbsPlans,

@@ -7,6 +7,7 @@ import {
   envOf,
   type PuniGraphTask,
   type PuniGraphWorkflow,
+  type PuniTestRuns,
   puniChannels,
   createTask,
 } from '@puni-monorepo/shared-workflow';
@@ -80,8 +81,10 @@ function readRuns(inputs: Readonly<Record<string, string>>): number | undefined 
   return boundedRuns(runs);
 }
 
+/** Each source a review gives `testRuns` has, as its root, the checkout root the review resolved. */
 export type PuniReviewSdk = PuniFindingsSdk &
   PuniStressSdk & {
+    readonly testRuns: PuniTestRuns;
     readonly burokrat: {
       readonly review: {
         readonly next: (

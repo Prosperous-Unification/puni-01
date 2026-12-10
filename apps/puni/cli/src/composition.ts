@@ -278,6 +278,7 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
         checkoutRegistry: container.resolve('checkoutRegistry'),
         fileSystem: container.resolve('fileSystem'),
         reviewTemplates: container.resolve('reviewTemplates'),
+        testRuns: container.resolve('testRuns'),
       }),
       catalogGraphWorkflow(graphEngine, convergeWorkflow, {
         converge: container.resolve('dashOpsConvergeHost'),

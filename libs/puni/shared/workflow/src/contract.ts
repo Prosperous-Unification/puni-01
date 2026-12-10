@@ -74,6 +74,7 @@ export type {
   PuniRunStore,
   PuniIds,
   PuniScheduledCall,
+  PuniTestRuns,
   PuniTimers,
   PuniTraceSender,
   PuniWbsCommand,
