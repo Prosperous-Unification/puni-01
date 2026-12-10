@@ -2,6 +2,12 @@
 # What a platform server is, beside what every node is (tests/common/cases.yml): its one inbound
 # firewall, which admits SSH from the bastion alone, k3s with Traefik behind it, and Caddy in front
 # for TLS. The format is common/cases.yml's.
+roles:
+  guard: [plat.firewall]
+  base: [plat.firewall]
+  platform_host: [plat.firewall, plat.k3s]
+  k3s_server: [plat.k3s]
+  caddy: [plat.caddy]
 cases:
   - id: plat.firewall.ssh-from-bastion
     leaf: '040.9'
@@ -26,6 +32,7 @@ cases:
           {% set p = platform_host_public_tcp_ports %}{{ ('tcp dport ' ~ (p[0] | string if p | length == 1 else '[{] ' ~ (p | join(', ')) ~ ' [}]') ~ ' accept') if p else '^' }}
         - 'udp dport {{ platform_host_tailnet_port }} accept'
         - 'iifname [^\n]*"{{ platform_host_public_interfaces[0] | regex_escape }}"[^\n]* ct state new drop$'
+    break: 'nft delete table inet puni-platform-host'
 
   - id: plat.firewall.private-and-tailnet-closed
     leaf: '040.9'
@@ -37,6 +44,7 @@ cases:
         [
           'iifname \{ "{{ platform_host_private_interface | regex_escape }}", "{{ platform_host_tailnet_interface | regex_escape }}" \} ct state new drop$',
         ]
+    break: 'nft delete table inet puni-platform-host'
 
   - id: plat.firewall.forward-from-inside
     leaf: '040.9'
@@ -45,18 +53,21 @@ cases:
     expect:
       present: true
       matches: ['chain forward \{\s+type filter hook forward priority filter; policy drop;']
+    break: 'nft delete table inet puni-platform-host'
 
   - id: plat.firewall.base-table-off
     leaf: '040.9'
     claim: platform_host owns the one inbound firewall; base's own table is not loaded.
     probe: { kind: nft, family: inet, table: puni }
     expect: { present: false }
+    break: 'nft add table inet puni'
 
   - id: plat.firewall.file
     leaf: '040.9'
     claim: The platform server's firewall file is where base's includes it.
     probe: { kind: file, path: /etc/puni/nftables.d/platform-host.nft }
     expect: { exists: true, mode: '0644', matches: ['^table inet puni-platform-host \{'] }
+    break: 'chmod 0600 /etc/puni/nftables.d/platform-host.nft'
 
   - id: plat.k3s.runs
     leaf: '060.7'
@@ -70,12 +81,14 @@ cases:
     claim: The k3s binary is the version infra/ansible locks.
     probe: { kind: command, argv: [/usr/local/bin/k3s, --version] }
     expect: { exit: 0, stdout: ['^k3s version {{ verify_versions.k3s.version | regex_escape }} '] }
+    break: 'cp /bin/true /usr/local/bin/k3s.new && mv -f /usr/local/bin/k3s.new /usr/local/bin/k3s'
 
   - id: plat.k3s.settings-private
     leaf: '060.7'
     claim: The k3s server's settings and pod security policy are root's alone.
     probe: { kind: file, path: /etc/rancher/k3s/config.yaml }
     expect: { exists: true, mode: '0600', owner: root }
+    break: 'chmod 0644 /etc/rancher/k3s/config.yaml'
 
   - id: plat.k3s.pod-security
     leaf: '060.7'
@@ -85,6 +98,7 @@ cases:
       exists: true
       mode: '0600'
       matches: ['^\s+enforce: baseline$', '^\s+warn: restricted$', '^\s+audit: restricted$']
+    break: "sed -i 's/enforce: baseline/enforce: privileged/' /etc/rancher/k3s/pod-security.yaml"
 
   - id: plat.caddy.runs
     leaf: '060.7'
@@ -92,6 +106,7 @@ cases:
     probe: { kind: service, unit: caddy.service }
     expect: { active: true, enabled: true }
     break: systemctl disable --now caddy.service
+    break_alone: true
 
   # systemd calls Caddy started though it cannot bind a site's address, as the caddy role says.
   - id: plat.caddy.serves-sites
@@ -109,32 +124,38 @@ cases:
         - "{% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) }}:443 {% endfor %}{% else %}*:443 {% endif %}{% endfor %}"
     expect: { exit: 0, excludes: ['^missing '] }
     break: systemctl stop caddy.service
+    break_alone: true
 
   - id: plat.caddy.user
     leaf: '060.7'
     claim: Caddy's user has no shell.
     probe: { kind: user, name: caddy }
     expect: { present: true, shell: /usr/sbin/nologin, home: /var/lib/caddy }
+    break: 'usermod --shell /bin/bash caddy'
 
   - id: plat.caddy.locked-version
     leaf: '060.7'
     claim: Caddy is the version infra/ansible locks.
     probe: { kind: command, argv: [/usr/local/bin/caddy, version] }
     expect: { exit: 0, stdout: ['^v{{ verify_versions.caddy.version | regex_escape }} '] }
+    no_break: Caddy is installed once per version, by a marker file, so converge would not replace a changed binary.
 
   - id: plat.caddy.admin-socket
     leaf: '060.7'
     claim: Caddy's admin API is a socket only its user opens, not a TCP port.
     probe: { kind: file, path: /etc/caddy/Caddyfile }
     expect: { exists: true, matches: ['^\s+admin unix//run/caddy/admin\.sock\|0600$'] }
+    break: "sed -i 's#admin unix//run/caddy/admin.sock|0600#admin localhost:2019#' /etc/caddy/Caddyfile"
+
+# Run as root on a fresh test VM before its first apply: gives it the networks a platform server
+# sits on, which scenarios.sh tries the firewall from.
+prepare: tests/plat/network.sh
 
 scenarios:
   - path: tests/plat/scenarios.sh
     leaf: '040.9'
     claim: The firewall admits SSH from the bastion alone, from every network the node sits on, and a lockout is reverted.
-  - path: tests/plat/network.sh
-    leaf: '040.9'
-    claim: Gives a test VM the networks scenarios.sh tries the firewall from.
+    args: ['{{ vm }}']
 
 inventory:
   listening:

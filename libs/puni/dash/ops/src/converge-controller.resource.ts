@@ -1,4 +1,4 @@
-import { corj } from '@puni-monorepo/shared-failures';
+import { corj, longTextCorj } from '@puni-monorepo/shared-failures';
 import { join, relative } from 'node:path';
 import type {
   PuniCheckoutFilesResource,
@@ -15,7 +15,7 @@ import type {
 import { readTelemetryFile, sha256 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
 import { controllerArguments, controllerContainerOf } from './controller-run';
-import { createConvergePlay } from './converge-play.resource';
+import { createConvergePlay, createTestVmApply } from './converge-play.resource';
 import { createNodeVerify } from './verify-play.resource';
 import { ensureImage, mustRun } from './container-images.resource';
 import type { PuniConvergeNode, PuniConvergeTarget } from '@puni-monorepo/shared-converge';
@@ -29,6 +29,7 @@ import {
   PuniConvergeRefused,
   PuniNodeTypeMissing,
 } from './failures';
+import { infraTestStampPath, stampRefusal } from './infra-tests';
 import { nodeInventoryPath, puniCacheDirectory } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText } from './play-report';
@@ -126,7 +127,10 @@ export function createConvergeController({
     const path = join(directory, `${node}-${stamp()}-${what}.log`);
     fileSystem.write(
       path,
-      corj.scrubText(done.kind === 'unstarted' ? done.reason : `${done.stdout}\n${done.stderr}`),
+      // A real node's play outputs more than corj scrubs in one piece.
+      longTextCorj.scrubText(
+        done.kind === 'unstarted' ? done.reason : `${done.stdout}\n${done.stderr}`,
+      ),
     );
     return path;
   };
@@ -232,9 +236,34 @@ export function createConvergeController({
     return { sha256: sha256(text), vars: read.vars };
   };
 
+  const treeOf = (cwd: string, commit: string) =>
+    run([
+      'git',
+      '-C',
+      checkoutRegistry.locate(cwd).root,
+      'rev-parse',
+      '--verify',
+      `${commit}:infra/ansible`,
+    ]).trim();
+
+  const stampGate = (cwd: string, commit: string, read: PuniConvergeNode) => {
+    if (read.isTestMachine) return undefined;
+    const path = infraTestStampPath(cache(), read.type);
+    const quick = infraTestStampPath(cache(), read.type, 'quick');
+    const textOf = (file: string) =>
+      fileSystem.exists(file) ? fileSystem.readText(file) : undefined;
+    return stampRefusal({
+      node: read,
+      tree: treeOf(cwd, commit),
+      path,
+      stampText: textOf(path),
+      quickText: textOf(quick),
+    });
+  };
+
   const playTools = {
     ...{ processRunner, fileSystem, ambientEnvironment, home, refuse, node, machineOf },
-    ...{ releaseCommitted, varsOf, withTree, runContainer, writeLog, stamp },
+    ...{ releaseCommitted, varsOf, withTree, runContainer, writeLog, stamp, stampGate },
     testVmsDirectory: () => testVms.directory(),
   };
 
@@ -306,7 +335,37 @@ export function createConvergeController({
       });
     },
     play: createConvergePlay(playTools),
+    testApply: createTestVmApply(playTools),
     verify: createNodeVerify(playTools),
+    treeOf,
+    changedSince(cwd, base, commit) {
+      const root = checkoutRegistry.locate(cwd).root;
+      const prefix = 'infra/ansible/';
+      const known = processRunner.run(['git', '-C', root, 'cat-file', '-e', `${base}^{commit}`], {
+        cwd: '/',
+      });
+      if (known.kind !== 'exited' || known.exitCode !== 0) {
+        refuse(
+          `a quick test compares against the commit of the last passing full test, ${base.slice(0, 12)}, and ${root} does not hold it; run puni dash ops vm test without --quick`,
+        );
+      }
+      // Without renames, a file moved out of a role names that role too.
+      const argv = [
+        'diff',
+        '--no-renames',
+        '--name-only',
+        '-z',
+        base,
+        commit,
+        '--',
+        'infra/ansible',
+      ];
+      return run(['git', '-C', root, ...argv])
+        .split('\0')
+        .filter((path) => path.startsWith(prefix))
+        .map((path) => path.slice(prefix.length));
+    },
+    stampGate,
     newRunState(name) {
       const directory = join(cache(), 'converge-runs');
       fileSystem.makeDirectory(directory);

@@ -25,7 +25,8 @@ import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
 import { createNodeInventory } from './node-inventory.resource';
 import type { PuniOpsNode } from './contract';
-import { testInventoryText } from './nodes';
+import { everyTestPasses, infraTestStampPath } from './infra-tests';
+import { puniCacheDirectory, testInventoryText } from './nodes';
 import { readVars, refusedRoleConstant, roleConstantNames, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
 import { isLoopbackAddress, readKnownHost, readKnownHostLines, readSshTarget } from './ssh-target';
@@ -637,9 +638,24 @@ describe('[p10] the apply service', () => {
       readonly behind?: string;
       readonly fetch?: string;
     } = {},
+    stamped = true,
   ) => {
     const host = createMemoryHost({});
     const fileSystem = host.services.fileSystem();
+    if (stamped) {
+      fileSystem.write(
+        infraTestStampPath(puniCacheDirectory({}, fileSystem.homeDirectory()), node.type ?? ''),
+        JSON.stringify({
+          type: node.type,
+          scope: 'full',
+          tree: 'tree1',
+          commit: 'c1',
+          at: 'now',
+          passed: true,
+          steps: everyTestPasses.map((step) => ({ step, verdict: 'passed' })),
+        }),
+      );
+    }
     const sshG = 'user ops\nhostname 192.0.2.4\nport 22\nuserknownhostsfile /h/known_hosts\n';
     const ran: string[] = [];
     const exited = (stdout: string, exitCode = 0) =>
@@ -647,6 +663,7 @@ describe('[p10] the apply service', () => {
     const run = (argv: readonly string[]) => {
       ran.push(argv.join(' '));
       if (argv[0] === 'ssh' && argv[1] === '-G') return exited(sshG);
+      if (argv[3] === 'rev-parse') return exited('tree1\n');
       if (argv[3] === 'fetch') {
         return git.fetch === undefined
           ? exited('')
@@ -680,7 +697,10 @@ describe('[p10] the apply service', () => {
         resolve: () => ({ root: '/w/demo-records', type: 'system-records' }),
       } as never,
       checkoutFiles: { open: () => ({ describe: () => 'absent' }) } as never,
-      nodeInventory: { find: () => node, findByRole: () => node, findTestVm: () => node },
+      nodeInventory: {
+        ...{ find: () => node, findByRole: () => node, findTestVm: () => node },
+        ...{ list: () => [node], listTestVms: () => [node] },
+      },
       testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
     });
     const approval: PuniConvergeApproval = {
@@ -847,11 +867,28 @@ describe('[p10] the apply service', () => {
     expect(await controllerOf(released, git).play()).toContain(said);
   });
 
+  test('refuses a released real node with no passing test of its type, before its release is read', async () => {
+    const { ran, play } = controllerOf(released, {}, false);
+    expect(await play()).toContain(
+      'm1bast1 is a real node, applied only once a full test of its type has passed',
+    );
+    expect(await play()).toContain(
+      'run puni dash ops vm test bast at this commit first, without --quick',
+    );
+    expect(ran).toEqual([
+      'ssh -G alias',
+      'git -C /w/demo rev-parse --verify c1:infra/ansible',
+      'ssh -G alias',
+      'git -C /w/demo rev-parse --verify c1:infra/ansible',
+    ]);
+  });
+
   test('lets a released node with its approval past, on to reading the playbooks', async () => {
     const { ran, play } = controllerOf(released);
     expect(await play()).toContain(reachedTree);
     expect(ran).toEqual([
       'ssh -G alias',
+      'git -C /w/demo rev-parse --verify c1:infra/ansible',
       'git -C /w/demo-records fetch --quiet',
       'git -C /w/demo-records status --porcelain -- dash/ops/nodes.json',
       'git -C /w/demo-records rev-list --count @{upstream}..HEAD -- dash/ops/nodes.json',
@@ -902,7 +939,10 @@ describe('[p10] the converge log', () => {
         resolve: () => ({ root: '/w/demo-records', type: 'system-records' }),
       } as never,
       checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
-      nodeInventory: { find: () => node, findByRole: () => node, findTestVm: () => node },
+      nodeInventory: {
+        ...{ find: () => node, findByRole: () => node, findTestVm: () => node },
+        ...{ list: () => [node], listTestVms: () => [node] },
+      },
       testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
     });
 
@@ -989,6 +1029,18 @@ describe('[p20] the test VMs', () => {
     });
   });
 
+  test('lists every VM of the inventory, none when it has none yet, and names one it cannot read', () => {
+    const list = (tree: Readonly<Record<string, string>>) =>
+      createNodeInventory({ fileSystem: createMemoryHost(tree).services.fileSystem() })
+        .listTestVms(directory)
+        .map((node) => node.name);
+    expect(
+      list({ [`${directory}/nodes.json`]: testInventoryText(['t1bast1', 't1plat1']) }),
+    ).toEqual(['t1bast1', 't1plat1']);
+    expect(list({})).toEqual([]);
+    assert.throws(() => list({ [`${directory}/nodes.json/x`]: '' }), /nodes\.json cannot be read/u);
+  });
+
   test('a release is read where it is given, and absent reads as not released', () => {
     const vm: PuniOpsNode = {
       name: 't1bast1',
@@ -1010,7 +1062,7 @@ describe('[p20] the test VMs', () => {
     ],
     [
       { name: 't1bast1', ssh: 'prod-bastion', roles: [], type: 'bast', test: true },
-      "nodes[0].ssh is prod-bastion; a test VM's SSH alias is its name, t1bast1",
+      "nodes[0].ssh is not t1bast1; a test VM's SSH alias is its name",
     ],
   ])('an inventory holding %j is refused', (node, problem) => {
     let caught: unknown;
@@ -1104,7 +1156,9 @@ describe('[p20] the test VMs', () => {
 
   test('a VM that does not start is one error line, exit 1', async () => {
     const services = createOpsServices({
+      infraTestRecords: {} as never,
       nodeShell: {} as never,
+      nodeInventory: {} as never,
       dashOpsConvergeHost: {} as never,
       convergeController: {} as never,
       certificates: {} as never,
@@ -1116,6 +1170,9 @@ describe('[p20] the test VMs', () => {
         },
         down: () => undefined,
         downAll: () => [],
+        names: () => [],
+        runAsRoot: () => Promise.reject(new Error('not here')),
+        fixtures: () => ({}) as never,
       },
       checkoutRegistry: {
         locate: () => ({ root: '/repo', type: 'system-state' }),

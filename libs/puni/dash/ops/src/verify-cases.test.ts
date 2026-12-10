@@ -7,7 +7,8 @@ const throwsSaying = (run: () => unknown, said: string) => {
   assert.throws(run, (cause: unknown) => cause instanceof Error && cause.message.includes(said));
 };
 
-const inventory = `inventory:
+const inventory = `roles: { bastion: [bast] }
+inventory:
   listening:
     - { protocol: tcp, port: 22, process: sshd }
   services: [ssh.service]
@@ -59,7 +60,9 @@ describe('[p10] a case file', () => {
   test('reads a case, its inventory and its scenarios', () => {
     const file = read(
       `${oneCase(`${sshd}\n    break: rm /etc/ssh/sshd_config.d/10-puni.conf`)}scenarios:
-  - { path: tests/bast/guard.sh, leaf: '040.4', claim: A change that locks out is reverted. }
+  - { path: tests/bast/guard.sh, leaf: '040.4', claim: A change that locks out is reverted., args: ['{{ vm }}'] }
+  - { path: tests/bast/by-hand.sh, leaf: '040.4', claim: Read by a person., manual: It kills the controller. }
+prepare: tests/bast/prepare.sh
 `,
     );
     expect(file.cases).toEqual([
@@ -79,8 +82,48 @@ describe('[p10] a case file', () => {
         path: 'tests/bast/guard.sh',
         leaf: '040.4',
         claim: 'A change that locks out is reverted.',
+        args: ['{{ vm }}'],
+      },
+      {
+        path: 'tests/bast/by-hand.sh',
+        leaf: '040.4',
+        claim: 'Read by a person.',
+        manual: 'It kills the controller.',
       },
     ]);
+    expect(file.prepare).toBe('tests/bast/prepare.sh');
+  });
+
+  test.each<[string, string, string]>([
+    [
+      'a case with a break and a reason for none',
+      oneCase(`${sshd}\n    break: 'true'\n    no_break: Never.`),
+      'cases[0] has a break and says why it has none (no_break); keep one',
+    ],
+    [
+      'a scenario that says neither how it runs nor why a person runs it',
+      `${oneCase(sshd)}scenarios:\n  - { path: tests/bast/a.sh, leaf: '040.4', claim: A. }\n`,
+      'scenarios[0] says neither, or both, how puni dash ops vm test runs it (args) and why a person does (manual)',
+    ],
+    [
+      'a scenario argument that is not a name',
+      `${oneCase(sshd)}scenarios:\n  - { path: tests/bast/a.sh, leaf: '040.4', claim: A., args: ['{{ vm | upper }}'] }\n`,
+      'scenarios[0].args[0] is {{ vm | upper }}; expected {{ NAME }} or {{ NAME[N] }}',
+    ],
+  ])('refuses %s', (_, text, said) => {
+    throwsSaying(() => read(text), said);
+  });
+
+  test('refuses a prepare script in the common file, which no single type runs', () => {
+    throwsSaying(
+      () =>
+        readCaseFile(
+          'tests/common/cases.yml',
+          `${oneCase(sshd).replace('bast.', 'common.')}prepare: tests/common/p.sh\n`,
+          'common',
+        ),
+      "prepare is a type's own: the common file holds none",
+    );
   });
 
   test('takes a leaf of the proxy plan by its prefix', () => {
@@ -117,10 +160,41 @@ describe('[p10] a case file', () => {
     [
       'two cases with one id',
       oneCase(sshd).replace(
-        'inventory:',
-        `  - id: bast.ssh.key-only\n    leaf: '040.2'\n    claim: Again.\n${sshd}\ninventory:`,
+        'roles:',
+        `  - id: bast.ssh.key-only\n    leaf: '040.2'\n    claim: Again.\n${sshd}\nroles:`,
       ),
       'cases[1].id',
+    ],
+    ['no roles', oneCase(sshd).replace('roles: { bastion: [bast] }\n', ''), 'roles is missing'],
+    [
+      'a role naming no case',
+      oneCase(sshd).replace('[bast]', '[bast, plat.k3s]'),
+      'roles.bastion names plat.k3s, which is no case',
+    ],
+    [
+      'a case no role names',
+      oneCase(sshd).replace('[bast]', '[bast.ssh.other]'),
+      'roles.bastion names bast.ssh.other',
+    ],
+    [
+      'a case no role covers',
+      oneCase(sshd)
+        .replace(
+          'roles:',
+          `  - id: bast.jump.account\n    leaf: '040.2'\n    claim: Again.\n${sshd}\nroles:`,
+        )
+        .replace('[bast]', '[bast.ssh]'),
+      'roles names no role for bast.jump.account',
+    ],
+    [
+      'break_alone without a break',
+      oneCase(`${sshd}\n    no_break: why\n    break_alone: true`),
+      'cases[0].break_alone is true; it is true, beside a break, or left out',
+    ],
+    [
+      'break_alone false',
+      oneCase(`${sshd}\n    break: x\n    break_alone: false`),
+      'cases[0].break_alone is false',
     ],
     ['no inventory', oneCase(sshd).replace(/inventory:[\s\S]*$/u, ''), 'inventory'],
     [

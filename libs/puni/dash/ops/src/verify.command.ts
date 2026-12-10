@@ -13,7 +13,7 @@ import {
 import type { PuniOpsCommandBindings, PuniOpsVerifyOutcome } from './contract';
 
 export const opsVerifyParser = object({
-  kind: constant('dash ops verify'),
+  kind: constant('dash ops node verify'),
   node: argument(string({ metavar: 'NODE' }), {
     description: message`The node, by its name in its inventory.`,
   }),
@@ -57,7 +57,7 @@ export function withoutAddresses(text: string): string {
  * A value with every text in it, at any depth, {@link withoutAddresses}: scrubbed before it is
  * written as JSON, whose escaping would otherwise hide an address from the scrub.
  */
-function scrubbedDeep(value: unknown): unknown {
+export function scrubbedDeep(value: unknown): unknown {
   if (typeof value === 'string') return withoutAddresses(value);
   if (Array.isArray(value)) return value.map(scrubbedDeep);
   if (typeof value === 'object' && value !== null) {
@@ -95,7 +95,7 @@ function lines(outcome: PuniOpsVerifyOutcome): string[] {
     ...(outcome.failed === undefined ? [] : [`FAIL  the verify play: ${outcome.failed}`]),
     ...outcome.scenarios.map(
       (one) =>
-        `note  scenario ${one.path} (${one.leaf}) is not a probe; run it by hand on a test VM, as its header says`,
+        `note  scenario ${one.path} (${one.leaf}) is not a probe; ${one.manual === undefined ? 'puni dash ops vm test runs it on a test VM' : `a person runs it by hand on a test VM: ${one.manual}`}`,
     ),
     `the preview's whole output: ${preview.log}`,
     `the verify play's whole output: ${outcome.log}`,
@@ -110,7 +110,7 @@ function lines(outcome: PuniOpsVerifyOutcome): string[] {
   return out;
 }
 
-export const opsVerifyCommandBinding: PuniOpsCommandBindings['dash ops verify'] = {
+export const opsVerifyCommandBinding: PuniOpsCommandBindings['dash ops node verify'] = {
   input: ({ node, inventory, vars }) => ({
     node,
     inventory,

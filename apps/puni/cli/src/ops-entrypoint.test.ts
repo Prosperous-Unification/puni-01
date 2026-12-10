@@ -75,7 +75,7 @@ describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fak
   }
 
   test('ssh NODE -- COMMAND runs ssh with the quoted command and returns its exit code', () => {
-    expect(runPuni(['dash', 'ops', 'ssh', 'beta', '--', 'sh', '-c', 'exit 7'], 7)).toEqual({
+    expect(runPuni(['dash', 'ops', 'node', 'ssh', 'beta', '--', 'sh', '-c', 'exit 7'], 7)).toEqual({
       code: 7,
       stdout: 'typed\n',
       stderr: '',
@@ -84,7 +84,7 @@ describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fak
   });
 
   test('ssh NODE alone opens a shell attached to this terminal', () => {
-    expect(runPuni(['d', 'ops', 'ssh', 'alpha'])).toEqual({
+    expect(runPuni(['d', 'ops', 'node', 'ssh', 'alpha'])).toEqual({
       code: 0,
       stdout: 'typed\n',
       stderr: '',
@@ -105,7 +105,7 @@ describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fak
   });
 
   test('an unknown node is exit 2 with the known names, and ssh never runs', () => {
-    expect(runPuni(['d', 'ops', 'ssh', 'nope', '--', 'true'])).toEqual({
+    expect(runPuni(['d', 'ops', 'node', 'ssh', 'nope', '--', 'true'])).toEqual({
       code: 2,
       stdout: '',
       stderr: 'error: no node named nope; the nodes are alpha, beta\n',
@@ -122,7 +122,7 @@ describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fak
   });
 
   test('an ssh missing from PATH is one error line and exit 12, a tool unusable', () => {
-    const run = runPuni(['d', 'ops', 'ssh', 'alpha'], 0, join(dirname(state), 'empty'));
+    const run = runPuni(['d', 'ops', 'node', 'ssh', 'alpha'], 0, join(dirname(state), 'empty'));
     expect([run.code, run.stdout]).toEqual([12, '']);
     expect(run.stderr).toMatch(/^error: ssh could not start: [^\n]+\n$/u);
   });

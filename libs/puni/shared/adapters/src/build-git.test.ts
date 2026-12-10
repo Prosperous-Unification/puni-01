@@ -140,6 +140,39 @@ describe('createBuildGit', () => {
     }
   });
 
+  test('[p20] a pull request ends merged, closed, open, or not at all when its head never opened one', async () => {
+    const bin = join(scratch, 'bin');
+    mkdirSync(bin);
+    const gh = join(bin, 'gh');
+    writeFileSync(
+      gh,
+      [
+        '#!/bin/sh',
+        'case "$1 $2 $4" in',
+        `  "pr list merged") echo '[{"state":"MERGED","mergeCommit":{"oid":"abc"},"url":"u/1"}]' ;;`,
+        `  "pr list closed") echo '[{"state":"CLOSED","mergeCommit":null,"url":"u/2"}]' ;;`,
+        `  "pr list open") echo '[{"state":"OPEN","mergeCommit":null,"url":"u/3"}]' ;;`,
+        `  "pr list unopened") echo '[]' ;;`,
+        '  *) exit 1 ;;',
+        'esac',
+      ].join('\n'),
+    );
+    chmodSync(gh, 0o755);
+    const path = process.env['PATH'];
+    process.env['PATH'] = `${bin}:${path ?? ''}`;
+    try {
+      const buildGit = createBuildGit();
+      expect(await buildGit.pullRequestEnd(scratch, 'merged')).toEqual({ merged: 'abc' });
+      expect(await buildGit.pullRequestEnd(scratch, 'closed')).toEqual({
+        closed: 'the pull request u/2 of closed was closed without being merged',
+      });
+      expect(await buildGit.pullRequestEnd(scratch, 'open')).toBeUndefined();
+      expect(await buildGit.pullRequestEnd(scratch, 'unopened')).toBeUndefined();
+    } finally {
+      process.env['PATH'] = path;
+    }
+  });
+
   test('[p20] a file is written whole beside the old one and renamed onto it, never into it', () => {
     const path = join(scratch, 'journal', 'leaves.json');
     const buildGit = createBuildGit();

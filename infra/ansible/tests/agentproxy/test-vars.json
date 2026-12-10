@@ -1,0 +1,51 @@
+{
+  "gateway_collectors_tls": {
+    "first": {
+      "cert": "${puni:tls_server_cert}",
+      "key": "${puni:tls_server_key}",
+      "client_ca": "${puni:tls_ca}"
+    },
+    "platform": {
+      "cert": "${puni:tls_server_cert}",
+      "key": "${puni:tls_server_key}",
+      "client_ca": "${puni:tls_ca}"
+    }
+  },
+  "otel_collector_gateway": "${puni:vm_address}:4328",
+  "otel_collector_client_cert": "${puni:tls_client_cert}",
+  "otel_collector_client_key": "${puni:tls_client_key}",
+  "otel_collector_gateway_ca": "${puni:tls_ca}",
+  "agentgateway_profiles": [
+    {
+      "name": "careful",
+      "key_sha256": "d3d781eaa29c18fcad7dec9f2e05f74db35ec07563a7b6e0d1063740f3cafc37",
+      "daily_usd": 5
+    }
+  ],
+  "agentgateway_models": [
+    {
+      "name": "*",
+      "base_url": "http://127.0.0.1:9000",
+      "formats": ["messages", "completions", "responses"]
+    }
+  ],
+  "gateway_collectors_senders": [
+    {
+      "name": "t1agent1",
+      "address": "192.0.2.3"
+    }
+  ],
+  "agent_proxy_bastion_address": "${puni:ssh_source}",
+  "agent_proxy_agent_host_address": "192.0.2.60",
+  "agent_proxy_wireguard_subnet": "198.51.100.0/24",
+  "verify_root_keys": ["${puni:vm_key}"],
+  "agent_proxy_servers": [
+    {
+      "name": "bast",
+      "address": "192.0.2.70",
+      "hostname": "bast.example.test",
+      "port": 22,
+      "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKkq5sDIVWHgyGIRYVzy6/0QVKedJWePWqOdyN/gCIWG"
+    }
+  ]
+}

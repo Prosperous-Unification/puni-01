@@ -45,3 +45,15 @@ export function puniCacheDirectory(
   const xdg = variables['XDG_CACHE_HOME'];
   return join(xdg !== undefined && xdg !== '' ? xdg : join(home, '.cache'), 'puni');
 }
+
+/**
+ * The test VM `puni dash ops vm test` makes for a type, and its SSH port on 127.0.0.1: one per type,
+ * so the types can be tested side by side, apart from the VMs a person starts by hand.
+ */
+export function testVmNameOf(type: PuniNodeType): string {
+  return `t9${type}1`;
+}
+
+export function testVmPortOf(type: PuniNodeType): number {
+  return 22_900 + nodeTypes.indexOf(type);
+}

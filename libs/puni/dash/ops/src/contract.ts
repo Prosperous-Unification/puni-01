@@ -6,6 +6,9 @@ import type {
 } from '@puni-monorepo/shared-service';
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { PuniNodeType } from './nodes';
+import type { PuniInfraTestScope, PuniInfraTestStamp } from './infra-tests';
+import type { PuniTestVarsFixtures } from './test-vars';
+import type { PuniInfraTestRun, PuniScriptRun } from './infra-test-run';
 import type { PuniScenario } from './verify-cases';
 import type { PuniCaseVerdict, PuniInventoryVerdict, PuniVerifyReadout } from './verify-report';
 import type {
@@ -28,7 +31,7 @@ import type {
 } from '@puni-monorepo/shared-checkout';
 
 export interface PuniOpsSshRequest {
-  readonly kind: 'dash ops ssh';
+  readonly kind: 'dash ops node ssh';
   readonly node: string;
   readonly command: readonly string[];
 }
@@ -51,7 +54,7 @@ export interface PuniOpsNode {
 }
 
 interface PuniOpsConvergeRequest {
-  readonly kind: 'dash ops converge';
+  readonly kind: 'dash ops node converge';
   readonly node: string;
   readonly testVms: boolean;
   readonly vars?: string | undefined;
@@ -60,11 +63,42 @@ interface PuniOpsConvergeRequest {
   readonly state?: string | undefined;
 }
 
+interface PuniOpsNodeListRequest {
+  readonly kind: 'dash ops node list';
+  readonly inventory: PuniConvergeTarget['inventory'];
+  readonly json: boolean;
+}
+
+/** One node as `puni dash ops node list` shows it: never its SSH alias or an address. */
+interface PuniOpsListedNode {
+  readonly name: string;
+  readonly type?: PuniNodeType | undefined;
+  readonly released: boolean;
+}
+
+/**
+ * The nodes of one inventory, in its order. The test VMs' inventory is absent until
+ * `puni dash ops vm up` first writes it, and lists no node then.
+ */
+export interface PuniOpsNodeListOutcome {
+  readonly inventory: PuniConvergeTarget['inventory'];
+  readonly nodes: readonly PuniOpsListedNode[];
+}
+
 interface PuniOpsVerifyRequest {
-  readonly kind: 'dash ops verify';
+  readonly kind: 'dash ops node verify';
   readonly node: string;
   readonly inventory: PuniConvergeTarget['inventory'];
   readonly vars?: string | undefined;
+  readonly json: boolean;
+}
+
+interface PuniOpsTestRequest {
+  readonly kind: 'dash ops vm test';
+  readonly types: readonly PuniNodeType[];
+  readonly keep: boolean;
+  /** Break only the cases of the roles changed since the last passing full test; no scenario. */
+  readonly quick: boolean;
   readonly json: boolean;
 }
 
@@ -89,6 +123,10 @@ interface PuniOpsVmDownRequest {
 }
 
 export interface PuniNodeInventoryResource {
+  /** Every node of the records repository's inventory, in its order. */
+  list(files: PuniCheckoutFiles): readonly PuniOpsNode[];
+  /** Every test VM of the test VMs' inventory in `directory`; none when it has none yet. */
+  listTestVms(directory: string): readonly PuniOpsNode[];
   find(files: PuniCheckoutFiles, name: string): PuniOpsNode;
   findByRole(files: PuniCheckoutFiles, role: string): PuniOpsNode;
   /** Every node in it must be a test machine whose SSH alias is its name. */
@@ -105,6 +143,19 @@ export interface PuniTestVmsResource {
   up(ansible: string, name: string, port: number): void;
   down(name: string): void;
   downAll(): readonly string[];
+  /** The VMs that are up. */
+  names(): readonly string[];
+  /** Runs a bash script as root on one of the VMs, refusing any other name: its exit and error. */
+  runAsRoot(
+    name: string,
+    script: string,
+  ): Promise<{ readonly exitCode: number | null; readonly lastError: string }>;
+  /**
+   * The values a type's test vars name as `${puni:NAME}`, made for one VM: the VMs' and the jump
+   * key's public halves, the addresses of its SSH connection (`ssh_source`, `vm_address`),
+   * WireGuard keys and a test authority's TLS certificates and keys.
+   */
+  fixtures(name: string): PuniTestVarsFixtures;
 }
 
 interface PuniNodeVerifyRun {
@@ -139,8 +190,23 @@ export interface PuniConvergeControllerResource {
     env: PuniServiceCallEnv,
   ): Promise<PuniConvergePlayReport>;
   newRunState(node: string): string;
+  /** `git rev-parse COMMIT:infra/ansible`: the tree a test stamp is written for and read at. */
+  treeOf(cwd: string, commit: string): string;
+  /** The files under `infra/ansible` that differ between two commits, by their path there. */
+  changedSince(cwd: string, base: string, commit: string): readonly string[];
+  /**
+   * Why a live apply of a real node at `commit` is refused for want of a passing
+   * `puni dash ops vm test` of its type at that tree; undefined when one stands, or for a test VM.
+   */
+  stampGate(cwd: string, commit: string, node: PuniConvergeNode): string | undefined;
   /** Reads a node with the verify play, changing nothing, and judges it by its type's cases. */
   verify: PuniNodeVerify;
+  /** A live apply of a test VM through guard, with no converge run: see createTestVmApply. */
+  testApply(
+    target: PuniConvergeTarget,
+    run: Pick<PuniConvergePlayOptions, 'commit' | 'telemetry' | 'signal'>,
+    env: PuniServiceCallEnv,
+  ): Promise<PuniConvergePlayReport & { readonly changeId: string; readonly image: string }>;
 }
 
 export interface PuniRemoteShellResource {
@@ -195,6 +261,8 @@ export type PuniOpsConvergeOutcome =
 
 export type PuniOpsVerifyInput = Omit<PuniOpsVerifyRequest, 'kind' | 'json'>;
 
+export type PuniOpsNodeListInput = Omit<PuniOpsNodeListRequest, 'kind' | 'json'>;
+
 /**
  * A node is configured just right when its play previews with no change, every case of its type
  * passes and nothing on it is outside its inventory's lists.
@@ -219,6 +287,42 @@ export interface PuniOpsVerifyOutcome {
   readonly log: string;
 }
 
+export type PuniOpsTestInput = Omit<PuniOpsTestRequest, 'kind' | 'json'>;
+
+/** Each type's test, full or quick, the stamp it wrote and its progress file. */
+export interface PuniOpsTestOutcome {
+  readonly runs: readonly (PuniInfraTestRun & {
+    readonly scope: PuniInfraTestScope;
+    /** A quick test's: the commit it compared against, and the breaks the change selected. */
+    readonly quick?: { readonly base: string; readonly selected: string } | undefined;
+    readonly stamp: string;
+    readonly progress: string;
+    readonly commit: string;
+    readonly tree: string;
+  })[];
+}
+
+/** Where `puni dash ops vm test` keeps its stamps, progress and scripts' output. */
+export interface PuniInfraTestRecordsResource {
+  stampPath(type: PuniNodeType, scope: PuniInfraTestScope): string;
+  /** The type's stamp file's text, full or quick, or undefined when it has none. */
+  stampText(type: PuniNodeType, scope: PuniInfraTestScope): string | undefined;
+  writeStamp(stamp: PuniInfraTestStamp): string;
+  /** Starts a type's progress file afresh; each line written to it is stamped with the time. */
+  progress(type: PuniNodeType): { readonly path: string; readonly write: (line: string) => void };
+  /** Runs `bash PATH ARGS...` of `infra/ansible`, its whole output kept in a private log. */
+  runScript(
+    ansible: string,
+    path: string,
+    args: readonly string[],
+    what: string,
+  ): Promise<PuniScriptRun>;
+  readAnsibleFile(ansible: string, path: string): string;
+  /** Writes a file only its owner reads, such as test vars holding a test VM's keys. */
+  writePrivate(path: string, text: string): void;
+  now(): Date;
+}
+
 type PuniOpsVmUpInput = Omit<PuniOpsVmUpRequest, 'kind'>;
 
 type PuniOpsVmDownInput = Omit<PuniOpsVmDownRequest, 'kind'>;
@@ -228,7 +332,12 @@ type PuniOpsCertsCaInput = Omit<PuniOpsCertsCaRequest, 'kind'>;
 type PuniOpsCertsIssueInput = PuniCertificateSpec;
 
 export interface PuniOpsCommandSignatures {
-  readonly 'dash ops ssh': {
+  readonly 'dash ops node list': {
+    readonly request: PuniOpsNodeListRequest;
+    readonly input: PuniOpsNodeListInput;
+    readonly output: PuniOpsNodeListOutcome;
+  };
+  readonly 'dash ops node ssh': {
     readonly request: PuniOpsSshRequest;
     readonly input: PuniOpsSshInput;
     readonly output: PuniAttachedProcessExited;
@@ -238,15 +347,20 @@ export interface PuniOpsCommandSignatures {
     readonly input: PuniOpsK3sInput;
     readonly output: PuniAttachedProcessExited;
   };
-  readonly 'dash ops converge': {
+  readonly 'dash ops node converge': {
     readonly request: PuniOpsConvergeRequest;
     readonly input: PuniOpsConvergeInput;
     readonly output: PuniOpsConvergeOutcome;
   };
-  readonly 'dash ops verify': {
+  readonly 'dash ops node verify': {
     readonly request: PuniOpsVerifyRequest;
     readonly input: PuniOpsVerifyInput;
     readonly output: PuniOpsVerifyOutcome;
+  };
+  readonly 'dash ops vm test': {
+    readonly request: PuniOpsTestRequest;
+    readonly input: PuniOpsTestInput;
+    readonly output: PuniOpsTestOutcome;
   };
   readonly 'dash ops vm up': {
     readonly request: PuniOpsVmUpRequest;

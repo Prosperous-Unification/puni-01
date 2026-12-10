@@ -19,7 +19,8 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 /**
  * A fake `docker`: it has every image and runs no container. `docker image` and `docker ps` each
- * first run and then remove `$FAKE/on-image` or `$FAKE/on-ps`, if there is one. In place of `ansible-playbook` it prints the report
+ * first run and then remove `$FAKE/on-image` or `$FAKE/on-ps`, if there is one, as a live play does
+ * `$FAKE/on-apply`. In place of `ansible-playbook` it prints the report
  * in `$FAKE/preview.json` for a play in check mode (`$FAKE/after.json` once something was
  * applied) and `$FAKE/apply-<n>.json` for the n-th live play. For each play it appends its mode,
  * inventory and connection settings to `$FAKE/runs.log`, and keeps the n-th play's SSH
@@ -54,6 +55,7 @@ case "$*" in
   *--check*) mode=check ;;
   *) mode=apply ;;
 esac
+if [ "$mode" = apply ] && [ -f "$FAKE/on-apply" ]; then sh "$FAKE/on-apply"; rm -f "$FAKE/on-apply"; fi
 n=$(( $(cat "$FAKE/runs.log" 2>/dev/null | wc -l) + 1 ))
 cp "$files/ssh_config" "$FAKE/ssh_config-$n"
 cp "$files/known_hosts" "$FAKE/known_hosts-$n"
@@ -159,6 +161,31 @@ let root: string;
 let fake: string;
 let collector: ReturnType<typeof serveCollector>;
 const saved: Record<string, string | undefined> = {};
+/** A passing `puni dash ops vm test TYPE` stamp at the committed tree, as a real apply needs. */
+function stampTest(type: string, passed = true, scope = 'full') {
+  const tree = Bun.spawnSync(['git', '-C', root, 'rev-parse', 'HEAD:infra/ansible'])
+    .stdout.toString()
+    .trim();
+  const directory = join(fake, 'cache', 'puni', 'infra-tests');
+  mkdirSync(directory, { recursive: true });
+  const steps = ['apply', 'a second apply changes nothing', 'verify: just right'].map((step) => ({
+    step,
+    verdict: passed ? 'passed' : 'failed',
+  }));
+  writeFileSync(
+    join(directory, `${type}.json`),
+    JSON.stringify({
+      type,
+      scope,
+      tree,
+      commit: 'c',
+      at: '2026-12-09T00:00:00.000Z',
+      passed,
+      steps,
+    }),
+  );
+}
+
 const variables = ['PATH', 'FAKE', 'PUNI_CONFIG_HOME', 'XDG_CACHE_HOME', 'SSH_AUTH_SOCK'];
 
 beforeAll(() => {
@@ -254,6 +281,7 @@ beforeEach(() => {
   process.env['PUNI_CONFIG_HOME'] = join(fake, 'config');
   process.env['XDG_CACHE_HOME'] = cache;
   Reflect.deleteProperty(process.env, 'SSH_AUTH_SOCK');
+  for (const type of ['bast', 'agentproxy']) stampTest(type);
 });
 afterEach(() => {
   for (const name of variables) {
@@ -337,7 +365,8 @@ const approve = (state: string, said: string) => {
   );
 };
 
-const converge = (...args: string[]) => puni.run(['dash', 'ops', 'converge', ...args], root);
+const converge = (...args: string[]) =>
+  puni.run(['dash', 'ops', 'node', 'converge', ...args], root);
 const applyVm = () => converge('t1bast1', '--test-vms', '--apply', '--yes');
 
 describe('[p10] the converge log', () => {
@@ -353,7 +382,7 @@ describe('[p10] the converge log', () => {
   });
 });
 
-describe('[p20] puni dash ops converge, over the real composition with a fake docker', () => {
+describe('[p20] puni dash ops node converge, over the real composition with a fake docker', () => {
   test('previews a test VM: the tasks that would change, their digest, and where the output is', async () => {
     plays('t1bast1', []);
     const run = await converge('t1bast1', '--test-vms');
@@ -661,6 +690,37 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
 
+  test.each([
+    [
+      'no stamp',
+      () => {
+        rmSync(join(fake, 'cache', 'puni', 'infra-tests', 'bast.json'));
+      },
+    ],
+    [
+      'a failed stamp',
+      () => {
+        stampTest('bast', false);
+      },
+    ],
+    [
+      "a quick test's passing stamp",
+      () => {
+        stampTest('bast', true, 'quick');
+      },
+    ],
+  ])(
+    'a released real node with %s of its type is refused before any run starts, naming the test to run',
+    async (_, unstamp) => {
+      unstamp();
+      const refused = await converge('m2bast1', '--apply', '--yes');
+      expect(refused.code).toBe(2);
+      expect(refused.stderr).toContain('m2bast1 is a real node, applied only once');
+      expect(refused.stderr).toContain('run puni dash ops vm test bast at this commit first');
+      expect(playsSeen()).toEqual([]);
+    },
+  );
+
   test('a released real node is applied once a person approves, through its alias, pinned to the key its preview found, with no agent', async () => {
     plays('m2bast1', [true, false]);
     process.env['SSH_AUTH_SOCK'] = join(fake, 'agent.sock');
@@ -715,6 +775,20 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       expect(line).not.toContain('SSH_AUTH_SOCK');
       expect(line).not.toContain('agent.sock');
     }
+  });
+
+  test('a test of its type started while a real node is applied does not stop its change being kept', async () => {
+    plays('m2bast1', [true, false]);
+    const state = join(fake, 'unproven.sqlite');
+    const started = await converge('m2bast1', '--apply', '--state', state);
+    writeFileSync(
+      join(fake, 'on-apply'),
+      `rm "${join(fake, 'cache', 'puni', 'infra-tests', 'bast.json')}"\n`,
+    );
+    const done = await approve(state, started.stdout);
+    expect(existsSync(join(fake, 'on-apply'))).toBe(false);
+    expect(done.stdout).toContain('"status":"done"');
+    expect(confirms()).toHaveLength(1);
   });
 
   /** The records' nodes.json with m2bast1's release withdrawn. */

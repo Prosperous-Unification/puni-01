@@ -42,8 +42,13 @@ Use the live catalog for repository-defined workflows as well as these built-in 
   `records: PATH`. For feedback only, set `save=off`. For custom criteria supply a request JSON
   file with `subject`, `instruction`, and `criteria` containing `id`, `goal`, and optional `guidance`.
   Keep the journal outside the checkout.
-- **Preview or apply node changes.** For preview only use `puni dash ops converge NODE`. For apply
-  use `converge` and follow its approval step.
+- **Preview or apply node changes.** `puni dash ops node list` names the nodes. For preview only
+  use `puni dash ops node converge NODE`. For apply use `converge` and follow its approval step. A real node's apply needs a passing
+  `puni dash ops vm test TYPE` of its type at the commit applied; after it, run
+  `puni dash ops node verify NODE`, which also checks a node at any time and only reads.
+- **Change `infra/ansible`.** Give each new behaviour a case with a `break`, or a `no_break` saying
+  why not. Commit, run `puni dash ops vm test TYPE...` for each type touched, and paste each summary
+  into the pull request.
 - **Export, file, or check.** Use `puni navigator plan export --format wbs-plan PATH`,
   `puni navigator idea add`, or `puni burokrat check` as appropriate. Use the repository's documented
   gate for a full gate request.

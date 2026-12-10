@@ -30,14 +30,22 @@ import type {
   PuniOpsVerifyInput,
   PuniOpsVerifyOutcome,
   PuniConvergeRunStatus,
+  PuniNodeInventoryResource,
+  PuniOpsNode,
+  PuniOpsNodeListInput,
+  PuniOpsNodeListOutcome,
   PuniNodeShell,
   PuniNodeShellOutcome,
   PuniOpsCommandSignatures,
   PuniTestVmsResource,
+  PuniInfraTestRecordsResource,
 } from './contract';
+import { testNodeTypes } from './infra-test-types';
 import {
   PuniAnsibleMissing,
   PuniCaseFileInvalid,
+  PuniInfraTestFileMissing,
+  PuniTestVmFailed,
   PuniTelemetryCollectorMissing,
   PuniConvergeRefused,
   PuniNodeTypeMissing,
@@ -88,7 +96,12 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
     ) {
       return refuseCall(caught.message, caught);
     }
-    if (caught instanceof PuniAnsibleMissing || caught instanceof PuniCaseFileInvalid) {
+    if (
+      caught instanceof PuniAnsibleMissing ||
+      caught instanceof PuniCaseFileInvalid ||
+      caught instanceof PuniInfraTestFileMissing ||
+      caught instanceof PuniTestVmFailed
+    ) {
       return defectCall(caught.message, caught);
     }
     const reason = explainDefect(caught, opsDefects);
@@ -99,6 +112,7 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
 
 export function createOpsServices({
   nodeShell,
+  nodeInventory,
   dashOpsConvergeHost: convergeHost,
   convergeController,
   testVms,
@@ -106,8 +120,11 @@ export function createOpsServices({
   workflowCatalog,
   checkoutRegistry,
   checkoutFiles,
+  infraTestRecords,
 }: {
+  readonly infraTestRecords: PuniInfraTestRecordsResource;
   readonly nodeShell: PuniNodeShell;
+  readonly nodeInventory: PuniNodeInventoryResource;
   readonly dashOpsConvergeHost: PuniConvergeHost;
   readonly convergeController: PuniConvergeControllerResource;
   readonly testVms: PuniTestVmsResource;
@@ -149,6 +166,10 @@ export function createOpsServices({
     }
     const refusal = refusalToApply(node, { actor: env.actor.kind, given: input.yes });
     if (refusal !== undefined) return refuseCall(refusal);
+    // A real node is applied only at a tree whose test of its type has passed: refused here, before
+    // any run starts, and again by the controller before each container of the apply.
+    const unstamped = convergeController.stampGate(root, await convergeHost.pin(target, env), node);
+    if (unstamped !== undefined) return refuseCall(unstamped);
     const workflow = (await workflowCatalog.list(env)).find(({ name }) => name === 'converge');
     if (workflow === undefined) return defectCall('this host lists no converge workflow');
     const state =
@@ -235,19 +256,64 @@ export function createOpsServices({
       log: checked.log,
     };
   };
+  /** The inventory's nodes, as `puni dash ops node list` shows them. */
+  const listNodes = (
+    { inventory }: PuniOpsNodeListInput,
+    env: PuniServiceCallEnv,
+  ): PuniOpsNodeListOutcome => {
+    const records = (): readonly PuniOpsNode[] => {
+      const found = checkoutRegistry.resolve(
+        checkoutRegistry.locate(env.workspace.root),
+        'system-records',
+      );
+      return nodeInventory.list(checkoutFiles.open(found.root, found.type));
+    };
+    const nodes =
+      inventory === 'test-vms' ? nodeInventory.listTestVms(testVms.directory()) : records();
+    return {
+      inventory,
+      nodes: nodes.map((node) => ({
+        name: node.name,
+        ...(node.type === undefined ? {} : { type: node.type }),
+        released: node.released === true,
+      })),
+    };
+  };
   return {
-    'dash ops ssh': serviceOf('dash ops ssh', (root, input) =>
+    'dash ops vm test': {
+      name: 'dash ops vm test',
+      run: async ({ input, env }) => ({
+        output: await converging(() =>
+          testNodeTypes(
+            {
+              ...{ infraTestRecords, convergeController, convergeHost, testVms },
+              ...{ checkoutRegistry, checkoutFiles },
+              verify: (input, env) => verify(input, env),
+            },
+            input,
+            env,
+          ),
+        ),
+      }),
+    },
+    'dash ops node list': {
+      name: 'dash ops node list',
+      run: async ({ input, env }) => ({
+        output: await converging(() => Promise.resolve(listNodes(input, env))),
+      }),
+    },
+    'dash ops node ssh': serviceOf('dash ops node ssh', (root, input) =>
       answerShell(nodeShell.open(root, input.node, input.command)),
     ),
     'dash ops k3s': serviceOf('dash ops k3s', (root, input) =>
       answerShell(nodeShell.runKubectl(root, input.args)),
     ),
-    'dash ops converge': {
-      name: 'dash ops converge',
+    'dash ops node converge': {
+      name: 'dash ops node converge',
       run: async ({ input, env }) => ({ output: await converging(() => converge(input, env)) }),
     },
-    'dash ops verify': {
-      name: 'dash ops verify',
+    'dash ops node verify': {
+      name: 'dash ops node verify',
       run: async ({ input, env }) => ({ output: await converging(() => verify(input, env)) }),
     },
     'dash ops vm up': {

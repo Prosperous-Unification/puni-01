@@ -3,7 +3,7 @@ import { argument, constant, message, object, option, optional, string } from '@
 import type { PuniOpsCommandBindings } from './contract';
 
 export const opsConvergeParser = object({
-  kind: constant('dash ops converge'),
+  kind: constant('dash ops node converge'),
   node: argument(string({ metavar: 'NODE' }), {
     description: message`The node, by its name in its inventory.`,
   }),
@@ -28,7 +28,7 @@ export const opsConvergeParser = object({
   ),
 });
 
-export const opsConvergeCommandBinding: PuniOpsCommandBindings['dash ops converge'] = {
+export const opsConvergeCommandBinding: PuniOpsCommandBindings['dash ops node converge'] = {
   input: ({ node, testVms, vars, apply, yes, state }) => ({
     node,
     testVms,
