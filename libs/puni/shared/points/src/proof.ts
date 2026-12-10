@@ -1,0 +1,91 @@
+import { type } from 'arktype';
+
+/** A file a test needs, with its full content, so a resumed run replays exactly what was sent. */
+interface PuniTestFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+/** What running a test at a source showed; only the prove task writes it. */
+export interface PuniProofRun {
+  readonly commit: string;
+  /** The digest of a working-tree review's captured snapshot; absent for a commit review. */
+  readonly snapshot?: string | undefined;
+  /** `failed-as-claimed`: the named case failed with a message that holds the test's `expect`. */
+  readonly outcome: 'failed-as-claimed' | 'failed-otherwise' | 'passed' | 'broken';
+  readonly why: string;
+}
+
+/** One test that claims a bug: the named case fails, with `expect` in its message, while the bug is there. */
+export interface PuniProofTest {
+  /** As `file > title`; the file is one of {@link PuniProofTest.files}. */
+  readonly name: string;
+  readonly files: readonly [PuniTestFile, ...PuniTestFile[]];
+  /** Never blank, for every failure message holds the empty string. */
+  readonly expect: string;
+  readonly run?: PuniProofRun | undefined;
+}
+
+/** Why a bug cannot be proven by a test: it lies in documentation or in infrastructure. */
+interface PuniUnprovable {
+  readonly reason: 'documentation' | 'infrastructure';
+  readonly why: string;
+}
+
+/**
+ * The proof a point carries: the tests that claim it, or the named reasons no test can. It holds
+ * one side, never both and never neither, and that side is never empty. Whether it proves the point
+ * is derived by {@link proofStanding}, never stored.
+ */
+export type PuniPointProof =
+  | { readonly tests: readonly [PuniProofTest, ...PuniProofTest[]] }
+  | { readonly unprovable: readonly [PuniUnprovable, ...PuniUnprovable[]] };
+
+const text = 'string > 0';
+
+const testFile = type({ '+': 'reject', path: text, content: 'string' });
+
+const proofTest = type({
+  '+': 'reject',
+  name: text,
+  files: [testFile, '...', testFile.array()],
+  expect: /\S/u,
+  'run?': type({
+    '+': 'reject',
+    commit: text,
+    'snapshot?': type(text).or('undefined'),
+    outcome: "'failed-as-claimed' | 'failed-otherwise' | 'passed' | 'broken'",
+    why: text,
+  }).or('undefined'),
+});
+
+const unprovable = type({
+  '+': 'reject',
+  reason: "'documentation' | 'infrastructure'",
+  why: text,
+});
+
+/** The one shape of {@link PuniPointProof}, which a record or a reply that carries a proof reads it with. */
+export const pointProofSchema = type({
+  '+': 'reject',
+  tests: [proofTest, '...', proofTest.array()],
+}).or({ '+': 'reject', unprovable: [unprovable, '...', unprovable.array()] });
+
+/**
+ * `none`: the point carries no proof. `unproven`: no test failed as claimed and some did not pass,
+ * one broken, failed otherwise or not yet run among them, or the point names only unprovable reasons.
+ */
+export type PuniProofStanding = 'proven' | 'refuted' | 'unproven' | 'none';
+
+/** Proven when any test failed as claimed; else refuted only when every test passed. */
+export function proofStanding({
+  proof,
+}: {
+  readonly proof?: PuniPointProof | undefined;
+}): PuniProofStanding {
+  if (proof === undefined) return 'none';
+  if (!('tests' in proof)) return 'unproven';
+  const outcomes = proof.tests.map(({ run }) => run?.outcome);
+  if (outcomes.includes('failed-as-claimed')) return 'proven';
+  return outcomes.every((outcome) => outcome === 'passed') ? 'refuted' : 'unproven';
+}

@@ -1,4 +1,5 @@
 import type { PuniPercent } from './percent';
+import type { PuniPointProof } from './proof';
 import type { PuniPointRelation } from './relations';
 
 export type PuniWorkflowPointKind = 'bug' | 'improvement' | 'decision' | 'question';
@@ -18,12 +19,14 @@ export interface PuniWorkflowPointOption {
   readonly reversible: boolean;
 }
 
+/** A point as a finder proposes it; a bug's `proof` is the tests that claim it or why none can. */
 export interface PuniWorkflowPointCandidate {
   readonly kind: PuniWorkflowPointKind;
   readonly title: string;
   readonly criteria: readonly string[];
   readonly evidence: readonly string[];
   readonly options: readonly PuniWorkflowPointOption[];
+  readonly proof?: PuniPointProof | undefined;
 }
 
 export function pointOptionsProblem({
