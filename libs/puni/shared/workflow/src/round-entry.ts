@@ -11,6 +11,8 @@ import type {
   PuniOpenedPullRequest,
   PuniPushedRef,
   PuniRemoteTips,
+  PuniScratch,
+  PuniTreeDifference,
 } from './contract';
 
 export interface PuniRoundJournalEntry {
@@ -30,6 +32,9 @@ export interface PuniRoundJournalEntry {
   readonly remoteTips?: PuniRemoteTips | undefined;
   readonly pushes?: readonly PuniPushedRef[] | undefined;
   readonly pullRequests?: readonly PuniOpenedPullRequest[] | 'unobserved' | undefined;
+  readonly scratch?: PuniScratch | undefined;
+  readonly differences?: readonly PuniTreeDifference[] | undefined;
+  readonly scratchClosedAt?: string | undefined;
 }
 
 export function entryOf(

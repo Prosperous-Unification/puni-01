@@ -5,7 +5,6 @@ import {
   type PuniConversationId,
   type PuniRoundImpediment,
   isProfileHint,
-  type PuniJsonSchema,
   type PuniTaskPin,
 } from './agent-port';
 import {
@@ -17,11 +16,15 @@ import {
   roundContextOf,
   triesOf,
 } from './agent-rounds';
-import type { PuniDescribedSubgraph, PuniTaskPerformer, PuniTaskWbsStep } from './contract';
+import type {
+  PuniDescribedSubgraph,
+  PuniTaskPerformer,
+  PuniTaskWbsStep,
+  PuniTreeDifference,
+} from './contract';
 import {
   PuniRoundTimedOut,
   refuseOutsideEngine,
-  PuniWorkflowDefective,
   PuniWorkflowStateFailed,
   PuniRoundFailed,
   PuniRoundCancelled,
@@ -29,6 +32,13 @@ import {
 import { type PuniTaskVisits, visitsMade, visitsMetadata } from './task-visits';
 import { checkedRoutes, refuseUndeclaredRoute } from './task-routes';
 import { reportingFailures } from './task-failure';
+import {
+  openHandedOutVisit,
+  type PuniHandedOutVisit,
+  type PuniVisitWorkspace,
+} from './visit-workspace';
+import { taskEnvOf } from './task-env';
+import { replySchemaOf } from './reply-schema';
 
 type RefusalCode =
   | { readonly code: 'unreadable' | 'schema' }
@@ -40,6 +50,8 @@ type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
 export interface PuniReplyStamp {
   readonly made: PuniReplyOrigin;
   readonly refusals: readonly PuniReplyRefusal[];
+  /** The visit scratch's differences, journalled with the reply; only for a task with a visit workspace. */
+  readonly differences?: readonly PuniTreeDifference[] | undefined;
 }
 
 export interface PuniTaskTurn {
@@ -119,18 +131,6 @@ export function envOf(config: LangGraphRunnableConfig): PuniServiceCallEnv {
   return env;
 }
 
-function taskEnvOf(config: LangGraphRunnableConfig, id: string): PuniServiceCallEnv {
-  const env = envOf(config);
-  if (env.run === undefined) return env;
-  const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
-  const key: unknown =
-    typeof info === 'object' && info !== null ? Reflect.get(info, 'taskId') : undefined;
-  return {
-    ...env,
-    run: { ...env.run, task: id, ...(typeof key === 'string' ? { executionKey: key } : {}) },
-  };
-}
-
 /** `run` must be safe to repeat: a run resumed before its update was kept runs it again with the same `env.run.executionKey`, which an effect outside the run carries to happen once. */
 export function createTask<State extends PuniGraphChannelsState, Update>(
   id: string,
@@ -163,6 +163,7 @@ export type PuniReplyVerdict<Update> =
   | { readonly kind: 'refused'; readonly reason: string; readonly code?: string | undefined }
   | { readonly kind: 'again'; readonly nextInput: unknown };
 
+/** A round handed out to its performer; `workspace` is where it works and its judge looks: the visit's scratch, kept until the reply is judged, when its task has a visit workspace, else the run's workspace, and none outside puni's engine. */
 export interface PuniGraphTicket {
   readonly task: string;
   readonly performer: PuniTaskPerformer;
@@ -190,19 +191,7 @@ export type PuniAgentTaskPerforming =
       readonly profileHint?: string | undefined;
     };
 
-/** Without `$schema`, which not every agent's schema reader knows. A schema JSON cannot hold, such as one with a predicate or morph, is refused: the agent could not be told the rule. */
-function replySchemaOf(id: string, schema: PuniReplySchema): PuniJsonSchema {
-  try {
-    return { ...schema.toJsonSchema({ dialect: null }) };
-  } catch (cause) {
-    throw new PuniWorkflowDefective({
-      details: { reason: `the reply schema of the task ${id} has no JSON schema` },
-      cause,
-    });
-  }
-}
-
-/** `input` must be pure: LangGraph runs a resumed node again from its start. The task routes itself with `Command`; an edge out of it would be followed on every round. */
+/** `input` must be pure: LangGraph runs a resumed node again from its start. The task routes itself with `Command`; an edge out of it would be followed on every round. With `visitWorkspace`, each round works in a scratch, as PuniRoundContext says. */
 export function createAgentTask<
   State extends PuniGraphChannelsState,
   Update,
@@ -214,6 +203,8 @@ export function createAgentTask<
     readonly visits?: PuniTaskVisits | undefined;
     readonly instructions: string;
     readonly input: (state: State) => unknown;
+    /** Each visit's scratch, opened for its round (see PuniRoundContext); none works in the run's workspace. */
+    readonly visitWorkspace?: ((state: State) => PuniVisitWorkspace | undefined) | undefined;
     readonly reply: {
       readonly schema: Schema;
       readonly judge: (
@@ -253,6 +244,7 @@ export function createAgentTask<
       const turn = state.puniTurns[id] ?? {};
       const input = turn.nextInput === undefined ? spec.input(state) : turn.nextInput.value;
       const context = roundContextOf(config);
+      const visit = spec.visitWorkspace?.(state);
       const executionKey = context === undefined ? undefined : executionKeyOf(config);
       const decision =
         context === undefined || executionKey === undefined
@@ -269,8 +261,14 @@ export function createAgentTask<
       let made: PuniReplyOrigin = { kind: 'handedOut' };
       let limit = Number.POSITIVE_INFINITY;
       let conversation = turn.conversation;
+      let differences: readonly PuniTreeDifference[] | undefined;
+      let handedOut: PuniHandedOutVisit | undefined;
       if (decision.kind === 'blocked') return blocked(decision.by);
       if (decision.kind === 'handOut' || context === undefined || executionKey === undefined) {
+        if (visit !== undefined && context !== undefined && executionKey !== undefined) {
+          handedOut = await openHandedOutVisit(context, visit, executionKey);
+        }
+        const workspace = handedOut?.scratch.directory ?? context?.workspace.directory;
         const ticket: PuniGraphTicket = {
           task: id,
           performer,
@@ -279,13 +277,14 @@ export function createAgentTask<
           input,
           replySchema: schema,
           ...(turn.refusal === undefined ? {} : { refusal: turn.refusal }),
-          ...(context === undefined ? {} : { workspace: context.workspace.directory }),
+          ...(workspace === undefined ? {} : { workspace }),
         };
         reply = interrupt(ticket, { responseSchema: { ...schema } });
+        differences = await handedOut?.journalDifferences();
       } else {
         limit = decision.profile.limits.refusals;
         const performedRound = await performRound(
-          context,
+          visit === undefined ? context : { ...context, visit },
           decision,
           {
             task: id,
@@ -306,7 +305,7 @@ export function createAgentTask<
           },
           config.signal ?? new AbortController().signal,
         );
-        conversation = performedRound.conversation;
+        ({ conversation, differences } = performedRound);
         config.writer?.({
           kind: 'round',
           task: id,
@@ -370,12 +369,16 @@ export function createAgentTask<
       }
       const read: unknown = spec.reply.schema(reply);
       if (read instanceof arktype.errors) {
+        await handedOut?.close();
         return refuse({ code: 'schema' }, `the reply does not meet its schema: ${read.summary}`);
       }
-      const verdict = await spec.reply.judge(read, state, taskEnvOf(config, id), {
-        made,
-        refusals: turn.visitRefusals ?? [],
-      });
+      const verdict = await spec.reply
+        .judge(read, state, taskEnvOf(config, id), {
+          made,
+          refusals: turn.visitRefusals ?? [],
+          ...(differences === undefined ? {} : { differences }),
+        })
+        .finally(() => handedOut?.close());
       if (verdict.kind === 'refused') {
         const judged = verdict.code === undefined ? {} : { judged: verdict.code };
         return refuse({ code: 'judge', ...judged }, verdict.reason);

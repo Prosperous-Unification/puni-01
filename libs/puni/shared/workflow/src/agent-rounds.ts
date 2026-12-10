@@ -7,7 +7,6 @@ import {
   type PuniAgentAdapter,
   type PuniAgentAdapterEntry,
   type PuniAgentProfile,
-  type PuniAgentConversation,
   type PuniConversationId,
   type PuniExecutionKey,
   type PuniRoundImpediment,
@@ -32,16 +31,19 @@ import type {
   PuniRunSandboxes,
   PuniSandboxKind,
   PuniTimers,
+  PuniTreeDifference,
 } from './contract';
 import { roundTelemetry, type PuniTelemetrySettings } from './round-telemetry';
 import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
 import { entryOf, type PuniRoundJournalEntry } from './round-entry';
 import { stopKept } from './run-cancel';
-import { refuseOutsideEngine, PuniStepLeaseLost } from './failures';
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { refuseOutsideEngine } from './failures';
+import { adapterOf, conversationOf, leaseLost } from './round-lookups';
+import { openRoundWorkspace, type PuniVisitWorkspace } from './visit-workspace';
 
 export const roundsKey = 'puni_rounds';
 
+/** What a round runs with. Given a `visit` workspace, a round opens a scratch once it holds its slot and runs its session there, outside the run's sandbox and forbidden to push or open a pull request; the try's journal entry keeps it as `scratch`, so a try adopted after a crash or cancellation goes on in it, and a cancelled round leaves it open. Any other outcome closes it, a reply's `differences` journalled first, so a replayed round is judged from them. A handed-out round's ticket names its scratch, kept until its reply is judged and journalled as closed at `scratchClosedAt` before it is closed. A scratch whose host goes down between journalling the end and closing is left behind. Without `visit`, as for every round outside the code review's find task, a round works in `workspace`. */
 export interface PuniRoundContext {
   readonly runId: string;
   readonly session: PuniSessionAttributes;
@@ -65,6 +67,7 @@ export interface PuniRoundContext {
   readonly stopper: PuniProcessStopper;
   readonly timers: PuniTimers;
   readonly ids: PuniIds;
+  readonly visit?: PuniVisitWorkspace | undefined;
   now(): string;
   observe(event: { readonly task: string } & PuniRoundProgress): void;
   resolveSecret(ref: PuniSecretRef): Promise<{ readonly value: string; release(): Promise<void> }>;
@@ -117,12 +120,6 @@ export type PuniRoundDecision =
       readonly digest: string;
     }
   | { readonly kind: 'blocked'; readonly by: PuniRoundImpediment };
-
-function leaseLost(): never {
-  throw new PuniStepLeaseLost({
-    details: { reason: 'the step no longer holds its run, so it stopped the round' },
-  });
-}
 
 /** A handed-out round keeps that decision on every replay; a performed one keeps its profile until a try ends `blocked`, `failed` or `timedOut`. Journalled before anything is done. */
 export async function decideRound(
@@ -182,22 +179,6 @@ export async function decideRound(
   return { kind: 'perform', ...resolved.resolved };
 }
 
-async function adapterOf(
-  context: PuniRoundContext,
-  profile: PuniAgentProfile,
-): Promise<{ readonly adapter: PuniAgentAdapter } | { readonly blocked: PuniRoundImpediment }> {
-  const { strategy, agent } = profile.agent;
-  const entry = context.adapters.find(
-    (candidate) => candidate.strategy === strategy && candidate.agent === agent,
-  );
-  if (entry === undefined) return { blocked: { kind: 'adapter', strategy, agent } };
-  try {
-    return { adapter: await entry.load() };
-  } catch (cause) {
-    return { blocked: { kind: 'adapter', strategy, agent, problem: describeCause(cause) } };
-  }
-}
-
 function entry(
   context: PuniRoundContext,
   task: string,
@@ -210,31 +191,7 @@ function outcomeOf(round: PuniJournalledRoundTry): PuniAdapterRoundOutcome | und
   return round.finished ? entryOf(round)?.outcome : undefined;
 }
 
-async function conversationOf(
-  context: PuniRoundContext,
-  profile: PuniAgentProfile,
-  id: PuniConversationId | undefined,
-  executionKey: PuniExecutionKey,
-): Promise<PuniAgentConversation> {
-  if (id !== undefined) {
-    const rounds = await context.journal.list(context.runId);
-    const session = rounds
-      .map(entryOf)
-      .filter(
-        (candidate) =>
-          candidate?.conversation === id &&
-          candidate.session !== undefined &&
-          candidate.host === context.host &&
-          candidate.profile?.agent.strategy === profile.agent.strategy &&
-          candidate.profile.agent.agent === profile.agent.agent,
-      )
-      .at(-1)?.session;
-    if (session !== undefined) return { kind: 'continuing', id, session };
-  }
-  return { kind: 'opening', id: conversationOpenedBy(executionKey) };
-}
-
-/** A try the journal finished is answered again without performing; an unfinished one is adopted on this host, and blocks naming its host on another. */
+/** A try the journal finished is answered again without performing; an unfinished one is adopted on this host, and blocks naming its host on another. Given a visit workspace, it works in a scratch, as PuniRoundContext says. */
 export async function performRound(
   context: PuniRoundContext,
   decision: Extract<PuniRoundDecision, { kind: 'perform' }>,
@@ -253,6 +210,7 @@ export async function performRound(
   readonly outcome: PuniAdapterRoundOutcome;
   readonly conversation: PuniConversationId;
   readonly tryNumber: number;
+  readonly differences?: readonly PuniTreeDifference[] | undefined;
 }> {
   const { runId, journal, holder } = context;
   const { profile, adapter, digest } = decision;
@@ -273,6 +231,7 @@ export async function performRound(
         outcome: ended,
         conversation: lastEntry.conversation ?? conversationOpenedBy(round.executionKey),
         tryNumber: last.tryNumber,
+        differences: lastEntry.differences,
       };
     }
     if (!last.finished || ended?.kind === 'cancelled') {
@@ -318,7 +277,7 @@ export async function performRound(
     await context.log.append(
       logLine(context, current, round.executionKey, tryNumber, 'ended', observedLogin),
     );
-    return { outcome, conversation: conversation.id, tryNumber };
+    return { outcome, conversation: conversation.id, tryNumber, differences: current.differences };
   };
 
   const observed = await adapter.observeLogin(
@@ -342,14 +301,15 @@ export async function performRound(
   const slot = await takeSlot(context, profile, signal);
   if (slot === undefined) return finish({ kind: 'cancelled' });
   try {
-    return await context.inSandbox(async () => {
-      const { directory } = context.workspace;
+    const place = await openRoundWorkspace(context, profile, current.scratch);
+    const performed = await place.context.inSandbox(async () => {
+      const { directory } = place.context.workspace;
       const before = current.remoteTips ?? (await context.sandboxes.remoteTips(directory));
-      await write({ ...current, remoteTips: before });
+      await write({ ...current, remoteTips: before, ...place.journalled });
       await context.log.append(
         logLine(context, current, round.executionKey, tryNumber, 'began', observed.login),
       );
-      const outcome = await runAdapter(context, adapter, profile, signal, {
+      const outcome = await runAdapter(place.context, adapter, place.profile, signal, {
         executionKey: round.executionKey,
         conversation,
         ask,
@@ -369,11 +329,14 @@ export async function performRound(
         pushes.length === 0
           ? []
           : await context.sandboxes.pullRequestsFor(directory, pushes, current.startedAt);
-      current = { ...current, pushes, pullRequests: pullRequests ?? 'unobserved' };
+      const differences = await place.differencesAfter(outcome);
+      current = { ...current, pushes, pullRequests: pullRequests ?? 'unobserved', differences };
       return await finish(
-        breachOf(profile, pushes, pullRequests) ?? withLogin(outcome, observed.login),
+        breachOf(place.profile, pushes, pullRequests) ?? withLogin(outcome, observed.login),
       );
     });
+    await place.closeAfter(performed.outcome);
+    return performed;
   } finally {
     await slot();
   }
