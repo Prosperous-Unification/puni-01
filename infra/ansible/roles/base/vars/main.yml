@@ -3,8 +3,11 @@
 # name defined here, so no caller can change what is written or what the read-back accepts.
 
 # The packages every node has. vim and lnav are for the people who log in: an editor, and a
-# viewer for the journal and logs.
-base_packages: [nftables, unattended-upgrades, ca-certificates, curl, vim, lnav]
+# viewer for the journal and logs. unzip unpacks Bun's release.
+base_packages: [nftables, unattended-upgrades, ca-certificates, curl, vim, lnav, unzip]
+# The locked Bun release every node runs: version, address and checksum, from
+# infra/ansible/versions.json, whose version is the repository's .bun-version.
+base_bun: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).bun }}"
 # The SSH server settings base owns on every node: written to its drop-in, then read back from
 # `sshd -T` and refused if the server would run with any other value. Each key is sshd's own
 # name and each value is written as `sshd -T` prints it, so the read-back compares them as is.
