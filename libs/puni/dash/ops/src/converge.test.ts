@@ -565,6 +565,7 @@ describe('[p30] a vars file', () => {
       'agent_host_guard_units is set by puni or by the play itself',
     ],
     ['{"puni_node_type": "plat"}', 'puni_node_type is set by puni or by the play itself'],
+    ['{"puni_only_roles": ["caddy"]}', 'puni_only_roles is set by puni or by the play itself'],
     ['{"__x": 1}', '__x is set by puni or by the play itself'],
     [
       '{"__platform_host_connection": ["192.0.2.1"]}',

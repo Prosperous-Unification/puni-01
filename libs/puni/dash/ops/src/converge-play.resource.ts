@@ -17,11 +17,13 @@ import {
 } from '@puni-monorepo/shared-converge';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { ensureImage } from './container-images.resource';
-import type { PuniConvergeControllerResource } from './contract';
+import type { PuniConvergeControllerResource, PuniTestApplyRun } from './contract';
 import { changeIdOf, controllerArguments, keptOrWhy } from './controller-run';
 import type { PuniPinnedMachine } from './machine-pins.resource';
+import { onlyRolesVar } from './play-guards';
 import { type PuniPlayReach, refuseRoleConstants, setUpReach } from './play-reach.resource';
 import { readPlayReport } from './play-report';
+import { playbookRoles } from './verify-inputs';
 
 export interface PuniConvergePlayTools {
   readonly processRunner: PuniProcessRunner;
@@ -207,6 +209,7 @@ interface PuniPlayContext {
   readonly commit: string;
   readonly telemetry: PuniConvergePlayOptions['telemetry'];
   readonly signal?: AbortSignal | undefined;
+  readonly onlyRoles?: readonly string[] | undefined;
   /** Refuses, by throwing, when the node may no longer be played as it was decided. */
   readonly decideAgain: () => void;
   /** {@link decideAgain} before a change is kept. */
@@ -246,6 +249,9 @@ function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
         ...(changeId === '' ? {} : { guard_change_id: changeId }),
       }),
     );
+    const onlyRoles =
+      context.onlyRoles ??
+      playbookRoles(fileSystem.readText(join(ansible, 'playbooks', `${read.type}.yml`)));
     const argv = controllerArguments({
       ...{ image, node: read.name, ansible, files, mounts },
       env: {
@@ -261,6 +267,8 @@ function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
         `playbooks/${read.type}.yml`,
         ...(vars.vars === undefined ? [] : ['--extra-vars', '@/puni/vars.json']),
         ...['--extra-vars', '@/puni/connection.json'],
+        // Every play names its roles at extra-var precedence: no inventory or host var can skip one.
+        ...['--extra-vars', JSON.stringify({ [onlyRolesVar]: onlyRoles })],
       ],
     });
     const done = await tools.runContainer(read.name, argv, directory, signal, decideAgain);
@@ -313,7 +321,7 @@ export function createTestVmApply(tools: PuniConvergePlayTools) {
   const { processRunner, fileSystem, refuse } = tools;
   return async (
     target: PuniConvergeTarget,
-    request: Pick<PuniConvergePlayOptions, 'commit' | 'telemetry' | 'signal'>,
+    request: PuniTestApplyRun,
     env: PuniServiceCallEnv,
   ): Promise<PuniConvergePlayReport & { readonly changeId: string; readonly image: string }> => {
     const decide = () => {
@@ -330,10 +338,22 @@ export function createTestVmApply(tools: PuniConvergePlayTools) {
       if (read.addressRefusal !== undefined) refuse(read.addressRefusal);
       return read;
     };
-    decide();
+    const first = decide();
     const vars = tools.varsOf(target);
     return tools.withTree(target.cwd, request.commit, async (directory, ansible) => {
       refuseRoleConstants(tools, target, vars.vars, ansible);
+      const { roles } = request;
+      if (roles !== undefined) {
+        const run = playbookRoles(
+          fileSystem.readText(join(ansible, 'playbooks', `${first.type}.yml`)),
+        );
+        const unknown = roles.filter((role) => !run.includes(role));
+        if (roles.length === 0 || unknown.length > 0) {
+          refuse(
+            `an apply limited to roles names ${roles.length === 0 ? 'none' : unknown.join(', ')}, not roles the ${first.type} playbook runs (${run.join(', ')})`,
+          );
+        }
+      }
       const image = ensureImage(
         { processRunner, fileSystem },
         'puni-ansible-controller',
@@ -356,6 +376,7 @@ export function createTestVmApply(tools: PuniConvergePlayTools) {
         ...{ mounts: reach.mounts, connection: reach.connection, socket: reach.socket },
         ...{ confirmKeys: reach.confirmKeys, commit: request.commit, telemetry: request.telemetry },
         signal: request.signal,
+        onlyRoles: roles,
         decideAgain: () => {
           decide();
         },

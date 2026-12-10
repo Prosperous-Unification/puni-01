@@ -34,10 +34,13 @@ const passing: PuniInfraTestStamp = {
   commit: 'c1',
   at: '2026-12-09T00:00:00.000Z',
   passed: true,
-  steps: ['apply', 'a second apply changes nothing', 'verify: just right'].map((step) => ({
-    step,
-    verdict: 'passed' as const,
-  })),
+  steps: [
+    'apply',
+    'a second apply changes nothing',
+    'verify: just right',
+    'after the breaks, a full apply changes nothing',
+    'after the breaks, verify: just right',
+  ].map((step) => ({ step, verdict: 'passed' as const })),
 };
 
 const gate = (stamp: unknown, node: PuniConvergeNode = real) =>
@@ -86,7 +89,12 @@ describe('[p10] the stamp a real apply needs', () => {
     [
       'a passing stamp missing a step every test takes',
       { ...passing, steps: [{ step: 'apply', verdict: 'passed' }] },
-      'did not pass a second apply changes nothing, verify: just right',
+      'did not pass a second apply changes nothing, verify: just right, after the breaks, a full apply changes nothing, after the breaks, verify: just right',
+    ],
+    [
+      'a passing stamp without the steps after the breaks',
+      { ...passing, steps: passing.steps.slice(0, 3) },
+      'did not pass after the breaks, a full apply changes nothing, after the breaks, verify: just right',
     ],
     ['a passing stamp of no steps', { ...passing, steps: [] }, 'did not pass apply'],
     ['a stamp of no scope', { ...passing, scope: undefined }, 'says neither scope: full nor quick'],
@@ -442,5 +450,28 @@ describe('[p10] the test apply, which no person approves', () => {
     const { said: refused, ran } = await testApply(node, inventory);
     expect(refused).toContain(said);
     expect(ran).toEqual([]);
+  });
+  test.each<[string, readonly string[], string]>([
+    ['no role', [], 'names none'],
+    ['a role the playbook does not run', ['caddy', 'bastion'], 'names bastion'],
+  ])('a repair limited to %s is refused before any container', async (_, roles, said) => {
+    const apply = createTestVmApply({
+      ...playTools(testVm, undefined, []),
+      fileSystem: {
+        exists: () => false,
+        readText: () => 'roles:\n- guard\n- base\n- role: caddy\n',
+      } as never,
+    });
+    const refused = await apply(
+      { node: testVm.name, inventory: 'test-vms', cwd: '/w' },
+      { commit: 'c1', telemetry: { endpoint: 'e' }, roles },
+      { actor: { kind: 'agent', id: 'a' } } as never,
+    ).then(
+      () => 'applied',
+      (error: unknown) => String(error),
+    );
+    expect(refused).toContain(
+      `an apply limited to roles ${said}, not roles the plat playbook runs (guard, base, caddy)`,
+    );
   });
 });

@@ -5,8 +5,10 @@
 # A case: id, the plan leaf it proves (040.2 is the infrastructure plan's, proxy:5.1 the proxy
 # plan's), a one-sentence claim, a read-only probe and what it must find, and optionally a break
 # (a shell command, run as root on a test VM only, after which the case must fail), and
-# break_alone: true when that break must not share a batch with another, as one that fails other
-# cases too must not. Values name
+# break_alone, saying why that break must not share a batch with another: it can cut root's login
+# by key over loopback at the VM's port, or the controller's way in, or it fails other cases too,
+# or a mate's break could fail its case for it. Every other break shares a batch with breaks that
+# name none of its paths, units, users, packages or firewall tables. Values name
 # the inventory, the vars file, the roles' defaults and constants and the playbook's vars, as
 # templates; a case never holds a copy of one. verify_versions is infra/ansible/versions.json.
 #
@@ -31,6 +33,7 @@ cases:
         passwordauthentication: '{{ base_sshd_settings.PasswordAuthentication }}'
         kbdinteractiveauthentication: '{{ base_sshd_settings.KbdInteractiveAuthentication }}'
     break: "sed -i 's/^PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-restart ssh.service"
+    break_alone: Every account gets a password login, so common.ssh.every-account (and a bastion's bast.jump.sshd) fails too, and no batch would fail on exactly its cases.
 
   # The allow-list reads these two files alone, so SSH must read no other, and trust no
   # certificate authority, which would let in a key no file lists.
@@ -46,6 +49,7 @@ cases:
         authorizedprincipalsfile: none
         authorizedprincipalscommand: none
     break: 'printf ''AuthorizedKeysFile .ssh/authorized_keys .ssh/authorized_keys2 .ssh/other_keys\n'' >> /etc/ssh/sshd_config.d/10-puni.conf && systemctl try-restart ssh.service'
+    break_alone: Every account reads a third key file, so common.ssh.every-account (and a bastion's bast.jump.sshd) fails too, and no batch would fail on exactly its cases.
 
   # sshd -T gives one account's settings, Match blocks applied, wherever they are included from.
   # Each account's, for a connection from a documentation address: no Match block may give any
@@ -203,14 +207,14 @@ cases:
     claim: No change to SSH or the firewall waits unconfirmed.
     probe: { kind: file, path: /var/lib/puni/guard/marker }
     expect: { exists: false }
-    no_break: A waiting change is guard's own state, which the next apply reverts or refuses on; tests/bast/guard.sh proves it.
+    no_break: A waiting change is guard's own state, which the next apply reverts or refuses on; tests/bast/guard.ts proves it.
 
   - id: common.guard.disarmed
     leaf: '040.4'
     claim: The boot revert is off while no change waits.
     probe: { kind: service, unit: puni-guard-boot.service }
     expect: { enabled: false }
-    no_break: guard arms the boot revert around a change and confirm disarms it; tests/bast/guard.sh proves it.
+    no_break: guard arms the boot revert around a change and confirm disarms it; tests/bast/guard.ts proves it.
 
   - id: common.guard.firewall-kept-on-stop
     leaf: '040.4'

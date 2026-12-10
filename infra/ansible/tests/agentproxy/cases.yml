@@ -89,6 +89,7 @@ cases:
       { kind: port, address: 127.0.0.1, port: '{{ agent_proxy_model_gateway_port }}', as: caddy }
     expect: { reached: true }
     break: 'systemctl stop agentgateway.service'
+    break_alone: With agentgateway stopped nothing listens on its port, so the refused-to cases pass whatever their own breaks did.
 
   - id: agentproxy.gateway.refused-to-others
     leaf: 'proxy:5.1'
@@ -96,7 +97,8 @@ cases:
     probe:
       { kind: port, address: 127.0.0.1, port: '{{ agent_proxy_model_gateway_port }}', as: nobody }
     expect: { reached: false }
-    break: nft delete table inet puni-agent-proxy
+    break: 'nft delete table inet puni-agent-proxy'
+    break_alone: Its table holds the rules of agentproxy.gateway's three refused cases, which probe ports, not the table, so each fails with it.
 
   - id: agentproxy.gateway.refused-to-clawpatrol
     leaf: 'proxy:5.1'
@@ -110,6 +112,7 @@ cases:
       }
     expect: { reached: false }
     break: 'nft delete table inet puni-agent-proxy'
+    break_alone: Its table holds the rules of agentproxy.gateway's three refused cases, which probe ports, not the table, so each fails with it.
 
   - id: agentproxy.gateway.admin-refused
     leaf: 'proxy:5.1'
@@ -132,6 +135,7 @@ cases:
       stdout: ['^refused ']
       excludes: ['^reached ']
     break: 'nft delete table inet puni-agent-proxy'
+    break_alone: Its table holds the rules of agentproxy.gateway's three refused cases, which probe ports, not the table, so each fails with it.
 
   - id: agentproxy.caddy.no-http3
     leaf: 'proxy:5.1'

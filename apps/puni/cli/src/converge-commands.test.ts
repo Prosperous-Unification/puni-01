@@ -13,6 +13,7 @@ import {
   openInProcessPuni,
 } from './in-process.test-host';
 import { makeStateRepository } from './repository.test-host';
+import { everyTestPasses } from '@puni-monorepo/dash-ops';
 
 callerIsAPerson();
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -168,7 +169,7 @@ function stampTest(type: string, passed = true, scope = 'full') {
     .trim();
   const directory = join(fake, 'cache', 'puni', 'infra-tests');
   mkdirSync(directory, { recursive: true });
-  const steps = ['apply', 'a second apply changes nothing', 'verify: just right'].map((step) => ({
+  const steps = everyTestPasses.map((step) => ({
     step,
     verdict: passed ? 'passed' : 'failed',
   }));

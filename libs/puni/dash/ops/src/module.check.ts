@@ -1,6 +1,7 @@
 import { DiBag } from 'di-bag';
 import type { PuniOpsRequirements } from './contract';
 import type { PuniConvergeControllerRequirements } from './converge-controller.resource';
+import type { PuniInfraTestRecordsRequirements } from './infra-test-records.resource';
 import { dashOpsModule } from './module';
 import type { PuniRemoteShellRequirements } from './remote-shell.resource';
 import type { PuniTestVmsRequirements } from './test-vms.resource';
@@ -8,7 +9,8 @@ import type { PuniTestVmsRequirements } from './test-vms.resource';
 declare const requirements: PuniOpsRequirements &
   PuniRemoteShellRequirements &
   PuniTestVmsRequirements &
-  PuniConvergeControllerRequirements;
+  PuniConvergeControllerRequirements &
+  PuniInfraTestRecordsRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([dashOpsModule])
@@ -22,5 +24,6 @@ DiBag.createBuilder()
     hostConfiguration: () => requirements.hostConfiguration,
     clock: () => requirements.clock,
     traceSender: () => requirements.traceSender,
+    timers: () => requirements.timers,
   })
   .verifyGraphAtCompileTime() satisfies void;

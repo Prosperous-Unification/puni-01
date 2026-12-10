@@ -5,6 +5,7 @@ import type {
   PuniClock,
   PuniFileSystem,
   PuniProcessRunner,
+  PuniTimers,
 } from '@puni-monorepo/shared-ports';
 import { mustRun } from './container-images.resource';
 import type { PuniInfraTestRecordsResource } from './contract';
@@ -12,11 +13,13 @@ import { PuniInfraTestFileMissing } from './failures';
 import { infraTestsDirectory, infraTestStampPath } from './infra-tests';
 import { puniCacheDirectory } from './nodes';
 
+/** What the test's records need: its timers pause a test while a VM's own timer runs. */
 export interface PuniInfraTestRecordsRequirements {
   readonly processRunner: PuniProcessRunner;
   readonly fileSystem: PuniFileSystem;
   readonly ambientEnvironment: PuniAmbientEnvironment;
   readonly clock: PuniClock;
+  readonly timers: PuniTimers;
 }
 
 /** The stamps, progress files and scripts' logs of `puni dash ops vm test`, in puni's cache. */
@@ -25,6 +28,7 @@ export function createInfraTestRecords({
   fileSystem,
   ambientEnvironment,
   clock,
+  timers,
 }: PuniInfraTestRecordsRequirements): PuniInfraTestRecordsResource {
   const cache = () =>
     puniCacheDirectory(ambientEnvironment.variables(), fileSystem.homeDirectory());
@@ -95,5 +99,9 @@ export function createInfraTestRecords({
     },
     writePrivate,
     now: () => clock.now(),
+    pause: (seconds) =>
+      new Promise((resolve) => {
+        timers.after(seconds * 1000, resolve);
+      }),
   };
 }

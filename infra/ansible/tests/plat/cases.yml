@@ -106,7 +106,7 @@ cases:
     probe: { kind: service, unit: caddy.service }
     expect: { active: true, enabled: true }
     break: systemctl disable --now caddy.service
-    break_alone: true
+    break_alone: A stopped Caddy listens nowhere, so plat.caddy.serves-sites fails too, by no unit or path its probe names.
 
   # systemd calls Caddy started though it cannot bind a site's address, as the caddy role says.
   - id: plat.caddy.serves-sites
@@ -124,7 +124,7 @@ cases:
         - "{% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) }}:443 {% endfor %}{% else %}*:443 {% endif %}{% endfor %}"
     expect: { exit: 0, excludes: ['^missing '] }
     break: systemctl stop caddy.service
-    break_alone: true
+    break_alone: A stopped Caddy fails plat.caddy.runs too, so no batch would fail on exactly its cases.
 
   - id: plat.caddy.user
     leaf: '060.7'

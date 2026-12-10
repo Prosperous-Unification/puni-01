@@ -127,6 +127,20 @@ export function createTestVms({
     return port;
   };
   const tryRun = (argv: readonly string[]) => processRunner.run(argv, { cwd: '/' });
+  const asRoot = async (name: string, argv: () => readonly string[]) => {
+    if (!ports().has(name)) {
+      throw new PuniConvergeRefused({
+        details: { reason: `${name} is not a test VM that puni dash ops vm up started` },
+      });
+    }
+    const done = await processRunner.runAwaited(argv(), { cwd: '/' });
+    if (done.kind === 'unstarted') return { exitCode: null, lastError: done.reason };
+    return {
+      exitCode: done.exitCode,
+      // Scrubbed whole before its last line is taken: a value's label may be on the line before.
+      lastError: longTextCorj.scrubText(done.stderr).trim().split('\n').at(-1) ?? '',
+    };
+  };
 
   const ports = (): Map<string, string> => {
     if (!fileSystem.exists(vms())) return new Map();
@@ -300,23 +314,8 @@ export function createTestVms({
       fileSystem.write(join(vm, 'jump_known_hosts'), `127.0.0.1 ${hostKey}\n`);
     },
     names: () => [...ports().keys()],
-    async runAsRoot(name, script) {
-      if (!ports().has(name)) {
-        throw new PuniConvergeRefused({
-          details: { reason: `${name} is not a test VM that puni dash ops vm up started` },
-        });
-      }
-      const done = await processRunner.runAwaited(
-        [...rootSsh(name), 'bash', '-c', quoteForPosixShell(script)],
-        { cwd: '/' },
-      );
-      if (done.kind === 'unstarted') return { exitCode: null, lastError: done.reason };
-      return {
-        exitCode: done.exitCode,
-        // Scrubbed whole before its last line is taken: a value's label may be on the line before.
-        lastError: longTextCorj.scrubText(done.stderr).trim().split('\n').at(-1) ?? '',
-      };
-    },
+    runAsRoot: (name, script) =>
+      asRoot(name, () => [...rootSsh(name), 'bash', '-c', quoteForPosixShell(script)]),
     fixtures(name) {
       const fixtures = join(vms(), name, 'fixtures');
       fileSystem.makeDirectory(fixtures);

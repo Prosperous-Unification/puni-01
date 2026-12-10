@@ -3,7 +3,7 @@ import { describeValue, isRecord, requireOnlyKeys } from '@puni-monorepo/shared-
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { PuniCaseFileInvalid } from './failures';
 import { readRoles } from './case-roles';
-import { scenarioArgumentPattern } from './infra-test-run';
+import { scenarioArgumentPattern } from './infra-test-scenarios';
 import type { PuniNodeType } from './nodes';
 
 /**
@@ -74,11 +74,9 @@ export interface PuniVerifyCase {
   readonly break?: string;
   readonly noBreak?: string;
   /**
-   * `break_alone: true` in the file: the break runs alone, never batched with another, because
-   * its effect reaches past what it names (it fails other cases, or cuts the test's way in).
-   * `breakBatches` (infra-test-breaks.ts) says which cases run alone without saying so.
+   * `break_alone` in the file: why the break never shares a batch, as the case file's header says.
    */
-  readonly breakAlone?: true;
+  readonly breakAlone?: string;
 }
 
 /** A listening socket a node may have: `address` left out allows any address, `port` '*' any port. */
@@ -338,10 +336,8 @@ function readCase(value: unknown, where: string, type: PuniCaseScope, refuse: Re
   keysOf(entry, keys, where, refuse);
   if ('break' in entry && 'no_break' in entry)
     refuse(`${where} has a break and says why it has none (no_break); keep one`);
-  if ('break_alone' in entry && (entry['break_alone'] !== true || !('break' in entry)))
-    refuse(
-      `${where}.break_alone is ${describeValue(entry['break_alone'])}; it is true, beside a break, or left out`,
-    );
+  if ('break_alone' in entry && !('break' in entry))
+    refuse(`${where}.break_alone says why a break runs alone, and the case has no break`);
   const id = text(entry['id'], `${where}.id`, refuse);
   if (!new RegExp(`^${type}(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)+$`, 'u').test(id)) {
     refuse(`${where}.id is ${id}; expected ${type}. and dotted words, as ${type}.ssh.key-only`);
@@ -365,7 +361,9 @@ function readCase(value: unknown, where: string, type: PuniCaseScope, refuse: Re
     ...('no_break' in entry
       ? { noBreak: text(entry['no_break'], `${where}.no_break`, refuse) }
       : {}),
-    ...(entry['break_alone'] === true ? { breakAlone: true as const } : {}),
+    ...('break_alone' in entry
+      ? { breakAlone: text(entry['break_alone'], `${where}.break_alone`, refuse) }
+      : {}),
   };
 }
 

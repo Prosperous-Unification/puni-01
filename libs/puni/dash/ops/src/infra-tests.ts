@@ -76,8 +76,23 @@ function infraTestCommand(type: string): string {
   return `puni dash ops vm test ${type}`;
 }
 
+export const firstApply = 'apply';
+export const secondApply = 'a second apply changes nothing';
+export const firstVerify = 'verify: just right';
+
+/** After the breaks, each repaired by its roles: a full apply that changes nothing proves the end state. */
+export const afterBreaksApply = 'after the breaks, a full apply changes nothing';
+
+export const afterBreaksVerify = 'after the breaks, verify: just right';
+
 /** The steps every test of a type takes, which a stamp lets a real node through only once passed. */
-export const everyTestPasses = ['apply', 'a second apply changes nothing', 'verify: just right'];
+export const everyTestPasses = [
+  firstApply,
+  secondApply,
+  firstVerify,
+  afterBreaksApply,
+  afterBreaksVerify,
+];
 
 /** A stamp file's text read, or the problem with it. */
 function readInfraTestStamp(

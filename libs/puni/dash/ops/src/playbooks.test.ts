@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMap, isScalar, LineCounter, parse, parseDocument, visit } from 'yaml';
 import { nodeTypes } from './nodes';
+import { onlyRolesVar } from './play-guards';
+import { playbookRoles } from './verify-inputs';
 
 /** The playbooks of `infra/ansible`, one for each node type, named for it. */
 const playbooks = join(
@@ -179,6 +181,49 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  test(`every role but guard, base and plat's platform_host runs only when ${onlyRolesVar} names it`, () => {
+    const gate = (role: string) => `${onlyRolesVar} is not defined or ${role} in ${onlyRolesVar}`;
+    const modules = [
+      'ansible.builtin.include_role',
+      'ansible.builtin.import_role',
+      'include_role',
+      'import_role',
+    ];
+    for (const type of nodeTypes) {
+      const always = ['guard', 'base', ...(type === 'plat' ? ['platform_host'] : [])];
+      const found: string[] = [];
+      const walk = (value: unknown): void => {
+        if (Array.isArray(value)) {
+          for (const entry of value) walk(entry);
+          return;
+        }
+        if (typeof value !== 'object' || value === null) return;
+        const entry = value as Record<string, unknown>;
+        for (const role of Array.isArray(entry['roles']) ? (entry['roles'] as unknown[]) : []) {
+          const named = typeof role === 'string' ? { role } : (role as Record<string, unknown>);
+          const name = String(named['role']);
+          if (!always.includes(name)) {
+            found.push(`${name}: ${String(named['when'] === gate(`'${name}'`))}`);
+          }
+        }
+        for (const module of modules) {
+          const included = entry[module] as Record<string, unknown> | undefined;
+          if (included === undefined || always.includes(String(included['name']))) continue;
+          const name = String(included['name']);
+          const role = /\{\{\s*item\s*\}\}/u.test(name) ? 'item' : `'${name}'`;
+          found.push(`${name}: ${String(entry['when'] === gate(role))}`);
+        }
+        for (const [key, inner] of Object.entries(entry)) if (key !== 'roles') walk(inner);
+      };
+      walk(parse(readFileSync(join(playbooks, `${type}.yml`), 'utf8')) as unknown);
+      expect({ type, found: found.filter((one) => !one.endsWith(': true')) }).toEqual({
+        type,
+        found: [],
+      });
+      expect({ type, some: found.length > 0 }).toEqual({ type, some: true });
+    }
+  });
+
   test("the platform server's one inbound firewall is platform_host's; every other type keeps base's", () => {
     for (const type of nodeTypes) {
       const text = readFileSync(join(playbooks, `${type}.yml`), 'utf8');
@@ -186,7 +231,10 @@ describe('[p20] the playbooks', () => {
         type,
         type === 'plat',
       ]);
-      expect([type, text.includes('    - platform_host\n')]).toEqual([type, type === 'plat']);
+      expect([type, playbookRoles(text).includes('platform_host')]).toEqual([
+        type,
+        type === 'plat',
+      ]);
     }
   });
 
