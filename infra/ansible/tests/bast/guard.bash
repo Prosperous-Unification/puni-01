@@ -110,11 +110,12 @@ clean() {
   # and its socket stops listening.
   root 'puni-guard ssh-loaded >/dev/null || { systemctl reset-failed ssh.service ssh.socket; systemctl restart ssh.service; }' >/dev/null 2>&1 || true
 }
-# Waits until the operation whose command line holds $1 sleeps at its pause of $2 seconds, so a
-# kill lands there however long the VM takes to start it; a fixed sleep missed it under load.
+# Waits until a process whose command line holds $1 (the Bun entry or its bash) sleeps at the
+# pause of $2 seconds, so a kill lands there however long the VM takes to start it; a fixed sleep
+# missed it under load.
 until_paused() {
   local tries=0
-  until root "parent=\$(pgrep -of '$1') && pgrep -P \"\$parent\" -fx 'sleep $2'" >/dev/null 2>&1; do
+  until root "for p in \$(pgrep -f '$1'); do pgrep -P \"\$p\" -fx 'sleep $2' && exit 0; done; exit 1" >/dev/null 2>&1; do
     tries=$((tries + 1))
     [ "$tries" -lt 60 ] || return 1
     sleep 1
