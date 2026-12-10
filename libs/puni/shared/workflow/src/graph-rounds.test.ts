@@ -18,6 +18,7 @@ import type {
   PuniProfileName,
   PuniAdapterRoundOutcome,
 } from './agent-port';
+import type { PuniTreeDifference } from './contract';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import {
@@ -25,7 +26,8 @@ import {
   type PuniTaskRoundResult,
   createRoundsTask,
 } from './graph-rounds';
-import { puniChannels } from './graph-tasks';
+import { createAgentTask, type PuniAgentTaskPerforming, puniChannels } from './graph-tasks';
+import type { PuniVisitWorkspace } from './visit-workspace';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -240,5 +242,172 @@ describe('[p20] the rounds a task performs itself', () => {
     expect(done).toMatchObject({ status: 'done', outputs: { text: 'green tea' } });
     expect(fake.rounds).toHaveLength(1);
     expect(results).toEqual([{ reply: { text: 'green tea' } }, { reply: { text: 'green tea' } }]);
+  });
+});
+
+const added: PuniTreeDifference = {
+  kind: 'added',
+  path: 'tea.test.ts',
+  mode: '100644',
+  content: 'dGVh',
+};
+
+/**
+ * A fake scratch port: the n-th scratch it opens is `/scratch/<n>`, which differs from its tree by
+ * `added` until it is closed; what it does is noted in `events`.
+ */
+function fakeScratches(events: string[]): PuniVisitWorkspace['scratches'] {
+  const open = new Set<string>();
+  let opened = 0;
+  return {
+    openScratch(source) {
+      opened += 1;
+      const directory = `/scratch/${String(opened)}`;
+      open.add(directory);
+      events.push(`open ${directory}`);
+      return Promise.resolve({ source, directory, tree: 'tree-1' });
+    },
+    differences({ directory }) {
+      if (!open.has(directory)) return Promise.reject(new Error(`${directory} is closed`));
+      events.push(`differences ${directory}`);
+      return Promise.resolve([added]);
+    },
+    closeScratch({ directory }) {
+      open.delete(directory);
+      events.push(`close ${directory}`);
+      return Promise.resolve();
+    },
+  };
+}
+
+/**
+ * A workflow of one agent task, `find`, whose visits work in scratches of `scratches`; its judge
+ * notes the differences it was given in `events`, and throws while `crashes` is above zero.
+ */
+function finding(
+  performing: PuniAgentTaskPerforming,
+  events: string[],
+  crashes = { left: 0 },
+): PuniGraphWorkflow<object> {
+  const scratches = fakeScratches(events);
+  return {
+    name: 'finding',
+    description: 'Find a bug in a scratch.',
+    inputs: {},
+    build: () =>
+      new StateGraph(State)
+        .addNode(
+          ...createAgentTask<Shape, Update, typeof replySchema>('find', {
+            ...performing,
+            instructions: 'Find.',
+            input: () => ({}),
+            visitWorkspace: () => ({ scratches, source: { root: '/repo', commit: 'abc' } }),
+            reply: {
+              schema: replySchema,
+              judge: (reply, _state, _env, { differences }) => {
+                events.push(`judge ${JSON.stringify(differences)}`);
+                if (crashes.left > 0) {
+                  crashes.left -= 1;
+                  return Promise.reject(new Error('the host went down while judging'));
+                }
+                return Promise.resolve({ kind: 'accepted', update: { text: reply.text } });
+              },
+            },
+            then: END,
+          }),
+        )
+        .addEdge(START, 'find'),
+  };
+}
+
+const judged = `judge ${JSON.stringify([added])}`;
+
+describe('[p20] the visit workspace of an agent task', () => {
+  test('a round with a visit workspace runs its session there and closes it after', async () => {
+    const events: string[] = [];
+    const fake = fakeAdapter((round) => {
+      events.push(`session ${round.workspace.directory}`);
+      return replied({ text: 'a bug' });
+    });
+    const { engine, env } = open(fake.entry);
+
+    const answer = await engine.start(
+      finding({}, events),
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...chosen },
+    );
+
+    expect(answer).toMatchObject({ status: 'done', outputs: { text: 'a bug' } });
+    expect(events).toEqual([
+      'open /scratch/1',
+      'session /scratch/1',
+      'differences /scratch/1',
+      'close /scratch/1',
+      judged,
+    ]);
+    expect(fake.rounds[0]?.workspace.environment).toMatchObject({ PUNI_PUSH: 'forbidden' });
+    expect(fake.rounds[0]?.profile.permissions).toMatchObject({
+      push: 'forbidden',
+      pullRequest: 'forbidden',
+    });
+  });
+
+  test('a resumed round is judged from the differences journalled with its reply', async () => {
+    const events: string[] = [];
+    const fake = fakeAdapter(() => replied({ text: 'a bug' }));
+    const { engine, env } = open(fake.entry);
+    const workflow = finding({}, events, { left: 1 });
+
+    const crashed = await engine.start(
+      workflow,
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...chosen },
+    );
+    const done = await engine.next(workflow, {}, env, 'run.sqlite');
+
+    expect(crashed).toMatchObject({ status: 'failed' });
+    expect(done).toMatchObject({ status: 'done', outputs: { text: 'a bug' } });
+    expect(fake.rounds).toHaveLength(1);
+    expect(events).toEqual([
+      'open /scratch/1',
+      'differences /scratch/1',
+      'close /scratch/1',
+      judged,
+      judged,
+    ]);
+  });
+
+  test("a handed-out round's ticket names its visit workspace, kept until judged", async () => {
+    const events: string[] = [];
+    const fake = fakeAdapter(() => replied({ text: 'a bug' }));
+    const { engine, env } = open(fake.entry);
+    const workflow = finding({ pin: 'handOut' }, events);
+
+    const handed = await engine.start(
+      workflow,
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...chosen },
+    );
+    const waiting = [...events];
+    const done = await engine.submit(workflow, {}, env, {
+      state: 'run.sqlite',
+      task: 'find',
+      attempt: 1,
+      reply: { text: 'a bug' },
+    });
+
+    expect(handed).toMatchObject({
+      status: 'needs_agent',
+      tasks: [{ task: 'find', workspace: '/scratch/1' }],
+    });
+    expect(waiting).toEqual(['open /scratch/1']);
+    expect(done).toMatchObject({ status: 'done', outputs: { text: 'a bug' } });
+    expect(fake.rounds).toEqual([]);
+    expect(events).toEqual([
+      'open /scratch/1',
+      'differences /scratch/1',
+      judged,
+      'close /scratch/1',
+    ]);
   });
 });
