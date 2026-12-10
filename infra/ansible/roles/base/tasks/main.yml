@@ -112,6 +112,12 @@
     mode: '0644'
   when: not (ansible_check_mode and base_cache is changed)
 
+- name: Show the Bun download a node without the download directory gets
+  ansible.builtin.ping:
+    data: 'download {{ base_bun.url }} {{ base_bun.checksum }}'
+  changed_when: true
+  when: ansible_check_mode and base_cache is changed
+
 - name: See whether Bun is downloaded
   ansible.builtin.stat:
     path: '/var/cache/puni/bun-{{ base_bun.version }}.zip'
@@ -130,8 +136,12 @@
     src: '/var/cache/puni/bun-{{ base_bun.version }}.zip'
     dest: '/opt/bun-{{ base_bun.version }}'
     remote_src: true
-    creates: '/opt/bun-{{ base_bun.version }}/bun-linux-x64/bun'
   when: base_bun_download.stat.exists and not (ansible_check_mode and base_bun_directory is changed)
+
+- name: See whether Bun is unpacked
+  ansible.builtin.stat:
+    path: '/opt/bun-{{ base_bun.version }}/bun-linux-x64/bun'
+  register: base_bun_unpacked
 
 - name: Put Bun on everyone's path, root's own
   ansible.builtin.copy:
@@ -141,7 +151,13 @@
     owner: root
     group: root
     mode: '0755'
-  when: base_bun_download.stat.exists and not (ansible_check_mode and base_bun_directory is changed)
+  when: base_bun_unpacked.stat.exists
+
+- name: Show the Bun a preview cannot copy because it is not unpacked yet
+  ansible.builtin.ping:
+    data: 'install bun {{ base_bun.version }} at /usr/local/bin/bun'
+  changed_when: true
+  when: ansible_check_mode and not base_bun_unpacked.stat.exists
 
 - name: Keep the system journal on disk across reboots
   ansible.builtin.copy:
