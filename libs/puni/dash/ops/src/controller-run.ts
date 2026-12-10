@@ -98,7 +98,7 @@ export function playSshArguments(sharing: boolean): string {
 const loginAliasOf = (alias: string) => `${alias}.puni-login`;
 
 /**
- * `infra/ansible/controller/confirm` by the play's own SSH configuration: each login by the key
+ * `infra/ansible/controller/confirm.ts` by the play's own SSH configuration: each login by the key
  * the node lists for it, from the key directories (or the agent), and each forward checked
  * against the host keys in `jumpKnownHosts`. With `revert`, the node reverts the change instead.
  */
@@ -109,6 +109,7 @@ export function confirmRun(play: {
   readonly agent: boolean;
   readonly jumpKnownHosts: string;
   readonly revert: boolean;
+  readonly confirmation?: 'bun' | 'archive';
 }): { readonly env: Readonly<Record<string, string>>; readonly command: readonly string[] } {
   const { alias, changeId } = play;
   return {
@@ -119,7 +120,14 @@ export function confirmRun(play: {
       PUNI_JUMP_KNOWN_HOSTS: play.jumpKnownHosts,
       ...(play.agent ? { SSH_AUTH_SOCK: agentSocketInContainer } : {}),
     },
-    command: ['controller/confirm', ...(play.revert ? ['--revert'] : []), alias, changeId],
+    command: [
+      ...(play.confirmation === 'archive'
+        ? ['controller/confirm']
+        : ['bun', 'controller/confirm.ts']),
+      ...(play.revert ? ['--revert'] : []),
+      alias,
+      changeId,
+    ],
   };
 }
 

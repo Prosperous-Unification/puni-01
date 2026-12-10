@@ -128,7 +128,11 @@ export async function testNodeTypes(
       {
         testVms,
         caseFile: fileOf,
-        readAnsibleFile: read,
+        prepare: async (path, name) => {
+          if (!path.endsWith('.ts')) return testVms.runAsRoot(name, read(path));
+          const done = await infraTestRecords.runScript(ansible, path, [name], `${type}-prepare`);
+          return { exitCode: done.exitCode, lastError: done.lastLine || `see ${done.log}` };
+        },
         writeVars: (scope, name, fixtures) => {
           const vars = filledTestVars(testVarsPath(scope), read(testVarsPath(scope)), fixtures);
           const path = join(testVms.directory(), 'vms', name, 'fixtures', 'test-vars.json');

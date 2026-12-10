@@ -43,11 +43,24 @@
   when: not (ansible_check_mode and agentgateway_user is changed)
   notify: Restart agentgateway
 
-- name: Make agentgateway's session key once
-  ansible.builtin.shell:
-    cmd: umask 077 && openssl rand -hex 32 > /var/lib/agentgateway/session.key
+- name: Generate agentgateway's session key when it is missing
+  ansible.builtin.command:
+    argv: [openssl, rand, -hex, '32']
     creates: /var/lib/agentgateway/session.key
+  register: agentgateway_generated_session_key
+  no_log: true
   when: not (ansible_check_mode and agentgateway_user is changed)
+
+- name: Write agentgateway's new session key
+  ansible.builtin.copy:
+    dest: /var/lib/agentgateway/session.key
+    content: "{{ agentgateway_generated_session_key.stdout }}\n"
+    owner: root
+    group: root
+    mode: '0600'
+    force: false
+  no_log: true
+  when: not ansible_check_mode and agentgateway_generated_session_key is changed
 
 - name: Read agentgateway's session key
   ansible.builtin.slurp:

@@ -8,6 +8,7 @@ export const agentsRulesDigests: Readonly<Record<number, string>> = {
   1: '3770cefd54ff429b',
   12: 'c70c1cd8991a5682',
   13: '48aa91bce3b78981',
+  17: '2c2e72706a539182',
 };
 
 export function rulesDigestAt(

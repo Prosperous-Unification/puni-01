@@ -1,0 +1,140 @@
+import { writeFileSync } from 'node:fs';
+
+function run(args: string[], cwd?: string): number {
+  const child = Bun.spawnSync(args, {
+    ...(cwd === undefined ? {} : { cwd }),
+    stdin: 'inherit',
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
+  return child.signalCode ? 1 : child.exitCode;
+}
+
+function capture(args: string[]): string {
+  const child = Bun.spawnSync(args, { stderr: 'inherit' });
+  if (child.exitCode !== 0) throw new Error(`${args.join(' ')} exited ${String(child.exitCode)}`);
+  return child.stdout.toString().trim();
+}
+
+function withRemedy(args: string[], remedy: string): number {
+  const code = run(args);
+  if (code !== 0) console.error(`fix: ${remedy}`);
+  return code;
+}
+
+async function checkBun(version: string): Promise<void> {
+  const pinFile = Bun.file('.bun-version');
+  if (!(await pinFile.exists())) {
+    throw new Error('.bun-version is missing; bun run bun:pin writes this Bun into it');
+  }
+  const pin = (await pinFile.text()).trim();
+  const order = Bun.semver.order(version, pin);
+  if (order < 0) {
+    throw new Error(
+      `this Bun ${version} is older than ${pin} in .bun-version, whose features the code may use; install Bun ${pin} or newer, as with bun upgrade`,
+    );
+  }
+  if (order === 0) return;
+  const detail = version.includes('-')
+    ? '; bun run bun:pin pins only a release, which bun upgrade --stable installs'
+    : '; adopt it with bun run bun:pin';
+  console.error(
+    `bun: this Bun ${version} is ${version.includes('-') ? 'a prerelease, ' : ''}newer than ${pin} in .bun-version${detail}`,
+  );
+}
+
+function pinBun(version: string): number {
+  if (version.includes('-')) {
+    throw new Error(
+      `this Bun ${version} is a prerelease; bun:pin pins only a released Bun, which bun upgrade --stable installs`,
+    );
+  }
+  const code = run(['bun', 'add', '--exact', `bun-types@${version}`]);
+  if (code !== 0) return code;
+  writeFileSync('.bun-version', `${version}\n`);
+  console.log(`bun:pin: .bun-version and bun-types are now Bun ${version}`);
+  return 0;
+}
+
+function bunVersion(): string {
+  const revision = capture(['bun', '--revision']);
+  return revision.replace(/\+.*$/u, '');
+}
+
+async function dispatch(): Promise<number> {
+  const [, , task = '(missing)', ...args] = Bun.argv;
+  switch (task) {
+    case 'gate':
+      if (args.length === 0) throw new Error('name the gate parts to run');
+      for (const part of args) {
+        const code = run(['bun', 'run', part]);
+        if (code !== 0) return code;
+      }
+      return 0;
+    case 'bun-check':
+      await checkBun(bunVersion());
+      return 0;
+    case 'bun-pin':
+      return pinBun(bunVersion());
+    case 'format':
+      return withRemedy(['bun', 'fmt', '--check'], 'run bun run fix');
+    case 'dead-code':
+      return withRemedy(
+        ['bunx', '--no-install', 'knip', '--no-progress'],
+        'delete the unused code, or drop the export of what only its own file uses',
+      );
+    case 'commits': {
+      const base = Bun.env['NX_BASE'];
+      if (!base)
+        throw new Error('NX_BASE: set NX_BASE to the base of the range, as NX_BASE=origin/main');
+      return run(['bun', 'run', 'puni', 'burokrat', 'check', '--commits', `${base}..HEAD`]);
+    }
+    case 'lint-fast': {
+      const help = Bun.spawnSync(['bun', 'lint', '--help']);
+      if (!help.stdout.toString().includes('Find and fix problems')) {
+        console.error('gate:lint:fast: this Bun has no bun lint, so ESLint judges alone');
+        return 0;
+      }
+      return run(['bun', 'lint', '--type-aware', '--allow-unsupported']);
+    }
+    case 'test-postgres':
+      if (!Bun.env['PUNI_TEST_POSTGRES_URL']) {
+        throw new Error(
+          'PUNI_TEST_POSTGRES_URL: set PUNI_TEST_POSTGRES_URL to a PostgreSQL database the run stores contract may empty',
+        );
+      }
+      return run([
+        'bun',
+        'test',
+        '--timeout=20000',
+        'libs/puni/shared/testing/src/run-stores-contract.test.ts',
+      ]);
+    case 'records-versions': {
+      const path = 'libs/puni/shared/records/src/filed-versions.json';
+      const child = Bun.spawnSync(['bun', 'run', 'puni', 'burokrat', 'record', 'versions'], {
+        stderr: 'inherit',
+      });
+      if (child.exitCode !== 0) return child.signalCode ? 1 : child.exitCode;
+      writeFileSync(path, child.stdout);
+      return run(['bun', 'fmt', path]);
+    }
+    case 'infra-lint': {
+      if (!Bun.which('yamllint') || !Bun.which('ansible-lint')) {
+        throw new Error(
+          'infra:lint needs yamllint and ansible-lint on PATH: pip install --require-hashes -r infra/ansible/controller/requirements.txt',
+        );
+      }
+      const code = run(['yamllint', '--strict', '.'], 'infra/ansible');
+      return code === 0 ? run(['ansible-lint'], 'infra/ansible') : code;
+    }
+    default:
+      throw new Error(`unknown workspace task ${task}`);
+  }
+}
+
+try {
+  process.exitCode = await dispatch();
+} catch (error) {
+  console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+}

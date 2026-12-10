@@ -96,7 +96,10 @@ function harness(
       fixtures: () => ({}) as never,
     },
     caseFile: () => file,
-    readAnsibleFile: (path) => `# ${path}`,
+    prepare: (path, name) => {
+      ran.push(`script ${path} ${name}`);
+      return Promise.resolve({ exitCode: 0, lastError: '' });
+    },
     writeVars: () => ({ path: '/vars.json', vars: { listed: ['127.0.0.1:22'] } }),
     apply: (_, __, only) => {
       applies += 1;
@@ -185,14 +188,14 @@ describe('[p10] puni dash ops vm test of a type', () => {
             manual: 'kills the controller',
           },
         ],
-        prepare: 'tests/bast/prepare.sh',
+        prepare: 'tests/bast/prepare.ts',
       },
       { 'break a': ['bast.a'] },
     );
     const outcome = await run();
     expect(outcome.passed).toBe(true);
     expect(outcome.steps.map((step) => `${step.verdict} ${step.step}`)).toEqual([
-      'passed prepare tests/bast/prepare.sh',
+      'passed prepare tests/bast/prepare.ts',
       'passed apply',
       'passed a second apply changes nothing',
       'passed verify: just right',
@@ -205,7 +208,7 @@ describe('[p10] puni dash ops vm test of a type', () => {
     ]);
     expect(ran).toEqual([
       'up t9bast1',
-      'root # tests/bast/prepare.sh',
+      'script tests/bast/prepare.ts t9bast1',
       'apply',
       'apply',
       'verify',

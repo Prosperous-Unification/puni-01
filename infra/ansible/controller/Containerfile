@@ -1,24 +1,12 @@
 # The Ansible controller: Ansible, its linter, the OpenTelemetry packages its callback needs, and
 # the collections the playbooks use, all at locked versions. puni runs every converge in it.
+FROM docker.io/oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun
 FROM docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
-
-RUN apt-get update \
-  && apt-get install --yes --no-install-recommends openssh-client git \
-  && rm -rf /var/lib/apt/lists/*
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+COPY --chmod=0444 install.ts /tmp/puni-controller-install.ts
 COPY --chmod=0444 requirements.txt /tmp/requirements.txt
-RUN python -m pip install --no-cache-dir --require-hashes --requirement /tmp/requirements.txt \
-  && rm /tmp/requirements.txt
 COPY --chmod=0444 collections.yml /tmp/collections.yml
-RUN ansible-galaxy collection install --collections-path /usr/share/ansible/collections \
-    --requirements-file /tmp/collections.yml \
-  && rm /tmp/collections.yml \
-  && rm -rf /root/.ansible
-RUN useradd --create-home --uid 1000 controller
+RUN ["bun", "/tmp/puni-controller-install.ts"]
 USER controller
 WORKDIR /work
-# The image works only if the callback, every exporter it imports, and the modules the playbooks
-# name are there.
-RUN ansible-doc --type callback community.general.opentelemetry >/dev/null \
-  && python -c "import opentelemetry.exporter.otlp.proto.grpc.trace_exporter" \
-  && ansible-doc --type module ansible.posix.sysctl >/dev/null \
-  && ansible-lint --version >/dev/null
+RUN ["bun", "/tmp/puni-controller-install.ts", "verify"]

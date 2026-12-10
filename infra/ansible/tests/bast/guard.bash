@@ -1,8 +1,7 @@
-#!/usr/bin/env bash
 # The lockout cases of the guard role, run against a disposable test VM. They change SSH and the
 # firewall on it, reboot it and wait out revert timers, so never point this at a real server.
 #
-# Usage: guard.sh VM [CASE...]   (all cases when none is named)
+# Usage: guard.ts VM [CASE...]   (all cases when none is named)
 #
 # The VM must come from `puni dash ops vm up` (a bast name), have been converged with the bast
 # playbook with bastion_forward_to ["127.0.0.1:22"] and a jump key whose private half is
@@ -11,15 +10,15 @@
 # a change under an id of its own (`puni-guard stage`), makes it with `puni-guard change` as the
 # play would, and checks that what should be undone is undone and what should stay stays.
 set -euo pipefail
-vm=${1:?usage: guard.sh VM [CASE...]}
+vm=${1:?usage: guard.ts VM [CASE...]}
 shift
 [[ $vm =~ ^t[0-9]+bast[0-9]+$ ]] || {
-  echo "guard.sh runs on a test bastion VM only, named like t1bast1; $vm is not" >&2
+  echo "guard.ts runs on a test bastion VM only, named like t1bast1; $vm is not" >&2
   exit 2
 }
 vms=${XDG_CACHE_HOME:-$HOME/.cache}/puni/test-vms
 here=$(cd "$(dirname "$0")" && pwd)
-confirm=${PUNI_CONFIRM:-$here/../../controller/confirm}
+confirm=${PUNI_CONFIRM:-$here/../../controller/confirm.ts}
 run=$(date +%s)
 fresh=(-F "$vms/ssh_config" -o ControlMaster=no -o ControlPath=none -o BatchMode=yes -o ConnectTimeout=10)
 known=$vms/guard-test-known_hosts
@@ -84,7 +83,7 @@ jump_works() {
 }
 confirm_fails() {
   local said status=0
-  said=$("$confirm" "$vm" "$1") || status=$?
+  said=$(bun "$confirm" "$vm" "$1") || status=$?
   echo "    confirm said: $said"
   [ "$status" -ne 0 ] && grep -q "$2" <<<"$said"
 }
@@ -154,11 +153,11 @@ case_confirm_changes_nothing() {
   local said
   said=$(change "noop1-$run" 60)
   check "the change says unchanged ($said)" test "$said" = unchanged
-  said=$("$confirm" "$vm" "noop1-$run")
+  said=$(bun "$confirm" "$vm" "noop1-$run")
   check "confirm says nothing was changed ($said)" test "$said" = 'nothing to confirm: the play changed neither SSH nor the firewall'
   check 'the boot unit and timer are off' disarmed
   local status=0
-  said=$("$confirm" "$vm" "never1-$run") || status=$?
+  said=$(bun "$confirm" "$vm" "never1-$run") || status=$?
   check "confirm of an id the node never saw exits 3 ($said)" test "$status" -eq 3
   echo 'A confirmed change leaves no boot unit enabled and no timer, and its probes run at once'
   stage_harmless "confirmed1-$run"
@@ -166,7 +165,7 @@ case_confirm_changes_nothing() {
   check 'the marker lists the play user and the forward, up' \
     root "printf 'confirmed1-$run\npath login ops\npath jump 127.0.0.1:22\n' | cmp -s - $guard/marker"
   local started=$SECONDS
-  said=$("$confirm" "$vm" "confirmed1-$run")
+  said=$(bun "$confirm" "$vm" "confirmed1-$run")
   check "confirm keeps the change within 10 seconds ($((SECONDS - started))s: $said)" test $((SECONDS - started)) -le 10
   check 'the change is live' changed_live
   check 'the marker is gone' no_marker
@@ -188,7 +187,7 @@ case_killed_after_arming() {
   stage_harmless "armed2-$run"
   change "armed2-$run" 60 >/dev/null
   check 'the next change is taken' changed_live
-  "$confirm" "$vm" "armed2-$run" >/dev/null
+  bun "$confirm" "$vm" "armed2-$run" >/dev/null
   check 'and confirmed' no_marker
   clean
   echo 'The operation itself killed between arming and the marker: the host takes the next change'
@@ -203,7 +202,7 @@ case_killed_after_arming() {
   stage_harmless "armed4-$run"
   change "armed4-$run" 60 >/dev/null
   check 'the next change is taken' changed_live
-  "$confirm" "$vm" "armed4-$run" >/dev/null
+  bun "$confirm" "$vm" "armed4-$run" >/dev/null
   check 'and confirmed, with no timer of the killed one left' disarmed
 }
 
@@ -287,7 +286,7 @@ case_unloaded() {
   root "rm $stray && systemctl reset-failed ssh.service ssh.socket && systemctl restart ssh.service"
   stage "hand0-$run"
   change "hand0-$run" 60 >/dev/null
-  "$confirm" "$vm" "hand0-$run" >/dev/null
+  bun "$confirm" "$vm" "hand0-$run" >/dev/null
   # sshd now runs with MaxSessions 3, which no file says.
   root "printf 'MaxSessions 3\n' >$stray && systemctl reload ssh.service && rm $stray"
   stage_harmless "hand1-$run"
@@ -303,7 +302,7 @@ case_never_confirmed() {
   local said
   said=$(change "never1-$run" 60)
   check "the change is made ($said)" test "$said" = "changed never1-$run"
-  "$confirm" "$vm" "never1-$run" >/dev/null
+  bun "$confirm" "$vm" "never1-$run" >/dev/null
   check 'and confirmed' outcome "never1-$run" kept
   echo 'The same node with no sshd running yet (its socket starts one) takes a change'
   root "rm -f $guard/ssh-loaded && printf 'MaxSessions 8\n' >$stray && systemctl stop ssh.service && systemctl is-active --quiet ssh.socket"
@@ -311,7 +310,7 @@ case_never_confirmed() {
   stage_ssh "never2-$run" 'MaxAuthTries 4'
   said=$(change "never2-$run" 60)
   check "the change is made ($said)" test "$said" = "changed never2-$run"
-  "$confirm" "$vm" "never2-$run" >/dev/null
+  bun "$confirm" "$vm" "never2-$run" >/dev/null
   check 'and confirmed' outcome "never2-$run" kept
 }
 
@@ -339,7 +338,7 @@ case_firewall_reverted() {
   local said
   said=$(change "fwrevert2-$run" 60)
   check "the next change is made ($said)" test "$said" = "changed fwrevert2-$run"
-  "$confirm" "$vm" "fwrevert2-$run" >/dev/null
+  bun "$confirm" "$vm" "fwrevert2-$run" >/dev/null
 }
 
 case_staged_over_link() {
@@ -372,7 +371,7 @@ case_static_sets_kept() {
   stage "sets1-$run"
   refusing '198.51.100.0/24, 203.0.113.0/24' | root "cat >$guard/stage/sets1-$run$table"
   change "sets1-$run" 60 >/dev/null
-  "$confirm" "$vm" "sets1-$run" >/dev/null
+  bun "$confirm" "$vm" "sets1-$run" >/dev/null
   stage "sets2-$run"
   refusing '203.0.113.0/24' | root "cat >$guard/stage/sets2-$run$table"
   change "sets2-$run" 10 >/dev/null
@@ -532,7 +531,7 @@ case_foreign_marker() {
   local status=0
   change "second1-$run" 60 >/dev/null 2>&1 || status=$?
   check 'a play that would change nothing is refused' test "$status" -ne 0
-  "$confirm" "$vm" "first1-$run" >/dev/null
+  bun "$confirm" "$vm" "first1-$run" >/dev/null
   check 'the waiting change is confirmed' outcome "first1-$run" kept
 }
 
@@ -581,7 +580,7 @@ case_no_key() {
   stage_harmless "nokey1-$run"
   change "nokey1-$run" 120 >/dev/null
   local status=0 said
-  said=$(PUNI_KEYS=/nonexistent "$confirm" "$vm" "nokey1-$run") || status=$?
+  said=$(PUNI_KEYS=/nonexistent bun "$confirm" "$vm" "nokey1-$run") || status=$?
   echo "    confirm said: $said"
   check 'confirm fails, naming the key not held' test "$status" -ne 0 -a -n "$(grep 'no key of ops' <<<"$said")"
   check 'the change is undone' reverted_live
@@ -608,7 +607,7 @@ case_play_failed() {
   stage_harmless "failed1-$run"
   change "failed1-$run" 600 >/dev/null
   local said
-  said=$("$confirm" --revert "$vm" "failed1-$run")
+  said=$(bun "$confirm" --revert "$vm" "failed1-$run")
   check "confirm --revert says reverted ($said)" grep -q "^reverted failed1-$run" <<<"$said"
   check 'the change is undone' reverted_live
   check 'the boot unit and timer are off' disarmed
@@ -616,7 +615,7 @@ case_play_failed() {
   change "failed2-$run" 600 >/dev/null
   root "chattr +i $drop_in"
   local status=0
-  said=$("$confirm" --revert "$vm" "failed2-$run") || status=$?
+  said=$(bun "$confirm" --revert "$vm" "failed2-$run") || status=$?
   root "chattr -i $drop_in"
   check "a revert that could not finish is not reported as done ($said)" test "$status" -ne 0
   check 'the marker stays for the timer' root "test -e $guard/marker"
@@ -645,7 +644,7 @@ case_ssh_untouched() {
   stage "fwonly1-$run"
   root "printf 'table inet puni-guard-test {\n}\n' >$guard/stage/fwonly1-$run$table"
   change "fwonly1-$run" 60 >/dev/null
-  "$confirm" "$vm" "fwonly1-$run" >/dev/null
+  bun "$confirm" "$vm" "fwonly1-$run" >/dev/null
   check 'SSH runs as the same invocation' test "$(root 'systemctl show -p InvocationID --value ssh.service')" = "$before"
   check 'SSH was not reloaded' root "! journalctl -q -u ssh.service --since @$since | grep -qi reload"
 }

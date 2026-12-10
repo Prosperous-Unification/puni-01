@@ -41,3 +41,7 @@ as a record.
    tool) is an error that names it. An absence the design expects is a named
    case with a test. You are blocked only when no permitted route is left;
    then report what you tried.
+4. **TypeScript on Bun.** Write repository scripts and first-party application
+   servers in TypeScript and run them on Bun. Bun scripts may invoke shell
+   commands and delegate to infrastructure shell helpers. Use a Bun TypeScript
+   entry point for every custom script.

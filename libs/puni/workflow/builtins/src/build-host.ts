@@ -94,11 +94,25 @@ const takenLeaves = type({
 
 const claimFile = type({ digest: 'string' });
 
-const affectedGate = (base: string) => [
-  'sh',
-  '-c',
-  `bun install --frozen-lockfile >/dev/null && if grep -q '"gate:affected"' package.json; then NX_BASE=${base} bun run gate:affected; else bun run gate; fi`,
-];
+/** Install and judge the checkout inside the worktree that the runner opens for this commit. */
+export function gateCommand(base?: string): string[] {
+  return [
+    'bun',
+    '-e',
+    `const base: string | undefined = ${base === undefined ? 'undefined' : JSON.stringify(base)};
+const install = Bun.spawnSync(['bun', 'install', '--frozen-lockfile'], { stdout: 'ignore', stderr: 'inherit' });
+if (install.exitCode !== 0) {
+  process.exitCode = install.exitCode ?? 1;
+} else {
+  const affected = base !== undefined && typeof (await Bun.file('package.json').json()).scripts?.['gate:affected'] === 'string';
+  const run = Bun.spawnSync(['bun', 'run', affected ? 'gate:affected' : 'gate'], {
+    stdout: 'inherit', stderr: 'inherit',
+    env: affected ? { ...Bun.env, NX_BASE: base } : Bun.env,
+  });
+  process.exitCode = run.exitCode ?? 1;
+}`,
+  ];
+}
 
 /** Each records move and filing is a commit of its own, pushed at once; a failed push stops the run. */
 export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
@@ -229,7 +243,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           '--reporter=junit',
           `--reporter-outfile=${report}`,
         ],
-        gateCommand: affectedGate(`origin/${branch}`),
+        gateCommand: gateCommand(`origin/${branch}`),
       });
       const scored = async (
         leaf: { readonly number: string },
@@ -343,8 +357,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     async gate(env) {
       const root = env.workspace.root;
       const revision = await git.fetchTip(root, await git.baseBranch(root));
-      const command = ['sh', '-c', 'bun install --frozen-lockfile >/dev/null && bun run gate'];
-      const run = await git.runAt(root, revision, command);
+      const run = await git.runAt(root, revision, gateCommand());
       return run.passed ? { revision } : { failure: run.output };
     },
     async complete(path, report, env) {

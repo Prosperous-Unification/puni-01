@@ -1,4 +1,3 @@
-#!/bin/bash
 # Written by puni's guard role. Do not edit.
 #
 # Changes SSH, the firewall, the keys that open SSH and the services that carry it, so that a
