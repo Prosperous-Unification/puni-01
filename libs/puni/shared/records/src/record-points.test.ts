@@ -89,6 +89,42 @@ describe('[p20] the shared points block', () => {
     });
   });
 
+  test('a filed point keeps its proof through the fence', () => {
+    const proof = {
+      tests: [
+        {
+          name: 'libs/a/src/a.test.ts > a holds',
+          files: [{ path: 'libs/a/src/a.test.ts', content: "test('a holds', () => {});" }],
+          expect: 'Expected: 1',
+          run: { commit: 'abc123', outcome: 'failed-as-claimed', why: 'Expected: 1, received: 2' },
+        },
+      ],
+    } as const;
+    const bug = {
+      ...point,
+      kind: 'bug',
+      options: [
+        { id: 'a', text: 'Fix it', consequences: 'It holds.', effect: 'change', reversible: true },
+        { id: 'b', text: 'Leave it', consequences: 'It fails.', effect: 'none', reversible: true },
+      ],
+      forecast: [
+        { option: 'a', chance: 90 },
+        { option: 'b', chance: 10 },
+      ],
+      other: 0,
+      recommended: 'a',
+      confidence: 90,
+      proof,
+    } as const;
+    expect(readRecordPoints(formatRecordPoints([bug]))).toEqual({
+      kind: 'document',
+      document: { schema: 'puni.points/1', points: [bug] },
+    });
+    const filed = readRecordPoints(block([{ ...bug, proof: { tests: [] } }]));
+    expect(filed.kind).toBe('invalid');
+    if (filed.kind === 'invalid') expect(filed.problems.join('\n')).toContain('proof');
+  });
+
   test('refuses a second block or a marker that is not a JSON points fence', () => {
     expect(readRecordPoints(block([]) + block([])).kind).toBe('invalid');
     expect(readRecordPoints(block([]).replace('json puni-points', 'puni-points')).kind).toBe(

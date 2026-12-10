@@ -92,10 +92,24 @@ async function gh(directory: string, args: readonly string[]): Promise<string> {
   return run.stdout.trim();
 }
 
+/** A head with no pull request, as a leaf stopped before it opened one has, has none ended. */
 async function pullRequestEnd(directory: string, head: string): Promise<PuniPullRequestEnd> {
-  const viewed: unknown = JSON.parse(
-    await gh(directory, ['pr', 'view', head, '--json', 'state,mergeCommit,url']),
+  const listed: unknown = JSON.parse(
+    await gh(directory, [
+      'pr',
+      'list',
+      '--head',
+      head,
+      '--state',
+      'all',
+      '--limit',
+      '1',
+      '--json',
+      'state,mergeCommit,url',
+    ]),
   );
+  if (Array.isArray(listed) && listed.length === 0) return undefined;
+  const viewed: unknown = Array.isArray(listed) ? listed[0] : undefined;
   if (!isRecord(viewed))
     throw new PuniToolFailed({
       details: { tool: 'gh', reason: `gh says nothing readable of the pull request of ${head}` },
