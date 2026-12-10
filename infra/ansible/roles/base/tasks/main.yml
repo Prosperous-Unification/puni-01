@@ -97,6 +97,52 @@
     - /etc/puni
     - /etc/puni/nftables.d
 
+- name: Make the download directory
+  ansible.builtin.file:
+    path: /var/cache/puni
+    state: directory
+    mode: '0755'
+  register: base_cache
+
+- name: Download the locked Bun
+  ansible.builtin.get_url:
+    url: '{{ base_bun.url }}'
+    checksum: '{{ base_bun.checksum }}'
+    dest: '/var/cache/puni/bun-{{ base_bun.version }}.zip'
+    mode: '0644'
+  when: not (ansible_check_mode and base_cache is changed)
+
+- name: See whether Bun is downloaded
+  ansible.builtin.stat:
+    path: '/var/cache/puni/bun-{{ base_bun.version }}.zip'
+  register: base_bun_download
+
+- name: Make Bun's directory for this version
+  ansible.builtin.file:
+    path: '/opt/bun-{{ base_bun.version }}'
+    state: directory
+    mode: '0755'
+  register: base_bun_directory
+
+# A preview downloads and makes nothing, so it skips what needs them until a real run has.
+- name: Unpack Bun
+  ansible.builtin.unarchive:
+    src: '/var/cache/puni/bun-{{ base_bun.version }}.zip'
+    dest: '/opt/bun-{{ base_bun.version }}'
+    remote_src: true
+    creates: '/opt/bun-{{ base_bun.version }}/bun-linux-x64/bun'
+  when: base_bun_download.stat.exists and not (ansible_check_mode and base_bun_directory is changed)
+
+- name: Put Bun on everyone's path, root's own
+  ansible.builtin.copy:
+    src: '/opt/bun-{{ base_bun.version }}/bun-linux-x64/bun'
+    dest: /usr/local/bin/bun
+    remote_src: true
+    owner: root
+    group: root
+    mode: '0755'
+  when: base_bun_download.stat.exists and not (ansible_check_mode and base_bun_directory is changed)
+
 - name: Keep the system journal on disk across reboots
   ansible.builtin.copy:
     dest: /etc/systemd/journald.conf.d/10-puni.conf

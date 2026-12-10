@@ -1,4 +1,7 @@
 ---
+# The locked Bun release every node runs puni's scripts with: version, address and checksum, from
+# infra/ansible/versions.json, whose version is the repository's .bun-version.
+base_bun: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).bun }}"
 # Whether base's firewall guards inbound traffic. A type whose own role owns the inbound firewall,
 # as platform_host does on a plat node, turns it off; /etc/nftables.conf then only loads the
 # other roles' tables.

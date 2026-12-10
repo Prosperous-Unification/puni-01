@@ -48,5 +48,10 @@
     "repository": "https://open-telemetry.github.io/opentelemetry-helm-charts",
     "chart": "opentelemetry-collector",
     "version": "0.184.3"
+  },
+  "bun": {
+    "version": "1.4.5",
+    "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip",
+    "checksum": "sha256:94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
   }
 }

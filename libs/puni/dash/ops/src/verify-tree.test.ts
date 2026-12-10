@@ -199,3 +199,17 @@ describe('[p10] the baseline', () => {
     expect(readBaseline(baselinePath, read(baselinePath)).image).toBe(versions.testImage.version);
   });
 });
+
+describe('[p10] the Bun every node runs', () => {
+  test("is the version of the repository's .bun-version, which versions.json locks", () => {
+    const versions = JSON.parse(read('versions.json')) as {
+      bun: { version: string; url: string; checksum: string };
+    };
+    const pinned = readFileSync(join(ansible, '..', '..', '.bun-version'), 'utf8').trim();
+    expect(versions.bun.version).toBe(pinned);
+    expect(versions.bun.url).toBe(
+      `https://github.com/oven-sh/bun/releases/download/bun-v${pinned}/bun-linux-x64.zip`,
+    );
+    expect(versions.bun.checksum).toMatch(/^sha256:[0-9a-f]{64}$/u);
+  });
+});

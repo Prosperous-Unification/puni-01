@@ -15,7 +15,9 @@ the scripts, Nx targets and [ci.yml](../.github/workflows/ci.yml) jobs to each o
 
 - **`bun:check`**: this Bun is older than `.bun-version`, the Bun CI runs; install that one or a
   newer one. A newer Bun passes and says so: `bun run bun:pin` adopts it, writing its version into
-  `.bun-version` and `bun-types`. It pins only a release, not a canary.
+  `.bun-version` and `bun-types`. It pins only a release, not a canary. The nodes run the same
+  Bun: a test fails until `bun` in `infra/ansible/versions.json` names it, with the checksum of
+  `bun-linux-x64.zip` from the release's `SHASUMS256.txt`.
 - **`bun fmt --check`**: run `bun run fix`.
 - **`gate:dead-code`**: [knip](../knip.jsonc) found a file no entry reaches or an export no
   other file imports. Delete the code, or drop the `export` of what only its own file uses; a
