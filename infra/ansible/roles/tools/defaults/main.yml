@@ -1,5 +1,5 @@
 ---
-# The locked Node.js and AWS CLI, from infra/ansible/versions.json.
+# The locked Node.js, AWS CLI and yq, from infra/ansible/versions.json.
 tools_versions: "{{ lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json }}"
 # The harnesses' lock, files/harnesses/package-lock.json, by its hash: a new lock is a new install.
 tools_harness_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package-lock.json', rstrip=false) | hash('sha1') }}"

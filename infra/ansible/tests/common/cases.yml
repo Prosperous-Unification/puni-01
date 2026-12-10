@@ -211,6 +211,13 @@ cases:
     expect: { exit: 0, stdout: ['^aws-cli/{{ verify_versions.awscli.version | regex_escape }} '] }
     break: 'ln -sf /bin/true /usr/local/bin/aws'
 
+  - id: common.tools.yq
+    leaf: '040.2'
+    claim: yq is the version infra/ansible locks, on everyone's path.
+    probe: { kind: command, argv: [/usr/local/bin/yq, --version] }
+    expect: { exit: 0, stdout: ['version v{{ verify_versions.yq.version | regex_escape }}$'] }
+    break: rm /usr/local/bin/yq
+
   - id: common.tools.everyday
     leaf: '040.2'
     claim: The everyday command-line tools and psql are installed, fd and bat under their own names.

@@ -1,6 +1,6 @@
 ---
 # The command-line tools every node has, for the people and agents who log in: Node.js, Claude
-# Code and Codex and the AWS CLI, each at a locked version, and the everyday tools from apt. They are installed only: none
+# Code and Codex, the AWS CLI and yq, each at a locked version, and the everyday tools from apt. They are installed only: none
 # runs as a service, and none is given credentials here.
 - name: Install the everyday command-line tools, psql and what Node.js needs
   ansible.builtin.apt:
@@ -196,3 +196,24 @@
   loop: '{{ tools_old_awscli.files }}'
   loop_control:
     label: '{{ item.path }}'
+
+# get_url fetches again whenever the file there differs from the checksum, and fails rather than
+# keep a download that differs.
+- name: Install the locked yq for everyone
+  ansible.builtin.get_url:
+    url: '{{ tools_versions.yq.url }}'
+    checksum: '{{ tools_versions.yq.checksum }}'
+    dest: /usr/local/bin/yq
+    owner: root
+    group: root
+    mode: '0755'
+  register: tools_yq
+
+- name: Check that yq runs at its locked version
+  ansible.builtin.command: /usr/local/bin/yq --version
+  register: tools_yq_version
+  changed_when: false
+  failed_when: >-
+    tools_yq_version.rc != 0 or
+    ('version v' ~ tools_versions.yq.version) not in tools_yq_version.stdout
+  when: not (ansible_check_mode and tools_yq is changed)
