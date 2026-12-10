@@ -39,10 +39,8 @@ export interface PuniInfraTestServiceTools {
 }
 
 /**
- * Tests each type on its fresh test VM ({@link testNodeType}) at the committed tree of
- * `infra/ansible`, and writes its stamp: failed as it starts, then what it proved. A quick test
- * first finds, for every type, the commit of its last passing full test and the breaks the change
- * since selects ({@link quickBreaks}), and refuses before any VM starts when one has none.
+ * Tests each type ({@link testNodeType}) and stamps it, failed as it starts. A quick test finds every
+ * type's base and breaks ({@link quickBreaks}) first, refusing before any VM starts.
  */
 export async function testNodeTypes(
   tools: PuniInfraTestServiceTools,
@@ -71,8 +69,8 @@ export async function testNodeTypes(
     for (const type of input.types) {
       const base = quickBase(
         type,
-        infraTestRecords.stampPath(type),
-        infraTestRecords.stampText(type),
+        infraTestRecords.stampPath(type, 'full'),
+        infraTestRecords.stampText(type, 'full'),
       );
       if ('problem' in base) throw new PuniConvergeRefused({ details: { reason: base.problem } });
       const file = fileOf(type);

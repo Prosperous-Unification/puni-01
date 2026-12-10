@@ -870,9 +870,11 @@ describe('[p10] the apply service', () => {
   test('refuses a released real node with no passing test of its type, before its release is read', async () => {
     const { ran, play } = controllerOf(released, {}, false);
     expect(await play()).toContain(
-      "m1bast1 is a real node, applied only once its type's test has passed",
+      'm1bast1 is a real node, applied only once a full test of its type has passed',
     );
-    expect(await play()).toContain('run puni dash ops vm test bast at this commit first');
+    expect(await play()).toContain(
+      'run puni dash ops vm test bast at this commit first, without --quick',
+    );
     expect(ran).toEqual([
       'ssh -G alias',
       'git -C /w/demo rev-parse --verify c1:infra/ansible',

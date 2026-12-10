@@ -42,14 +42,14 @@ export function createInfraTestRecords({
   };
   const stampOf = () => clock.now().toISOString().replaceAll(/[:.]/gu, '');
   return {
-    stampPath: (type) => infraTestStampPath(cache(), type),
-    stampText(type) {
-      const path = infraTestStampPath(cache(), type);
+    stampPath: (type, scope) => infraTestStampPath(cache(), type, scope),
+    stampText(type, scope) {
+      const path = infraTestStampPath(cache(), type, scope);
       return fileSystem.exists(path) ? fileSystem.readText(path) : undefined;
     },
     writeStamp(stamp) {
       directory();
-      const path = infraTestStampPath(cache(), stamp.type);
+      const path = infraTestStampPath(cache(), stamp.type, stamp.scope);
       // eslint-disable-next-line puni/scrubbed-writes -- the test's own record: step names, results and the scrubbed reasons its steps give
       fileSystem.write(path, `${JSON.stringify(stamp, null, 2)}\n`);
       return path;

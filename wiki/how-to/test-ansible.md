@@ -17,15 +17,18 @@ headers say their format.
 2. Commit: the test runs only committed playbooks.
 3. While you work, `bun run puni dash ops vm test TYPE --quick` breaks only the cases of the roles
    changed since the type's last passing full test (the `roles` of its case files say which) and
-   runs no scenario. Its stamp says `quick` and never lets a real node through.
+   runs no scenario. It compares against the type's full stamp and writes its own
+   `TYPE.quick.json`, which never lets a real node through.
 4. Run `bun run puni dash ops vm test TYPE...` for each type the change touches. It applies the type
    on a fresh test VM through guard, applies again, verifies, breaks each case and repairs it, runs
    the scenarios, and writes a stamp for the type at the tree of `infra/ansible`. Breaks that cannot
-   reach one another run in batches, one verify and one repair for each; which run alone is
+   reach one another (no shared role, path, unit or name) run in batches, one verify and one repair
+   for each; which run alone is
    [`breakBatches`](../../libs/puni/dash/ops/src/infra-test-breaks.ts#breakBatches)'s to say. The
-   pull request carries the summary it prints for each type.
-5. A real node's live apply (`puni dash ops node converge NODE --apply`) refuses without a passing full
-   stamp for its type at the tree it applies.
+   pull request carries the summary it prints for each type. `bun run puni dash ops node list` names
+   the nodes, and with `--inventory test-vms` the test VMs that are up.
+5. A real node's live apply (`puni dash ops node converge NODE --apply`) refuses without a passing
+   full stamp for its type at the tree it applies.
 6. After a real apply, and to check a real node at any time, run
    `bun run puni dash ops node verify NODE`; it only reads.
 

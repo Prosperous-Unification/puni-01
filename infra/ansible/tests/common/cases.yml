@@ -17,7 +17,8 @@
 # (common.ssh is every common.ssh.* case); puni dash ops vm test --quick breaks only those.
 roles:
   guard: [common.ssh, common.firewall, common.guard]
-  base: [common.ssh, common.packages, common.updates, common.journal, common.node-name, common.firewall]
+  base:
+    [common.ssh, common.packages, common.updates, common.journal, common.node-name, common.firewall]
   otel_collector: [common.collector]
 cases:
   - id: common.ssh.key-only

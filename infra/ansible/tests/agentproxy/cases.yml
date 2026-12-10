@@ -5,8 +5,15 @@
 # admits each port from its own senders alone. The format is common/cases.yml's. Read-only probes
 # here; what needs the modes set or a revert is in scenarios.sh.
 roles:
-  guard: [agentproxy.ssh, agentproxy.collectors.senders-only, agentproxy.wireguard, agentproxy.gateway, agentproxy.time]
-  base: [agentproxy.ssh]
+  guard:
+    [
+      agentproxy.ssh,
+      agentproxy.collectors.senders-only,
+      agentproxy.wireguard,
+      agentproxy.gateway,
+      agentproxy.time,
+    ]
+  base: [agentproxy.ssh, agentproxy.collectors.senders-only, agentproxy.wireguard]
   agent_proxy:
     - agentproxy.ssh
     - agentproxy.collectors.senders-only

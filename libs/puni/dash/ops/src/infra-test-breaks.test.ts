@@ -79,12 +79,15 @@ describe('[p10] batches of breaks', () => {
   test('breaks naming different things share a batch, in file order; one alone keeps its place', () => {
     expect(
       ids(
-        breakBatches([
-          caseOf('a', 'chmod 0700 /usr/local/sbin/puni-guard'),
-          caseOf('b', 'nft add table inet filter'),
-          caseOf('c', 'rm /etc/systemd/journald.conf.d/10-puni.conf'),
-          caseOf('d', 'chmod 0644 /etc/otelcol-contrib/config.yaml'),
-        ]),
+        breakBatches(
+          [
+            caseOf('a', 'chmod 0700 /usr/local/sbin/puni-guard'),
+            caseOf('b', 'nft add table inet filter'),
+            caseOf('c', 'rm /etc/systemd/journald.conf.d/10-puni.conf'),
+            caseOf('d', 'chmod 0644 /etc/otelcol-contrib/config.yaml'),
+          ],
+          {},
+        ),
       ),
     ).toEqual([['a', 'c', 'd'], ['b']]);
   });
@@ -92,14 +95,17 @@ describe('[p10] batches of breaks', () => {
   test('breaks that name one path, or a path under another, or one unit, never share a batch', () => {
     expect(
       ids(
-        breakBatches([
-          caseOf('a', 'chmod 0644 /etc/caddy/Caddyfile'),
-          caseOf('b', "sed -i 's/x/y/' /etc/caddy/Caddyfile"),
-          caseOf('c', 'chmod 0700 /opt/puni-openclaw'),
-          caseOf('d', 'chmod 0600 /opt/puni-openclaw/*/package-lock.json'),
-          caseOf('e', 'systemctl disable --now k3s.service'),
-          caseOf('f', 'true', { kind: 'service', unit: 'k3s' }),
-        ]),
+        breakBatches(
+          [
+            caseOf('a', 'chmod 0644 /etc/caddy/Caddyfile'),
+            caseOf('b', "sed -i 's/x/y/' /etc/caddy/Caddyfile"),
+            caseOf('c', 'chmod 0700 /opt/puni-openclaw'),
+            caseOf('d', 'chmod 0600 /opt/puni-openclaw/*/package-lock.json'),
+            caseOf('e', 'systemctl disable --now k3s.service'),
+            caseOf('f', 'true', { kind: 'service', unit: 'k3s' }),
+          ],
+          {},
+        ),
       ),
     ).toEqual([
       ['a', 'c', 'e'],
@@ -107,13 +113,54 @@ describe('[p10] batches of breaks', () => {
     ]);
   });
 
+  test('a unit, a user or a package meets a path one of whose segments is its name', () => {
+    expect(
+      ids(
+        breakBatches(
+          [
+            caseOf('a', 'systemctl disable --now k3s.service'),
+            caseOf(
+              'b',
+              'cp /bin/true /usr/local/bin/k3s.new && mv -f /usr/local/bin/k3s.new /usr/local/bin/k3s',
+            ),
+            caseOf('c', 'chmod 0644 /etc/rancher/k3s/config.yaml'),
+            caseOf('d', 'usermod --shell /bin/bash caddy'),
+            caseOf('e', 'chmod 0644 /etc/caddy/Caddyfile'),
+          ],
+          {},
+        ),
+      ),
+    ).toEqual([
+      ['a', 'd'],
+      ['b', 'c', 'e'],
+    ]);
+  });
+
+  test('cases of one role never share a batch: its handlers could repair one by the break of another', () => {
+    expect(
+      ids(
+        breakBatches(
+          [
+            caseOf('common.collector.runs', 'systemctl disable --now otelcol-contrib.service'),
+            caseOf('common.collector.mode', 'chmod 0644 /etc/otel/x.yaml'),
+            caseOf('common.packages', 'chmod 0600 /y'),
+          ],
+          { otel_collector: ['common.collector'], base: ['common.packages'] },
+        ),
+      ),
+    ).toEqual([['common.collector.runs', 'common.packages'], ['common.collector.mode']]);
+  });
+
   test('a case whose probe reads what another breaks does not share its batch', () => {
     expect(
       ids(
-        breakBatches([
-          caseOf('a', 'systemctl stop otelcol-first.service'),
-          caseOf('b', 'chmod 0600 /x', { kind: 'service', unit: 'otelcol-first.service' }),
-        ]),
+        breakBatches(
+          [
+            caseOf('a', 'systemctl stop otelcol-first.service'),
+            caseOf('b', 'chmod 0600 /x', { kind: 'service', unit: 'otelcol-first.service' }),
+          ],
+          {},
+        ),
       ),
     ).toEqual([['a'], ['b']]);
   });
@@ -122,17 +169,20 @@ describe('[p10] batches of breaks', () => {
     const many = Array.from({ length: largestBatch + 1 }, (_, index) =>
       caseOf(`c${String(index)}`, `chmod 0600 /f${String(index)}`),
     );
-    const batches = breakBatches([
-      ...many,
-      {
-        id: 'n',
-        leaf: '040.2',
-        claim: 'c',
-        probe: { kind: 'file', path: '/n' },
-        expect: {},
-        noBreak: 'why',
-      },
-    ]);
+    const batches = breakBatches(
+      [
+        ...many,
+        {
+          id: 'n',
+          leaf: '040.2',
+          claim: 'c',
+          probe: { kind: 'file', path: '/n' },
+          expect: {},
+          noBreak: 'why',
+        },
+      ],
+      {},
+    );
     expect(batches.map((batch) => batch.length)).toEqual([largestBatch, 1]);
   });
 });
