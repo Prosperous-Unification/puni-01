@@ -5,11 +5,7 @@ export function caseIdIn(id: string, prefix: string): boolean {
   return id === prefix || id.startsWith(`${prefix}.`);
 }
 
-/**
- * A case file's `roles`: each role's name, under `roles/`, to the ids or id prefixes of the cases
- * a change to it can break. Each prefix names some case of the file, and every case is some
- * role's; `refuse` throws, naming what is wrong.
- */
+/** A case file's `roles`: each prefix names a case of the file, and every case is some role's. */
 export function readRoles(
   value: unknown,
   cases: readonly { readonly id: string }[],

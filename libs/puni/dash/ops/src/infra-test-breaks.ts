@@ -5,19 +5,11 @@ import type { PuniCaseFile, PuniProbe, PuniVerifyCase } from './verify-cases';
 /** The most breaks one batch holds: a batch that falls back reruns each of them alone. */
 export const largestBatch = 8;
 
-/**
- * What a break or probe says that reaches the test's own way in or restarts what serves it: SSH
- * (sshd, its keys and drop-ins), the firewall (nft, nftables, iptables), WireGuard, the network
- * itself (ip, netplan, networkd, networking, resolv, sysctl), and a reboot.
- */
+/** A break touching the test's own way in: SSH, the firewall, WireGuard, the network, a reboot. */
 const reachesTheWayIn =
   /ssh|nft|iptables|wireguard|\bwg(?:-quick)?\b|\bip\s+(?:-\S+\s+)*(?:l|link|a|addr|address|r|route)\b|netplan|networkd|networking|resolv|sysctl|(?:^|[;&|(]\s*|systemctl\s+)(?:reboot|shutdown|poweroff|halt|kexec)\b/u;
 
-/**
- * Why a case's break runs alone, or undefined when it may share a batch: its case file says
- * `break_alone: true`, its probe reads SSH or the firewall, or its break touches what
- * {@link reachesTheWayIn} names.
- */
+/** Why a case's break runs alone (break_alone, an SSH or nft probe, {@link reachesTheWayIn}). */
 export function aloneBecause(one: PuniVerifyCase): string | undefined {
   if (one.breakAlone === true) return 'its case file says break_alone';
   if (one.probe.kind === 'sshd' || one.probe.kind === 'nft') {
@@ -70,11 +62,7 @@ function textTargets(text: string): Set<string> {
   return found;
 }
 
-/**
- * What a case's break and probe name: absolute paths, systemd units, `user:NAME` and
- * `package:NAME`. Two cases whose targets meet never share a batch. A template names nothing,
- * and a break reaching past what it names is what `break_alone` is for.
- */
+/** The paths, units, `user:NAME` and `package:NAME` a case's break and literal probe name. */
 export function targetsOf(one: PuniVerifyCase): ReadonlySet<string> {
   const found = one.break === undefined ? new Set<string>() : textTargets(one.break);
   for (const target of probeTargets(one.probe)) if (!isTemplate(target)) found.add(target);
@@ -110,11 +98,7 @@ function nameOf(target: string): string | undefined {
 const pathNames = (path: string, name: string) =>
   path.split('/').some((segment) => segment === name || segment.startsWith(`${name}.`));
 
-/**
- * Whether two cases' targets meet: one target, a path under another, or one thing by name, as
- * `k3s.service`, the user `caddy` or a package, beside a path one of whose segments is its name
- * (`/etc/rancher/k3s/config.yaml`, `/usr/local/bin/k3s`).
- */
+/** Whether targets meet, by path or by name: `k3s.service` meets `/etc/rancher/k3s/x`. */
 function targetsMeet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   for (const one of a) {
     for (const other of b) {
@@ -137,17 +121,10 @@ function rolesOf(id: string, roles: Readonly<Record<string, readonly string[]>>)
 }
 
 /**
- * The cases with breaks, in batches whose breaks `puni dash ops test` runs together: one verify
- * must then fail on exactly the batch's cases, and one apply repair them all. A case runs alone
- * (a batch of one) when {@link aloneBecause} says so; others join the first batch, in file order,
- * that holds fewer than {@link largestBatch}, no case of a role of theirs (`roles`, as the case
- * files say: a role's handlers restart what it serves, so its apply could repair one case only by
- * the break of another), and no case whose {@link targetsOf} meet theirs.
- * A batch whose verify fails on other cases, or on fewer, is rerun one break at a time.
- *
- * What a batch cannot tell is a break whose own effect is nil while a batch-mate's fails its case
- * by a way neither names: what keeps such breaks apart is that rule, so a break that reaches past
- * the paths, units and roles it names says `break_alone`.
+ * The breaks in batches run together: a case runs alone when {@link aloneBecause} says so, else
+ * joins the first batch below {@link largestBatch} sharing no role (a role's handlers could repair
+ * one case by another's break) and no target ({@link targetsOf}). A batch cannot tell a no-op break
+ * from a mate's that fails its case by a way neither names: such a break says `break_alone`.
  */
 export function breakBatches<Case extends PuniVerifyCase>(
   cases: readonly Case[],
@@ -185,10 +162,8 @@ export type PuniQuickBreaks =
   | { readonly every: false; readonly ids: ReadonlySet<string>; readonly roles: readonly string[] };
 
 /**
- * The cases of `type` a quick test breaks, from the paths under `infra/ansible` that changed
- * since the last passing full test of the type: a file under `roles/R/` selects the cases the
- * joined case file's `roles` names for R; the type's own playbook, its own or the common tests,
- * and any other file but another type's playbook or tests select every case.
+ * The cases of `type` a quick test breaks, from the changed paths under `infra/ansible`: `roles/R/`
+ * selects R's cases; another type's playbook or tests none; any other file every case.
  */
 export function quickBreaks(
   file: PuniCaseFile,

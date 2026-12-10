@@ -16,19 +16,14 @@ export interface PuniInfraTestStep {
   readonly detail?: string | undefined;
 }
 
-/**
- * How much a test broke: `full` every case with a break, and its scenarios; `quick` only the cases
- * of the roles changed since the last passing full test, and no scenario. Only a full test lets
- * a real node through.
- */
+/** `full` breaks every case and runs the scenarios; `quick` only changed roles' cases, no scenario. */
 const infraTestScopes = ['full', 'quick'] as const;
 
 export type PuniInfraTestScope = (typeof infraTestScopes)[number];
 
 /**
- * What `puni dash ops test TYPE` proved, at one tree of `infra/ansible`: written to
- * {@link infraTestStampPath} whether it passed or not. Converge reads the full test's file alone
- * before a real apply; a quick test writes its own file, so it never replaces a full test's.
+ * What `puni dash ops test TYPE` proved at one tree of `infra/ansible`, at {@link infraTestStampPath}:
+ * converge reads the full test's file alone; a quick test's has its own.
  */
 export interface PuniInfraTestStamp {
   readonly type: PuniNodeType;
@@ -129,11 +124,9 @@ function readInfraTestStamp(
 
 /**
  * Why a live apply of a real node is refused for want of a passing full `puni dash ops test` of
- * its type at the tree it would apply, or undefined when one stands. A quick test's stamp never
- * stands; a refusal names one at the tree (`quickText`). A test machine needs no stamp:
- * the test itself applies to them. `stampText` is the stamp file's text, undefined when absent.
- * The stamp lies in the caller's own cache, so this catches mistakes only, as the release does;
- * what holds a real apply is the person who approves its preview by its digest.
+ * its type at the tree it would apply, or undefined when one stands; a refusal names a quick stamp
+ * at the tree (`quickText`). A test machine needs none. The stamp lies in the caller's own cache,
+ * so this catches mistakes only; what holds a real apply is the person who approves its digest.
  */
 export function stampRefusal(gate: {
   readonly node: { readonly name: string; readonly type: string; readonly isTestMachine: boolean };
@@ -167,10 +160,7 @@ export function stampRefusal(gate: {
   return undefined;
 }
 
-/**
- * Why a stamp is no passing full test of `type`, whatever its tree, or undefined when it is one:
- * of the type, full, passed, with no failed step and every step of {@link everyTestPasses}.
- */
+/** Why a stamp is no passed full test of `type` with every step of {@link everyTestPasses}. */
 function fullStampProblem(stamp: PuniInfraTestStamp, type: string): string | undefined {
   if (stamp.type !== type) return `is the stamp of ${stamp.type}, not ${type}`;
   if (stamp.scope !== 'full') {

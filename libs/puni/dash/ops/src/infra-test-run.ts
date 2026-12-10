@@ -118,12 +118,9 @@ export function scenarioArguments(
 
 /**
  * Tests one node type on a fresh test VM `name`: prepares it, applies its playbook through guard,
- * applies again (nothing may change but upkeep), verifies it just right, then runs the cases'
- * breaks in the batches {@link breakBatches} makes: a batch's breaks run, a verify must fail on
- * exactly its cases, an apply repairs them and a verify finds it just right again; a batch that
- * fails otherwise reruns each break alone, whose verify must fail on its case. Then it runs the
- * type's scenarios. `vm.only` makes it quick: only those cases' breaks run, and no scenario. A
- * failed apply or verify ends the run; a failed repair ends the breaks. The VM is removed once every step passed, and kept for a look otherwise.
+ * applies again (nothing may change but upkeep), verifies it just right, runs the breaks in
+ * {@link breakBatches}' batches, then the scenarios; `vm.only` makes it quick. A failed apply or
+ * verify ends the run, a failed repair the breaks. A VM that passed is removed, others kept.
  */
 export async function testNodeType(
   tools: PuniInfraTestTools,
@@ -247,11 +244,7 @@ export async function testNodeType(
       repair.failed ?? (again === undefined || again.justRight ? undefined : notJustRight(again)),
     );
   };
-  /**
-   * Runs a batch's breaks together: one verify must fail on exactly the batch's cases and one
-   * apply repair them all. Otherwise, once the apply has repaired the VM, each break runs alone.
-   * False once a repair failed, which ends the breaks.
-   */
+  /** One verify must fail on exactly the batch's cases, one apply repair it; else each runs alone. */
   const together = async (batch: readonly (PuniVerifyCase & { readonly break: string })[]) => {
     const ids = batch.map((one) => one.id);
     tools.progress(`batch ${ids.join(', ')}`);
