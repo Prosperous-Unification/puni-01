@@ -9,6 +9,7 @@ import type {
 import { ensureImage, mustRun } from './container-images.resource';
 import type { PuniTestVmsResource } from './contract';
 import { PuniConvergeRefused, PuniTestVmFailed } from './failures';
+import { ensureKeyPair } from './test-vm-keys.resource';
 import {
   nodeNamePattern,
   puniCacheDirectory,
@@ -232,9 +233,7 @@ export function createTestVms({
       fileSystem.makeDirectory(vm);
       const base = baseImage(ansible);
       const key = join(directory(), 'id_ed25519');
-      if (!fileSystem.exists(key)) {
-        run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'puni-test-vm', '-f', key]);
-      }
+      ensureKeyPair({ fileSystem, run, tryRun }, key, 'puni-test-vm');
       const publicKey = fileSystem.readText(`${key}.pub`).trim();
       fileSystem.write(join(vm, 'user-data'), userDataText(name, publicKey));
       fileSystem.write(join(vm, 'meta-data'), `instance-id: ${name}\nlocal-hostname: ${name}\n`);
@@ -321,9 +320,7 @@ export function createTestVms({
       fileSystem.makeDirectory(fixtures);
       run(['chmod', '0700', fixtures]);
       const jump = join(directory(), 'jump_ed25519');
-      if (!fileSystem.exists(jump)) {
-        run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'puni-test-jump', '-f', jump]);
-      }
+      ensureKeyPair({ fileSystem, run, tryRun }, jump, 'puni-test-jump');
       const connection = run([...rootSsh(name), 'echo "$SSH_CONNECTION"'])
         .trim()
         .split(' ');
