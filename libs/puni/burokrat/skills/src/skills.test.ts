@@ -152,3 +152,22 @@ describe('[p20] the puni router on ideas', () => {
     expect(routerSkill).toContain('--due DATE --condition TEXT');
   });
 });
+
+describe('[p20] the puni router on a request to build something', () => {
+  test('triggers on a build request and chains plan, build and review', () => {
+    const description = /^description: (?<text>.+)$/mu.exec(routerSkill)?.groups?.['text'] ?? '';
+    for (const verb of ['build', 'implement', 'ship']) expect(description).toContain(verb);
+    for (const step of ['Plan', 'Build', 'Review', 'Deliver']) {
+      expect(routerSkill).toContain(`**${step}.**`);
+    }
+  });
+
+  test('counts the build done only once merged and deployed, or its production image built', () => {
+    expect(routerSkill).toContain('merged into `main`');
+    expect(routerSkill).toContain(
+      'An open PR, a pushed branch or a passing local gate is not done.',
+    );
+    expect(routerSkill).toContain('only in a local checkout or worktree is not delivered');
+    expect(routerSkill).toContain('production image is built from `main`');
+  });
+});
