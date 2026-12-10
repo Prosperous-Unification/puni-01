@@ -33,8 +33,8 @@ export interface PuniInfraTestTools {
   readonly testVms: Pick<PuniTestVmsResource, 'up' | 'down' | 'names' | 'runAsRoot' | 'fixtures'>;
   /** The common case file joined with the type's, read from the checkout's infra/ansible. */
   readonly caseFile: (type: PuniNodeType) => PuniCaseFile;
-  /** A file of the checkout's infra/ansible, by its path there. */
-  readonly readAnsibleFile: (path: string) => string;
+  /** Prepares a fresh test VM with the archived type's preparation program. */
+  readonly prepare: (path: string, name: string) => ReturnType<PuniTestVmsResource['runAsRoot']>;
   /** The type's test vars, filled from one VM's fixtures, written where the plays read them. */
   readonly writeVars: (
     type: PuniNodeType,
@@ -173,26 +173,9 @@ export async function testNodeType(
   tools.progress(`${type}: starting the test VM ${name}`);
   tools.testVms.up(vm.ansible, name, vm.port);
   if (file.prepare !== undefined) {
-    const prepared = file.prepare.endsWith('.ts')
-      ? await tools.runScript(file.prepare, [name], 'prepare')
-      : await tools.testVms.runAsRoot(name, tools.readAnsibleFile(file.prepare));
+    const prepared = await tools.prepare(file.prepare, name);
     const ok = prepared.exitCode === 0;
-    if (
-      !record(
-        `prepare ${file.prepare}`,
-        ok,
-        ok
-          ? undefined
-          : ranWhy({
-              exitCode: prepared.exitCode,
-              lastError:
-                'lastError' in prepared
-                  ? prepared.lastError
-                  : prepared.lastLine || `see ${prepared.log}`,
-            }),
-      )
-    )
-      return ended();
+    if (!record(`prepare ${file.prepare}`, ok, ok ? undefined : ranWhy(prepared))) return ended();
   }
   const { path: varsPath, vars } = tools.writeVars(type, name, tools.testVms.fixtures(name));
   const applied = async (step: string) => {

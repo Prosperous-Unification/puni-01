@@ -96,7 +96,10 @@ function harness(
       fixtures: () => ({}) as never,
     },
     caseFile: () => file,
-    readAnsibleFile: (path) => `# ${path}`,
+    prepare: (path, name) => {
+      ran.push(`script ${path} ${name}`);
+      return Promise.resolve({ exitCode: 0, lastError: '' });
+    },
     writeVars: () => ({ path: '/vars.json', vars: { listed: ['127.0.0.1:22'] } }),
     apply: (_, __, only) => {
       applies += 1;
