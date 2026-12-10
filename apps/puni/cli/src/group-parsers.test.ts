@@ -407,8 +407,11 @@ describe('[p20] dashParser', () => {
     [
       'ops test bast agentproxy --quick --keep --json',
       {
-        ...{ kind: 'dash ops test', types: ['bast', 'agentproxy'] },
-        ...{ quick: true, keep: true, json: true },
+        kind: 'dash ops test',
+        types: ['bast', 'agentproxy'],
+        quick: true,
+        keep: true,
+        json: true,
       },
     ],
     ['ops vm', { kind: 'help', path: ['ops', 'vm'] }],
