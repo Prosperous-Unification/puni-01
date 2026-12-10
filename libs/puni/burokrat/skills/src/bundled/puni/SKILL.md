@@ -16,10 +16,11 @@ Use the host's tools for the current request. If it needs a capability the host 
    describe the available routes without starting a run.
 2. Discover matching active runs when relevant. Use the supplied run reference or ask for it if
    discovery is unavailable. Inspect the existing run and reuse its state unless the user asks for a
-   new run. Ask a focused question if the choice affects the outcome or a required input is missing.
+   new run. Unless the request runs away from keyboard, ask a focused question if the choice affects
+   the outcome or a required input is missing.
    If there is no matching workflow, say so.
 3. Follow the run's instructions and keep its state across steps. Leave owner decisions and approvals
-   to the owner. On failure, recover in the same run when possible. On a blocker, report it with
+   to the owner, unless the run's settings delegate them. On failure, recover in the same run when possible. On a blocker, report it with
    the run reference. On completion, report the requested result. Chain another workflow only when
    the request calls for it and its prerequisites are met.
 
@@ -30,11 +31,18 @@ Use the live catalog for repository-defined workflows as well as these built-in 
 
 ### Building something
 
-A request to build, implement, add, make or ship something is a build, not a code edit. Run it as
-one chain and do not stop between the steps:
+A request to build, implement, add, make or ship something is a build, not a code edit. It runs
+away from keyboard (AFK) by default: one chain, start to finish, with no question to the user.
 
-1. **Plan.** Without an accepted plan for it, run `plan` with the request as the goal and carry the
-   run to an accepted, filed plan. An accepted plan that already covers the request is reused.
+1. **Plan.** Without an accepted plan for it, run `plan` with
+   `settings-preset=nav/settings/plan/afk.json` and the request as the goal, saying in the goal
+   that its build may merge. The run decides the user's points for them and waives their
+   acceptance, unless a point it decided has impact `autonomy.accept.ownerAt` or more with
+   confidence below `autonomy.accept.agentFrom`, it left a point open for them (irreversible, or
+   with no recommendation), the plan is risky, or its budget is spent. Then the plan waits for the
+   user: stop the chain there and report those points with their impact and confidence. If the
+   filed plan says "Its owner merges", report the PRs for the user to merge. An accepted plan that
+   already covers the request is reused.
 2. **Build.** Run `build` on that plan, as described below.
 3. **Review.** The build runs the final review. If it ran none, run `review` on the merged result
    and fix what it finds in the same chain.
@@ -51,8 +59,31 @@ The build is done only when all of these hold:
   production image is built from `main` and its reference reported. A plan for a deployable change
   with no image build gets a leaf that adds one.
 
-Report what was merged, what was deployed or which image was built, and the exact step left to the
-owner, if any. Until then the work is unfinished: resume it, don't summarise it.
+Track confidence at every step and report it with the result, as numbers taken from the records,
+never estimated: the plan's `confidence` and each point decided for the user with its impact and
+confidence; each leaf's `scores` from the build report; the final review's findings and their
+impact; the gate; and whether the deployed change or image was checked to work. Name the weakest
+of these first.
+
+Report what was merged, what was deployed or which image was built, the confidence, and the exact
+step left to the user, if any. Until then the work is unfinished: resume it, don't summarise it.
+
+### Planning with the user
+
+A request to plan with the user, such as "let's plan for ...", runs `plan` with
+`settings-preset=nav/settings/plan/interactive.json` when the records repository holds that file,
+and with no preset otherwise, then stops at the filed plan unless the user asks to build it. The
+user is asked only about points the run cannot settle: an agent settles a point whose recommended
+option is reversible, at impact below `stress.ownerAt` and confidence `stress.agentFrom` or more; a
+point below `stress.minImpact`, or below `stress.minConfidence` and `stress.ownerAt`, is only
+noted. Show each question with its impact, options and recommendation.
+
+### Settings
+
+The cut-offs live in the records repository's `nav/settings/plan/`: `afk.json`, which must be
+committed on its default branch since it hands the user's decisions away, and `interactive.json`.
+The user tunes them there. Without `afk.json` a build cannot run away from keyboard: report that,
+and plan with the user instead.
 
 ### Routes
 

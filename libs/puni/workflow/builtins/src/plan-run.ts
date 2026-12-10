@@ -12,6 +12,7 @@ import type {
 } from '@puni-monorepo/shared-planning';
 import {
   calibratePoints,
+  delegatedForOwner,
   needsOwner,
   leakIn,
   mayRedo,
@@ -252,7 +253,10 @@ export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
   if (isBudgetSpent(state) && !(redo && isSentBack(state))) return 'owner-accepts';
   if (redo) return 'changes-to-make';
   if (isStressTested(size, values) && state.stressed !== true) return 'not-stress-tested';
-  const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
+  const isWaived =
+    values.acceptance === 'waived' &&
+    size !== 'risky' &&
+    delegatedForOwner(points, values.autonomy?.accept).length === 0;
   return isWaived && openPoints(points, planRunDraftDigest(state)).length === 0
     ? 'waived'
     : 'owner-accepts';

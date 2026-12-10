@@ -40,7 +40,7 @@ export function pointOptionsProblem({
   return undefined;
 }
 
-/** `delegate` is the run's agents deciding for an owner who delegated, until the owner's acceptance ratifies it. */
+/** `delegate` is the run's agents deciding for an owner who delegated: the owner's acceptance ratifies it, unless the settings' `autonomy.accept` bars let a waiver stand for it. */
 export interface PuniWorkflowPointResolution {
   readonly outcome: 'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted';
   readonly option?: string | undefined;

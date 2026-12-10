@@ -216,6 +216,45 @@ describe('[p20] where a run of plan goes next', () => {
     expect(nextStage({ ...late, reviews: [sentBack, accepted] })).toBe('owner-accepts');
   });
 
+  test('waives acceptance for a delegate run only while each point it decided is under its bars', () => {
+    const decided = (impact: number, confidence: number) =>
+      kettle({
+        impact,
+        confidence,
+        resolution: {
+          outcome: 'chosen',
+          option: 'k1',
+          effect: 'none',
+          reason: 'So.',
+          by: 'delegate',
+        },
+      });
+    const afk = (accept?: { ownerAt: number; agentFrom: number }) =>
+      settingsOf({
+        ...planSettings.defaults,
+        acceptance: 'waived',
+        autonomy: { mode: 'delegate', ...(accept === undefined ? {} : { accept }) },
+      });
+    // Under impact 80 no point here is risky, which keeps the owner's acceptance on its own.
+    const bars = { ownerAt: 50, agentFrom: 80 };
+    const at = (points: readonly PuniWorkflowPoint[], settings = afk(bars)) =>
+      nextStage({ ...begun, points, proposal: tasked, settings, stressed: true });
+    expect(at([decided(40, 40)])).toBe('waived');
+    expect(at([decided(60, 90)])).toBe('waived');
+    expect(at([decided(60, 75)])).toBe('owner-accepts');
+    expect(at([decided(20, 90)], afk())).toBe('owner-accepts');
+    const left = decided(20, 90);
+    const resolution = {
+      outcome: 'deferred',
+      effect: 'none',
+      reason: 'Left.',
+      by: 'delegate',
+    } as const;
+    const deferred = { ...left, resolution };
+    expect(at([deferred])).toBe('owner-accepts');
+    expect(at([{ ...left, impact: undefined }])).toBe('unscored-points');
+  });
+
   test('is a risky plan reviewed with its design where its owner delegated', () => {
     const settings = settingsOf({ ...planSettings.defaults, autonomy: { mode: 'delegate' } });
     const state = { points: [kettle()], chosenSize: 'risky' as const, settings };
