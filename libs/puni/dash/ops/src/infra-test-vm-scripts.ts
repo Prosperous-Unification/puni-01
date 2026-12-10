@@ -12,6 +12,22 @@ export const keepReach = [
 
 // The image's daily upgrade otherwise starts mid-test when its timer fires, holds dpkg's lock and
 // restarts services under the probes. Run first, it leaves stamps that hold it off for a day.
-export const settleApt = 'systemctl start apt-daily.service apt-daily-upgrade.service';
+// Not `systemctl start` waiting on them: an upgrade of systemd re-executes it and drops the client.
+// It polls for half an hour at most, a state it cannot read counting as busy.
+export const settleApt = [
+  `units='apt-daily.service apt-daily-upgrade.service'`,
+  `systemctl start --no-block $units || exit 1`,
+  `for try in $(seq 360); do`,
+  `  busy=$(systemctl list-jobs --no-legend 2>/dev/null | grep -c apt-daily || true)`,
+  `  states=$(systemctl show --property=ActiveState --value $units 2>/dev/null | sort -u | tr -d '\\n') || states=unread`,
+  `  if [ "$busy" = 0 ] && echo "$states" | grep -qxE '(inactive|failed)+'; then`,
+  `    results=$(systemctl show --property=Result --value $units | sort -u | tr -d '\\n')`,
+  `    [ "$results" = success ] && exit 0`,
+  `    echo "the daily apt units ended: $results" >&2; exit 1`,
+  `  fi`,
+  `  sleep 5`,
+  `done`,
+  `echo 'the daily apt units still ran after 30 minutes' >&2; exit 1`,
+].join('\n');
 
 export const dropReach = `systemctl stop puni-test-reach.timer 2>/dev/null; systemctl reset-failed puni-test-reach.service 2>/dev/null; rm -rf ${reachDirectory} && test ! -e ${reachDirectory}`;
