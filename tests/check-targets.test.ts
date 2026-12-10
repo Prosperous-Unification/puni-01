@@ -487,13 +487,22 @@ describe('[p20] the postgres part', () => {
       'bun run gate:test:postgres',
     ]);
     expect(workspaceArgs('gate:test:postgres').at(-1)).toBe('test-postgres');
-    const steps = field(workflow, 'jobs', 'part', 'steps');
-    const part: unknown = (Array.isArray(steps) ? steps : []).find(
-      (step: unknown) => field(step, 'name') === '${{ matrix.part }}',
-    );
-    expect(field(part, 'env', 'PUNI_TEST_POSTGRES_URL')).toBe(
-      "${{ matrix.part == 'postgres' && 'postgres://postgres@127.0.0.1:5432/postgres' || '' }}",
-    );
+    const args = ciArgs('part', 'set up the gate part');
+    const directory = scratchDirectories.createDirectory('puni-ci-postgres-');
+    for (const gatePart of ['test', 'postgres']) {
+      const envFile = join(directory, gatePart);
+      const child = Bun.spawnSync([process.execPath, ...args], {
+        env: { GATE_PART: gatePart, GITHUB_ENV: envFile },
+      });
+      expect(child.stderr.toString()).toBe('');
+      expect(child.exitCode).toBe(0);
+      const settings = readFileSync(envFile, 'utf8').split('\n');
+      expect(settings.filter((setting) => setting.startsWith('PUNI_TEST_POSTGRES_URL='))).toEqual(
+        gatePart === 'postgres'
+          ? ['PUNI_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres']
+          : [],
+      );
+    }
   });
 
   test('without PUNI_TEST_POSTGRES_URL it fails, naming it', () => {
