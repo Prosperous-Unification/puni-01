@@ -5,6 +5,7 @@ import {
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
 } from './point';
+import type { PuniPointProof, PuniProofTest } from './proof';
 import type { mergeReplySchema } from './replies';
 
 function candidateProblem(
@@ -59,10 +60,57 @@ const union = (left: readonly string[], right: readonly string[]) => [
   ...new Set([...left, ...right]),
 ];
 
+function distinctUnion<Member>(
+  [first, ...rest]: readonly [Member, ...Member[]],
+  more: readonly Member[],
+  key: (member: Member) => string,
+): readonly [Member, ...Member[]] {
+  const kept = new Map([[key(first), first]]);
+  for (const member of [...rest, ...more]) {
+    if (!kept.has(key(member))) kept.set(key(member), member);
+  }
+  return [first, ...[...kept.values()].slice(1)];
+}
+
+const nameAndFilesByPath = ({ name, files }: PuniProofTest) =>
+  JSON.stringify([
+    name,
+    files
+      .map(({ path, content }) => [path, content])
+      .toSorted(([left = ''], [right = '']) => (left < right ? -1 : 1)),
+  ]);
+
+const reasonKey = ({ reason, why }: { readonly reason: string; readonly why: string }) =>
+  JSON.stringify([reason, why]);
+
+function mergedProof(
+  known: PuniPointProof | undefined,
+  candidate: PuniPointProof | undefined,
+): PuniPointProof | undefined {
+  if (known === undefined || candidate === undefined) return known ?? candidate;
+  if ('tests' in known) {
+    return {
+      tests: distinctUnion(
+        known.tests,
+        'tests' in candidate ? candidate.tests : [],
+        nameAndFilesByPath,
+      ),
+    };
+  }
+  if ('tests' in candidate) return candidate;
+  return { unprovable: distinctUnion(known.unprovable, candidate.unprovable, reasonKey) };
+}
+
+interface PuniMergeOptions {
+  readonly bugSurvives?: boolean | undefined;
+}
+
+/** Adds each candidate as a point or merges it into the one it repeats, which keeps its id, title, kind and options, gains the union of criteria and evidence and every test told apart by name and files in any order, and drops reasons once it holds a test; with `bugSurvives` (code reviews only) a bug merged into a non-bug makes it a bug with that bug's options, so finding order cannot skip a bug's replay. */
 export function mergedCandidates(
   pool: readonly PuniWorkflowPoint[],
   candidates: readonly PuniWorkflowPointCandidate[],
   duplicates: (typeof mergeReplySchema.infer)['duplicates'],
+  { bugSurvives = false }: PuniMergeOptions = {},
 ): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const places = new Set<number>();
   for (const { candidate, point, earlier } of duplicates) {
@@ -96,10 +144,14 @@ export function mergedCandidates(
       points.push({ ...candidate, id });
       placed.push(id);
     } else {
+      const proof = mergedProof(known.proof, candidate.proof);
+      const bugTakesOver = bugSurvives && candidate.kind === 'bug' && known.kind !== 'bug';
       points[at] = {
         ...known,
+        ...(bugTakesOver ? { kind: candidate.kind, options: candidate.options } : {}),
         criteria: union(known.criteria, candidate.criteria),
         evidence: union(known.evidence, candidate.evidence),
+        ...(proof === undefined ? {} : { proof }),
       };
       placed.push(known.id);
     }
