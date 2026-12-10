@@ -19,6 +19,8 @@
   roles:
     - guard
     - base
+    - role: tools
+      when: puni_only_roles is not defined or 'tools' in puni_only_roles
     - platform_host
     - role: otel_collector
       when: puni_only_roles is not defined or 'otel_collector' in puni_only_roles
