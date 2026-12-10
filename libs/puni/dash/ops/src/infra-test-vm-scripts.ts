@@ -11,11 +11,12 @@ export const keepReach = [
 ].join('; ');
 
 // The image's daily upgrade otherwise starts mid-test when its timer fires, holds dpkg's lock and
-// restarts services under the probes. Run first, it leaves stamps that hold it off for a day.
+// restarts services under the probes. It runs first, and its timers stop till the VM boots again.
 // Not `systemctl start` waiting on them: an upgrade of systemd re-executes it and drops the client.
 // It polls for half an hour at most, a state it cannot read counting as busy.
 export const settleApt = [
   `units='apt-daily.service apt-daily-upgrade.service'`,
+  `systemctl stop apt-daily.timer apt-daily-upgrade.timer || exit 1`,
   `systemctl start --no-block $units || exit 1`,
   `for try in $(seq 360); do`,
   `  busy=$(systemctl list-jobs --no-legend 2>/dev/null | grep -c apt-daily || true)`,

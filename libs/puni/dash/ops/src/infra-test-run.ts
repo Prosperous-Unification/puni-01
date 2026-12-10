@@ -224,7 +224,8 @@ export async function testNodeType(
     if (broken.exitCode === 0) {
       const after = await tools.probe(name, varsPath);
       const failed = failedCasesOf(after);
-      strays = unexplainedBy([one], failed, file.cases);
+      // A verify play that did not run fails every case without probing one.
+      if (after.failed === undefined) strays = unexplainedBy([one], failed, file.cases);
       record(
         `break ${one.id}: ${probesOnly} fails on it`,
         // A verify play that did not run fails every case, and proves none of them can fail.
