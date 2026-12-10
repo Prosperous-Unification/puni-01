@@ -66,6 +66,9 @@ function pinBun(version: string): number {
   if (code !== 0) return code;
   writeFileSync('.bun-version', `${version}\n`);
   console.log(`bun:pin: .bun-version and bun-types are now Bun ${version}`);
+  console.log(
+    `bun:pin: the nodes run the same Bun: set bun in infra/ansible/versions.json to ${version}, with the checksum of bun-linux-x64.zip from the release's SHASUMS256.txt`,
+  );
   return 0;
 }
 
@@ -79,11 +82,16 @@ async function dispatch(): Promise<number> {
   switch (task) {
     case 'gate':
       if (args.length === 0) throw new Error('name the gate parts to run');
-      for (const part of args) {
-        const code = run(['bun', 'run', part]);
-        if (code !== 0) {
-          console.error(gateFailed(part));
-          return code;
+      {
+        // A part may itself be a gate; only the outermost prints the remedies, once.
+        const outermost = Bun.env['PUNI_GATE_NESTED'] !== '1';
+        process.env['PUNI_GATE_NESTED'] = '1';
+        for (const part of args) {
+          const code = run(['bun', 'run', part]);
+          if (code !== 0) {
+            if (outermost) console.error(gateFailed(part));
+            return code;
+          }
         }
       }
       return 0;

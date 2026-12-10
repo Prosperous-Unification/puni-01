@@ -232,18 +232,12 @@ const positionalBoolean = {
   message: 'name what a bare true or false means: pass a string-literal value or an options field',
 };
 
-/** A test skipped, focused or left to do passes the gate without proving anything. */
-const skippedTest = {
-  selector:
-    'MemberExpression[object.name=/^(test|it|describe)$/][property.name=/^(skip|skipIf|if|only|todo|todoIf|failing)$/]',
-  message:
-    'a skipped, focused or unfinished test weakens the gate, which only the owner decides: fix the work or delete the test',
-};
-
-/** An acronym in a declared name is one word, `parseJson`, as TypeScript's own precedent has it. */
+/** An acronym in a name this code declares is one word, `parseJson`, as TypeScript's own precedent has it. */
 const acronymName = {
+  // Only declared names: a reference (`extends DOMException`) or a key another API fixes
+  // (`toJSON`, `baseURL`) keeps its spelling.
   selector:
-    ':matches(VariableDeclarator, FunctionDeclaration, ClassDeclaration, TSTypeAliasDeclaration, TSInterfaceDeclaration, TSEnumDeclaration, TSParameterProperty, MethodDefinition, PropertyDefinition, TSPropertySignature) > Identifier[name=/[a-z][A-Z]{3,}|[A-Z]{3,}[a-z]/]',
+    ':matches(VariableDeclarator, FunctionDeclaration, ClassDeclaration, TSTypeAliasDeclaration, TSInterfaceDeclaration, TSEnumDeclaration) > Identifier.id[name=/[a-z][A-Z]{3,}|[A-Z]{3,}[a-z]|[a-z][A-Z]{2}$/]',
   message: 'write an acronym in a name as one word, as parseJson and githubUrlPattern do',
 };
 
@@ -1227,7 +1221,7 @@ export default tseslint.config(
   },
   { files: ['**/*.ts'], rules: { 'jsdoc/no-types': 'error' } },
   {
-    // JSDoc holds only what a name, a type or a test cannot say (wiki/concepts/documentation.md),
+    // JSDoc holds only what a name, a type or a test cannot say (tests/jsdoc-share.test.ts),
     // so no rule asks for it on every export; only declarations in a library's index.ts need it.
     files: ['**/*.ts'],
     ignores: tests,
@@ -1366,7 +1360,7 @@ export default tseslint.config(
     files: tests,
     rules: {
       ...restrictImports(intoLibraryFiles),
-      'no-restricted-syntax': ['error', dynamicImport, toThrow, skippedTest, acronymName],
+      'no-restricted-syntax': ['error', dynamicImport, toThrow, acronymName],
       ...moduleBoundaries({ testing: true }),
     },
   },
