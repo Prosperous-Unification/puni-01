@@ -27,6 +27,7 @@ import type {
   PuniConvergeControllerResource,
   PuniOpsConvergeInput,
   PuniOpsConvergeOutcome,
+  PuniOpsProbed,
   PuniOpsVerifyInput,
   PuniOpsVerifyOutcome,
   PuniConvergeRunStatus,
@@ -205,10 +206,11 @@ export function createOpsServices({
     }
     return { kind: 'ran', node: node.name, state, run };
   };
-  const verify = async (
+  const verifyTarget = async (
     input: PuniOpsVerifyInput,
     env: PuniServiceCallEnv,
-  ): Promise<PuniOpsVerifyOutcome> => {
+    pinned: string | undefined,
+  ) => {
     const root = env.workspace.root;
     const vars =
       input.vars === undefined || isAbsolute(input.vars) ? input.vars : resolve(root, input.vars);
@@ -218,10 +220,32 @@ export function createOpsServices({
       cwd: root,
       ...(vars === undefined ? {} : { vars }),
     };
-    const endpoint = await convergeHost.collector(env);
+    const telemetry = { endpoint: await convergeHost.collector(env) };
     const node = await convergeHost.node(target, env);
-    const commit = await convergeHost.pin(target, env);
-    const telemetry = { endpoint };
+    return { target, telemetry, node, commit: pinned ?? (await convergeHost.pin(target, env)) };
+  };
+  const probe = async (
+    input: PuniOpsVerifyInput,
+    env: PuniServiceCallEnv,
+    pinned: string,
+  ): Promise<PuniOpsProbed> => {
+    const { target, telemetry, node, commit } = await verifyTarget(input, env, pinned);
+    const checked = await convergeController.verify(target, { commit, telemetry }, env);
+    const { readout } = checked;
+    return {
+      node: node.name,
+      cases: readout.cases,
+      inventory: readout.inventory,
+      ...(readout.failed === undefined ? {} : { failed: readout.failed }),
+      log: checked.log,
+    };
+  };
+  const verify = async (
+    input: PuniOpsVerifyInput,
+    env: PuniServiceCallEnv,
+    pinned?: string,
+  ): Promise<PuniOpsVerifyOutcome> => {
+    const { target, telemetry, node, commit } = await verifyTarget(input, env, pinned);
     const preview = await convergeHost.play(target, { mode: 'preview', commit, telemetry }, env);
     const checked = await convergeController.verify(target, { commit, telemetry }, env);
     const { readout } = checked;
@@ -288,7 +312,8 @@ export function createOpsServices({
             {
               ...{ infraTestRecords, convergeController, convergeHost, testVms },
               ...{ checkoutRegistry, checkoutFiles },
-              verify: (input, env) => verify(input, env),
+              verify: (input, env, commit) => verify(input, env, commit),
+              probe: (input, env, commit) => probe(input, env, commit),
             },
             input,
             env,

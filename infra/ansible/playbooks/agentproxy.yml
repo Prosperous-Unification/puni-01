@@ -61,6 +61,7 @@
           agent_proxy_bastion_address must be the bastion's private address, the only one the
           proxy server admits SSH from; it lives with the node's facts in the records repository
         quiet: true
+  # A role runs when puni_only_roles names it (onlyRolesVar, play-guards.ts); guard and base always.
   roles:
     - guard
     - base
@@ -72,14 +73,17 @@
         name: '{{ item }}'
         tasks_from: user
       loop: [clawpatrol, agentgateway, caddy]
+      when: puni_only_roles is not defined or item in puni_only_roles
     - name: Limit the first collector's local port
       ansible.builtin.include_role:
         name: gateway_collectors
         tasks_from: firewall
+      when: puni_only_roles is not defined or 'gateway_collectors' in puni_only_roles
     - name: Limit what Clawpatrol's user dials, and who reaches agentgateway
       ansible.builtin.include_role:
         name: agent_proxy
         tasks_from: firewall
+      when: puni_only_roles is not defined or 'agent_proxy' in puni_only_roles
     - name: Change SSH and the firewall before the services behind it start
       ansible.builtin.include_role:
         name: guard
@@ -92,6 +96,7 @@
       ansible.builtin.include_role:
         name: '{{ item }}'
       loop: [otel_collector, clawpatrol, gateway_collectors, agentgateway, caddy, agent_proxy]
+      when: puni_only_roles is not defined or item in puni_only_roles
     - name: Refuse to restart the services once the change is reverted
       ansible.builtin.include_role:
         name: guard
@@ -103,6 +108,7 @@
       ansible.builtin.include_role:
         name: caddy
         tasks_from: listening
+      when: puni_only_roles is not defined or 'caddy' in puni_only_roles
     # The change was made above; under the same id this fails if a later role staged more.
     - name: Change SSH and the firewall under a revert
       ansible.builtin.import_role:

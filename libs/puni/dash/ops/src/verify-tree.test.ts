@@ -2,9 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { scenarioArguments } from './infra-test-run';
-import { aloneBecause, breakBatches } from './infra-test-breaks';
-import { caseIdIn } from './case-roles';
+import { scenarioArguments } from './infra-test-scenarios';
+import { aloneBecause, breakBatches, rolesOfCases, targetsOf } from './infra-test-breaks';
 import { nodeTypes } from './nodes';
 import { filledTestVars, testVarsFixtures, testVarsPath } from './test-vars';
 import { joinCaseFiles } from './case-files';
@@ -50,31 +49,55 @@ describe('[p10] the case files of infra/ansible', () => {
   );
 
   test.each(nodeTypes)(
-    "%s's breaks that share a batch share no role, and none of them would run alone",
+    "%s's breaks that share a batch share no target, and none of them says break_alone",
     (type) => {
       const joined = joinCaseFiles(caseFile('common'), caseFile(type));
-      const rolesOf = (id: string) =>
-        Object.entries(joined.roles)
-          .filter(([, prefixes]) => prefixes.some((prefix) => caseIdIn(id, prefix)))
-          .map(([role]) => role);
-      for (const batch of breakBatches(joined.cases, joined.roles)) {
+      for (const batch of breakBatches(joined.cases)) {
         if (batch.length === 1) continue;
-        const roles = batch.flatMap((one) => rolesOf(one.id));
-        expect({
-          batch: batch.map((one) => one.id),
-          shared: roles.length - new Set(roles).size,
-        }).toEqual({
-          batch: batch.map((one) => one.id),
-          shared: 0,
-        });
-        for (const one of batch)
+        for (const [index, one] of batch.entries()) {
           expect({ id: one.id, alone: aloneBecause(one) }).toEqual({
             id: one.id,
             alone: undefined,
           });
+          for (const other of batch.slice(index + 1)) {
+            const shared = [...targetsOf(one)].filter((target) => targetsOf(other).has(target));
+            expect({ pair: [one.id, other.id], shared }).toEqual({
+              pair: [one.id, other.id],
+              shared: [],
+            });
+          }
+        }
       }
     },
   );
+
+  test.each(scopes)('every break of %s that runs nft names the table it touches', (scope) => {
+    for (const one of caseFile(scope).cases) {
+      if (one.break === undefined || !/(?:^|[\s;&|(])nft\s/u.test(one.break)) continue;
+      const tables = [...targetsOf(one)].filter((target) => target.startsWith('nft:'));
+      expect({ id: one.id, some: tables.length > 0 }).toEqual({ id: one.id, some: true });
+    }
+  });
+
+  test.each(scopes)(
+    "every role %s's case file names is a role under infra/ansible/roles",
+    (scope) => {
+      const roles = readdirSync(join(ansible, 'roles'));
+      for (const role of Object.keys(caseFile(scope).roles)) {
+        expect({ role, exists: roles.includes(role) }).toEqual({ role, exists: true });
+      }
+    },
+  );
+
+  test.each(nodeTypes)('every case of %s has a role whose apply repairs it', (type) => {
+    const joined = joinCaseFiles(caseFile('common'), caseFile(type));
+    for (const one of joined.cases) {
+      expect({ id: one.id, some: rolesOfCases([one], joined.roles).length > 0 }).toEqual({
+        id: one.id,
+        some: true,
+      });
+    }
+  });
 
   test("the common file's roles are run by every playbook", () => {
     for (const type of nodeTypes) {
