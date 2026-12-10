@@ -13,7 +13,7 @@ const caseOf = (id: string, extra: Partial<PuniVerifyCase> = {}): PuniVerifyCase
   id,
   leaf: '040.2',
   claim: 'c',
-  probe: { kind: 'file', path: '/x' },
+  probe: { kind: 'file', path: `/x/${id}` },
   expect: { exists: true },
   ...extra,
 });
@@ -23,7 +23,7 @@ const verdict = (failing: readonly string[]): PuniOpsVerifyOutcome => ({
   node: 't9bast1',
   justRight: failing.length === 0,
   preview: { changed: [], upkeep: [], log: '/l' },
-  cases: ['bast.a', 'bast.b'].map((id) => ({
+  cases: ['bast.a', 'bast.b', 'bast.c'].map((id) => ({
     id,
     leaf: '040.2',
     claim: 'c',
@@ -41,7 +41,16 @@ const verdict = (failing: readonly string[]): PuniOpsVerifyOutcome => ({
 function harness(
   file: PuniCaseFile,
   breaks: Readonly<Record<string, readonly string[]>>,
-  options: { readonly secondChanged?: readonly string[] } = {},
+  options: {
+    readonly secondChanged?: readonly string[];
+    readonly only?: ReadonlySet<string>;
+    /** Cases an apply does not repair. */
+    readonly stay?: readonly string[];
+    /** Breaks that exit 1, having done nothing. */
+    readonly unrun?: readonly string[];
+    /** Whether an inventory list fails while any case does. */
+    readonly listFails?: boolean;
+  } = {},
 ) {
   const ran: string[] = [];
   let failing: readonly string[] = [];
@@ -53,7 +62,11 @@ function harness(
       names: () => [],
       runAsRoot: (_, script) => {
         ran.push(`root ${script}`);
-        failing = breaks[script] ?? [];
+        failing = [...failing, ...(breaks[script] ?? [])];
+        if (options.unrun?.includes(script) === true) {
+          failing = failing.filter((id) => !(breaks[script] ?? []).includes(id));
+          return Promise.resolve({ exitCode: 1, lastError: 'no such file' });
+        }
         return Promise.resolve({ exitCode: 0, lastError: '' });
       },
       fixtures: () => ({}) as never,
@@ -64,7 +77,7 @@ function harness(
     apply: () => {
       applies += 1;
       ran.push('apply');
-      failing = [];
+      failing = failing.filter((id) => options.stay?.includes(id) === true);
       return Promise.resolve({
         changed: applies === 2 ? (options.secondChanged ?? []) : ['x'],
         changeId: 'id1',
@@ -73,7 +86,12 @@ function harness(
     },
     verify: () => {
       ran.push('verify');
-      return Promise.resolve(verdict(failing));
+      const said = verdict(failing);
+      return Promise.resolve(
+        options.listFails === true && failing.length > 0
+          ? { ...said, inventory: [{ list: 'users' as const, passed: false, found: ['x'] }] }
+          : said,
+      );
     },
     runScript: (path, args) => {
       ran.push(`script ${path} ${args.join(' ')}`);
@@ -82,9 +100,14 @@ function harness(
     progress: () => undefined,
   };
   const run = () =>
-    testNodeType(tools, 'bast', { name: 't9bast1', port: 22_900, ansible: '/a', keep: false });
+    testNodeType(tools, 'bast', {
+      ...{ name: 't9bast1', port: 22_900, ansible: '/a', keep: false },
+      only: options.only,
+    });
   return { ran, run };
 }
+
+const roles = { one: ['bast.a'], two: ['bast.b'], three: ['bast.c'] };
 
 const inventory = {
   listening: [],
@@ -100,6 +123,7 @@ describe('[p10] puni dash ops test of a type', () => {
     const { ran, run } = harness(
       {
         cases: [caseOf('bast.a', { break: 'break a' }), caseOf('bast.b', { noBreak: 'why' })],
+        roles,
         inventory,
         scenarios: [
           {
@@ -148,7 +172,7 @@ describe('[p10] puni dash ops test of a type', () => {
 
   test('fails a break whose case still passes, and keeps the VM', async () => {
     const { run } = harness(
-      { cases: [caseOf('bast.a', { break: 'break a' })], inventory, scenarios: [] },
+      { cases: [caseOf('bast.a', { break: 'break a' })], roles, inventory, scenarios: [] },
       { 'break a': ['bast.b'] },
     );
     const outcome = await run();
@@ -163,7 +187,7 @@ describe('[p10] puni dash ops test of a type', () => {
 
   test('fails a break after which the verify play did not run, though every case then fails', async () => {
     const { run } = harness(
-      { cases: [caseOf('bast.a', { break: 'break a' })], inventory, scenarios: [] },
+      { cases: [caseOf('bast.a', { break: 'break a' })], roles, inventory, scenarios: [] },
       { 'break a': ['bast.a', 'bast.b', 'unreached'] },
     );
     expect((await run()).steps.find((step) => step.verdict === 'failed')).toEqual({
@@ -175,7 +199,7 @@ describe('[p10] puni dash ops test of a type', () => {
 
   test('fails when a second apply changes something, and stops there', async () => {
     const { ran, run } = harness(
-      { cases: [caseOf('bast.a', { noBreak: 'why' })], inventory, scenarios: [] },
+      { cases: [caseOf('bast.a', { noBreak: 'why' })], roles, inventory, scenarios: [] },
       {},
       {
         secondChanged: ['base : Install packages'],
@@ -188,6 +212,139 @@ describe('[p10] puni dash ops test of a type', () => {
       detail: 'it changed base : Install packages',
     });
     expect(ran).not.toContain('verify');
+  });
+});
+
+describe('[p10] breaks run in batches', () => {
+  const twoBreaks = {
+    cases: [caseOf('bast.a', { break: 'break a' }), caseOf('bast.b', { break: 'break b' })],
+    roles,
+    inventory,
+    scenarios: [{ path: 'tests/bast/jump.sh', leaf: '040.10', claim: 'c', args: [] }],
+  };
+
+  test('one verify fails on exactly the batch, one apply repairs it, and each break keeps its steps', async () => {
+    const { ran, run } = harness(twoBreaks, { 'break a': ['bast.a'], 'break b': ['bast.b'] });
+    const outcome = await run();
+    expect(outcome.passed).toBe(true);
+    expect(ran.slice(4, -2)).toEqual(['root break a', 'root break b', 'verify', 'apply', 'verify']);
+    expect(outcome.steps.slice(3, 7)).toEqual([
+      {
+        step: 'break bast.a: verify fails on it',
+        verdict: 'passed',
+        detail: 'in a batch with bast.b; verify failed on exactly them',
+      },
+      {
+        step: 'break bast.a: an apply repairs it',
+        verdict: 'passed',
+        detail: 'one apply repaired the batch',
+      },
+      {
+        step: 'break bast.b: verify fails on it',
+        verdict: 'passed',
+        detail: 'in a batch with bast.a; verify failed on exactly them',
+      },
+      {
+        step: 'break bast.b: an apply repairs it',
+        verdict: 'passed',
+        detail: 'one apply repaired the batch',
+      },
+    ]);
+  });
+
+  test.each([
+    [
+      'fails a case outside the batch',
+      { 'break a': ['bast.a', 'bast.c'], 'break b': ['bast.b'] },
+      'bast.c failed too',
+    ],
+    ['leaves a case of the batch passing', { 'break a': ['bast.a'] }, 'bast.b still passed'],
+  ])('a batch whose verify %s is repaired, then each break runs alone', async (_, breaks, why) => {
+    const { ran, run } = harness(twoBreaks, breaks);
+    const outcome = await run();
+    const work = ran.filter((one) => /^(?:root break|verify|apply)/u.test(one)).slice(3);
+    expect(work).toEqual([
+      ...['root break a', 'root break b', 'verify', 'apply', 'verify'],
+      ...['root break a', 'verify', 'apply', 'verify'],
+      ...['root break b', 'verify', 'apply', 'verify'],
+    ]);
+    const note = `alone, after its batch fell back (${why})`;
+    expect(outcome.steps.find((step) => step.step === 'break bast.a: verify fails on it')).toEqual({
+      step: 'break bast.a: verify fails on it',
+      verdict: 'passed',
+      detail: `${note}; fails ${breaks['break a'].join(', ')}`,
+    });
+    expect(outcome.passed).toBe(why === 'bast.c failed too');
+  });
+
+  test('a break of a batch that does not run sends the batch back to one break at a time', async () => {
+    const { ran, run } = harness(
+      twoBreaks,
+      { 'break a': ['bast.a'], 'break b': ['bast.b'] },
+      { unrun: ['break b'] },
+    );
+    const outcome = await run();
+    expect(ran.filter((one) => /^(?:root break|verify|apply)/u.test(one)).slice(3, 6)).toEqual([
+      'root break a',
+      'root break b',
+      'apply',
+    ]);
+    expect(outcome.steps.find((step) => step.step === 'break bast.b: verify fails on it')).toEqual({
+      step: 'break bast.b: verify fails on it',
+      verdict: 'failed',
+      detail:
+        'alone, after its batch fell back (the break of bast.b did not run: exit 1: no such file); the break did not run: exit 1: no such file',
+    });
+  });
+
+  test('a batch whose verify fails an inventory list as well is sent back to one break at a time', async () => {
+    const { run } = harness(
+      twoBreaks,
+      { 'break a': ['bast.a'], 'break b': ['bast.b'] },
+      { listFails: true },
+    );
+    const outcome = await run();
+    expect(
+      outcome.steps.find((step) => step.step === 'break bast.a: verify fails on it')?.detail,
+    ).toBe('alone, after its batch fell back (inventory users failed too); fails bast.a');
+  });
+
+  test('a batch the apply cannot repair fails each break of it and ends the test', async () => {
+    const { ran, run } = harness(
+      twoBreaks,
+      { 'break a': ['bast.a'], 'break b': ['bast.b'] },
+      { stay: ['bast.b'] },
+    );
+    const outcome = await run();
+    expect(outcome.passed).toBe(false);
+    expect(
+      outcome.steps.filter((step) => step.verdict === 'failed').map((step) => step.step),
+    ).toEqual(['break bast.a: an apply repairs it', 'break bast.b: an apply repairs it']);
+    expect(ran.filter((one) => one.startsWith('script'))).toEqual([]);
+  });
+});
+
+describe('[p10] a quick test', () => {
+  test('runs only the breaks it is given, and no scenario', async () => {
+    const { ran, run } = harness(
+      {
+        cases: [caseOf('bast.a', { break: 'break a' }), caseOf('bast.b', { break: 'break b' })],
+        roles,
+        inventory,
+        scenarios: [{ path: 'tests/bast/jump.sh', leaf: '040.10', claim: 'c', args: [] }],
+      },
+      { 'break a': ['bast.a'], 'break b': ['bast.b'] },
+      { only: new Set(['bast.b']) },
+    );
+    const outcome = await run();
+    expect(outcome.passed).toBe(true);
+    expect(ran).not.toContain('root break a');
+    expect(ran).toContain('root break b');
+    expect(outcome.steps.at(-1)).toEqual({
+      step: 'scenario tests/bast/jump.sh',
+      verdict: 'not run',
+      detail: 'a quick test runs no scenario',
+    });
   });
 });
 
@@ -264,7 +421,10 @@ describe('[p10] what the test runs on a VM', () => {
 
 describe('[p10] what a test refuses before it starts a VM', () => {
   test('a case with no break and no reason for none', async () => {
-    const { ran, run } = harness({ cases: [caseOf('bast.a')], inventory, scenarios: [] }, {});
+    const { ran, run } = harness(
+      { cases: [caseOf('bast.a')], roles, inventory, scenarios: [] },
+      {},
+    );
     expect((await run()).steps).toEqual([
       {
         step: 'every case has a break or says why it has none',

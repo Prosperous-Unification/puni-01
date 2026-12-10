@@ -2,6 +2,10 @@
 # What a bastion is, beside what every node is (tests/common/cases.yml): the jump user that
 # forwards to the servers' SSH and nothing else, and the firewall that admits new SSH from the
 # public side alone, limited per source. The format is common/cases.yml's.
+roles:
+  guard: [bast.jump, bast.firewall]
+  base: [bast.firewall.base-admits-ssh, bast.auto-reboot]
+  bastion: [bast]
 cases:
   - id: bast.jump.account
     leaf: '040.10'

@@ -6,7 +6,7 @@ import type {
 } from '@puni-monorepo/shared-service';
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { PuniNodeType } from './nodes';
-import type { PuniInfraTestStamp } from './infra-tests';
+import type { PuniInfraTestScope, PuniInfraTestStamp } from './infra-tests';
 import type { PuniTestVarsFixtures } from './test-vars';
 import type { PuniInfraTestRun, PuniScriptRun } from './infra-test-run';
 import type { PuniScenario } from './verify-cases';
@@ -75,6 +75,8 @@ interface PuniOpsTestRequest {
   readonly kind: 'dash ops test';
   readonly types: readonly PuniNodeType[];
   readonly keep: boolean;
+  /** Break only the cases of the roles changed since the last passing full test; no scenario. */
+  readonly quick: boolean;
   readonly json: boolean;
 }
 
@@ -164,6 +166,8 @@ export interface PuniConvergeControllerResource {
   newRunState(node: string): string;
   /** `git rev-parse COMMIT:infra/ansible`: the tree a test stamp is written for and read at. */
   treeOf(cwd: string, commit: string): string;
+  /** The files under `infra/ansible` that differ between two commits, by their path there. */
+  changedSince(cwd: string, base: string, commit: string): readonly string[];
   /**
    * Why a live apply of a real node at `commit` is refused for want of a passing
    * `puni dash ops test` of its type at that tree; undefined when one stands, or for a test VM.
@@ -257,9 +261,12 @@ export interface PuniOpsVerifyOutcome {
 
 export type PuniOpsTestInput = Omit<PuniOpsTestRequest, 'kind' | 'json'>;
 
-/** Each type's test, the stamp it wrote and its progress file. */
+/** Each type's test, full or quick, the stamp it wrote and its progress file. */
 export interface PuniOpsTestOutcome {
   readonly runs: readonly (PuniInfraTestRun & {
+    readonly scope: PuniInfraTestScope;
+    /** A quick test's: the commit it compared against, and the breaks the change selected. */
+    readonly quick?: { readonly base: string; readonly selected: string } | undefined;
     readonly stamp: string;
     readonly progress: string;
     readonly commit: string;
@@ -269,7 +276,9 @@ export interface PuniOpsTestOutcome {
 
 /** Where `puni dash ops test` keeps its stamps, progress and scripts' output. */
 export interface PuniInfraTestRecordsResource {
-  stampPath(type: PuniNodeType): string;
+  stampPath(type: PuniNodeType, scope: PuniInfraTestScope): string;
+  /** The type's stamp file's text, full or quick, or undefined when it has none. */
+  stampText(type: PuniNodeType, scope: PuniInfraTestScope): string | undefined;
   writeStamp(stamp: PuniInfraTestStamp): string;
   /** Starts a type's progress file afresh; each line written to it is stamped with the time. */
   progress(type: PuniNodeType): { readonly path: string; readonly write: (line: string) => void };

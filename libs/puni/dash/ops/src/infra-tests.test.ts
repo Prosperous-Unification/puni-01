@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import type { PuniConvergeNode } from '@puni-monorepo/shared-converge';
 import {
@@ -5,7 +7,7 @@ import {
   createTestVmApply,
   type PuniConvergePlayTools,
 } from './converge-play.resource';
-import { type PuniInfraTestStamp, stampRefusal } from './infra-tests';
+import { type PuniInfraTestStamp, quickBase, stampRefusal } from './infra-tests';
 import { createOpsServices } from './ops-services.feature';
 
 const real: PuniConvergeNode = {
@@ -27,6 +29,7 @@ const testVm: PuniConvergeNode = {
 
 const passing: PuniInfraTestStamp = {
   type: 'plat',
+  scope: 'full',
   tree: 'tree1',
   commit: 'c1',
   at: '2026-12-09T00:00:00.000Z',
@@ -67,12 +70,12 @@ describe('[p10] the stamp a real apply needs', () => {
     [
       'a stamp at another tree',
       { ...passing, tree: 'tree0', commit: 'c0' },
-      'the last test of plat ran at another tree (tree0, commit c0)',
+      'the last full test of plat ran at another tree (tree0, commit c0)',
     ],
     [
       'a failed stamp',
       { ...passing, passed: false, steps: [{ step: 'verify', verdict: 'failed' }] },
-      'the test of plat at this tree failed (verify)',
+      'says the test of plat failed (verify)',
     ],
     [
       'a stamp saying passed over a failed step',
@@ -86,14 +89,65 @@ describe('[p10] the stamp a real apply needs', () => {
       'did not pass a second apply changes nothing, verify: just right',
     ],
     ['a passing stamp of no steps', { ...passing, steps: [] }, 'did not pass apply'],
+    ['a stamp of no scope', { ...passing, scope: undefined }, 'says neither scope: full nor quick'],
+    [
+      "a quick test's passing stamp",
+      { ...passing, scope: 'quick', base: 'c0' },
+      "is a quick test's (--quick: it broke only the cases of the roles changed since c0, and ran no scenario), which never lets a real node through",
+    ],
   ])('%s refuses a real node, naming the command to run', (_, stamp, said) => {
     const refusal =
       typeof stamp === 'string'
         ? stampRefusal({ node: real, tree: 'tree1', path: '/s', stampText: stamp })
         : gate(stamp);
     expect(refusal).toContain(said);
-    expect(refusal).toContain('run puni dash ops test plat at this commit first');
+    expect(refusal).toContain('run puni dash ops test plat at this commit first, without --quick');
     expect(refusal).toContain('m1plat1 is a real node');
+  });
+
+  test("a quick test's stamp at this tree is named when the full test's refuses", () => {
+    const refusal = stampRefusal({
+      ...{ node: real, tree: 'tree1', path: '/s' },
+      stampText: JSON.stringify({ ...passing, tree: 'tree0' }),
+      quickText: JSON.stringify({ ...passing, scope: 'quick', base: 'c0' }),
+    });
+    expect(refusal).toContain(
+      'a quick test (--quick) of plat ran at this tree, and a quick test never lets a real node through',
+    );
+    expect(
+      stampRefusal({
+        ...{ node: real, tree: 'tree1', path: '/s', stampText: JSON.stringify(passing) },
+        quickText: JSON.stringify({ ...passing, scope: 'quick', base: 'c0' }),
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe('[p10] what a quick test compares against', () => {
+  const base = (stamp: unknown) =>
+    quickBase('plat', '/s/plat.json', stamp === undefined ? undefined : JSON.stringify(stamp));
+
+  test("the commit of the full test's stamp, whatever its tree, once it passed", () => {
+    expect(base({ ...passing, tree: 'tree0' })).toEqual({ commit: 'c1' });
+  });
+
+  test.each<[string, unknown, string]>([
+    ['no stamp', undefined, '/s/plat.json does not exist'],
+    ['a failed full test', { ...passing, passed: false }, 'says the test of plat failed'],
+    ['a stamp of another type', { ...passing, type: 'bast' }, 'is the stamp of bast, not plat'],
+    [
+      'a passing stamp over a failed step',
+      { ...passing, steps: [...passing.steps, { step: 'break x', verdict: 'failed' }] },
+      'failed (break x)',
+    ],
+    ["a quick test's stamp", { ...passing, scope: 'quick' }, "is a quick test's"],
+    ['a stamp of no scope', { ...passing, scope: undefined }, 'says neither scope'],
+  ])('%s refuses, naming the full test to run', (_, stamp, said) => {
+    const read = base(stamp);
+    expect('problem' in read ? read.problem : '').toContain(said);
+    expect('problem' in read ? read.problem : '').toContain(
+      'run puni dash ops test plat without --quick first',
+    );
   });
 });
 
@@ -269,7 +323,7 @@ describe('[p10] puni dash ops test, as a service', () => {
     });
     const said = await services['dash ops test']
       .run({
-        input: { types: ['plat'], keep: false },
+        input: { types: ['plat'], keep: false, quick: false },
         env: { workspace: { root: '/repo' }, actor: { kind: 'agent' } } as never,
       })
       .then(
@@ -278,6 +332,75 @@ describe('[p10] puni dash ops test, as a service', () => {
       );
     expect(said).toContain('qemu died');
     expect(written.map((stamp) => stamp.passed)).toEqual([false]);
+  });
+});
+
+describe('[p10] a quick puni dash ops test, as a service', () => {
+  const ansible = join(import.meta.dir, '..', '..', '..', '..', '..', 'infra', 'ansible');
+  const quickly = (fullStamp: string | undefined) => {
+    const written: Readonly<Record<string, unknown>>[] = [];
+    const lines: string[] = [];
+    const ran: string[] = [];
+    const services = createOpsServices({
+      infraTestRecords: {
+        readAnsibleFile: (_: string, path: string) => readFileSync(join(ansible, path), 'utf8'),
+        stampPath: (type: string, scope: string) => `/s/${type}.${scope}.json`,
+        stampText: (_: string, scope: string) => (scope === 'full' ? fullStamp : undefined),
+        progress: () => ({ path: '/p', write: (line: string) => lines.push(line) }),
+        writeStamp: (stamp: Readonly<Record<string, unknown>>) => {
+          written.push(stamp);
+          return '/s';
+        },
+        now: () => new Date('2026-12-09T00:00:00Z'),
+      } as never,
+      nodeShell: {} as never,
+      dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
+      convergeController: {
+        pin: () => 'c1',
+        treeOf: () => 'tree1',
+        changedSince: (_: string, base: string, commit: string) => {
+          ran.push(`diff ${base} ${commit}`);
+          return ['roles/otel_collector/tasks/main.yml'];
+        },
+      } as never,
+      testVms: {
+        names: () => {
+          ran.push('vm');
+          throw new Error('qemu died');
+        },
+      } as never,
+      certificates: {} as never,
+      workflowCatalog: { list: () => Promise.resolve([]) },
+      checkoutRegistry: { locate: () => ({ root: '/repo', type: 'system-state' }) } as never,
+      checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
+    });
+    const said = services['dash ops test']
+      .run({
+        input: { types: ['plat'], keep: false, quick: true },
+        env: { workspace: { root: '/repo' }, actor: { kind: 'agent' } } as never,
+      })
+      .then(
+        (done) => JSON.stringify(done.output),
+        (error: unknown) => String(error),
+      );
+    return { said, written, lines, ran };
+  };
+
+  test('with no passing full test, it refuses before any VM starts or any stamp is written', async () => {
+    const { said, written, ran } = quickly(undefined);
+    expect(await said).toContain(
+      'a quick test of plat compares against its last passing full test, and /s/plat.full.json does not exist; run puni dash ops test plat without --quick first',
+    );
+    expect(written).toEqual([]);
+    expect(ran).toEqual([]);
+  });
+
+  test("compares against the full test's commit, breaks the changed role's cases, and stamps quick", async () => {
+    const { said, written, lines, ran } = quickly(JSON.stringify({ ...passing, commit: 'c0' }));
+    expect(await said).toContain('qemu died');
+    expect(ran).toEqual(['diff c0 c1', 'vm']);
+    expect(written[0]).toMatchObject({ type: 'plat', scope: 'quick', base: 'c0', passed: false });
+    expect(lines[0]).toBe('quick, against c0: the cases of otel_collector: 2 breaks');
   });
 });
 

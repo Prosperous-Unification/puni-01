@@ -162,7 +162,7 @@ let fake: string;
 let collector: ReturnType<typeof serveCollector>;
 const saved: Record<string, string | undefined> = {};
 /** A passing `puni dash ops test TYPE` stamp at the committed tree, as a real apply needs. */
-function stampTest(type: string, passed = true) {
+function stampTest(type: string, passed = true, scope = 'full') {
   const tree = Bun.spawnSync(['git', '-C', root, 'rev-parse', 'HEAD:infra/ansible'])
     .stdout.toString()
     .trim();
@@ -174,7 +174,15 @@ function stampTest(type: string, passed = true) {
   }));
   writeFileSync(
     join(directory, `${type}.json`),
-    JSON.stringify({ type, tree, commit: 'c', at: '2026-12-09T00:00:00.000Z', passed, steps }),
+    JSON.stringify({
+      type,
+      scope,
+      tree,
+      commit: 'c',
+      at: '2026-12-09T00:00:00.000Z',
+      passed,
+      steps,
+    }),
   );
 }
 
@@ -692,6 +700,12 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       'a failed stamp',
       () => {
         stampTest('bast', false);
+      },
+    ],
+    [
+      "a quick test's passing stamp",
+      () => {
+        stampTest('bast', true, 'quick');
       },
     ],
   ])(

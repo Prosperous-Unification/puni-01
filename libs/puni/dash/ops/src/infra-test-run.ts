@@ -2,7 +2,8 @@ import type { PuniOpsVerifyOutcome, PuniTestVmsResource } from './contract';
 import type { PuniInfraTestStep } from './infra-tests';
 import type { PuniNodeType } from './nodes';
 import { driftOf } from './verify-upkeep';
-import type { PuniCaseFile } from './verify-cases';
+import { breakBatches } from './infra-test-breaks';
+import type { PuniCaseFile, PuniVerifyCase } from './verify-cases';
 
 /**
  * A scenario's argument: `{{ vm }}` (the test VM's name), `{{ first_change_id }}` (the change id
@@ -117,10 +118,9 @@ export function scenarioArguments(
 
 /**
  * Tests one node type on a fresh test VM `name`: prepares it, applies its playbook through guard,
- * applies again (nothing may change but upkeep), verifies it just right, then for each case with
- * a break runs the break, verifies that the case fails, applies again and verifies it just right
- * again; then runs the type's scenarios. A failed apply or verify ends the run; a failed repair
- * ends the breaks. The VM is removed once every step passed, and kept for a look otherwise.
+ * applies again (nothing may change but upkeep), verifies it just right, runs the breaks in
+ * {@link breakBatches}' batches, then the scenarios; `vm.only` makes it quick. A failed apply or
+ * verify ends the run, a failed repair the breaks. A VM that passed is removed, others kept.
  */
 export async function testNodeType(
   tools: PuniInfraTestTools,
@@ -130,6 +130,8 @@ export async function testNodeType(
     readonly port: number;
     readonly ansible: string;
     readonly keep: boolean;
+    /** A quick test's breaks, by case id: only these run, and no scenario. */
+    readonly only?: ReadonlySet<string> | undefined;
   },
 ): Promise<PuniInfraTestRun> {
   const steps: PuniInfraTestStep[] = [];
@@ -206,8 +208,10 @@ export async function testNodeType(
   ) {
     return ended();
   }
-  for (const one of file.cases) {
-    if (one.break === undefined) continue;
+  /** Runs one break alone; false once its repair failed, which ends the breaks. */
+  const alone = async (one: PuniVerifyCase & { readonly break: string }, note?: string) => {
+    const noted = (detail: string | undefined) =>
+      note === undefined ? detail : detail === undefined ? note : `${note}; ${detail}`;
     const broken = await tools.testVms.runAsRoot(name, one.break);
     if (broken.exitCode === 0) {
       const after = await tools.verify(name, varsPath);
@@ -216,31 +220,112 @@ export async function testNodeType(
         `break ${one.id}: verify fails on it`,
         // A verify play that did not run fails every case, and proves none of them can fail.
         after.failed === undefined && failed.includes(one.id),
-        after.failed !== undefined
-          ? `the verify play failed: ${after.failed}`
-          : after.justRight
-            ? 'verify still says just right'
-            : failed.includes(one.id)
-              ? `fails ${failed.join(', ')}`
-              : `${one.id} still passes; ${notJustRight(after)}`,
+        noted(
+          after.failed !== undefined
+            ? `the verify play failed: ${after.failed}`
+            : after.justRight
+              ? 'verify still says just right'
+              : failed.includes(one.id)
+                ? `fails ${failed.join(', ')}`
+                : `${one.id} still passes; ${notJustRight(after)}`,
+        ),
       );
     } else {
-      fail(`break ${one.id}: verify fails on it`, `the break did not run: ${ranWhy(broken)}`);
+      fail(
+        `break ${one.id}: verify fails on it`,
+        noted(`the break did not run: ${ranWhy(broken)}`) ?? '',
+      );
     }
     const repair = await tools.apply(name, varsPath);
     const again = repair.failed === undefined ? await tools.verify(name, varsPath) : undefined;
-    if (
-      !record(
-        `break ${one.id}: an apply repairs it`,
-        again?.justRight === true,
-        repair.failed ?? (again === undefined || again.justRight ? undefined : notJustRight(again)),
-      )
-    ) {
-      return ended();
+    return record(
+      `break ${one.id}: an apply repairs it`,
+      again?.justRight === true,
+      repair.failed ?? (again === undefined || again.justRight ? undefined : notJustRight(again)),
+    );
+  };
+  /** One verify must fail on exactly the batch's cases, one apply repair it; else each runs alone. */
+  const together = async (batch: readonly (PuniVerifyCase & { readonly break: string })[]) => {
+    const ids = batch.map((one) => one.id);
+    tools.progress(`batch ${ids.join(', ')}`);
+    let why: string | undefined;
+    for (const one of batch) {
+      const broken = await tools.testVms.runAsRoot(name, one.break);
+      if (broken.exitCode !== 0) {
+        why = `the break of ${one.id} did not run: ${ranWhy(broken)}`;
+        break;
+      }
     }
+    const after = why === undefined ? await tools.verify(name, varsPath) : undefined;
+    const failed = after === undefined ? [] : failedCasesOf(after);
+    if (after !== undefined) {
+      const missed = ids.filter((id) => !failed.includes(id));
+      const more = failed.filter((id) => !ids.includes(id));
+      const lists = after.inventory.filter((one) => !one.passed).map((one) => one.list);
+      // Only the cases may fail: a failed list or preview could hide what else a break did.
+      why =
+        after.failed !== undefined
+          ? `the verify play failed: ${after.failed}`
+          : after.preview.failed !== undefined
+            ? 'the preview failed'
+            : lists.length > 0
+              ? `inventory ${lists.join(', ')} failed too`
+              : missed.length > 0
+                ? `${missed.join(', ')} still passed`
+                : more.length > 0
+                  ? `${more.join(', ')} failed too`
+                  : undefined;
+    }
+    const repair = await tools.apply(name, varsPath);
+    const again = repair.failed === undefined ? await tools.verify(name, varsPath) : undefined;
+    const repaired = again?.justRight === true;
+    const others = (one: PuniVerifyCase) => ids.filter((id) => id !== one.id).join(', ');
+    if (why === undefined) {
+      for (const one of batch) {
+        add(
+          `break ${one.id}: verify fails on it`,
+          'passed',
+          `in a batch with ${others(one)}; verify failed on exactly them`,
+        );
+        record(
+          `break ${one.id}: an apply repairs it`,
+          repaired,
+          repaired
+            ? `one apply repaired the batch`
+            : (repair.failed ?? (again === undefined ? undefined : notJustRight(again))),
+        );
+      }
+      return repaired;
+    }
+    tools.progress(`batch ${ids.join(', ')} falls back to one break at a time: ${why}`);
+    if (!repaired) {
+      fail(
+        `batch ${ids.join(', ')}: an apply repairs it`,
+        `${why}; ${repair.failed ?? (again === undefined ? '' : notJustRight(again))}`,
+      );
+      return false;
+    }
+    for (const one of batch) {
+      if (!(await alone(one, `alone, after its batch fell back (${why})`))) return false;
+    }
+    return true;
+  };
+  const breakable = file.cases.filter(
+    (one): one is PuniVerifyCase & { readonly break: string } =>
+      one.break !== undefined && (vm.only === undefined || vm.only.has(one.id)),
+  );
+  for (const batch of breakBatches(breakable, file.roles)) {
+    const [first] = batch;
+    if (first === undefined) continue;
+    const held = batch.length === 1 ? await alone(first) : await together(batch);
+    if (!held) return ended();
   }
   for (const scenario of file.scenarios) {
     const step = `scenario ${scenario.path}`;
+    if (vm.only !== undefined) {
+      steps.push({ step, verdict: 'not run', detail: 'a quick test runs no scenario' });
+      continue;
+    }
     if (scenario.args === undefined) {
       steps.push({
         step,

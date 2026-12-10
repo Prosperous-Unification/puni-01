@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { scenarioArguments } from './infra-test-run';
+import { aloneBecause, breakBatches } from './infra-test-breaks';
+import { caseIdIn } from './case-roles';
 import { nodeTypes } from './nodes';
 import { filledTestVars, testVarsFixtures, testVarsPath } from './test-vars';
 import { joinCaseFiles } from './case-files';
@@ -36,6 +38,51 @@ describe('[p10] the case files of infra/ansible', () => {
   test.each(nodeTypes)("%s's playbook runs the roles the common file speaks for", (type) => {
     const roles = playbookRoles(read(`playbooks/${type}.yml`));
     for (const role of ['guard', 'base', 'otel_collector']) expect(roles).toContain(role);
+  });
+
+  test.each(nodeTypes)(
+    "the roles %s's case files name are the roles its playbook runs, every one",
+    (type) => {
+      const joined = joinCaseFiles(caseFile('common'), caseFile(type));
+      const roles = playbookRoles(read(`playbooks/${type}.yml`));
+      expect(Object.keys(joined.roles).sort()).toEqual([...roles].sort());
+    },
+  );
+
+  test.each(nodeTypes)(
+    "%s's breaks that share a batch share no role, and none of them would run alone",
+    (type) => {
+      const joined = joinCaseFiles(caseFile('common'), caseFile(type));
+      const rolesOf = (id: string) =>
+        Object.entries(joined.roles)
+          .filter(([, prefixes]) => prefixes.some((prefix) => caseIdIn(id, prefix)))
+          .map(([role]) => role);
+      for (const batch of breakBatches(joined.cases, joined.roles)) {
+        if (batch.length === 1) continue;
+        const roles = batch.flatMap((one) => rolesOf(one.id));
+        expect({
+          batch: batch.map((one) => one.id),
+          shared: roles.length - new Set(roles).size,
+        }).toEqual({
+          batch: batch.map((one) => one.id),
+          shared: 0,
+        });
+        for (const one of batch)
+          expect({ id: one.id, alone: aloneBecause(one) }).toEqual({
+            id: one.id,
+            alone: undefined,
+          });
+      }
+    },
+  );
+
+  test("the common file's roles are run by every playbook", () => {
+    for (const type of nodeTypes) {
+      const roles = playbookRoles(read(`playbooks/${type}.yml`));
+      for (const role of Object.keys(caseFile('common').roles)) {
+        expect({ type, role, run: roles.includes(role) }).toEqual({ type, role, run: true });
+      }
+    }
   });
 
   test.each(scopes)("%s's scenarios are scripts that exist and run", (scope) => {

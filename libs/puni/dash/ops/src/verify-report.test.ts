@@ -79,6 +79,7 @@ const cases: readonly PuniVerifyCase[] = [
 
 const file: PuniCaseFile = {
   cases,
+  roles: { bastion: ['bast'] },
   inventory: {
     listening: [],
     services: ['otelcol-contrib.service'],

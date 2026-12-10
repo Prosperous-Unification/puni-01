@@ -47,6 +47,7 @@ const file = (id: string, user: string, key: string): PuniCaseFile => ({
       expect: { present: true },
     },
   ],
+  roles: { base: [id] },
   inventory: {
     listening: [{ protocol: 'tcp', port: 22, process: 'sshd' }],
     services: [`${user}.service`],

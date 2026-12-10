@@ -2,6 +2,12 @@
 # What a platform server is, beside what every node is (tests/common/cases.yml): its one inbound
 # firewall, which admits SSH from the bastion alone, k3s with Traefik behind it, and Caddy in front
 # for TLS. The format is common/cases.yml's.
+roles:
+  guard: [plat.firewall]
+  base: [plat.firewall]
+  platform_host: [plat.firewall, plat.k3s]
+  k3s_server: [plat.k3s]
+  caddy: [plat.caddy]
 cases:
   - id: plat.firewall.ssh-from-bastion
     leaf: '040.9'
@@ -100,6 +106,7 @@ cases:
     probe: { kind: service, unit: caddy.service }
     expect: { active: true, enabled: true }
     break: systemctl disable --now caddy.service
+    break_alone: true
 
   # systemd calls Caddy started though it cannot bind a site's address, as the caddy role says.
   - id: plat.caddy.serves-sites
@@ -117,6 +124,7 @@ cases:
         - "{% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) }}:443 {% endfor %}{% else %}*:443 {% endif %}{% endfor %}"
     expect: { exit: 0, excludes: ['^missing '] }
     break: systemctl stop caddy.service
+    break_alone: true
 
   - id: plat.caddy.user
     leaf: '060.7'

@@ -7,7 +7,8 @@ const throwsSaying = (run: () => unknown, said: string) => {
   assert.throws(run, (cause: unknown) => cause instanceof Error && cause.message.includes(said));
 };
 
-const inventory = `inventory:
+const inventory = `roles: { bastion: [bast] }
+inventory:
   listening:
     - { protocol: tcp, port: 22, process: sshd }
   services: [ssh.service]
@@ -159,10 +160,41 @@ prepare: tests/bast/prepare.sh
     [
       'two cases with one id',
       oneCase(sshd).replace(
-        'inventory:',
-        `  - id: bast.ssh.key-only\n    leaf: '040.2'\n    claim: Again.\n${sshd}\ninventory:`,
+        'roles:',
+        `  - id: bast.ssh.key-only\n    leaf: '040.2'\n    claim: Again.\n${sshd}\nroles:`,
       ),
       'cases[1].id',
+    ],
+    ['no roles', oneCase(sshd).replace('roles: { bastion: [bast] }\n', ''), 'roles is missing'],
+    [
+      'a role naming no case',
+      oneCase(sshd).replace('[bast]', '[bast, plat.k3s]'),
+      'roles.bastion names plat.k3s, which is no case',
+    ],
+    [
+      'a case no role names',
+      oneCase(sshd).replace('[bast]', '[bast.ssh.other]'),
+      'roles.bastion names bast.ssh.other',
+    ],
+    [
+      'a case no role covers',
+      oneCase(sshd)
+        .replace(
+          'roles:',
+          `  - id: bast.jump.account\n    leaf: '040.2'\n    claim: Again.\n${sshd}\nroles:`,
+        )
+        .replace('[bast]', '[bast.ssh]'),
+      'roles names no role for bast.jump.account',
+    ],
+    [
+      'break_alone without a break',
+      oneCase(`${sshd}\n    no_break: why\n    break_alone: true`),
+      'cases[0].break_alone is true; it is true, beside a break, or left out',
+    ],
+    [
+      'break_alone false',
+      oneCase(`${sshd}\n    break: x\n    break_alone: false`),
+      'cases[0].break_alone is false',
     ],
     ['no inventory', oneCase(sshd).replace(/inventory:[\s\S]*$/u, ''), 'inventory'],
     [

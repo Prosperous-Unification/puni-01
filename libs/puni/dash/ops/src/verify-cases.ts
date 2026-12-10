@@ -2,6 +2,7 @@ import { parse } from 'yaml';
 import { describeValue, isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { PuniCaseFileInvalid } from './failures';
+import { readRoles } from './case-roles';
 import { scenarioArgumentPattern } from './infra-test-run';
 import type { PuniNodeType } from './nodes';
 
@@ -72,6 +73,12 @@ export interface PuniVerifyCase {
   readonly expect: PuniExpectation;
   readonly break?: string;
   readonly noBreak?: string;
+  /**
+   * `break_alone: true` in the file: the break runs alone, never batched with another, because
+   * its effect reaches past what it names (it fails other cases, or cuts the test's way in).
+   * `breakBatches` (infra-test-breaks.ts) says which cases run alone without saying so.
+   */
+  readonly breakAlone?: true;
 }
 
 /** A listening socket a node may have: `address` left out allows any address, `port` '*' any port. */
@@ -116,6 +123,12 @@ export interface PuniScenario {
 
 export interface PuniCaseFile {
   readonly cases: readonly PuniVerifyCase[];
+  /**
+   * Which cases each role under `roles/` answers for, by case id or id prefix (`common.ssh` is
+   * every case whose id starts `common.ssh.`): `puni dash ops test --quick` breaks a role's cases
+   * when the role changed. Every case of the file is some role's.
+   */
+  readonly roles: Readonly<Record<string, readonly string[]>>;
   readonly inventory: PuniInventoryLists;
   readonly scenarios: readonly PuniScenario[];
   /** A script under `tests/` run as root on a fresh test VM before its first apply. */
@@ -321,9 +334,14 @@ function readExpect(kind: PuniProbeKind, value: unknown, where: string, refuse: 
 
 function readCase(value: unknown, where: string, type: PuniCaseScope, refuse: Refuse) {
   const entry = record(value, where, refuse);
-  keysOf(entry, ['id', 'leaf', 'claim', 'probe', 'expect', 'break?', 'no_break?'], where, refuse);
+  const keys = ['id', 'leaf', 'claim', 'probe', 'expect', 'break?', 'no_break?', 'break_alone?'];
+  keysOf(entry, keys, where, refuse);
   if ('break' in entry && 'no_break' in entry)
     refuse(`${where} has a break and says why it has none (no_break); keep one`);
+  if ('break_alone' in entry && (entry['break_alone'] !== true || !('break' in entry)))
+    refuse(
+      `${where}.break_alone is ${describeValue(entry['break_alone'])}; it is true, beside a break, or left out`,
+    );
   const id = text(entry['id'], `${where}.id`, refuse);
   if (!new RegExp(`^${type}(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)+$`, 'u').test(id)) {
     refuse(`${where}.id is ${id}; expected ${type}. and dotted words, as ${type}.ssh.key-only`);
@@ -347,6 +365,7 @@ function readCase(value: unknown, where: string, type: PuniCaseScope, refuse: Re
     ...('no_break' in entry
       ? { noBreak: text(entry['no_break'], `${where}.no_break`, refuse) }
       : {}),
+    ...(entry['break_alone'] === true ? { breakAlone: true as const } : {}),
   };
 }
 
@@ -436,7 +455,7 @@ export function readCaseFile(file: string, source: string, type: PuniCaseScope):
     return refuse(`is not valid YAML: ${describeCause(cause).split('\n')[0] ?? ''}`);
   }
   const top = record(parsed, 'the file', refuse);
-  keysOf(top, ['cases', 'inventory', 'scenarios?', 'prepare?'], '', refuse);
+  keysOf(top, ['cases', 'roles', 'inventory', 'scenarios?', 'prepare?'], '', refuse);
   if (type === 'common' && 'prepare' in top)
     refuse("prepare is a type's own: the common file holds none");
   const listed = top['cases'];
@@ -457,6 +476,7 @@ export function readCaseFile(file: string, source: string, type: PuniCaseScope):
   }
   return {
     cases,
+    roles: readRoles(top['roles'], cases, refuse),
     inventory: readInventory(top['inventory'], refuse),
     scenarios: scenarios.map((entry: unknown, index) =>
       readScenario(entry, `scenarios[${String(index)}]`, refuse),
