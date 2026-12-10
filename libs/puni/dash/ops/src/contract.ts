@@ -70,7 +70,7 @@ interface PuniOpsNodeListRequest {
 }
 
 /** One node as `puni dash ops node list` shows it: never its SSH alias or an address. */
-export interface PuniOpsListedNode {
+interface PuniOpsListedNode {
   readonly name: string;
   readonly type?: PuniNodeType | undefined;
   readonly released: boolean;
