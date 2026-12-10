@@ -108,9 +108,9 @@ describe('readInvocation', () => {
 
   test.each([
     [
-      'd ops ssh n1 -- hostname',
+      'd ops node ssh n1 -- hostname',
       'dash',
-      { kind: 'dash ops ssh', node: 'n1', command: ['hostname'] },
+      { kind: 'dash ops node ssh', node: 'n1', command: ['hostname'] },
     ],
     ['d ops k3s get nodes', 'dash', { kind: 'dash ops k3s', args: ['get', 'nodes'] }],
     [
@@ -134,8 +134,9 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops', ['ssh', 'k3s', 'converge', 'verify', 'test', 'vm', 'certs']],
-    ['d ops vm', ['up', 'down']],
+    ['d ops', ['node', 'k3s', 'vm', 'certs']],
+    ['d ops node', ['list', 'ssh', 'converge', 'verify']],
+    ['d ops vm', ['up', 'down', 'test']],
     ['n plan', ['add', 'export', 'impact']],
     ['n research', ['add']],
     ['n idea', ['add', 'due']],
@@ -226,7 +227,7 @@ describe('readInvocation', () => {
     ['b wiki map --check', 'Unexpected option or subcommand: `--check`.'],
     ['b check --project', '`--project` requires `NAME`.'],
     ['d ops k3s', 'Expected a `KUBECTL_ARG`, but too few arguments.'],
-    ['d ops ssh', 'Expected a `NODE`, but too few arguments.'],
+    ['d ops node ssh', 'Expected a `NODE`, but too few arguments.'],
     [
       'completion',
       'Missing shell name for completion. Generate shell completion script or provide completions.',
@@ -282,31 +283,42 @@ describe('[p20] listCommands', () => {
       { path: 'puni dash', brief: 'Execute and operate: do it.' },
       { path: 'puni dash ops', brief: 'Reach the nodes of the inventory, and converge them.' },
       {
-        path: 'puni dash ops ssh',
+        path: 'puni dash ops node',
+        brief: 'List the nodes, reach one over SSH, converge it or verify it.',
+      },
+      {
+        path: 'puni dash ops node list',
+        brief: "List the nodes of an inventory: each one's name, type and release.",
+      },
+      {
+        path: 'puni dash ops node ssh',
         brief: 'Open a shell on a node, or run a command there.',
+      },
+      {
+        path: 'puni dash ops node converge',
+        brief: "Preview a node's playbook, or apply it once it is released.",
+      },
+      {
+        path: 'puni dash ops node verify',
+        brief: 'Decide, read-only, whether a node is configured just right.',
       },
       {
         path: 'puni dash ops k3s',
         brief: 'Run kubectl on the node that runs the k3s server.',
       },
       {
-        path: 'puni dash ops converge',
-        brief: "Preview a node's playbook, or apply it once it is released.",
+        path: 'puni dash ops vm',
+        brief: 'Start and remove throwaway test VMs, and test node types on them.',
       },
-      {
-        path: 'puni dash ops verify',
-        brief: 'Decide, read-only, whether a node is configured just right.',
-      },
-      {
-        path: 'puni dash ops test',
-        brief: 'Test node types on fresh test VMs, breaking each case, and stamp them.',
-      },
-      { path: 'puni dash ops vm', brief: 'Start and remove throwaway test VMs.' },
       {
         path: 'puni dash ops vm up',
         brief: "Start a throwaway test VM and add it to the test VMs' inventory.",
       },
       { path: 'puni dash ops vm down', brief: 'Remove a test VM, or every one.' },
+      {
+        path: 'puni dash ops vm test',
+        brief: 'Test node types on fresh test VMs, breaking each case, and stamp them.',
+      },
       {
         path: 'puni dash ops certs',
         brief: 'Make the certificates servers send their telemetry with.',

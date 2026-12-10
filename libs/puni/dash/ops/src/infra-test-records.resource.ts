@@ -19,7 +19,7 @@ export interface PuniInfraTestRecordsRequirements {
   readonly clock: PuniClock;
 }
 
-/** The stamps, progress files and scripts' logs of `puni dash ops test`, in puni's cache. */
+/** The stamps, progress files and scripts' logs of `puni dash ops vm test`, in puni's cache. */
 export function createInfraTestRecords({
   processRunner,
   fileSystem,

@@ -129,7 +129,7 @@ scenarios:
   - path: tests/agent/scenarios.sh
     leaf: '040.8'
     claim: The tunnel carries the host's way out once joined, and a removed operator is locked out.
-    manual: Each case needs an apply whose controller is killed after the play, which puni dash ops test does not do.
+    manual: Each case needs an apply whose controller is killed after the play, which puni dash ops vm test does not do.
 
 inventory:
   listening:

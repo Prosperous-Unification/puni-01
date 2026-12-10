@@ -8,7 +8,7 @@ const infraTestVerdicts = ['passed', 'failed', 'not run'] as const;
 
 type PuniInfraTestVerdict = (typeof infraTestVerdicts)[number];
 
-/** One step of `puni dash ops test` on a type's test VM, and what became of it. */
+/** One step of `puni dash ops vm test` on a type's test VM, and what became of it. */
 export interface PuniInfraTestStep {
   readonly step: string;
   readonly verdict: PuniInfraTestVerdict;
@@ -22,7 +22,7 @@ const infraTestScopes = ['full', 'quick'] as const;
 export type PuniInfraTestScope = (typeof infraTestScopes)[number];
 
 /**
- * What `puni dash ops test TYPE` proved at one tree of `infra/ansible`, at {@link infraTestStampPath}:
+ * What `puni dash ops vm test TYPE` proved at one tree of `infra/ansible`, at {@link infraTestStampPath}:
  * converge reads the full test's file alone; a quick test's has its own.
  */
 export interface PuniInfraTestStamp {
@@ -73,7 +73,7 @@ export function infraTestStampPath(
 
 /** The command that writes a type's stamp, as a refusal names it. */
 function infraTestCommand(type: string): string {
-  return `puni dash ops test ${type}`;
+  return `puni dash ops vm test ${type}`;
 }
 
 /** The steps every test of a type takes, which a stamp lets a real node through only once passed. */
@@ -123,7 +123,7 @@ function readInfraTestStamp(
 }
 
 /**
- * Why a live apply of a real node is refused for want of a passing full `puni dash ops test` of
+ * Why a live apply of a real node is refused for want of a passing full `puni dash ops vm test` of
  * its type at the tree it would apply, or undefined when one stands; a refusal names a quick stamp
  * at the tree (`quickText`). A test machine needs none. The stamp lies in the caller's own cache,
  * so this catches mistakes only; what holds a real apply is the person who approves its digest.

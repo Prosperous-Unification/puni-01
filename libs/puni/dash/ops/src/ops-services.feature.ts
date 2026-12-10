@@ -30,6 +30,10 @@ import type {
   PuniOpsVerifyInput,
   PuniOpsVerifyOutcome,
   PuniConvergeRunStatus,
+  PuniNodeInventoryResource,
+  PuniOpsNode,
+  PuniOpsNodeListInput,
+  PuniOpsNodeListOutcome,
   PuniNodeShell,
   PuniNodeShellOutcome,
   PuniOpsCommandSignatures,
@@ -108,6 +112,7 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
 
 export function createOpsServices({
   nodeShell,
+  nodeInventory,
   dashOpsConvergeHost: convergeHost,
   convergeController,
   testVms,
@@ -119,6 +124,7 @@ export function createOpsServices({
 }: {
   readonly infraTestRecords: PuniInfraTestRecordsResource;
   readonly nodeShell: PuniNodeShell;
+  readonly nodeInventory: PuniNodeInventoryResource;
   readonly dashOpsConvergeHost: PuniConvergeHost;
   readonly convergeController: PuniConvergeControllerResource;
   readonly testVms: PuniTestVmsResource;
@@ -250,9 +256,32 @@ export function createOpsServices({
       log: checked.log,
     };
   };
+  /** The inventory's nodes, as `puni dash ops node list` shows them. */
+  const listNodes = (
+    { inventory }: PuniOpsNodeListInput,
+    env: PuniServiceCallEnv,
+  ): PuniOpsNodeListOutcome => {
+    const records = (): readonly PuniOpsNode[] => {
+      const found = checkoutRegistry.resolve(
+        checkoutRegistry.locate(env.workspace.root),
+        'system-records',
+      );
+      return nodeInventory.list(checkoutFiles.open(found.root, found.type));
+    };
+    const nodes =
+      inventory === 'test-vms' ? nodeInventory.listTestVms(testVms.directory()) : records();
+    return {
+      inventory,
+      nodes: nodes.map((node) => ({
+        name: node.name,
+        ...(node.type === undefined ? {} : { type: node.type }),
+        released: node.released === true,
+      })),
+    };
+  };
   return {
-    'dash ops test': {
-      name: 'dash ops test',
+    'dash ops vm test': {
+      name: 'dash ops vm test',
       run: async ({ input, env }) => ({
         output: await converging(() =>
           testNodeTypes(
@@ -267,18 +296,24 @@ export function createOpsServices({
         ),
       }),
     },
-    'dash ops ssh': serviceOf('dash ops ssh', (root, input) =>
+    'dash ops node list': {
+      name: 'dash ops node list',
+      run: async ({ input, env }) => ({
+        output: await converging(() => Promise.resolve(listNodes(input, env))),
+      }),
+    },
+    'dash ops node ssh': serviceOf('dash ops node ssh', (root, input) =>
       answerShell(nodeShell.open(root, input.node, input.command)),
     ),
     'dash ops k3s': serviceOf('dash ops k3s', (root, input) =>
       answerShell(nodeShell.runKubectl(root, input.args)),
     ),
-    'dash ops converge': {
-      name: 'dash ops converge',
+    'dash ops node converge': {
+      name: 'dash ops node converge',
       run: async ({ input, env }) => ({ output: await converging(() => converge(input, env)) }),
     },
-    'dash ops verify': {
-      name: 'dash ops verify',
+    'dash ops node verify': {
+      name: 'dash ops node verify',
       run: async ({ input, env }) => ({ output: await converging(() => verify(input, env)) }),
     },
     'dash ops vm up': {

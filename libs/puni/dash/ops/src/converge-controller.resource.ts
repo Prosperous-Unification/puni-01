@@ -346,7 +346,7 @@ export function createConvergeController({
       });
       if (known.kind !== 'exited' || known.exitCode !== 0) {
         refuse(
-          `a quick test compares against the commit of the last passing full test, ${base.slice(0, 12)}, and ${root} does not hold it; run puni dash ops test without --quick`,
+          `a quick test compares against the commit of the last passing full test, ${base.slice(0, 12)}, and ${root} does not hold it; run puni dash ops vm test without --quick`,
         );
       }
       // Without renames, a file moved out of a role names that role too.

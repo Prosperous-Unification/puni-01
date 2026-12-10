@@ -57,7 +57,7 @@ export interface PuniConvergePlayTools {
   readonly stamp: () => string;
   /**
    * Why a live apply of `read` at `commit` is refused for want of a passing
-   * `puni dash ops test` of its type at that tree of infra/ansible; undefined when one stands.
+   * `puni dash ops vm test` of its type at that tree of infra/ansible; undefined when one stands.
    */
   readonly stampGate: (cwd: string, commit: string, read: PuniConvergeNode) => string | undefined;
 }
@@ -65,7 +65,7 @@ export interface PuniConvergePlayTools {
 /**
  * A play of one node. Apply and verify run only as those tasks of the converge run whose
  * approval they carry, with the approved vars, against the approved machine and host keys; the
- * release, the stamp of a passing `puni dash ops test` a real node's apply needs, and whether the
+ * release, the stamp of a passing `puni dash ops vm test` a real node's apply needs, and whether the
  * node is the kind of machine the preview reached, are decided again just before each container
  * starts, and an apply first previews and stops unless the digest is the
  * approved one.
@@ -289,7 +289,7 @@ function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
 
 /**
  * A live apply of a test VM's playbook through guard, with no converge run or approval: the
- * apply `puni dash ops test` makes. It refuses, before and again just before each container, any
+ * apply `puni dash ops vm test` makes. It refuses, before and again just before each container, any
  * node that is not a test machine of the test VMs' inventory reached straight at loopback, so it
  * never reaches a real node; a test VM of any type, agentproxy too, holds no owner's secret.
  */

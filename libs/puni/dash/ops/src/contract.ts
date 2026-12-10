@@ -31,7 +31,7 @@ import type {
 } from '@puni-monorepo/shared-checkout';
 
 export interface PuniOpsSshRequest {
-  readonly kind: 'dash ops ssh';
+  readonly kind: 'dash ops node ssh';
   readonly node: string;
   readonly command: readonly string[];
 }
@@ -54,7 +54,7 @@ export interface PuniOpsNode {
 }
 
 interface PuniOpsConvergeRequest {
-  readonly kind: 'dash ops converge';
+  readonly kind: 'dash ops node converge';
   readonly node: string;
   readonly testVms: boolean;
   readonly vars?: string | undefined;
@@ -63,8 +63,30 @@ interface PuniOpsConvergeRequest {
   readonly state?: string | undefined;
 }
 
+interface PuniOpsNodeListRequest {
+  readonly kind: 'dash ops node list';
+  readonly inventory: PuniConvergeTarget['inventory'];
+  readonly json: boolean;
+}
+
+/** One node as `puni dash ops node list` shows it: never its SSH alias or an address. */
+interface PuniOpsListedNode {
+  readonly name: string;
+  readonly type?: PuniNodeType | undefined;
+  readonly released: boolean;
+}
+
+/**
+ * The nodes of one inventory, in its order. The test VMs' inventory is absent until
+ * `puni dash ops vm up` first writes it, and lists no node then.
+ */
+export interface PuniOpsNodeListOutcome {
+  readonly inventory: PuniConvergeTarget['inventory'];
+  readonly nodes: readonly PuniOpsListedNode[];
+}
+
 interface PuniOpsVerifyRequest {
-  readonly kind: 'dash ops verify';
+  readonly kind: 'dash ops node verify';
   readonly node: string;
   readonly inventory: PuniConvergeTarget['inventory'];
   readonly vars?: string | undefined;
@@ -72,7 +94,7 @@ interface PuniOpsVerifyRequest {
 }
 
 interface PuniOpsTestRequest {
-  readonly kind: 'dash ops test';
+  readonly kind: 'dash ops vm test';
   readonly types: readonly PuniNodeType[];
   readonly keep: boolean;
   /** Break only the cases of the roles changed since the last passing full test; no scenario. */
@@ -101,6 +123,10 @@ interface PuniOpsVmDownRequest {
 }
 
 export interface PuniNodeInventoryResource {
+  /** Every node of the records repository's inventory, in its order. */
+  list(files: PuniCheckoutFiles): readonly PuniOpsNode[];
+  /** Every test VM of the test VMs' inventory in `directory`; none when it has none yet. */
+  listTestVms(directory: string): readonly PuniOpsNode[];
   find(files: PuniCheckoutFiles, name: string): PuniOpsNode;
   findByRole(files: PuniCheckoutFiles, role: string): PuniOpsNode;
   /** Every node in it must be a test machine whose SSH alias is its name. */
@@ -170,7 +196,7 @@ export interface PuniConvergeControllerResource {
   changedSince(cwd: string, base: string, commit: string): readonly string[];
   /**
    * Why a live apply of a real node at `commit` is refused for want of a passing
-   * `puni dash ops test` of its type at that tree; undefined when one stands, or for a test VM.
+   * `puni dash ops vm test` of its type at that tree; undefined when one stands, or for a test VM.
    */
   stampGate(cwd: string, commit: string, node: PuniConvergeNode): string | undefined;
   /** Reads a node with the verify play, changing nothing, and judges it by its type's cases. */
@@ -235,6 +261,8 @@ export type PuniOpsConvergeOutcome =
 
 export type PuniOpsVerifyInput = Omit<PuniOpsVerifyRequest, 'kind' | 'json'>;
 
+export type PuniOpsNodeListInput = Omit<PuniOpsNodeListRequest, 'kind' | 'json'>;
+
 /**
  * A node is configured just right when its play previews with no change, every case of its type
  * passes and nothing on it is outside its inventory's lists.
@@ -274,7 +302,7 @@ export interface PuniOpsTestOutcome {
   })[];
 }
 
-/** Where `puni dash ops test` keeps its stamps, progress and scripts' output. */
+/** Where `puni dash ops vm test` keeps its stamps, progress and scripts' output. */
 export interface PuniInfraTestRecordsResource {
   stampPath(type: PuniNodeType, scope: PuniInfraTestScope): string;
   /** The type's stamp file's text, full or quick, or undefined when it has none. */
@@ -304,7 +332,12 @@ type PuniOpsCertsCaInput = Omit<PuniOpsCertsCaRequest, 'kind'>;
 type PuniOpsCertsIssueInput = PuniCertificateSpec;
 
 export interface PuniOpsCommandSignatures {
-  readonly 'dash ops ssh': {
+  readonly 'dash ops node list': {
+    readonly request: PuniOpsNodeListRequest;
+    readonly input: PuniOpsNodeListInput;
+    readonly output: PuniOpsNodeListOutcome;
+  };
+  readonly 'dash ops node ssh': {
     readonly request: PuniOpsSshRequest;
     readonly input: PuniOpsSshInput;
     readonly output: PuniAttachedProcessExited;
@@ -314,17 +347,17 @@ export interface PuniOpsCommandSignatures {
     readonly input: PuniOpsK3sInput;
     readonly output: PuniAttachedProcessExited;
   };
-  readonly 'dash ops converge': {
+  readonly 'dash ops node converge': {
     readonly request: PuniOpsConvergeRequest;
     readonly input: PuniOpsConvergeInput;
     readonly output: PuniOpsConvergeOutcome;
   };
-  readonly 'dash ops verify': {
+  readonly 'dash ops node verify': {
     readonly request: PuniOpsVerifyRequest;
     readonly input: PuniOpsVerifyInput;
     readonly output: PuniOpsVerifyOutcome;
   };
-  readonly 'dash ops test': {
+  readonly 'dash ops vm test': {
     readonly request: PuniOpsTestRequest;
     readonly input: PuniOpsTestInput;
     readonly output: PuniOpsTestOutcome;

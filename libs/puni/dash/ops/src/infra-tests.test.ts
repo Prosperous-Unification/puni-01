@@ -101,7 +101,9 @@ describe('[p10] the stamp a real apply needs', () => {
         ? stampRefusal({ node: real, tree: 'tree1', path: '/s', stampText: stamp })
         : gate(stamp);
     expect(refusal).toContain(said);
-    expect(refusal).toContain('run puni dash ops test plat at this commit first, without --quick');
+    expect(refusal).toContain(
+      'run puni dash ops vm test plat at this commit first, without --quick',
+    );
     expect(refusal).toContain('m1plat1 is a real node');
   });
 
@@ -146,7 +148,7 @@ describe('[p10] what a quick test compares against', () => {
     const read = base(stamp);
     expect('problem' in read ? read.problem : '').toContain(said);
     expect('problem' in read ? read.problem : '').toContain(
-      'run puni dash ops test plat without --quick first',
+      'run puni dash ops vm test plat without --quick first',
     );
   });
 });
@@ -161,6 +163,7 @@ async function convergeWith(
   const services = createOpsServices({
     infraTestRecords: {} as never,
     nodeShell: {} as never,
+    nodeInventory: {} as never,
     dashOpsConvergeHost: {
       collector: () => Promise.resolve('http://127.0.0.1:4318'),
       node: () => Promise.resolve(node),
@@ -191,7 +194,7 @@ async function convergeWith(
     checkoutRegistry: {} as never,
     checkoutFiles: {} as never,
   });
-  const outcome = await services['dash ops converge']
+  const outcome = await services['dash ops node converge']
     .run({
       input: { node: node.name, testVms: node.isTestMachine, apply: input.apply, yes: false },
       env: { workspace: { root: '/repo' }, actor: { kind: 'person' } } as never,
@@ -297,7 +300,7 @@ describe("[p10] the controller's apply of a real node", () => {
   });
 });
 
-describe('[p10] puni dash ops test, as a service', () => {
+describe('[p10] puni dash ops vm test, as a service', () => {
   test('marks the type unproven before it starts, so a test that dies leaves no passing stamp', async () => {
     const written: { readonly passed: boolean; readonly steps: readonly unknown[] }[] = [];
     const services = createOpsServices({
@@ -313,6 +316,7 @@ describe('[p10] puni dash ops test, as a service', () => {
         now: () => new Date('2026-12-09T00:00:00Z'),
       } as never,
       nodeShell: {} as never,
+      nodeInventory: {} as never,
       dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
       convergeController: { pin: () => 'c1', treeOf: () => 'tree1' } as never,
       testVms: {} as never,
@@ -321,7 +325,7 @@ describe('[p10] puni dash ops test, as a service', () => {
       checkoutRegistry: { locate: () => ({ root: '/repo', type: 'system-state' }) } as never,
       checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
     });
-    const said = await services['dash ops test']
+    const said = await services['dash ops vm test']
       .run({
         input: { types: ['plat'], keep: false, quick: false },
         env: { workspace: { root: '/repo' }, actor: { kind: 'agent' } } as never,
@@ -335,7 +339,7 @@ describe('[p10] puni dash ops test, as a service', () => {
   });
 });
 
-describe('[p10] a quick puni dash ops test, as a service', () => {
+describe('[p10] a quick puni dash ops vm test, as a service', () => {
   const ansible = join(import.meta.dir, '..', '..', '..', '..', '..', 'infra', 'ansible');
   const quickly = (fullStamp: string | undefined) => {
     const written: Readonly<Record<string, unknown>>[] = [];
@@ -354,6 +358,7 @@ describe('[p10] a quick puni dash ops test, as a service', () => {
         now: () => new Date('2026-12-09T00:00:00Z'),
       } as never,
       nodeShell: {} as never,
+      nodeInventory: {} as never,
       dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
       convergeController: {
         pin: () => 'c1',
@@ -374,7 +379,7 @@ describe('[p10] a quick puni dash ops test, as a service', () => {
       checkoutRegistry: { locate: () => ({ root: '/repo', type: 'system-state' }) } as never,
       checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
     });
-    const said = services['dash ops test']
+    const said = services['dash ops vm test']
       .run({
         input: { types: ['plat'], keep: false, quick: true },
         env: { workspace: { root: '/repo' }, actor: { kind: 'agent' } } as never,
@@ -389,7 +394,7 @@ describe('[p10] a quick puni dash ops test, as a service', () => {
   test('with no passing full test, it refuses before any VM starts or any stamp is written', async () => {
     const { said, written, ran } = quickly(undefined);
     expect(await said).toContain(
-      'a quick test of plat compares against its last passing full test, and /s/plat.full.json does not exist; run puni dash ops test plat without --quick first',
+      'a quick test of plat compares against its last passing full test, and /s/plat.full.json does not exist; run puni dash ops vm test plat without --quick first',
     );
     expect(written).toEqual([]);
     expect(ran).toEqual([]);

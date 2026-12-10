@@ -62,7 +62,7 @@ type PuniExpectation = Readonly<Record<string, unknown>>;
 /**
  * One named, read-only claim about a node: `leaf` is the plan leaf it proves, `040.11` for the
  * infrastructure plan's, `proxy:5.1` for the proxy plan's. `break` is a shell command, run as root
- * on a test VM only by `puni dash ops test`, after which this case must fail and an apply must
+ * on a test VM only by `puni dash ops vm test`, after which this case must fail and an apply must
  * make it pass again; `noBreak` (`no_break` in the file) says why a case has none.
  */
 export interface PuniVerifyCase {
@@ -109,7 +109,7 @@ interface PuniInventoryLists {
 
 /**
  * A test that cannot be a probe, kept as a script under `tests/`. Its key is `path`: the playbook
- * scan refuses a `script:` key anywhere in the tree. `puni dash ops test` runs it on this machine
+ * scan refuses a `script:` key anywhere in the tree. `puni dash ops vm test` runs it on this machine
  * with `args`, each a {@link scenarioArgumentPattern}, once the cases have passed; `manual` says instead
  * why a person runs it by hand.
  */
@@ -125,7 +125,7 @@ export interface PuniCaseFile {
   readonly cases: readonly PuniVerifyCase[];
   /**
    * Which cases each role under `roles/` answers for, by case id or id prefix (`common.ssh` is
-   * every case whose id starts `common.ssh.`): `puni dash ops test --quick` breaks a role's cases
+   * every case whose id starts `common.ssh.`): `puni dash ops vm test --quick` breaks a role's cases
    * when the role changed. Every case of the file is some role's.
    */
   readonly roles: Readonly<Record<string, readonly string[]>>;
@@ -424,7 +424,7 @@ function readScenario(value: unknown, where: string, refuse: Refuse): PuniScenar
   if (!leafPattern.test(leaf)) refuse(`${where}.leaf is ${leaf}; expected a plan leaf`);
   if ((entry['args'] === undefined) === (entry['manual'] === undefined)) {
     refuse(
-      `${where} says neither, or both, how puni dash ops test runs it (args) and why a person does (manual)`,
+      `${where} says neither, or both, how puni dash ops vm test runs it (args) and why a person does (manual)`,
     );
   }
   const args = entry['args'] === undefined ? [] : texts(entry['args'], `${where}.args`, refuse);

@@ -126,9 +126,9 @@ export const PuniCaseFileInvalid = defineException({
     `${file}: ${problem}`,
 });
 
-/** A file of infra/ansible that `puni dash ops test` reads and does not find. */
+/** A file of infra/ansible that `puni dash ops vm test` reads and does not find. */
 export const PuniInfraTestFileMissing = defineException({
   tag: 'puni/dash-ops/InfraTestFileMissing',
   message: ({ path }: { readonly path: string }) =>
-    `${path} is missing, and puni dash ops test reads it to test a node type`,
+    `${path} is missing, and puni dash ops vm test reads it to test a node type`,
 });

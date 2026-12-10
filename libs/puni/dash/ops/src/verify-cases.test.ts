@@ -103,7 +103,7 @@ prepare: tests/bast/prepare.sh
     [
       'a scenario that says neither how it runs nor why a person runs it',
       `${oneCase(sshd)}scenarios:\n  - { path: tests/bast/a.sh, leaf: '040.4', claim: A. }\n`,
-      'scenarios[0] says neither, or both, how puni dash ops test runs it (args) and why a person does (manual)',
+      'scenarios[0] says neither, or both, how puni dash ops vm test runs it (args) and why a person does (manual)',
     ],
     [
       'a scenario argument that is not a name',
