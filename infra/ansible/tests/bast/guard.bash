@@ -110,16 +110,11 @@ clean() {
   # and its socket stops listening.
   root 'puni-guard ssh-loaded >/dev/null || { systemctl reset-failed ssh.service ssh.socket; systemctl restart ssh.service; }' >/dev/null 2>&1 || true
 }
-# Waits until a process whose command line holds $1 (the Bun entry or its bash) sleeps at the
-# pause of $2 seconds, so a kill lands there however long the VM takes to start it; a fixed sleep
-# missed it under load.
+# Waits until a process matching $1 (the Bun entry or its bash) sleeps at the pause of $2
+# seconds, so a kill lands there however long the VM takes to start it; a fixed sleep
+# missed it under load. It polls in one SSH session, so it never opens many in a row.
 until_paused() {
-  local tries=0
-  until root "for p in \$(pgrep -f '$1'); do pgrep -P \"\$p\" -fx 'sleep $2' && exit 0; done; exit 1" >/dev/null 2>&1; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 60 ] || return 1
-    sleep 1
-  done
+  root "for try in \$(seq 120); do for p in \$(pgrep -f '$1'); do pgrep -P \"\$p\" -fx 'sleep $2' >/dev/null && exit 0; done; sleep 0.5; done; exit 1"
 }
 wait_for_ssh() {
   local tries=0
@@ -205,8 +200,8 @@ case_killed_after_arming() {
   stage_harmless "armed3-$run"
   root "PUNI_GUARD_PAUSE_AT=armed PUNI_GUARD_PAUSE_SECONDS=30 puni-guard change armed3-$run 60" >/dev/null 2>&1 &
   client=$!
-  until_paused "puni-guard change armed3-$run" 30 || echo '  (the operation never reached its pause)'
-  root "pkill -KILL -f 'puni-guard change armed3-$run'" || true
+  until_paused "[p]uni-guard(\.bash)? change armed3-$run" 30 || echo '  (the operation never reached its pause)'
+  root "pkill -KILL -f '[p]uni-guard(\.bash)? change armed3-$run'" || true
   wait "$client" 2>/dev/null || true
   check 'no marker is left' no_marker
   check 'nothing changed' reverted_live
@@ -564,8 +559,8 @@ case_revert_interrupted() {
   change "cut1-$run" 120 >/dev/null
   root "PUNI_GUARD_PAUSE_AT=unmarked PUNI_GUARD_PAUSE_SECONDS=30 puni-guard revert cut1-$run" >/dev/null 2>&1 &
   local client=$!
-  until_paused "puni-guard revert cut1-$run" 30 || echo '  (the operation never reached its pause)'
-  root "pkill -KILL -f 'puni-guard revert cut1-$run'" || true
+  until_paused "[p]uni-guard(\.bash)? revert cut1-$run" 30 || echo '  (the operation never reached its pause)'
+  root "pkill -KILL -f '[p]uni-guard(\.bash)? revert cut1-$run'" || true
   wait "$client" 2>/dev/null || true
   check 'the marker is gone' no_marker
   check 'confirm fails: the change was reverted' confirm_fails "cut1-$run" 'was reverted'
@@ -602,8 +597,8 @@ case_unfinished() {
   stage_harmless "unfinished1-$run"
   root "PUNI_GUARD_PAUSE_AT=installed PUNI_GUARD_PAUSE_SECONDS=60 puni-guard change unfinished1-$run 600 ${paths[*]@Q}" >/dev/null 2>&1 &
   local client=$!
-  until_paused "puni-guard change unfinished1-$run" 60 || echo '  (the operation never reached its pause)'
-  root "pkill -KILL -f 'puni-guard change unfinished1-$run'" || true
+  until_paused "[p]uni-guard(\.bash)? change unfinished1-$run" 60 || echo '  (the operation never reached its pause)'
+  root "pkill -KILL -f '[p]uni-guard(\.bash)? change unfinished1-$run'" || true
   wait "$client" 2>/dev/null || true
   check 'the change is left applying' root "grep -qx 'applying unfinished1-$run' $guard/phase"
   check 'confirm fails: the change was not whole' confirm_fails "unfinished1-$run" 'was not whole'
