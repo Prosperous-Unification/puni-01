@@ -105,6 +105,9 @@ export function refusedRoleConstant(
     : `the vars file ${file} may not be used: ${set} is a role's constant, fixed in its vars/main.yml`;
 }
 
+/** Limits an apply to the roles it lists: a test VM's repair sets it; {@link readVars} refuses it. */
+export const onlyRolesVar = 'puni_only_roles';
+
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 

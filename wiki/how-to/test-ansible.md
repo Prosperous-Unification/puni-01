@@ -21,9 +21,12 @@ headers say their format.
    `TYPE.quick.json`, which never lets a real node through.
 4. Run `bun run puni dash ops vm test TYPE...` for each type the change touches. It applies the type
    on a fresh test VM through guard, applies again, verifies, breaks each case and repairs it, runs
-   the scenarios, and writes a stamp for the type at the tree of `infra/ansible`. Breaks that cannot
-   reach one another (no shared role, path, unit or name) run in batches, one verify and one repair
-   for each; which run alone is
+   the scenarios, and writes a stamp for the type at the tree of `infra/ansible`. A break is judged
+   by a verify of the probes alone, without the preview, and repaired by an apply of only the roles
+   the case file's `roles` names for its cases (guard and base run in any apply); after the last
+   break, one full apply must change nothing and one full verify find the VM just right. Breaks
+   run in batches, one verify and one repair for each, unless their case says `break_alone` (the
+   common case file's header says when); which run together is
    [`breakBatches`](../../libs/puni/dash/ops/src/infra-test-breaks.ts#breakBatches)'s to say. The
    pull request carries the summary it prints for each type. `bun run puni dash ops node list` names
    the nodes, and with `--inventory test-vms` the test VMs that are up.

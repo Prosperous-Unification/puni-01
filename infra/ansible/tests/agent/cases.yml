@@ -85,7 +85,7 @@ cases:
     probe: { kind: command, argv: [/usr/local/bin/node, --version] }
     expect: { exit: 0, stdout: ['^{{ verify_versions.node.version | regex_escape }}$'] }
     break: 'ln -sf /bin/true /usr/local/bin/node'
-    break_alone: true
+    break_alone: The harnesses run on Node.js, so agent.harnesses.locked fails too, by a path its break does not name.
 
   - id: agent.herdr.locked
     leaf: '040.7'

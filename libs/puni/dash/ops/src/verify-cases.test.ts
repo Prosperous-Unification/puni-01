@@ -188,13 +188,13 @@ prepare: tests/bast/prepare.sh
     ],
     [
       'break_alone without a break',
-      oneCase(`${sshd}\n    no_break: why\n    break_alone: true`),
-      'cases[0].break_alone is true; it is true, beside a break, or left out',
+      oneCase(`${sshd}\n    no_break: why\n    break_alone: it cuts SSH`),
+      'cases[0].break_alone says why a break runs alone, and the case has no break',
     ],
     [
-      'break_alone false',
-      oneCase(`${sshd}\n    break: x\n    break_alone: false`),
-      'cases[0].break_alone is false',
+      'break_alone true, which says no reason',
+      oneCase(`${sshd}\n    break: x\n    break_alone: true`),
+      'cases[0].break_alone is true; expected text',
     ],
     ['no inventory', oneCase(sshd).replace(/inventory:[\s\S]*$/u, ''), 'inventory'],
     [

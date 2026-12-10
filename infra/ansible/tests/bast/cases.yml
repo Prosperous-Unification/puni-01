@@ -118,6 +118,7 @@ cases:
     probe: { kind: nft, family: inet, table: filter }
     expect: { present: false }
     break: 'nft add table inet filter'
+    break_alone: The table it adds is on no nft_tables list, so the inventory fails too.
 
   - id: bast.firewall.base-admits-ssh
     leaf: '040.2'
@@ -130,6 +131,7 @@ cases:
         - '^\s*tcp dport {{ base_ssh_port }} accept$'
     # Narrows SSH to the controller's own address rather than dropping it, so the test still reaches the VM.
     break: "h=$(nft -a list chain inet puni input | awk '/tcp dport 22 accept/ { print $NF; exit }') && nft insert rule inet puni input ip saddr ${SSH_CONNECTION%% *} tcp dport 22 accept && nft delete rule inet puni input handle $h"
+    break_alone: It narrows SSH to the address its own login came from, so any way in from another address, the controller's too, is cut.
 
   - id: bast.firewall.file
     leaf: '040.11'

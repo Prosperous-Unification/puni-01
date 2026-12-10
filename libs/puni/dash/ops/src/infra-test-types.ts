@@ -12,6 +12,7 @@ import type {
   PuniInfraTestRecordsResource,
   PuniOpsTestInput,
   PuniOpsTestOutcome,
+  PuniOpsProbed,
   PuniOpsVerifyInput,
   PuniOpsVerifyOutcome,
   PuniTestVmsResource,
@@ -32,10 +33,17 @@ export interface PuniInfraTestServiceTools {
   readonly testVms: PuniTestVmsResource;
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
+  /** A verify, and a probes-only one, each of the test's own commit. */
   readonly verify: (
     input: PuniOpsVerifyInput,
     env: PuniServiceCallEnv,
+    commit: string,
   ) => Promise<PuniOpsVerifyOutcome>;
+  readonly probe: (
+    input: PuniOpsVerifyInput,
+    env: PuniServiceCallEnv,
+    commit: string,
+  ) => Promise<PuniOpsProbed>;
 }
 
 /**
@@ -48,7 +56,7 @@ export async function testNodeTypes(
   env: PuniServiceCallEnv,
 ): Promise<PuniOpsTestOutcome> {
   const { infraTestRecords, convergeController, convergeHost, testVms } = tools;
-  const { checkoutRegistry, checkoutFiles, verify } = tools;
+  const { checkoutRegistry, checkoutFiles, verify, probe } = tools;
   const root = env.workspace.root;
   const ansible = ansibleDirectoryOf(checkoutRegistry, checkoutFiles, root);
   // The stamp is for one committed tree: the playbooks the test applies, the cases it judges by.
@@ -127,10 +135,10 @@ export async function testNodeTypes(
           infraTestRecords.writePrivate(path, JSON.stringify(vars));
           return { path, vars };
         },
-        apply: async (name, vars) => {
+        apply: async (name, vars, roles) => {
           const report = await convergeController.testApply(
             target(name, vars),
-            { commit, telemetry: { endpoint } },
+            { commit, telemetry: { endpoint }, roles },
             env,
           );
           return {
@@ -140,10 +148,12 @@ export async function testNodeTypes(
             image: report.image,
           };
         },
-        verify: (name, vars) => verify({ node: name, inventory: 'test-vms', vars }, env),
+        verify: (name, vars) => verify({ node: name, inventory: 'test-vms', vars }, env, commit),
+        probe: (name, vars) => probe({ node: name, inventory: 'test-vms', vars }, env, commit),
         runScript: (path, args, what) =>
           infraTestRecords.runScript(ansible, path, args, `${type}-${what}`),
         progress: progress.write,
+        pause: (seconds) => infraTestRecords.pause(seconds),
       },
       type,
       {

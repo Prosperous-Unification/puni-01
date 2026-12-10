@@ -178,6 +178,11 @@ export type PuniNodeVerify = (
   env: PuniServiceCallEnv,
 ) => Promise<PuniNodeVerifyRun>;
 
+/** A test VM's apply of one commit, of `roles` alone when given (guard and base run in any). */
+export type PuniTestApplyRun = Pick<PuniConvergePlayOptions, 'commit' | 'telemetry' | 'signal'> & {
+  readonly roles?: readonly string[] | undefined;
+};
+
 /** Runs one commit's playbooks, never the working tree; one container per node at a time. */
 export interface PuniConvergeControllerResource {
   collector(): Promise<string>;
@@ -201,10 +206,10 @@ export interface PuniConvergeControllerResource {
   stampGate(cwd: string, commit: string, node: PuniConvergeNode): string | undefined;
   /** Reads a node with the verify play, changing nothing, and judges it by its type's cases. */
   verify: PuniNodeVerify;
-  /** A live apply of a test VM through guard, with no converge run: see createTestVmApply. */
+  /** A live apply of a test VM through guard: see createTestVmApply. */
   testApply(
     target: PuniConvergeTarget,
-    run: Pick<PuniConvergePlayOptions, 'commit' | 'telemetry' | 'signal'>,
+    run: PuniTestApplyRun,
     env: PuniServiceCallEnv,
   ): Promise<PuniConvergePlayReport & { readonly changeId: string; readonly image: string }>;
 }
@@ -287,6 +292,12 @@ export interface PuniOpsVerifyOutcome {
   readonly log: string;
 }
 
+/** A verify of the probes and lists alone, without the preview: how a test judges a break. */
+export type PuniOpsProbed = Pick<
+  PuniOpsVerifyOutcome,
+  'node' | 'cases' | 'inventory' | 'failed' | 'log'
+>;
+
 export type PuniOpsTestInput = Omit<PuniOpsTestRequest, 'kind' | 'json'>;
 
 /** Each type's test, full or quick, the stamp it wrote and its progress file. */
@@ -321,6 +332,8 @@ export interface PuniInfraTestRecordsResource {
   /** Writes a file only its owner reads, such as test vars holding a test VM's keys. */
   writePrivate(path: string, text: string): void;
   now(): Date;
+  /** Waits `seconds`, as a test waits for a VM's timer. */
+  pause(seconds: number): Promise<void>;
 }
 
 type PuniOpsVmUpInput = Omit<PuniOpsVmUpRequest, 'kind'>;
