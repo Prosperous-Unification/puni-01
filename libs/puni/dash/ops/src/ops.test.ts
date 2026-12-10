@@ -118,17 +118,48 @@ describe('[p20] ops node list', () => {
     expect(JSON.parse(run.stdout)).toEqual({
       inventory: 'records',
       nodes: [
-        { name: 'm1plat1', type: 'plat', released: true, test: false },
-        { name: 'm2bast1', type: 'bast', released: false, test: false },
-        { name: 'alpha', released: false, test: false },
+        { name: 'm1plat1', type: 'plat', released: true },
+        { name: 'm2bast1', type: 'bast', released: false },
+        { name: 'alpha', released: false },
       ],
     });
   });
 
   test('says no test VM is up when the test VMs have no inventory yet', async () => {
-    expect((await open(pair(listed)).list('test-vms')).stdout).toBe(
-      'no test VM is up: puni dash ops vm up starts one\n',
-    );
+    expect(await open(pair(listed)).list('test-vms')).toEqual({
+      code: 0,
+      stdout: 'no test VM is up: puni dash ops vm up starts one\n',
+      stderr: '',
+    });
+    expect(JSON.parse((await open(pair(listed)).list('test-vms', true)).stdout)).toEqual({
+      inventory: 'test-vms',
+      nodes: [],
+    });
+  });
+
+  test("lists the test VMs' inventory, not the records', when asked", async () => {
+    const vms = JSON.stringify({
+      nodes: [{ name: 't9bast1', ssh: 't9bast1', roles: [], type: 'bast', test: true }],
+    });
+    const run = await open({
+      ...pair(listed),
+      '/home/puni/.cache/puni/test-vms/nodes.json': vms,
+    }).list('test-vms');
+    expect(run.stdout).toBe('t9bast1  bast  not released\n');
+  });
+
+  test('a records repository with no inventory fails loudly, naming the file to add', async () => {
+    const run = await open(pair()).list('records');
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain('add dash/ops/nodes.json to the records repository');
+  });
+
+  test('an invalid alias is refused without echoing it, as it may hold an address', async () => {
+    const run = await open(
+      pair(JSON.stringify({ nodes: [{ name: 'a1', ssh: 'ops@192.0.2.7', roles: [] }] })),
+    ).list('records');
+    expect(run.code).toBe(1);
+    expect(`${run.stdout}${run.stderr}`).not.toContain('192.0.2.7');
   });
 
   test('an inventory that is not valid fails loudly, naming the fix', async () => {
@@ -239,23 +270,23 @@ describe('[p20] the node inventory', () => {
     ],
     [
       node({ ssh: '-oProxyCommand=x' }),
-      'nodes[0].ssh is "-oProxyCommand=x"; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
+      'nodes[0].ssh is not an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
     ],
     [
       node({ ssh: 'alpha alias' }),
-      'nodes[0].ssh is "alpha alias"; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
+      'nodes[0].ssh is not an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
     ],
     [
       node({ ssh: 'real#@decoy' }),
-      `nodes[0].ssh is "real#@decoy"; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -`,
+      `nodes[0].ssh is not an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -`,
     ],
     [
       node({ ssh: 'ops@alpha' }),
-      'nodes[0].ssh is "ops@alpha"; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
+      'nodes[0].ssh is not an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
     ],
     [
       node({ ssh: 22 }),
-      'nodes[0].ssh is 22; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
+      'nodes[0].ssh is not an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
     ],
     [
       node({ roles: 'k3s-server' }),

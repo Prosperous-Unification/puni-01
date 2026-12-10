@@ -74,7 +74,6 @@ export interface PuniOpsListedNode {
   readonly name: string;
   readonly type?: PuniNodeType | undefined;
   readonly released: boolean;
-  readonly test: boolean;
 }
 
 /**

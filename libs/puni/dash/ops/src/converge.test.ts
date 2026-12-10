@@ -1027,6 +1027,18 @@ describe('[p20] the test VMs', () => {
     });
   });
 
+  test('lists every VM of the inventory, none when it has none yet, and names one it cannot read', () => {
+    const list = (tree: Readonly<Record<string, string>>) =>
+      createNodeInventory({ fileSystem: createMemoryHost(tree).services.fileSystem() })
+        .listTestVms(directory)
+        .map((node) => node.name);
+    expect(
+      list({ [`${directory}/nodes.json`]: testInventoryText(['t1bast1', 't1plat1']) }),
+    ).toEqual(['t1bast1', 't1plat1']);
+    expect(list({})).toEqual([]);
+    assert.throws(() => list({ [`${directory}/nodes.json/x`]: '' }), /nodes\.json cannot be read/u);
+  });
+
   test('a release is read where it is given, and absent reads as not released', () => {
     const vm: PuniOpsNode = {
       name: 't1bast1',
@@ -1048,7 +1060,7 @@ describe('[p20] the test VMs', () => {
     ],
     [
       { name: 't1bast1', ssh: 'prod-bastion', roles: [], type: 'bast', test: true },
-      "nodes[0].ssh is prod-bastion; a test VM's SSH alias is its name, t1bast1",
+      "nodes[0].ssh is not t1bast1; a test VM's SSH alias is its name",
     ],
   ])('an inventory holding %j is refused', (node, problem) => {
     let caught: unknown;

@@ -275,7 +275,6 @@ export function createOpsServices({
         name: node.name,
         ...(node.type === undefined ? {} : { type: node.type }),
         released: node.released === true,
-        test: node.test === true,
       })),
     };
   };

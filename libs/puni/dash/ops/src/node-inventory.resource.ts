@@ -36,9 +36,15 @@ function readString(
   where: string,
   form: string,
   refuse: Refuse,
+  shown: 'echoed' | 'withheld' = 'echoed',
 ): string {
   if (typeof value !== 'string' || !pattern.test(value)) {
-    refuse(`${where} is ${describeValue(value)}; expected ${form}`);
+    // A value that may hold an address is withheld.
+    refuse(
+      shown === 'echoed'
+        ? `${where} is ${describeValue(value)}; expected ${form}`
+        : `${where} is not ${form}`,
+    );
   }
   return value;
 }
@@ -121,6 +127,7 @@ function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
       `${where}.ssh`,
       'an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
       refuse,
+      'withheld',
     ),
     roles: readRoles(value['roles'], `${where}.roles`, refuse),
   };
@@ -186,15 +193,22 @@ export function createNodeInventory({
   /** The test VMs' inventory, every node a test machine whose SSH alias is its name. */
   const readTestVms = (directory: string): readonly PuniOpsNode[] => {
     const file = join(directory, testInventoryFile);
-    const nodes = parseInventory(fileSystem.readText(file), file, file);
     const refuse = refuserOf(file, file);
+    let text: string;
+    try {
+      text = fileSystem.readText(file);
+    } catch (cause) {
+      return refuse('cannot be read', cause);
+    }
+    const nodes = parseInventory(text, file, file);
     for (const [index, node] of nodes.entries()) {
       const where = `nodes[${String(index)}]`;
       if (node.test !== true) {
         refuse(`${where} is not a test machine; every test VM says test: true`);
       }
       if (node.ssh !== node.name) {
-        refuse(`${where}.ssh is ${node.ssh}; a test VM's SSH alias is its name, ${node.name}`);
+        // The alias is not echoed: it may hold an address.
+        refuse(`${where}.ssh is not ${node.name}; a test VM's SSH alias is its name`);
       }
     }
     return nodes;
