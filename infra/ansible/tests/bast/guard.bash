@@ -110,6 +110,16 @@ clean() {
   # and its socket stops listening.
   root 'puni-guard ssh-loaded >/dev/null || { systemctl reset-failed ssh.service ssh.socket; systemctl restart ssh.service; }' >/dev/null 2>&1 || true
 }
+# Waits until the operation whose command line holds $1 sleeps at its pause of $2 seconds, so a
+# kill lands there however long the VM takes to start it; a fixed sleep missed it under load.
+until_paused() {
+  local tries=0
+  until root "parent=\$(pgrep -of '$1') && pgrep -P \"\$parent\" -fx 'sleep $2'" >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || return 1
+    sleep 1
+  done
+}
 wait_for_ssh() {
   local tries=0
   until root true 2>/dev/null; do
@@ -194,7 +204,7 @@ case_killed_after_arming() {
   stage_harmless "armed3-$run"
   root "PUNI_GUARD_PAUSE_AT=armed PUNI_GUARD_PAUSE_SECONDS=30 puni-guard change armed3-$run 60" >/dev/null 2>&1 &
   client=$!
-  sleep 3
+  until_paused "puni-guard change armed3-$run" 30 || echo '  (the operation never reached its pause)'
   root "pkill -KILL -f 'puni-guard change armed3-$run'" || true
   wait "$client" 2>/dev/null || true
   check 'no marker is left' no_marker
@@ -553,7 +563,7 @@ case_revert_interrupted() {
   change "cut1-$run" 120 >/dev/null
   root "PUNI_GUARD_PAUSE_AT=unmarked PUNI_GUARD_PAUSE_SECONDS=30 puni-guard revert cut1-$run" >/dev/null 2>&1 &
   local client=$!
-  sleep 8
+  until_paused "puni-guard revert cut1-$run" 30 || echo '  (the operation never reached its pause)'
   root "pkill -KILL -f 'puni-guard revert cut1-$run'" || true
   wait "$client" 2>/dev/null || true
   check 'the marker is gone' no_marker
@@ -591,7 +601,7 @@ case_unfinished() {
   stage_harmless "unfinished1-$run"
   root "PUNI_GUARD_PAUSE_AT=installed PUNI_GUARD_PAUSE_SECONDS=60 puni-guard change unfinished1-$run 600 ${paths[*]@Q}" >/dev/null 2>&1 &
   local client=$!
-  sleep 8
+  until_paused "puni-guard change unfinished1-$run" 60 || echo '  (the operation never reached its pause)'
   root "pkill -KILL -f 'puni-guard change unfinished1-$run'" || true
   wait "$client" 2>/dev/null || true
   check 'the change is left applying' root "grep -qx 'applying unfinished1-$run' $guard/phase"
