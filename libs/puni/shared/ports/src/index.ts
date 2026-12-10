@@ -14,6 +14,16 @@ export type {
 } from './run-sandboxes.port';
 export type { PuniPerformedRoundLog, PuniProcessStopper, PuniRoundSlots } from './round-slots.port';
 export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './leaf-builds.port';
+export type {
+  PuniAcceptedTestFile,
+  PuniFailedTestCase,
+  PuniNewTestFiles,
+  PuniTestOutcome,
+  PuniTestRequest,
+  PuniTestRuns,
+  PuniTestSelector,
+  PuniTestSource,
+} from './test-runs.port';
 export type { PuniDirectoryEntry, PuniFileSystem, PuniPathKind } from './file-system.port';
 export type {
   PuniGit,

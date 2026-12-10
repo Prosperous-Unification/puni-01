@@ -1,0 +1,405 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { PuniGitTestRunOptions } from './git-test-runs.repository';
+
+const identity = {
+  GIT_AUTHOR_NAME: 'fixture',
+  GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+  GIT_COMMITTER_NAME: 'fixture',
+  GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+};
+
+const directories: string[] = [];
+
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+/** Runs git in `directory`, answering its trimmed output; throws, naming the command, if it fails. */
+function git(directory: string, args: readonly string[]): string {
+  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+    env: { ...process.env, ...identity },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
+  return run.stdout.toString().trim();
+}
+
+/** A new repository whose one commit holds `files`, answering its root and that commit. */
+function repository(files: Readonly<Record<string, string>>) {
+  const root = mkdtempSync(join(tmpdir(), 'puni-test-runs-'));
+  directories.push(root);
+  git(root, ['init', '-q', '-b', 'main']);
+  for (const [path, content] of Object.entries({ 'README.md': 'base\n', ...files })) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+  git(root, ['add', '.']);
+  git(root, ['commit', '-q', '-m', 'base']);
+  return { root, commit: git(root, ['rev-parse', 'HEAD']) };
+}
+
+/** The adapter, imported here so that its absence fails these tests rather than their file. */
+async function testRuns(options?: PuniGitTestRunOptions) {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { createGitTestRuns } = await import('./git-test-runs.repository');
+  return createGitTestRuns(options);
+}
+
+const lines = (...text: readonly string[]) => [...text, ''].join('\n');
+
+/** A credential-shaped token, assembled so that no file holds it whole. */
+const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+
+/** Bun's skipping test function, written so this file itself holds no skipped test. */
+const skipped = ['test', 'skip'].join('.');
+
+describe('[p20] createGitTestRuns', () => {
+  test('a failing overlaid test returns its case name and message', async () => {
+    const source = repository({});
+    const outcome = await (
+      await testRuns()
+    ).run({
+      source,
+      selector: { kind: 'case', file: 'a.test.ts', title: 'adds (twice)' },
+      expect: 'was 2',
+      files: [
+        {
+          path: 'a.test.ts',
+          content: lines(
+            "import { test } from 'bun:test';",
+            "test('adds (twice)', () => { throw new Error('the sum was 2, not 3'); });",
+            "test('adds once', () => { throw new Error('a sibling'); });",
+          ),
+        },
+      ],
+    });
+    expect(outcome).toEqual({
+      kind: 'failed',
+      cases: [
+        { name: 'adds (twice)', message: 'the sum was 2, not 3', named: true, matched: true },
+      ],
+    });
+  });
+
+  test('a failing case message holding a credential is returned scrubbed', async () => {
+    const source = repository({});
+    const outcome = await (
+      await testRuns()
+    ).run({
+      source,
+      selector: { kind: 'case', file: 'a.test.ts', title: 'signs in' },
+      files: [
+        {
+          path: 'a.test.ts',
+          content: lines(
+            "import { test } from 'bun:test';",
+            `test('signs in', () => { throw new Error('refused ${token} at login'); });`,
+          ),
+        },
+      ],
+    });
+    expect(outcome).toEqual({
+      kind: 'failed',
+      cases: [{ name: 'signs in', message: 'refused [redacted] at login', named: true }],
+    });
+  });
+
+  test('a case whose generated title holds a credential is selected exactly and returned named with its name scrubbed', async () => {
+    const source = repository({});
+    // Both titles redact to one name; `-t` selects both, the sibling is reported first, and only
+    // the exact one is named and listed first.
+    const sibling = { name: 'signs in as [redacted]', message: 'a sibling' };
+    const outcome = await (
+      await testRuns()
+    ).run({
+      source,
+      selector: { kind: 'case', file: 'a.test.ts', title: `signs in as ${token}` },
+      files: [
+        {
+          path: 'a.test.ts',
+          content: lines(
+            "import { test } from 'bun:test';",
+            "const token = ['gh', 'p_'].join('') + 'a1B2'.repeat(9);",
+            "test(`signs in as ${token}9`, () => { throw new Error('a sibling'); });",
+            "test(`signs in as ${token}`, () => { throw new Error('refused'); });",
+          ),
+        },
+      ],
+    });
+    expect(outcome).toEqual({
+      kind: 'failed',
+      cases: [{ name: 'signs in as [redacted]', message: 'refused', named: true }, sibling],
+    });
+    expect(JSON.stringify(outcome)).not.toContain(token);
+  });
+
+  test('an expect that only scrubbing introduces into a case message does not match', async () => {
+    const source = repository({
+      'a.test.ts': lines(
+        "import { test } from 'bun:test';",
+        `test('signs in', () => { throw new Error('refused ${token}'); });`,
+      ),
+    });
+    const runs = await testRuns();
+    const outcomes = await Promise.all(
+      ['[redacted]', token].map((expected) =>
+        runs.run({
+          source,
+          selector: { kind: 'case', file: 'a.test.ts', title: 'signs in' },
+          expect: expected,
+          files: [],
+        }),
+      ),
+    );
+    const failing = {
+      name: 'signs in',
+      message: 'refused [redacted]',
+      named: true as const,
+      matched: false,
+    };
+    // Neither text redaction adds nor text it removes is proof.
+    expect(outcomes).toEqual([
+      { kind: 'failed', cases: [failing] },
+      { kind: 'failed', cases: [failing] },
+    ]);
+  });
+
+  test('a run whose named case was skipped while a sibling passed is broken', async () => {
+    const source = repository({});
+    const outcome = await (
+      await testRuns()
+    ).run({
+      source,
+      selector: { kind: 'case', file: 'a.test.ts', title: 'adds' },
+      files: [
+        {
+          path: 'a.test.ts',
+          content: lines(
+            "import { expect, test } from 'bun:test';",
+            `${skipped}('adds', () => { expect(1 + 1).toBe(3); });`,
+            "test('adds more', () => { expect(1).toBe(1); });",
+          ),
+        },
+      ],
+    });
+    expect(outcome).toEqual({
+      kind: 'broken',
+      why: 'the case "adds" was skipped, so it did not run',
+    });
+  });
+
+  test('a whole-file selector passes when its cases ran and none failed', async () => {
+    const source = repository({
+      'libs/a.test.ts': lines(
+        "import { expect, test } from 'bun:test';",
+        "test('holds', () => { expect(1).toBe(1); });",
+        `${skipped}('waits', () => { expect(1).toBe(2); });`,
+      ),
+    });
+    const outcome = await (
+      await testRuns()
+    ).run({ source, selector: { kind: 'file', file: 'libs/a.test.ts' }, files: [] });
+    expect(outcome).toEqual({ kind: 'passed' });
+  });
+
+  test('a run checks the commit out from the repository root its source names', async () => {
+    repository({});
+    const other = repository({
+      'b.test.ts': lines(
+        "import { expect, test } from 'bun:test';",
+        "test('is here', () => { expect(1).toBe(1); });",
+      ),
+    });
+    const outcome = await (
+      await testRuns()
+    ).run({
+      source: other,
+      selector: { kind: 'case', file: 'b.test.ts', title: 'is here' },
+      files: [],
+    });
+    expect(outcome).toEqual({ kind: 'passed' });
+  });
+
+  test('a run with no JUnit report is broken naming that', async () => {
+    const source = repository({});
+    // Bun names the run's own directory in its tail, so only the run itself can say what it was.
+    // eslint-disable-next-line no-restricted-syntax -- the real runner, recorded, as the adapter's default
+    const { runCommand } = await import('./leaf-commands.repository');
+    const outputs: string[] = [];
+    const recorded: typeof runCommand = async (...args) => {
+      const run = await runCommand(...args);
+      outputs.push(run.output);
+      return run;
+    };
+    const outcome = await (
+      await testRuns({ runCommand: recorded })
+    ).run({ source, selector: { kind: 'file', file: 'missing.test.ts' }, files: [] });
+    const [output] = outputs;
+    expect(outputs).toHaveLength(1);
+    expect(outcome).toEqual({ kind: 'broken', why: `it wrote no test report: ${String(output)}` });
+  });
+
+  test('a run over the time limit is broken naming the limit', async () => {
+    const source = repository({});
+    const outcome = await (
+      await testRuns({ timeLimit: 1000 })
+    ).run({
+      source,
+      selector: { kind: 'case', file: 'a.test.ts', title: 'waits' },
+      files: [
+        {
+          path: 'a.test.ts',
+          content: lines(
+            "import { test } from 'bun:test';",
+            "test('waits', async () => { await Bun.sleep(20_000); }, 30_000);",
+          ),
+        },
+      ],
+    });
+    expect(outcome).toEqual({ kind: 'broken', why: 'it was killed at the time limit of 1 s' });
+  });
+
+  test('newTestFiles refuses a path present at the commit or not a test file', async () => {
+    const source = repository({ 'held.test.ts': '', 'libs/a.ts': '' });
+    const files = await (
+      await testRuns()
+    ).newTestFiles(source, ['held.test.ts', 'libs/a.ts', 'libs/new.test.ts', '../out.test.ts']);
+    expect(files).toEqual({
+      problems: [
+        `held.test.ts is already at ${source.commit}`,
+        'libs/a.ts is not a test file',
+        '../out.test.ts is not a path inside the repository',
+      ],
+      accepted: [{ sent: 'libs/new.test.ts', path: 'libs/new.test.ts' }],
+    });
+  });
+
+  test('a doubled slash cannot pass a tracked test as new, an accepted one comes back with its normalized path, and a run selects and overlays it there', async () => {
+    const source = repository({
+      'libs/held.test.ts': lines(
+        "import { test } from 'bun:test';",
+        "test('holds', () => { throw new Error('the tracked file ran'); });",
+      ),
+    });
+    const runs = await testRuns();
+    expect(
+      await runs.newTestFiles(source, [
+        'libs//held.test.ts',
+        './libs/x/../held.test.ts',
+        'libs//new.test.ts',
+        'libs/new.test.ts',
+        'libs/../../out.test.ts',
+      ]),
+    ).toEqual({
+      problems: [
+        `libs//held.test.ts (libs/held.test.ts) is already at ${source.commit}`,
+        './libs/x/../held.test.ts (libs/held.test.ts) names the same file as libs//held.test.ts',
+        'libs/new.test.ts names the same file as libs//new.test.ts',
+        'libs/../../out.test.ts (../out.test.ts) is not a path inside the repository',
+      ],
+      accepted: [{ sent: 'libs//new.test.ts', path: 'libs/new.test.ts' }],
+    });
+    const content = lines(
+      "import { test } from 'bun:test';",
+      "test('adds', () => { throw new Error('the overlay ran'); });",
+    );
+    const overlaid = await runs.run({
+      source,
+      selector: { kind: 'case', file: 'libs//new.test.ts', title: 'adds' },
+      files: [{ path: 'libs//new.test.ts', content }],
+    });
+    expect(overlaid).toEqual({
+      kind: 'failed',
+      cases: [{ name: 'adds', message: 'the overlay ran', named: true }],
+    });
+    const twice = await runs.run({
+      source,
+      selector: { kind: 'file', file: 'libs/held.test.ts' },
+      files: [
+        { path: 'libs//held.test.ts', content },
+        { path: 'libs/held.test.ts', content },
+      ],
+    });
+    expect(twice).toEqual({
+      kind: 'broken',
+      why: 'libs/held.test.ts names the same file as libs//held.test.ts',
+    });
+  });
+
+  test('a title that two cases carry exactly is broken naming the title and its count', async () => {
+    const source = repository({
+      'a.test.ts': lines(
+        "import { describe, expect, test } from 'bun:test';",
+        "describe('sums', () => { test('adds', () => { expect(1).toBe(2); }); });",
+        "describe('products', () => { test('adds', () => { expect(1).toBe(1); }); });",
+      ),
+    });
+    const outcome = await (
+      await testRuns()
+    ).run({ source, selector: { kind: 'case', file: 'a.test.ts', title: 'adds' }, files: [] });
+    expect(outcome).toEqual({
+      kind: 'broken',
+      why: '2 cases in a.test.ts carry the title "adds", so it names no single case',
+    });
+  });
+
+  test('a named case that held while a sibling its title selected failed returns the sibling unnamed', async () => {
+    const source = repository({
+      'a.test.ts': lines(
+        "import { expect, test } from 'bun:test';",
+        "test('holds', () => { expect(1).toBe(1); });",
+        "test('holds not', () => { throw new Error('a sibling'); });",
+      ),
+    });
+    const outcome = await (
+      await testRuns()
+    ).run({ source, selector: { kind: 'case', file: 'a.test.ts', title: 'holds' }, files: [] });
+    expect(outcome).toEqual({
+      kind: 'failed',
+      cases: [{ name: 'holds not', message: 'a sibling' }],
+    });
+  });
+
+  test('a file that does not load is broken, naming why, though the run failed', async () => {
+    const source = repository({
+      'a.test.ts': lines(
+        "import { expect, test } from 'bun:test';",
+        "import { helper } from './helper';",
+        "test('adds', () => { expect(helper(1, 1)).toBe(3); });",
+      ),
+    });
+    const outcome = await (
+      await testRuns()
+    ).run({ source, selector: { kind: 'case', file: 'a.test.ts', title: 'adds' }, files: [] });
+    expect(outcome).toMatchObject({ kind: 'broken' });
+    const why = 'why' in outcome ? outcome.why : '';
+    // Bun 1.4.5, which CI pins, writes no report for it; a later Bun reports an unhandled error.
+    expect(
+      why.startsWith('it wrote no test report: ') || why.includes("Cannot find module './helper'"),
+    ).toBe(true);
+  });
+
+  test('a title that is a describe title or part of a case title names no case', async () => {
+    const source = repository({
+      'a.test.ts': lines(
+        "import { describe, expect, test } from 'bun:test';",
+        "describe('sums', () => { test('adds twice', () => { expect(1).toBe(1); }); });",
+      ),
+    });
+    const runs = await testRuns();
+    const outcomes = await Promise.all(
+      ['sums', 'adds'].map((title) =>
+        runs.run({ source, selector: { kind: 'case', file: 'a.test.ts', title }, files: [] }),
+      ),
+    );
+    expect(outcomes).toEqual([
+      { kind: 'broken', why: 'no case named "sums" is in a.test.ts' },
+      { kind: 'broken', why: 'no case named "adds" is in a.test.ts' },
+    ]);
+  });
+});

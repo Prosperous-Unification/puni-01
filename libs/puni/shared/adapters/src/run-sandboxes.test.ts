@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import {
   chmodSync,
@@ -20,6 +20,15 @@ import {
   hostStateDirectory,
 } from './round-slots.repository';
 import { createRunSandboxes } from './run-sandboxes.repository';
+
+/** A leaf's gate runs these tests with PUNI_PUSH forbidden; their pushes go to their own remotes. */
+const inherited = process.env['PUNI_PUSH'];
+beforeAll(() => {
+  delete process.env['PUNI_PUSH'];
+});
+afterAll(() => {
+  if (inherited !== undefined) process.env['PUNI_PUSH'] = inherited;
+});
 
 const directories: string[] = [];
 afterEach(() => {
