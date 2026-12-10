@@ -1,6 +1,6 @@
 ---
 name: puni
-description: Use when asked to plan work, build an accepted plan, review or stress-test work, file a record, operate a node, or select or resume a workflow in a PUNI-governed repository. Also use when the user explicitly invokes PUNI.
+description: Use when asked to build, implement, add, make or ship something in a PUNI-governed repository, however small it sounds, and carry it through plan, build and review to merged, deployed work. Also use to plan work, build an accepted plan, review or stress-test work, file a record, operate a node, or select or resume a workflow, and whenever the user invokes PUNI.
 puni-doc-type: product
 ---
 
@@ -27,6 +27,34 @@ Use the host's tools for the current request. If it needs a capability the host 
 
 Discover workflows and inputs with `puni workflow list --json` and `puni workflow describe NAME`.
 Use the live catalog for repository-defined workflows as well as these built-in routes.
+
+### Building something
+
+A request to build, implement, add, make or ship something is a build, not a code edit. Run it as
+one chain and do not stop between the steps:
+
+1. **Plan.** Without an accepted plan for it, run `plan` with the request as the goal and carry the
+   run to an accepted, filed plan. An accepted plan that already covers the request is reused.
+2. **Build.** Run `build` on that plan, as described below.
+3. **Review.** The build runs the final review. If it ran none, run `review` on the merged result
+   and fix what it finds in the same chain.
+4. **Deliver.** Carry the work to production, below.
+
+The build is done only when all of these hold:
+
+- Every delivery PR is merged into `main`, or the plan's target branch, with its checks passing.
+  Work that exists only in a local checkout or worktree is not delivered: commit it, push it, open
+  the PR and merge it. An open PR, a pushed branch or a passing local gate is not done.
+- What the change ships runs in production where the repository has a route there: apply each
+  changed node with `converge`, through its tests and approval step, and run any documented deploy.
+- Where it ships as a service or app with no deploy route, or the deploy waits on the owner, its
+  production image is built from `main` and its reference reported. A plan for a deployable change
+  with no image build gets a leaf that adds one.
+
+Report what was merged, what was deployed or which image was built, and the exact step left to the
+owner, if any. Until then the work is unfinished: resume it, don't summarise it.
+
+### Routes
 
 - **Plan a goal or revise a plan.** Run `plan`. Inspect candidate runs in the records repository's
   `dash/runs/` and offer to resume or drop a matching run.
