@@ -588,12 +588,12 @@ describe('[p10] what a test says about the VM itself', () => {
     scenarios: [],
   };
 
-  test("the image's daily apt upgrade runs before the first apply, and the test ends if it cannot", async () => {
+  test('the test waits for no apt run to hold dpkg before the first apply, and ends if one still does', async () => {
     const { ran, run } = harness(lone, { 'break a': ['bast.a'] }, { unrun: [settleApt] });
     const outcome = await run();
     expect(outcome.passed).toBe(false);
     expect(outcome.steps.map((step) => step.step)).toEqual([
-      'the daily apt upgrade runs before the test',
+      'no apt run holds dpkg when the test starts',
     ]);
     expect(ran).not.toContain('apply');
   });

@@ -166,7 +166,7 @@ export async function testNodeType(
   }
   const settled = await tools.testVms.runAsRoot(name, settleApt);
   if (settled.exitCode !== 0) {
-    fail('the daily apt upgrade runs before the test', ranWhy(settled));
+    fail('no apt run holds dpkg when the test starts', ranWhy(settled));
     return ended();
   }
   const { path: varsPath, vars } = tools.writeVars(type, name, tools.testVms.fixtures(name));
