@@ -157,8 +157,11 @@ export function createJournaledReview({
           refuseReview(`finish the ${task.kind} step before filing this review`);
         const records = checkoutRegistry.resolve(found, 'system-records');
         const filing = ids.unique();
-        const review = formatReviewBody({ ...task, filing, ...(run === undefined ? {} : { run }) });
         const points = completed?.points;
+        const review = formatReviewBody(
+          { ...task, filing, ...(run === undefined ? {} : { run }) },
+          { points },
+        );
         const createdAt = clock.now().toISOString();
         return {
           filing,
