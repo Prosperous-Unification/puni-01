@@ -52,6 +52,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'reads the environment; writes nothing',
   },
   'libs/puni/shared/adapters/src/git-leaf-builds.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/git-test-runs.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/host-configuration.repository.ts': {
     none: 'reads host settings; writes nothing',
   },

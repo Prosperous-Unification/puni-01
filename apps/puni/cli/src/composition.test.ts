@@ -58,6 +58,7 @@ const exportedKeys = [
   'serviceEnv',
   'serviceSecrets',
   'sourceReaders',
+  'testRuns',
   'timers',
   'traceSender',
   'typescriptSourceReaders',

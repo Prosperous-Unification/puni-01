@@ -11,10 +11,11 @@ import {
 } from '@puni-monorepo/shared-plan';
 import {
   createGitLeafBuilds,
+  createGitTestRuns,
   createRunSandboxes,
   type PuniGitLeaf,
 } from '@puni-monorepo/shared-adapters';
-import type { PuniProcessWorkspace } from '@puni-monorepo/shared-ports';
+import type { PuniProcessWorkspace, PuniTestRuns } from '@puni-monorepo/shared-ports';
 
 const identity = {
   GIT_AUTHOR_NAME: 'fixture',
@@ -170,6 +171,32 @@ const honest =
     return { points: [] };
   };
 
+/**
+ * Test runs whose one case passes when the code beside the test file, `a.ts` beside
+ * `a.test.ts`, is at the source's commit, and fails on an assertion when it is not.
+ */
+const besideCode: PuniTestRuns = {
+  run: ({ source, selector }) => {
+    const code = selector.file.replace('.test.ts', '.ts');
+    const held = git(source.root, ['cat-file', '-e', `${source.commit}:${code}`]).code === 0;
+    return Promise.resolve(
+      held
+        ? { kind: 'passed' }
+        : {
+            kind: 'failed',
+            cases: [
+              {
+                name: 't',
+                message: `${code} is missing`,
+                ...(selector.kind === 'case' ? { named: true as const } : {}),
+              },
+            ],
+          },
+    );
+  },
+  newTestFiles: () => Promise.resolve({ problems: [], accepted: [] }),
+};
+
 /** A build over the checkout `work` whose agent is `agent`; its test passes when the code beside it exists. */
 function builds(
   work: string,
@@ -188,8 +215,7 @@ function builds(
     key: 'digest1',
     sandboxes: createRunSandboxes(),
     agent,
-    testCommand: (file, _, report) =>
-      reported(`test -f ${file.replace('.test.ts', '.ts')}`, report),
+    testRuns: besideCode,
     gateCommand: ['true'],
     ...more,
   });
@@ -216,20 +242,18 @@ function builds(
   };
 }
 
-/**
- * A test command that runs the shell `check` as its one test, and writes a JUnit report to
- * `report` of that test passing or failing on an assertion.
- */
-function reported(check: string, report: string): readonly string[] {
-  const passed = '<testcase name="t"/>';
-  const failed = '<testcase name="t"><failure message="it did not hold"/></testcase>';
-  return [
-    'sh',
-    '-c',
-    `if ${check}; then printf '%s' '${passed}' > "$0"; else printf '%s' '${failed}' > "$0"; exit 1; fi`,
-    report,
-  ];
-}
+/** A leaf test that holds only in the checked environment: no host variable, no push, no hooks. */
+const runsChecked = [
+  "import { expect, test } from 'bun:test';",
+  "test('runs checked', () => {",
+  "  expect(process.env['PUNI_HOST_SECRET']).toBeUndefined();",
+  "  expect(process.env['PUNI_PUSH']).toBe('forbidden');",
+  "  expect(process.env['GIT_SSH_COMMAND']).toBe('false');",
+  "  const hooks = Bun.spawnSync(['git', 'config', '--get', 'core.hooksPath']);",
+  "  expect(hooks.stdout.toString()).toBe('');",
+  '});',
+  '',
+].join('\n');
 
 const eight = ['010', '020', '030', '040', '050', '060', '070', '080'].map(leaf);
 
@@ -392,14 +416,19 @@ describe('a build over git, on a test remote', () => {
     const work = repository();
     process.env['PUNI_HOST_SECRET'] = 'leaked';
     try {
-      const ports = builds(work, honest(0), true, {
-        testCommand: (_, __, report) =>
-          reported(
-            'test -z "$PUNI_HOST_SECRET" && test "$PUNI_PUSH" = forbidden && test "$GIT_SSH_COMMAND" = false && test -z "$(git config --get core.hooksPath)"',
-            report,
-          ),
+      const checked = async (
+        one: PuniGitLeaf,
+        attempt: number,
+        workspace: PuniProcessWorkspace,
+      ) => {
+        await honest(0)(one, attempt, workspace);
+        commitFiles(workspace, { [`libs/${one.number}/a.test.ts`]: runsChecked }, 'its test');
+        return { points: [] };
+      };
+      const ports = builds(work, checked, true, {
         gateCommand: ['sh', '-c', 'sleep 30 & sleep 30'],
         commandTimeLimit: 300,
+        testRuns: createGitTestRuns(),
       });
       const candidate = await ports.work.perform(leaf('010'), 1);
       if ('failure' in candidate) throw new Error(candidate.failure);

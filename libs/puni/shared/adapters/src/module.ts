@@ -13,6 +13,7 @@ import {
   createProcessStopper,
   createRoundSlots,
 } from './round-slots.repository';
+import { createGitTestRuns } from './git-test-runs.repository';
 
 import { createRunStores } from './run-stores.repository';
 import { createWbsPlans } from './wbs-plans.repository';
@@ -69,6 +70,7 @@ export const nodeHostModule = DiBag.createBuilder()
     }),
     wbsPlans: DiBag.providerWithLifetime({ provider: createWbsPlans, lifetime: shared }),
     runStores: DiBag.providerWithLifetime({ provider: createRunStores, lifetime: shared }),
+    testRuns: DiBag.providerWithLifetime({ provider: () => createGitTestRuns(), lifetime: shared }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -85,6 +87,7 @@ export const nodeHostModule = DiBag.createBuilder()
       'runSandboxes',
       'runStores',
       'secretProviders',
+      'testRuns',
       'timers',
       'traceSender',
       'wbsPlans',

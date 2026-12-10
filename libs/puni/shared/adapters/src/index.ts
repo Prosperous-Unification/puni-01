@@ -19,6 +19,7 @@ export {
   type PuniGitLeaf,
   type PuniGitLeafBuildOptions,
 } from './git-leaf-builds.repository';
+export { createGitTestRuns, type PuniGitTestRunOptions } from './git-test-runs.repository';
 export { type PuniClaudeCliAgentSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
 export { createAcpAgent } from './acp-agent.repository';
 export type { PuniAcpAgentSpec } from './acp-session.repository';

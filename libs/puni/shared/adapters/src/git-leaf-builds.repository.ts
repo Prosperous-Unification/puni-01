@@ -4,7 +4,7 @@ import {
   type PuniOrFailure,
   settled,
 } from '@puni-monorepo/shared-failures';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -12,14 +12,23 @@ import type {
   PuniProcessWorkspace,
   PuniRunSandbox,
   PuniRunSandboxes,
+  PuniTestOutcome,
   PuniTestRun,
+  PuniTestRuns,
+  PuniTestSelector,
   PuniUnplannedDecision,
 } from '@puni-monorepo/shared-ports';
+import { createGitTestRuns, isTestFile } from './git-test-runs.repository';
 import { prepareDependencies } from './worktree-dependencies.repository';
 import { checkedEnvironment } from './agent-processes.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
-import { hideCredentials, runGitAwaited } from './bun-git-run.repository';
-import type { PuniProcessExit } from './bun-process-runner.repository';
+import {
+  gitRepositoryPointerEnvUnset,
+  gitTimeLimit,
+  hideCredentials,
+  runGitAwaited,
+} from './bun-git-run.repository';
+import { type PuniProcessExit, runAwaited } from './bun-process-runner.repository';
 import { PuniToolFailed, PuniWorktreeBroken } from './failures';
 
 export interface PuniGitLeaf {
@@ -60,15 +69,11 @@ export interface PuniGitLeafBuildOptions {
   /** In milliseconds; {@link checksTimeLimit} by default. */
   readonly checksTimeLimit?: number;
   readonly checksPollMs?: number;
-  /** `report` is the absolute path its JUnit XML report goes to. */
-  readonly testCommand: (
-    file: string,
-    title: string | undefined,
-    report: string,
-  ) => readonly string[];
   readonly gateCommand: readonly string[];
-  /** In milliseconds; {@link commandTimeLimit} by default. */
+  /** In milliseconds, for both a leaf's test and the gate; {@link commandTimeLimit} by default. */
   readonly commandTimeLimit?: number;
+  /** {@link createGitTestRuns} under `commandTimeLimit`, in the fetches' queue, by default. */
+  readonly testRuns?: PuniTestRuns;
 }
 
 const checksTimeLimit = 3_600_000;
@@ -91,45 +96,29 @@ async function gitText(directory: string, args: readonly string[]): Promise<stri
   return run.stdout;
 }
 
-function xmlText(value: string): string {
-  return value
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&#10;', '\n')
-    .replaceAll('&amp;', '&');
+function selectorOf(name: string): PuniTestSelector {
+  const split = name.indexOf(' > ');
+  if (split === -1) return { kind: 'file', file: name };
+  return { kind: 'case', file: name.slice(0, split), title: name.slice(split + 3) };
 }
 
-/**
- * Failed only where a case that ran failed; no report, every case skipped, an unloaded file
- * (Bun's `(unhandled error)` case) or a failure with no failed case is broken.
- */
-export function readTestReport(
-  xml: string | undefined,
-  passed: boolean,
-  output: string,
-): PuniTestRun {
-  if (xml === undefined) return { kind: 'broken', why: `it wrote no test report: ${output}` };
-  const cases = [...xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/gu)].map(
-    ([, attributes = '', body = '']) => ({
-      name: xmlText(/\bname="([^"]*)"/u.exec(attributes)?.[1] ?? ''),
-      skipped: /<skipped\b/u.test(body),
-      failure:
-        /<failure\b[^>]*?message="([^"]*)"/u.exec(body)?.[1] ??
-        (/<failure\b/u.test(body) ? '' : undefined),
-    }),
-  );
-  const unhandled = cases.find(({ name }) => name === '(unhandled error)');
-  if (unhandled !== undefined) {
-    return { kind: 'broken', why: xmlText(unhandled.failure ?? 'an error outside every test') };
+const testRunOf = (outcome: PuniTestOutcome): PuniTestRun =>
+  outcome.kind === 'failed' ? { kind: 'failed' } : outcome;
+
+async function committedText(root: string, commit: string, path: string): Promise<string> {
+  const run = await runAwaited(['git', '-C', root, 'cat-file', 'blob', `${commit}:${path}`], {
+    env: { ...process.env, ...gitRepositoryPointerEnvUnset, LC_ALL: 'C' },
+    timeoutMs: gitTimeLimit,
+  });
+  if (run === 'unstarted' || run.code !== 0) {
+    throw new PuniToolFailed({
+      details: {
+        tool: 'git',
+        reason: `git could not read ${path} at ${commit} in ${root}: ${run === 'unstarted' ? 'git is missing' : run.stderr.trim()}`,
+      },
+    });
   }
-  const ran = cases.filter(({ skipped }) => !skipped);
-  if (ran.length === 0) return { kind: 'broken', why: 'no test of that name ran' };
-  if (ran.some(({ failure }) => failure !== undefined)) return { kind: 'failed' };
-  return passed
-    ? { kind: 'passed' }
-    : { kind: 'broken', why: `no test failed, yet the run did: ${output}` };
+  return run.stdout;
 }
 
 async function changedPaths(directory: string, base: string, commit: string): Promise<string[]> {
@@ -153,12 +142,12 @@ async function docsNoneOf(directory: string, base: string, commit: string): Prom
   return messages.split('\n').filter((line) => /^Docs: none - \S/u.test(line));
 }
 
-/** Every taken leaf goes through a pull request: a base branch takes changes only that way. */
+/** Every taken leaf goes through a pull request; a test's without side runs it on its base. */
 export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
   const { root, remote, branch, runId, key, sandboxes } = options;
   const timeLimit = options.commandTimeLimit ?? commandTimeLimit;
   let turn: Promise<unknown> = Promise.resolve();
-  /** A fetch reads every worktree's HEAD, which one being added has not written yet. */
+  // Fetches and worktree adds share one queue: see PuniGitTestRunOptions.inTurn.
   const inTurn = <Value>(step: () => Promise<Value>): Promise<Value> => {
     const next = turn.then(step, step);
     turn = settled(next);
@@ -188,7 +177,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
   };
   const mark = (leaf: PuniGitLeaf) => `Puni-Leaf: ${key} ${leaf.number}`;
   const leafBranch = (leaf: PuniGitLeaf) => `puni/leaves/${key}/${leaf.number}`;
-  const isTestFile = (path: string) => /\.test\.[cm]?[jt]sx?$/u.test(path);
+  const testRuns = options.testRuns ?? createGitTestRuns({ timeLimit, inTurn });
 
   let delivery: PuniRunSandbox | undefined;
   const deliverySandbox = async (): Promise<PuniRunSandbox> => {
@@ -267,28 +256,23 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
   };
 
   const checks = {
-    runTest(
+    async runTest(
       candidate: PuniLeafCandidate,
       name: string,
       side: 'with' | 'without',
     ): Promise<PuniTestRun> {
-      const [file = name, title] = name.split(' > ');
-      const at = side === 'with' ? candidate.commit : candidate.base;
-      return inWorktree(at, async (directory) => {
-        const report = join(directory, '..', 'test-report.xml');
-        if (side === 'without') {
-          const tests: string[] = [];
-          for (const path of candidate.paths.filter(isTestFile)) {
-            const held = await git(root, ['cat-file', '-e', `${candidate.commit}:${path}`]);
-            if (held.code === 0) tests.push(path);
-          }
-          if (tests.length > 0)
-            await gitText(directory, ['checkout', candidate.commit, '--', ...tests]);
+      const files: { path: string; content: string }[] = [];
+      if (side === 'without') {
+        for (const path of candidate.paths.filter(isTestFile)) {
+          const held = await git(root, ['cat-file', '-e', `${candidate.commit}:${path}`]);
+          if (held.code !== 0) continue;
+          files.push({ path, content: await committedText(root, candidate.commit, path) });
         }
-        const run = await runChecked(directory, options.testCommand(file, title, report));
-        const xml = existsSync(report) ? readFileSync(report, 'utf8') : undefined;
-        return readTestReport(xml, run.passed, run.output);
-      });
+      }
+      const commit = side === 'with' ? candidate.commit : candidate.base;
+      return testRunOf(
+        await testRuns.run({ source: { root, commit }, selector: selectorOf(name), files }),
+      );
     },
     gate(candidate: PuniLeafCandidate): Promise<string | undefined> {
       return inWorktree(candidate.commit, async (directory) => {

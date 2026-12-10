@@ -235,14 +235,6 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           });
           return 'failure' in round ? round : round.reply;
         },
-        testCommand: (file, title, report) => [
-          'bun',
-          'test',
-          `./${file}`,
-          ...(title === undefined ? [] : ['-t', title]),
-          '--reporter=junit',
-          `--reporter-outfile=${report}`,
-        ],
         gateCommand: gateCommand(`origin/${branch}`),
       });
       const scored = async (

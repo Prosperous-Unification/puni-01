@@ -29,10 +29,5 @@ export interface PuniLeafBuildOptions {
     workspace: PuniProcessWorkspace,
     earlier?: string,
   ) => Promise<PuniOrFailure<{ readonly points: readonly PuniUnplannedDecision[] }>>;
-  readonly testCommand: (
-    file: string,
-    title: string | undefined,
-    report: string,
-  ) => readonly string[];
   readonly gateCommand: readonly string[];
 }

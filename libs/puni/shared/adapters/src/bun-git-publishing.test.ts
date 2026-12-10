@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { ok } from 'node:assert/strict';
 import {
   appendFileSync,
@@ -33,6 +33,15 @@ const git = createBunGit({
     runAttached: (argv, options) => runner.runAttached(argv, options),
     runAwaited: (argv, options) => runner.runAwaited(argv, options),
   },
+});
+
+/** A leaf's gate runs these tests with GIT_SSH_COMMAND set, which would hide core.sshCommand. */
+const inherited = process.env['GIT_SSH_COMMAND'];
+beforeAll(() => {
+  delete process.env['GIT_SSH_COMMAND'];
+});
+afterAll(() => {
+  if (inherited !== undefined) process.env['GIT_SSH_COMMAND'] = inherited;
 });
 
 const directories: string[] = [];
