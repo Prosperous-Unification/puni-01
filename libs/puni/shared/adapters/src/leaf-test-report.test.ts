@@ -66,12 +66,11 @@ describe('[p20] the leaf test of a candidate', () => {
     const { createGitTestRuns } = await import('./git-test-runs.repository');
     const shared = createGitTestRuns();
     const requests: PuniTestRequest[] = [];
-    const testRuns: PuniTestRuns = {
+    const testRuns: Pick<PuniTestRuns, 'run'> = {
       run: (request) => {
         requests.push(request);
         return shared.run(request);
       },
-      newTestFiles: (source, paths) => shared.newTestFiles(source, paths),
     };
     const { checks } = createGitLeafBuilds({
       root,

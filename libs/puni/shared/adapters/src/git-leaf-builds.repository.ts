@@ -42,6 +42,7 @@ export type PuniPullRequestEnd =
 /** `undefined` while any check runs or none has reported yet. */
 export type PuniPullRequestChecks = PuniOrFailure<{ readonly passed: true }> | undefined;
 
+/** A leaf build only runs tests, so its `testRuns` need no scratch. */
 export interface PuniGitLeafBuildOptions {
   readonly root: string;
   readonly remote: string;
@@ -73,7 +74,7 @@ export interface PuniGitLeafBuildOptions {
   /** In milliseconds, for both a leaf's test and the gate; {@link commandTimeLimit} by default. */
   readonly commandTimeLimit?: number;
   /** {@link createGitTestRuns} under `commandTimeLimit`, in the fetches' queue, by default. */
-  readonly testRuns?: PuniTestRuns;
+  readonly testRuns?: Pick<PuniTestRuns, 'run'>;
 }
 
 const checksTimeLimit = 3_600_000;

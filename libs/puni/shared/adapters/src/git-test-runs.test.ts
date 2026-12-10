@@ -1,9 +1,18 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createBunProcessRunner } from './bun-process-runner.repository';
+import type { PuniTestSource } from '@puni-monorepo/shared-ports';
 import type { PuniGitTestRunOptions } from './git-test-runs.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
 
@@ -67,6 +76,26 @@ function withSnapshot(source: { readonly root: string; readonly commit: string }
   workingTreeDigest.publish(source.root, ref, snapshotCommit);
   return { ...source, snapshot: { ref, digest }, snapshotCommit };
 }
+
+/** What `change` leaves in a scratch of `source`, which is closed afterwards. */
+async function differencesAfter(source: PuniTestSource, change: (directory: string) => void) {
+  const runs = await testRuns();
+  const scratch = await runs.openScratch(source);
+  try {
+    change(scratch.directory);
+    return await runs.differences(scratch);
+  } finally {
+    await runs.closeScratch(scratch);
+  }
+}
+
+/** Writes `content` at the file whose name, inside `directory`, is the bytes `name`. */
+function writeNamed(directory: string, name: readonly number[], content: string | Uint8Array) {
+  writeFileSync(Buffer.concat([Buffer.from(`${directory}/`), Buffer.from(name)]), content);
+}
+
+const base64 = (bytes: readonly number[] | string): string =>
+  (typeof bytes === 'string' ? Buffer.from(bytes) : Buffer.from(bytes)).toString('base64');
 
 /** A credential-shaped token, assembled so that no file holds it whole. */
 const token = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
@@ -492,6 +521,101 @@ describe('[p20] createGitTestRuns', () => {
     expect(outcomes).toEqual([
       { kind: 'broken', why: 'no case named "sums" is in a.test.ts' },
       { kind: 'broken', why: 'no case named "adds" is in a.test.ts' },
+    ]);
+  });
+
+  test("differences ignore the snapshot's edits and report a further edit to the same file", async () => {
+    const source = repository({ 'sum.ts': 'export const sum = (): number => 2;\n' });
+    writeFileSync(join(source.root, 'sum.ts'), 'export const sum = (): number => 3;\n');
+    const reviewed = withSnapshot(source);
+    expect(await differencesAfter(reviewed, () => undefined)).toEqual([]);
+    const edited = await differencesAfter(reviewed, (directory) => {
+      writeFileSync(join(directory, 'sum.ts'), 'export const sum = (): number => 4;\n');
+    });
+    expect(edited).toEqual([
+      { kind: 'changed', path: 'sum.ts', contentChanged: true, modeChanged: false },
+    ]);
+  });
+
+  test('differences report an untracked file and a mode change', async () => {
+    const source = repository({});
+    const differences = await differencesAfter(source, (directory) => {
+      chmodSync(join(directory, 'README.md'), 0o755);
+      writeFileSync(join(directory, 'new.ts'), 'export {};\n');
+    });
+    expect(differences).toEqual([
+      { kind: 'changed', path: 'README.md', contentChanged: false, modeChanged: true },
+      { kind: 'added', path: 'new.ts', mode: '100644', content: base64('export {};\n') },
+    ]);
+  });
+
+  test('differences leave out ignored files and the dependency link, report a deletion, and report a nested repository as added with its commit', async () => {
+    const source = repository({ '.gitignore': 'node_modules/\n*.log\n', 'bun.lock': '{}\n' });
+    mkdirSync(join(source.root, 'node_modules', 'left-pad'), { recursive: true });
+    writeFileSync(join(source.root, 'node_modules', 'left-pad', 'index.js'), '');
+    let inner = '';
+    const differences = await differencesAfter(source, (directory) => {
+      // The fixture holds only when the adapter linked the source's dependencies.
+      expect(lstatSync(join(directory, 'node_modules')).isSymbolicLink()).toBe(true);
+      writeFileSync(join(directory, 'debug.log'), 'ignored\n');
+      rmSync(join(directory, 'README.md'));
+      const nested = join(directory, 'vendor', 'inner');
+      mkdirSync(nested, { recursive: true });
+      git(nested, ['init', '-q', '-b', 'main']);
+      writeFileSync(join(nested, 'inner.ts'), 'export {};\n');
+      git(nested, ['add', '.']);
+      git(nested, ['commit', '-q', '-m', 'inner']);
+      inner = git(nested, ['rev-parse', 'HEAD']);
+    });
+    expect(differences).toEqual([
+      { kind: 'deleted', path: 'README.md' },
+      { kind: 'added', path: 'vendor/inner', mode: '160000', content: inner },
+    ]);
+  });
+
+  test("differences return an added file's exact bytes, a leading byte-order mark and invalid UTF-8 included", async () => {
+    const source = repository({});
+    const contents = {
+      'plain.txt': [0x61],
+      'marked.txt': [0xef, 0xbb, 0xbf, 0x61],
+      'ff.txt': [0xff, 0x61],
+      'fe.txt': [0xfe, 0x61],
+    };
+    const differences = await differencesAfter(source, (directory) => {
+      for (const [path, bytes] of Object.entries(contents)) {
+        writeFileSync(join(directory, path), Buffer.from(bytes));
+      }
+      symlinkSync('plain.txt', join(directory, 'link.txt'));
+    });
+    expect(differences).toEqual([
+      { kind: 'added', path: 'fe.txt', mode: '100644', content: base64(contents['fe.txt']) },
+      { kind: 'added', path: 'ff.txt', mode: '100644', content: base64(contents['ff.txt']) },
+      { kind: 'added', path: 'link.txt', mode: '120000', content: base64('plain.txt') },
+      {
+        kind: 'added',
+        path: 'marked.txt',
+        mode: '100644',
+        content: base64(contents['marked.txt']),
+      },
+      { kind: 'added', path: 'plain.txt', mode: '100644', content: base64(contents['plain.txt']) },
+    ]);
+  });
+
+  test('differences read paths as bytes, keep a leading byte-order mark and mark a path that is not valid UTF-8 as unrepresentable', async () => {
+    const source = repository({});
+    const name = [...Buffer.from('a.test.ts')];
+    const differences = await differencesAfter(source, (directory) => {
+      for (const prefix of [[], [0xef, 0xbb, 0xbf], [0xff], [0xfe], [0x5c, 0xff]]) {
+        writeNamed(directory, [...prefix, ...name], 'x');
+      }
+    });
+    const added = { kind: 'added' as const, mode: '100644', content: base64('x') };
+    expect(differences).toEqual([
+      { ...added, path: '\\x5C\\xFFa.test.ts', unrepresentable: true },
+      { ...added, path: 'a.test.ts' },
+      { ...added, path: '\uFEFFa.test.ts' },
+      { ...added, path: '\\xFEa.test.ts', unrepresentable: true },
+      { ...added, path: '\\xFFa.test.ts', unrepresentable: true },
     ]);
   });
 });

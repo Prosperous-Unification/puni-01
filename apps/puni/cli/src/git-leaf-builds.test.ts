@@ -175,7 +175,7 @@ const honest =
  * Test runs whose one case passes when the code beside the test file, `a.ts` beside
  * `a.test.ts`, is at the source's commit, and fails on an assertion when it is not.
  */
-const besideCode: PuniTestRuns = {
+const besideCode: Pick<PuniTestRuns, 'run'> = {
   run: ({ source, selector }) => {
     const code = selector.file.replace('.test.ts', '.ts');
     const held = git(source.root, ['cat-file', '-e', `${source.commit}:${code}`]).code === 0;
@@ -194,7 +194,6 @@ const besideCode: PuniTestRuns = {
           },
     );
   },
-  newTestFiles: () => Promise.resolve({ problems: [], accepted: [] }),
 };
 
 /** A build over the checkout `work` whose agent is `agent`; its test passes when the code beside it exists. */

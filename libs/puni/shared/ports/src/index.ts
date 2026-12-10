@@ -18,11 +18,13 @@ export type {
   PuniAcceptedTestFile,
   PuniFailedTestCase,
   PuniNewTestFiles,
+  PuniScratch,
   PuniTestOutcome,
   PuniTestRequest,
   PuniTestRuns,
   PuniTestSelector,
   PuniTestSource,
+  PuniTreeDifference,
 } from './test-runs.port';
 export type { PuniDirectoryEntry, PuniFileSystem, PuniPathKind } from './file-system.port';
 export type {

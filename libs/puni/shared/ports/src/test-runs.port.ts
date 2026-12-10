@@ -51,9 +51,46 @@ export interface PuniNewTestFiles {
   readonly accepted: readonly PuniAcceptedTestFile[];
 }
 
+/** A detached worktree of `source` in its own temporary directory, its snapshot replayed. */
+export interface PuniScratch {
+  readonly source: PuniTestSource;
+  readonly directory: string;
+  /** The reviewed tree's id, read in the source root once, after any replay. */
+  readonly tree: string;
+}
+
+/**
+ * A path in a scratch that differs from its reviewed tree, as Git names it; a rename is a deletion
+ * and an addition. `path` is strict UTF-8 with a leading byte-order mark kept; one that is not
+ * UTF-8 is `unrepresentable`, each invalid byte and backslash written \xHH, and matches no proof
+ * file. An added `mode` is Git's (`120000` a symlink, `160000` a nested repository); `content` is
+ * base64 of its blob's exact bytes, unredacted, or a nested repository's commit id. Ignored files
+ * and the adapter's `node_modules` link are no difference, so ignored files cannot reach a proof;
+ * a handed-out round, run outside the sandbox, can write through that link into the source's
+ * installed dependencies, which proof runs load, so handed-out rounds rely on their recipient.
+ */
+export type PuniTreeDifference = (
+  | {
+      readonly kind: 'added';
+      readonly path: string;
+      readonly mode: string;
+      readonly content: string;
+    }
+  | {
+      readonly kind: 'changed';
+      readonly path: string;
+      readonly contentChanged: boolean;
+      readonly modeChanged: boolean;
+    }
+  | { readonly kind: 'deleted'; readonly path: string }
+) & { readonly unrepresentable?: true };
+
 /** The one home of running a test at a commit, shared by leaf builds and code reviews. */
 export interface PuniTestRuns {
   run(request: PuniTestRequest): Promise<PuniTestOutcome>;
-  /** Refuses each path, named as sent and normalized, that is no new test file at `source`. */
+  /** Prepared as for a run, which is a scratch opened, tested in and closed; its opener closes it. */
+  openScratch(source: PuniTestSource): Promise<PuniScratch>;
+  differences(scratch: PuniScratch): Promise<readonly PuniTreeDifference[]>;
+  closeScratch(scratch: PuniScratch): Promise<void>;
   newTestFiles(source: PuniTestSource, paths: readonly string[]): Promise<PuniNewTestFiles>;
 }
