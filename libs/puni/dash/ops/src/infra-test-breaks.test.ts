@@ -55,10 +55,14 @@ describe('[p10] what a break and its probe name', () => {
     ]).toEqual(['/bin/bash', 'caddy.service', 'user:caddy', '/usr/local/bin/k3s']);
     expect([
       ...targetsOf(
-        caseOf('common.a', 'DEBIAN_FRONTEND=noninteractive apt-get remove -y -q lnav', {
-          kind: 'service',
-          unit: 'otelcol-contrib',
-        }),
+        caseOf(
+          'common.a',
+          'DEBIAN_FRONTEND=noninteractive apt-get -oDPkg::Lock::Timeout=300 remove -y -q lnav',
+          {
+            kind: 'service',
+            unit: 'otelcol-contrib',
+          },
+        ),
       ),
     ]).toEqual(['package:lnav', 'otelcol-contrib.service']);
   });

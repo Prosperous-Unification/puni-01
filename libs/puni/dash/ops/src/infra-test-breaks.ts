@@ -111,8 +111,21 @@ function targetsMeet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 }
 
 /** Whether two cases' targets ({@link targetsOf}) meet: one's break can reach what the other's names. */
-export function targetsMeetOf(one: PuniVerifyCase, other: PuniVerifyCase): boolean {
+function targetsMeetOf(one: PuniVerifyCase, other: PuniVerifyCase): boolean {
   return targetsMeet(targetsOf(one), targetsOf(other));
+}
+
+/** Which of the `failed` case ids neither `breaking` is nor any of their breaks' targets meet. */
+export function unexplainedBy(
+  breaking: readonly PuniVerifyCase[],
+  failed: readonly string[],
+  cases: readonly PuniVerifyCase[],
+): string[] {
+  return failed.filter((id) => {
+    const other = cases.find((each) => each.id === id);
+    if (breaking.some((one) => one.id === id)) return false;
+    return other === undefined || !breaking.some((one) => targetsMeetOf(one, other));
+  });
 }
 
 /** The roles the case file's `roles` names for any of `cases`: what a repair of them applies. */

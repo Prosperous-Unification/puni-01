@@ -20,7 +20,8 @@ headers say their format.
    runs no scenario. It compares against the type's full stamp and writes its own
    `TYPE.quick.json`, which never lets a real node through.
 4. Run `bun run puni dash ops vm test TYPE...` for each type the change touches. It applies the type
-   on a fresh test VM through guard, applies again, verifies, breaks each case and repairs it, runs
+   on a fresh test VM through guard (after running the image's daily apt upgrade, so it cannot
+   start mid-test), applies again, verifies, breaks each case and repairs it, runs
    the scenarios, and writes a stamp for the type at the tree of `infra/ansible`. A break is judged
    by a verify of the probes alone, without the preview, and repaired by an apply of only the roles
    the case file's `roles` names for its cases (guard and base run in any apply); after the last

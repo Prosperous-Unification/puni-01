@@ -4,14 +4,9 @@ import { describe, expect, test } from 'bun:test';
 import { createMemoryHost } from '@puni-monorepo/shared-testing';
 import type { PuniOpsVerifyOutcome } from './contract';
 import { createInfraTestRecords } from './infra-test-records.resource';
-import {
-  dropReach,
-  keepReach,
-  type PuniInfraTestTools,
-  reachDelay,
-  testNodeType,
-} from './infra-test-run';
+import { type PuniInfraTestTools, testNodeType } from './infra-test-run';
 import { scenarioArguments } from './infra-test-scenarios';
+import { dropReach, keepReach, reachDelay, settleApt } from './infra-test-vm-scripts';
 import { createTestVms } from './test-vms.resource';
 import { filledTestVars } from './test-vars';
 import type { PuniCaseFile, PuniVerifyCase } from './verify-cases';
@@ -73,6 +68,7 @@ function harness(
   const named: Readonly<Record<string, string>> = {
     [keepReach]: 'keep reach',
     [dropReach]: 'drop reach',
+    [settleApt]: 'settle apt',
   };
   const tools: PuniInfraTestTools = {
     testVms: {
@@ -209,6 +205,7 @@ describe('[p10] puni dash ops vm test of a type', () => {
     expect(ran).toEqual([
       'up t9bast1',
       'script tests/bast/prepare.ts t9bast1',
+      'root settle apt',
       'apply',
       'apply',
       'verify',
@@ -280,7 +277,7 @@ describe('[p10] breaks run in batches', () => {
     const { ran, run } = harness(twoBreaks, { 'break a': ['bast.a'], 'break b': ['bast.b'] });
     const outcome = await run();
     expect(outcome.passed).toBe(true);
-    expect(ran.slice(4, -2)).toEqual([
+    expect(ran.slice(5, -2)).toEqual([
       ...['root keep reach', 'root break a', 'root break b', 'probe', 'apply one,two', 'probe'],
       ...['root drop reach', 'apply', 'verify'],
     ]);
@@ -397,7 +394,7 @@ describe('[p10] breaks run in batches', () => {
     );
     const outcome = await run();
     expect(outcome.passed).toBe(true);
-    expect(ran.slice(4, 15)).toEqual([
+    expect(ran.slice(5, 16)).toEqual([
       ...['root keep reach', 'root break a', 'root break b', 'probe', 'apply one,two'],
       ...['root true', `pause ${String(reachDelay)}`, 'root true', 'apply', 'probe'],
       'root drop reach',
@@ -416,7 +413,7 @@ describe('[p10] breaks run in batches', () => {
     );
     const outcome = await run();
     expect(outcome.passed).toBe(false);
-    expect(ran.slice(8, 10)).toEqual(['apply one,two', 'root true']);
+    expect(ran.slice(9, 11)).toEqual(['apply one,two', 'root true']);
     expect(ran).not.toContain('pause 900');
     expect(outcome.steps.at(-1)?.step).toBe(
       'batch bast.a, bast.b: an apply of its roles repairs it, by verify (probes only)',
@@ -579,6 +576,38 @@ describe('[p10] what a test refuses before it starts a VM', () => {
     assert.throws(
       () => filledTestVars('t.json', JSON.stringify({ a: '${puni:vm_address2}' }), {}),
       /t\.json.*\$\{puni:vm_address2\}, which puni does not make/u,
+    );
+  });
+});
+
+describe('[p10] what a test says about the VM itself', () => {
+  const lone = {
+    cases: [caseOf('bast.a', { break: 'break a' }), caseOf('bast.c', { noBreak: 'why' })],
+    roles,
+    inventory,
+    scenarios: [],
+  };
+
+  test("the image's daily apt upgrade runs before the first apply, and the test ends if it cannot", async () => {
+    const { ran, run } = harness(lone, { 'break a': ['bast.a'] }, { unrun: [settleApt] });
+    const outcome = await run();
+    expect(outcome.passed).toBe(false);
+    expect(outcome.steps.map((step) => step.step)).toEqual([
+      'the daily apt upgrade runs before the test',
+    ]);
+    expect(ran).not.toContain('apply');
+  });
+
+  test('a repair that fails names the cases that failed after the break though it names none of them', async () => {
+    const { run } = harness(lone, { 'break a': ['bast.a', 'bast.c'] }, { stay: ['bast.c'] });
+    const outcome = await run();
+    expect(
+      outcome.steps.find(
+        (step) =>
+          step.step === 'break bast.a: an apply of its roles repairs it, by verify (probes only)',
+      )?.detail,
+    ).toBe(
+      'applied one; bast.c fails; failing already after the break, though it names none of them: bast.c',
     );
   });
 });

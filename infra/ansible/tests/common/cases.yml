@@ -158,7 +158,7 @@ cases:
         - packages
         - "{{ base_packages | join(' ') }}"
     expect: { exit: 0, excludes: ['missing'] }
-    break: DEBIAN_FRONTEND=noninteractive apt-get remove -y -q lnav
+    break: DEBIAN_FRONTEND=noninteractive apt-get -oDPkg::Lock::Timeout=300 remove -y -q lnav
 
   - id: common.updates
     leaf: '040.2'
@@ -172,7 +172,8 @@ cases:
     claim: Bun is the version infra/ansible locks, root's own, on everyone's path.
     probe: { kind: command, argv: [/usr/local/bin/bun, --version] }
     expect: { exit: 0, stdout: ['^{{ verify_versions.bun.version | regex_escape }}$'] }
-    break: 'cp /bin/true /usr/local/bin/bun'
+    # Verify runs its probes with this Bun, so the break says a wrong version and leaves the rest working.
+    break: printf '#!/bin/sh\n[ "$1" = --version ] && { echo 0.0.0; exit; }\nexec /opt/bun-*/bun-linux-x64/bun "$@"\n' > /usr/local/bin/bun
 
   - id: common.bun.root-owned
     leaf: '040.2'
