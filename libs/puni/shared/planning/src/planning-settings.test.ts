@@ -35,6 +35,9 @@ const committed = {
   'plan/shares.json': '{"stress":{"rounds":1,"minImpact":5,"minConfidence":0.5}}',
   'plan/delegated.json': '{"autonomy":{"mode":"delegate","budget":{"hours":8}}}',
   'plan/both.json': '{"acceptance":"waived","autonomy":{"mode":"delegate"}}',
+  'plan/inert.json': '{"autonomy":{"mode":"delegate","accept":{"ownerAt":70,"agentFrom":70}}}',
+  'plan/afk.json':
+    '{"acceptance":"waived","autonomy":{"mode":"delegate","accept":{"ownerAt":70,"agentFrom":70}}}',
   'plan/limits.json': '{"review":{"lowImpactPointsAfter":1,"lowImpactBelow":50,"maxReviews":2}}',
   'plan/text.json': 'not json',
   'plan/list.json': '[]',
@@ -280,9 +283,13 @@ describe("[p20] delegating the owner's decisions", () => {
     expect(values.autonomy?.mode).toBe('owner');
   });
 
-  test('cannot go with waiving acceptance', () => {
+  test('goes with waiving acceptance only with the bars of autonomy.accept', () => {
     const both = { definition: planSettings, settings: 'nav/settings/plan/both.json' };
-    refuses(both, /cannot also waive their acceptance/u);
+    refuses(both, /waives their acceptance only with autonomy\.accept/u);
+    const afk = { definition: planSettings, settings: 'nav/settings/plan/afk.json' };
+    expect(resolve(afk).values.autonomy?.accept).toEqual({ ownerAt: 70, agentFrom: 70 });
+    const inert = { definition: planSettings, settings: 'nav/settings/plan/inert.json' };
+    refuses(inert, /autonomy\.accept does nothing unless acceptance is waived/u);
   });
 
   test("is the owner's where the settings say nothing of it", () => {

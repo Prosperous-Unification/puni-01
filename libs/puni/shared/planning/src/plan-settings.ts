@@ -63,6 +63,12 @@ const schema = arktype({
     '+': 'reject',
     mode: "'owner' | 'delegate'",
     'budget?': { '+': 'reject', hours: '0 < number <= 72' },
+    /**
+     * With these bars, `mode: 'delegate'` and `acceptance: 'waived'`, a run waives the owner's
+     * acceptance unless a point it decided for them has impact `ownerAt` or more and confidence
+     * below `agentFrom`, or is one it left open for them. Left out, the owner accepts.
+     */
+    'accept?': { '+': 'reject', ownerAt: percentSchemaText, agentFrom: percentSchemaText },
   },
 });
 
@@ -80,8 +86,13 @@ export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
   quick: { stress: { rounds: 1 } },
   judgeSettings: ({ stress, acceptance, autonomy }) => [
     ...judgeOrder(['stress.minImpact', stress.minImpact], ['stress.ownerAt', stress.ownerAt]),
-    ...(acceptance === 'waived' && autonomy?.mode === 'delegate'
-      ? ["a run that delegates the owner's decisions cannot also waive their acceptance"]
+    ...(acceptance === 'waived' && autonomy?.mode === 'delegate' && autonomy.accept === undefined
+      ? [
+          "a run that delegates the owner's decisions waives their acceptance only with autonomy.accept",
+        ]
+      : []),
+    ...(autonomy?.accept !== undefined && (acceptance !== 'waived' || autonomy.mode !== 'delegate')
+      ? ["autonomy.accept does nothing unless acceptance is waived and autonomy.mode is 'delegate'"]
       : []),
   ],
 };
