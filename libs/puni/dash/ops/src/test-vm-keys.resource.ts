@@ -2,12 +2,9 @@ import { dirname } from 'node:path';
 import type { PuniFileSystem, PuniProcessOutcome } from '@puni-monorepo/shared-ports';
 import { PuniTestVmFailed } from './failures';
 
-/**
- * Makes the key pair at `key` unless it is there, safely while other runs make it too: each
- * makes its own pair aside, and the first to link its public key in wins; only the winner links
- * its private key, and every other run waits for that one, so a public key never pairs with
- * another run's private key.
- */
+// Safe while other runs make it too: the first to link its public key in wins, and only the
+// winner links its private key, which the others wait for.
+/** Makes the key pair at `key` unless it is there. */
 export function ensureKeyPair(
   owner: {
     readonly fileSystem: PuniFileSystem;

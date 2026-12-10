@@ -1103,6 +1103,8 @@ describe('[p20] the test VMs', () => {
         "    ssh_authorized_keys: ['ssh-ed25519 AAAAk puni-test-vm']",
         '  - name: root',
         "    ssh_authorized_keys: ['ssh-ed25519 AAAAk puni-test-vm']",
+        'bootcmd:',
+        '  - [systemctl, mask, --now, apt-daily.timer, apt-daily-upgrade.timer]',
         '',
       ].join('\n'),
     );

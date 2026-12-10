@@ -46,6 +46,9 @@ export function userDataText(name: string, publicKey: string): string {
     `    ssh_authorized_keys: ['${publicKey}']`,
     '  - name: root',
     `    ssh_authorized_keys: ['${publicKey}']`,
+    // The image's daily apt upgrade would hold dpkg's lock and restart services mid-test.
+    'bootcmd:',
+    '  - [systemctl, mask, --now, apt-daily.timer, apt-daily-upgrade.timer]',
     '',
   ].join('\n');
 }
