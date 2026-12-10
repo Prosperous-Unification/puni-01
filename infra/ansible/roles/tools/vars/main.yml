@@ -1,0 +1,5 @@
+---
+# Role constants: what tools installs on every node. A converge refuses a vars file that sets one.
+
+# psql, and what Node.js needs: xz-utils unpacks its release, and it links libatomic1.
+tools_packages: [postgresql-client, xz-utils, libatomic1]

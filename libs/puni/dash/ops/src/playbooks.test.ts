@@ -439,7 +439,7 @@ describe('[p20] the playbooks', () => {
     }
     interface Play {
       readonly vars: Record<string, unknown>;
-      readonly roles?: readonly string[];
+      readonly roles?: readonly (string | { readonly role: string })[];
       readonly tasks?: readonly Task[];
     }
     const play = (): Play => {
@@ -461,7 +461,11 @@ describe('[p20] the playbooks', () => {
 
     test('changes the firewall before any role that starts a service, and holds each of them', () => {
       const { roles = [], tasks = [], vars } = play();
-      expect(roles).toEqual(['guard', 'base']);
+      expect(roles.map((role) => (typeof role === 'string' ? role : role.role))).toEqual([
+        'guard',
+        'base',
+        'tools',
+      ]);
       const order = included(tasks);
       const change = order.indexOf('guard/change');
       expect(change).toBeGreaterThan(-1);

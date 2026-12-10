@@ -1,0 +1,187 @@
+---
+# The command-line tools every node has, for the people and agents who log in: Node.js, Claude
+# Code and Codex, the AWS CLI and psql, each at a locked version. They are installed only: none
+# runs as a service, and none is given credentials here.
+- name: Install psql and what Node.js needs
+  ansible.builtin.apt:
+    name: '{{ tools_packages }}'
+    state: present
+  register: tools_apt
+
+- name: Make the download directory
+  ansible.builtin.file:
+    path: /var/cache/puni
+    state: directory
+    mode: '0755'
+  register: tools_cache
+
+# get_url fetches again whenever the file there differs from the checksum, and fails rather than
+# keep a download that differs.
+- name: Download the locked Node.js
+  ansible.builtin.get_url:
+    url: '{{ tools_versions.node.url }}'
+    checksum: '{{ tools_versions.node.checksum }}'
+    dest: '/var/cache/puni/node-{{ tools_versions.node.version }}.tar.xz'
+    mode: '0644'
+  when: not (ansible_check_mode and tools_cache is changed)
+
+- name: See whether Node.js is downloaded
+  ansible.builtin.stat:
+    path: '/var/cache/puni/node-{{ tools_versions.node.version }}.tar.xz'
+  register: tools_node_download
+
+# A preview downloads nothing, so it skips what needs Node.js until a real run has fetched it.
+- name: Unpack Node.js
+  ansible.builtin.unarchive:
+    src: '/var/cache/puni/node-{{ tools_versions.node.version }}.tar.xz'
+    dest: /opt
+    remote_src: true
+    creates: '/opt/node-{{ tools_versions.node.version }}-linux-x64/bin/node'
+  when: tools_node_download.stat.exists and not (ansible_check_mode and tools_apt is changed)
+
+- name: Put Node.js on everyone's path
+  ansible.builtin.file:
+    src: '/opt/node-{{ tools_versions.node.version }}-linux-x64/bin/{{ item }}'
+    dest: '/usr/local/bin/{{ item }}'
+    state: link
+    force: true
+  loop: [node, npm, npx]
+  when: not (ansible_check_mode and tools_cache is changed)
+
+# Each lock is installed in a directory of its own, named by the lock's hash, and the harnesses
+# switch to it only once it is installed and checked. So a failed install of a new lock leaves
+# the working harnesses in place.
+- name: Make the directory for this lock's harnesses
+  ansible.builtin.file:
+    path: '{{ tools_harness_home }}'
+    state: directory
+    mode: '0755'
+  register: tools_harness_directory
+
+# package-lock.json pins every package the harnesses install, each with its checksum, down to
+# the native programs they run, such as Codex's. agent_host's installer installs OpenClaw's too.
+- name: Copy the harnesses' package and lock files
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '{{ tools_harness_home }}/{{ item | basename }}'
+    mode: '0644'
+  loop:
+    - harnesses/package.json
+    - harnesses/package-lock.json
+    - '{{ role_path }}/../agent_host/files/locked-packages.ts'
+
+# npm ci installs exactly what the lock names, and refuses any package whose checksum differs
+# from the lock. The check then fails the install if npm skipped a package this machine needs.
+# The marker is written only after both pass, so a failed install is tried again next time.
+- name: Install the locked agent harnesses
+  ansible.builtin.command:
+    argv: [/usr/local/bin/bun, locked-packages.ts]
+    chdir: '{{ tools_harness_home }}'
+    creates: '{{ tools_harness_home }}/.puni-installed'
+  environment:
+    PATH: '/usr/local/bin:{{ ansible_facts.env.PATH }}'
+  # A preview made neither the download directory nor this one, so it has nothing to install into.
+  when: not (ansible_check_mode and (tools_cache is changed or tools_harness_directory is changed))
+
+- name: Put the harnesses on everyone's path
+  ansible.builtin.file:
+    src: '{{ tools_harness_home }}/node_modules/.bin/{{ item }}'
+    dest: '/usr/local/bin/{{ item }}'
+    state: link
+    force: true
+  loop: [claude, codex]
+  when: not (ansible_check_mode and (tools_cache is changed or tools_harness_directory is changed))
+
+# The lock's check sees each package's files, not whether the harness runs: Claude Code, say, also
+# needs its install step. So each harness must run and report its locked version, on every apply.
+- name: Check that each harness runs at its locked version
+  ansible.builtin.command: '/usr/local/bin/{{ item.command }} --version'
+  register: tools_harness_version
+  changed_when: false
+  failed_when: >-
+    tools_harness_version.rc != 0 or
+    tools_harness_packages.dependencies[item.package] not in tools_harness_version.stdout
+  loop:
+    - { command: claude, package: '@anthropic-ai/claude-code' }
+    - { command: codex, package: '@openai/codex' }
+  loop_control:
+    label: '{{ item.command }}'
+  when: not (ansible_check_mode and (tools_cache is changed or tools_harness_directory is changed))
+
+- name: Find the harnesses of earlier locks
+  ansible.builtin.find:
+    paths: /opt/puni-harnesses
+    file_type: directory
+    excludes: ['{{ tools_harness_lock }}']
+  register: tools_old_harnesses
+
+- name: Remove the harnesses of earlier locks, now that this lock's run
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: absent
+  loop: '{{ tools_old_harnesses.files }}'
+  loop_control:
+    label: '{{ item.path }}'
+
+- name: Download the locked AWS CLI
+  ansible.builtin.get_url:
+    url: '{{ tools_versions.awscli.url }}'
+    checksum: '{{ tools_versions.awscli.checksum }}'
+    dest: '/var/cache/puni/awscli-{{ tools_versions.awscli.version }}.zip'
+    mode: '0644'
+  when: not (ansible_check_mode and tools_cache is changed)
+
+- name: See whether the AWS CLI is downloaded
+  ansible.builtin.stat:
+    path: '/var/cache/puni/awscli-{{ tools_versions.awscli.version }}.zip'
+  register: tools_awscli_download
+
+- name: Make the AWS CLI's directory for this version
+  ansible.builtin.file:
+    path: '/opt/awscli-{{ tools_versions.awscli.version }}'
+    state: directory
+    mode: '0755'
+  register: tools_awscli_directory
+
+# The release's aws/dist is the whole CLI, its own Python inside; its installer only copies it.
+- name: Unpack the AWS CLI
+  ansible.builtin.unarchive:
+    src: '/var/cache/puni/awscli-{{ tools_versions.awscli.version }}.zip'
+    dest: '/opt/awscli-{{ tools_versions.awscli.version }}'
+    remote_src: true
+    creates: '/opt/awscli-{{ tools_versions.awscli.version }}/aws/dist/aws'
+  when: tools_awscli_download.stat.exists and not (ansible_check_mode and tools_awscli_directory is changed)
+
+- name: Put the AWS CLI on everyone's path
+  ansible.builtin.file:
+    src: '/opt/awscli-{{ tools_versions.awscli.version }}/aws/dist/{{ item }}'
+    dest: '/usr/local/bin/{{ item }}'
+    state: link
+    force: true
+  loop: [aws, aws_completer]
+  when: not (ansible_check_mode and (tools_cache is changed or tools_awscli_directory is changed))
+
+- name: Check that the AWS CLI runs at its locked version
+  ansible.builtin.command: /usr/local/bin/aws --version
+  register: tools_awscli_version
+  changed_when: false
+  failed_when: >-
+    tools_awscli_version.rc != 0 or
+    ('aws-cli/' ~ tools_versions.awscli.version ~ ' ') not in tools_awscli_version.stdout
+  when: not (ansible_check_mode and (tools_cache is changed or tools_awscli_directory is changed))
+
+- name: Find the AWS CLIs of earlier versions
+  ansible.builtin.find:
+    paths: /opt
+    patterns: ['awscli-*']
+    file_type: directory
+    excludes: ['awscli-{{ tools_versions.awscli.version }}']
+  register: tools_old_awscli
+
+- name: Remove the AWS CLIs of earlier versions, now that this one runs
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: absent
+  loop: '{{ tools_old_awscli.files }}'
+  loop_control:
+    label: '{{ item.path }}'

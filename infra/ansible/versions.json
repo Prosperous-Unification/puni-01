@@ -53,5 +53,10 @@
     "version": "1.4.5",
     "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip",
     "checksum": "sha256:94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
+  },
+  "awscli": {
+    "version": "2.43.7",
+    "url": "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.43.7.zip",
+    "checksum": "sha256:392c068dbe744158b8d78b799d45ce2cab314718a59c52ca87f1a023351260c7"
   }
 }
