@@ -4,7 +4,7 @@ import type { PuniWorkflowPoint } from './point';
  * `reopen` withdraws the resolution and scores it again, `review` flags it for its owner, `order` only
  * puts it after the other when its owner is asked.
  */
-export type PuniPointRelationEffect = 'reopen' | 'review' | 'order';
+type PuniPointRelationEffect = 'reopen' | 'review' | 'order';
 
 export const relationKindNames = [
   'assumes',
@@ -14,14 +14,14 @@ export const relationKindNames = [
   'precedes',
 ] as const;
 
-export type PuniPointRelationKind = (typeof relationKindNames)[number];
+type PuniPointRelationKind = (typeof relationKindNames)[number];
 
 /**
  * `assumes`: holds only while the other's `option` is chosen; `refines`: narrows what the other decided;
  * `conflicts`: its `option` and the other's `toOption` exclude each other; `informs`: the other is
  * evidence for it; `precedes`: the other is asked first.
  */
-export const relationKinds = {
+const relationKinds = {
   assumes: { effect: 'reopen', option: 'required', toOption: 'none' },
   refines: { effect: 'review', option: 'optional', toOption: 'none' },
   conflicts: { effect: 'review', option: 'required', toOption: 'required' },

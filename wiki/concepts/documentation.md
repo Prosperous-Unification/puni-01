@@ -18,8 +18,7 @@ shows, a copy of a fact that has a home, or history.
 
 ## Where it goes
 
-AGENTS.md rule 2 orders the homes of a fact. A fact that changes with exactly one library is
-JSDoc on its symbols, holding only what [comments](comments.md) may; only what spans libraries
+A fact that changes with exactly one library is JSDoc on its symbols; only what spans libraries
 is a wiki page. A page links to the symbol, test or config entry that holds a fact rather than
 restating it. [`docTypes`](../../libs/puni/shared/checkout/src/doc-types.ts#docTypes) says where
 each type of file may live.

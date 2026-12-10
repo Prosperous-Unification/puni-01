@@ -1,12 +1,12 @@
-import { expect, test } from 'bun:test';
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = new URL('../', import.meta.url).pathname;
 
 /**
- * The most of the production lines that may be JSDoc. A comment holds only what a name, a type or
- * a test cannot say (wiki/concepts/comments.md); lowering this is free, raising it is the
+ * The most of the production lines that may be JSDoc; lowering this is free, raising it is the
  * owner's decision.
  */
 const jsdocShareLimit = 0.03;
@@ -40,5 +40,12 @@ test(`[p30] JSDoc is at most ${String(jsdocShareLimit * 100)}% of production lin
   console.log(
     `JSDoc: ${String(jsdoc)} of ${String(lines)} production lines (${(share * 100).toFixed(2)}%)`,
   );
-  expect(share).toBeLessThanOrEqual(jsdocShareLimit);
+  assert.ok(
+    share <= jsdocShareLimit,
+    [
+      `JSDoc is ${(share * 100).toFixed(2)}% of production lines, over ${String(jsdocShareLimit * 100)}%.`,
+      'fix: cut comments to what a name, type or test cannot say: why, where the reason still binds; a unit or format no name or branded type carries; an invariant the type does not enforce; failure or absence behaviour; a link the reader needs.',
+      'Move a unit into a name or branded type and a rule into a test or check; delete a comment that repeats its name. Raising the limit is the owner’s decision.',
+    ].join('\n'),
+  );
 });

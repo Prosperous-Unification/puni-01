@@ -557,7 +557,7 @@ describe('[p20] the infra lint part', () => {
     });
     expect(child.exitCode).toBe(1);
     expect(child.stderr.toString()).toBe(
-      'error: infra:lint needs yamllint and ansible-lint on PATH: pip install --require-hashes -r infra/ansible/controller/requirements.txt\n',
+      'error: infra:lint needs yamllint and ansible-lint on PATH: in a virtual environment, pip install --require-hashes -r infra/ansible/controller/requirements.txt, then ansible-galaxy collection install -r infra/ansible/controller/collections.yml\n',
     );
   });
 });

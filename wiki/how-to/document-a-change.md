@@ -7,8 +7,7 @@ read-when: finishing a change that adds, renames or removes something an agent w
 # Documenting a change
 
 Documentation changes in the same commit as the code; rules 1 and 2 of
-[`AGENTS.md`](../../AGENTS.md) say what the repository keeps and where each fact goes, and
-[comments](../concepts/comments.md) says what a comment may hold.
+[`AGENTS.md`](../../AGENTS.md) say what the repository keeps and where each fact goes.
 
 1. **Find what the change made untrue.** `git grep -n <old name>` for every name, path, command
    and behaviour it renamed, moved or removed. The gate catches stale backticked symbols, paths

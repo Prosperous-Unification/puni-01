@@ -16,6 +16,19 @@ function capture(args: string[]): string {
   return child.stdout.toString().trim();
 }
 
+/**
+ * What a failing gate part prints last: the gate's remedies live in the output an agent reads at the
+ * moment it fails, not in a page it must find.
+ */
+function gateFailed(part: string): string {
+  return [
+    `gate: ${part} failed.`,
+    'fix: an Nx task names itself above; re-run it alone with bunx nx run <project>:<target> --output-style=static.',
+    'fix: a puni burokrat check finding says its remedy; do what it says.',
+    'Fix the work, not the check: raising a budget, skipping a test or disabling a rule weakens the gate, which only the owner decides.',
+  ].join('\n');
+}
+
 function withRemedy(args: string[], remedy: string): number {
   const code = run(args);
   if (code !== 0) console.error(`fix: ${remedy}`);
@@ -68,7 +81,10 @@ async function dispatch(): Promise<number> {
       if (args.length === 0) throw new Error('name the gate parts to run');
       for (const part of args) {
         const code = run(['bun', 'run', part]);
-        if (code !== 0) return code;
+        if (code !== 0) {
+          console.error(gateFailed(part));
+          return code;
+        }
       }
       return 0;
     case 'bun-check':
@@ -81,7 +97,7 @@ async function dispatch(): Promise<number> {
     case 'dead-code':
       return withRemedy(
         ['bunx', '--no-install', 'knip', '--no-progress'],
-        'delete the unused code, or drop the export of what only its own file uses',
+        'delete the unused code, or drop the export of what only its own file uses; a file run by path, not imported, is an entry in knip.jsonc',
       );
     case 'commits': {
       const base = Bun.env['NX_BASE'];
@@ -121,7 +137,7 @@ async function dispatch(): Promise<number> {
     case 'infra-lint': {
       if (!Bun.which('yamllint') || !Bun.which('ansible-lint')) {
         throw new Error(
-          'infra:lint needs yamllint and ansible-lint on PATH: pip install --require-hashes -r infra/ansible/controller/requirements.txt',
+          'infra:lint needs yamllint and ansible-lint on PATH: in a virtual environment, pip install --require-hashes -r infra/ansible/controller/requirements.txt, then ansible-galaxy collection install -r infra/ansible/controller/collections.yml',
         );
       }
       const code = run(['yamllint', '--strict', '.'], 'infra/ansible');
