@@ -444,7 +444,8 @@ describe('[p20] the Bun version check', () => {
   test('bun:pin pins a released Bun in .bun-version and bun-types', () => {
     expect(runBunScript('bun:pin', '1.4.5', '1.4.6+d457f5d0d')).toEqual({
       exitCode: 0,
-      stdout: 'bun:pin: .bun-version and bun-types are now Bun 1.4.6\n',
+      stdout:
+        "bun:pin: .bun-version and bun-types are now Bun 1.4.6\nbun:pin: the nodes run the same Bun: set bun in infra/ansible/versions.json to 1.4.6, with the checksum of bun-linux-x64.zip from the release's SHASUMS256.txt\n",
       stderr: '',
       ran: 'add --exact bun-types@1.4.6\n',
       pin: '1.4.6\n',
