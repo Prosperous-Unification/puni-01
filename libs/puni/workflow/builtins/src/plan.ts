@@ -312,6 +312,7 @@ const waiveTask = createTask<PuniPlanRunState, PuniPlanRunUpdate>('waive', {
   },
 });
 
+/** Its stress and verify steps keep `find` and the plan's point schemas, unchanged by bug proofs: a plan's points are choices of design, which no test at a commit runs. */
 export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
   name: 'plan',
   description:

@@ -171,7 +171,6 @@ function applicable(
   return node;
 }
 
-/** The approval apply and verify plays carry: the run, the preview, its vars and its machine. */
 function approvalOf(state: Shape, env: PuniServiceCallEnv, node: string): PuniConvergeApproval {
   const { previewed, approved, commit } = state;
   const runId = env.run?.runId;
@@ -215,6 +214,7 @@ async function pinned(
 
 const approveReply = type({ '+': 'reject', digest: 'string', 'given?': 'boolean' });
 
+/** Unchanged by bug proofs, as a run already proves its claim: verify applies again, and check fails the run if that changed anything. */
 export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
   name: 'converge',
   description:
