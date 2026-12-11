@@ -144,12 +144,19 @@ describe('[p20] navigator idea add in process, demo beside demo-records', () => 
     const today = new Date().toISOString().slice(0, 10);
     const path = `nav/ideas/${firstStatuses.idea}/${today}-first-note.md`;
 
-    const due = ['--due', '2031-07-01', '--condition', 'Nodes are rebuilt weekly.'];
+    const due = [
+      '--asked',
+      'Keep it until nodes are rebuilt weekly.',
+      '--due',
+      '2031-07-01',
+      '--condition',
+      'Nodes are rebuilt weekly.',
+    ];
     expect(await runPuni(['navigator', 'idea', 'add', ...options, ...due], state)).toEqual({
       code: 2,
       stdout: '',
       stderr:
-        'error: body has an empty "## Idea" section; has an empty "## Why not now" section; write each section, pass the body with --body-file, and name --due and --condition\n',
+        'error: body has an empty "## Idea" section; has an empty "## Why not now" section; write each section, pass the body with --body-file, and name --asked, --due and --condition\n',
     });
     expect(existsSync(join(records, path))).toBe(false);
 
@@ -163,7 +170,7 @@ describe('[p20] navigator idea add in process, demo beside demo-records', () => 
     ).toEqual({ code: 0, stdout: `${path}\n`, stderr: '' });
     expect(await runPuni(['navigator', 'idea', 'due', '--on', '2031-07-01'], state)).toEqual({
       code: 0,
-      stdout: `2031-07-01 ${path} First note\n  c1: Nodes are rebuilt weekly.\n`,
+      stdout: `2031-07-01 ${path} First note\n  asked: Keep it until nodes are rebuilt weekly.\n  c1: Nodes are rebuilt weekly.\n`,
       stderr: '',
     });
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({

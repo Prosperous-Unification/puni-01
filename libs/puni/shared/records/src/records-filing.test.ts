@@ -601,7 +601,7 @@ describe('records from rules version 7', () => {
         ...(kind === 'idea'
           ? {
               body: '# First note\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\nThree.\n',
-              appendix: formatIdeaData('2031-07-01', ['Three.']),
+              appendix: formatIdeaData('Three, as asked.', '2031-07-01', ['Three.']),
             }
           : {}),
       };

@@ -1,0 +1,15 @@
+{
+  "schema": "puni.idea/2",
+  "asked": "Look at atomic node configuration again if we rebuild nodes often or a converge breaks one.",
+  "due": "2027-03-09",
+  "conditions": [
+    {
+      "id": "c1",
+      "text": "Nodes are converged or rebuilt more than about once a week."
+    },
+    {
+      "id": "c2",
+      "text": "A converge breaks a node in a way an atomic rollback would have prevented."
+    }
+  ]
+}

@@ -18,8 +18,9 @@ export const ideaDueCommandBinding: PuniIdeaCommandBindings['navigator idea due'
     if (request.json) io.stdout(`${JSON.stringify(ideas)}\n`);
     else if (ideas.length === 0) io.stdout('no ideas due\n');
     else {
-      const lines = ideas.flatMap(({ due, path, title, conditions }) => [
+      const lines = ideas.flatMap(({ due, path, title, asked, conditions }) => [
         `${due ?? 'no-due-day'} ${path} ${title}`,
+        ...(asked === null ? [] : [`  asked: ${asked}`]),
         ...conditions.map(({ id, text }) => `  ${id}: ${text}`),
       ]);
       io.stdout(`${lines.join('\n')}\n`);

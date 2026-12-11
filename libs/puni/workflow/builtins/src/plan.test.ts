@@ -285,6 +285,7 @@ const completedIdea = 'nav/ideas/040-completed/2030-10-01-coffee.md';
 const kettleIdea: PuniPlanDueIdea = {
   path: 'nav/ideas/010-draft/2030-12-01-a-better-kettle.md',
   title: 'A better kettle',
+  asked: 'Get a better kettle when the old one breaks.',
   due: '2030-12-31',
   conditions: [{ id: 'c1', text: 'The old kettle breaks.' }],
 };
