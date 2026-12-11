@@ -107,6 +107,7 @@ export async function takeLeaf(
   };
 }
 
+/** Takes a leaf that changes no code on the result its doer cites, unchanged by bug proofs: nothing in it can run, so no run proves it. */
 export function takeCited(leaf: PuniPlannedLeaf, cited: string): PuniLeafVerdict {
   if (cited.trim() === '') {
     return { refused: `${leaf.number} cites no result` };

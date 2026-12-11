@@ -105,7 +105,6 @@ function runOf(env: PuniServiceCallEnv): { readonly runId: string; readonly exec
 
 const convergeService = 'puni-converge';
 
-/** Once `work` has succeeded, a span that cannot be sent never undoes it: the step is named in `untraced` instead, with why. */
 async function traced(
   puni: PuniConvergeSdk,
   state: Shape,
@@ -171,7 +170,6 @@ function applicable(
   return node;
 }
 
-/** The approval apply and verify plays carry: the run, the preview, its vars and its machine. */
 function approvalOf(state: Shape, env: PuniServiceCallEnv, node: string): PuniConvergeApproval {
   const { previewed, approved, commit } = state;
   const runId = env.run?.runId;
@@ -215,6 +213,7 @@ async function pinned(
 
 const approveReply = type({ '+': 'reject', digest: 'string', 'given?': 'boolean' });
 
+/** Unchanged by bug proofs, as a run already proves its claim: verify applies again, and check fails the run if that changed anything. */
 export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
   name: 'converge',
   description:

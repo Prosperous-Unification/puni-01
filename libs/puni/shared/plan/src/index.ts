@@ -7,7 +7,12 @@ export {
   type PuniLeafWorkers,
 } from './build-leaves';
 export { buildDigest, claimOf, judgeBuildReport } from './build-report';
-export { finalReviewBar, judgeFinalReview } from './final-review';
+export {
+  finalReviewBar,
+  finalReviewRun,
+  judgeFinalReview,
+  judgeProvingFinalReview,
+} from './final-review';
 export { judgeWork } from './draft-checks';
 export type { PuniPlanDraftProblemCode, PuniPlanDraftProblem } from './draft-problem';
 export { PuniLeafScheduleRefused } from './failures';

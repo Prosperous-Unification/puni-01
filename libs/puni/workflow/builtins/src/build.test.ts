@@ -9,10 +9,12 @@ import {
   type PuniLeafJournalEntry,
   type PuniTakenLeaf,
 } from '@puni-monorepo/shared-plan';
-import type {
-  PuniBuildReport,
-  PuniPlanForm2,
-  PuniRecordStatus,
+import {
+  formatRecordPoints,
+  formatReviewBody,
+  type PuniBuildReport,
+  type PuniPlanForm2,
+  type PuniRecordStatus,
 } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
@@ -27,6 +29,7 @@ import {
 import { workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import { buildWorkflow, type PuniBuildSdk, type PuniFinalReview } from './build';
+import { createBuildHost, type PuniBuildHostRequirements } from './build-host';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -432,5 +435,67 @@ describe('[p20] build', () => {
       reason:
         'not every leaf is delivered: 010: pull request 010 waits for the owner to merge it, 020 waits for 010',
     });
+  });
+});
+
+/** A final review of `abcdef1` by the plan's template that a review run filed: `proving` with the bug-proofs line, `legacy` as reviews were filed before. */
+function finalReviewText(kind: 'proving' | 'legacy'): string {
+  const review = {
+    ...{ subject: 'abcdef1', instruction: 'Review it.', runs: [0], maxRuns: 1 },
+    criteria: [{ id: 'clear', goal: 'Clear code.' }],
+    template: { id: 'code-quality', version: '1' },
+    run: { id: 'run-1', workflow: 'review', definitionDigest: 'e'.repeat(64), startedAt: at },
+    stop: 'run-limit',
+    findings: [],
+  } as const;
+  const body =
+    kind === 'legacy'
+      ? formatReviewBody(review)
+      : `${formatReviewBody(review, { points: [], mark: 'bug-proofs', commit: 'abcdef1' })}\n\n${formatRecordPoints([])}`;
+  return `---\ncommit: abcdef1\n---\n\n${body}`;
+}
+
+/** What the build host's review answers when the base is at `abcdef1` and the records hold `filed`, by path. */
+async function hostReviewOf(filed: Readonly<Record<string, string>>): Promise<PuniFinalReview> {
+  const files = { readText: (path: string) => filed[path] };
+  const needs = {
+    checkoutRegistry: {
+      locate: () => ({ registry: { rulesVersion: 1 } }),
+      resolve: () => ({ root: '/records', type: 'system-records' }),
+    },
+    checkoutFiles: { open: () => files },
+    recordsCatalog: {
+      list: () => Object.keys(filed).map((path) => ({ kind: 'assessment-review', path })),
+    },
+    git: {
+      baseBranch: () => Promise.resolve('main'),
+      fetchTip: () => Promise.resolve('abcdef1'),
+    },
+  } as unknown as PuniBuildHostRequirements;
+  return createBuildHost(needs).review(acceptedPlan(), testEnv('/work'));
+}
+
+describe('[p20] the final review an active build selects', () => {
+  test('a proving rerun is judged even when a legacy review of the same commit sorts after it', async () => {
+    const proving = 'bur/2031-04-08-final-review-rerun.md';
+    const legacy = 'bur/2031-04-09-final-review.md';
+    const review = await hostReviewOf({
+      [proving]: finalReviewText('proving'),
+      [legacy]: finalReviewText('legacy'),
+    });
+    expect(review).toEqual({ revision: 'abcdef1', record: proving, problem: undefined });
+  });
+
+  test('with only legacy final reviews filed the build refuses the last as not a proving review and names the run to start', async () => {
+    const review = await hostReviewOf({
+      'bur/r1.md': finalReviewText('legacy'),
+      'bur/r2.md': finalReviewText('legacy'),
+    });
+    expect(review).toMatchObject({ revision: 'abcdef1', record: 'bur/r2.md' });
+    const problem = 'problem' in review ? review.problem : undefined;
+    expect(problem).toStartWith('it is not a proving review');
+    expect(problem).toContain(
+      'In a checkout at abcdef1, run puni workflow run review --state STATE --input template=code-quality@1',
+    );
   });
 });

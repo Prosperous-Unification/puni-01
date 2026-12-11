@@ -6,7 +6,8 @@ import {
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import {
-  judgeFinalReview,
+  finalReviewRun,
+  judgeProvingFinalReview,
   type PuniLeafChecks,
   type PuniLeafDeliveries,
   type PuniLeafWorkers,
@@ -94,7 +95,6 @@ const takenLeaves = type({
 
 const claimFile = type({ digest: 'string' });
 
-/** Install and judge the checkout inside the worktree that the runner opens for this commit. */
 export function gateCommand(base?: string): string[] {
   return [
     'bun',
@@ -303,8 +303,6 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         env.workspace.root,
         await git.baseBranch(env.workspace.root),
       );
-      const by = `${template.id}@${template.version}`;
-      const { title } = plan.plan.record;
       const { files } = recordsOf(env);
       // A review record that does not read is the records.review rule's finding, not this one.
       const filed = recordsCatalog
@@ -325,25 +323,20 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
             read.review.template.version === template.version,
         )
         .sort((a, b) => a.path.localeCompare(b.path));
-      const last = filed.at(-1);
+      // A review filed before reviews proved their bugs may sort after its proving rerun, and must not mask it.
+      const last =
+        filed.findLast(({ read }) => read.review.bugProofs !== undefined) ?? filed.at(-1);
       if (last === undefined) {
+        const by = `${template.id}@${template.version}`;
         return {
           revision,
-          missing: [
-            `no final review of ${revision} by ${by} is filed. In a checkout at ${revision}, run`,
-            `puni workflow run review --state STATE --input template=${by} --input subject=${revision}`,
-            `--input instruction="Review what the build of ${title} delivered."`,
-            '--input journal=JOURNAL',
-            `--input title="Final review of ${title}" --input topics=build,review`,
-            `--input summary="The final review of the build of ${title}."`,
-            'until it is done, then next',
-          ].join(' '),
+          missing: `no final review of ${revision} by ${by} is filed. ${finalReviewRun(plan, template, revision)}`,
         };
       }
       return {
         revision,
         record: last.path,
-        problem: judgeFinalReview(plan, revision, last.read),
+        problem: judgeProvingFinalReview(plan, revision, last.read),
       };
     },
     async gate(env) {
