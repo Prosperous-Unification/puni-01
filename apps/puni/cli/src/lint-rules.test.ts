@@ -267,6 +267,18 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     'no-restricted-syntax',
   ],
   [
+    'an acronym in capitals in a declared name',
+    `${check}/x.test.ts`,
+    'const parseJSON = 1;\nvoid parseJSON;',
+    'no-restricted-syntax',
+  ],
+  [
+    'a two-letter acronym ending a declared name',
+    `${check}/x.test.ts`,
+    'const userID = 1;\nvoid userID;',
+    'no-restricted-syntax',
+  ],
+  [
     'a test using toThrow',
     `${check}/x.test.ts`,
     'expect(() => 1).toThrow();',
@@ -545,6 +557,18 @@ const refused: readonly (readonly [string, string, string, string])[] = [
 ];
 
 const allowed: readonly (readonly [string, string, string])[] = [
+  ['an acronym written as a word', `${check}/x.test.ts`, 'const parseJson = 1;\nvoid parseJson;'],
+  ['a constant in capitals', `${check}/x.test.ts`, 'const MAX_RETRIES = 1;\nvoid MAX_RETRIES;'],
+  [
+    'a third-party name referenced',
+    `${check}/x.test.ts`,
+    'const encode = encodeURIComponent;\nvoid encode;',
+  ],
+  [
+    'a key another API fixes',
+    `${check}/x.test.ts`,
+    'const options = { baseURL: "x", toJSON: () => 1 };\nvoid options;',
+  ],
   [
     "a child's exit code passed through",
     `${check}/x.ts`,

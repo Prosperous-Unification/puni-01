@@ -24,8 +24,7 @@ refuses a test under no level or under two.
   repositories. It costs no process start, so a command gets one.
 - **A spawned run**, as `apps/puni/cli/src/ops-entrypoint.test.ts`, only for what a process alone
   shows: the entrypoint's streams and exit codes, a child attached to the terminal, the
-  environment. Spawn with `CLAUDECODE` and `AGENT` set to `0`, because Bun changes its output
-  under agents.
+  environment.
 - **A real repository pair**, when a memory host cannot model the git behaviour:
   [`writeProject`](../../libs/puni/shared/testing/src/repository-files.ts#writeProject) in a
   directory from

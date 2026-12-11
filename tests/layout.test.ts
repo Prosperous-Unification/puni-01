@@ -40,7 +40,7 @@ describe('[p10] what the gate runs', () => {
     const marked = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
       .filter((path) => isTest(path))
       .filter((path) =>
-        /\b(?:test|it|describe)\.(?:skip|only|todo|skipIf|if|failing)\b/u.test(
+        /\bx(?:test|it|describe)\s*\(|\b(?:test|it|describe)(?:\.(?:concurrent|serial))?\.(?:skip|only|todo|skipIf|if|failing|failingIf|todoIf)\b/u.test(
           readFileSync(join(root, path), 'utf8'),
         ),
       );
