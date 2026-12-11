@@ -138,11 +138,23 @@ export function openReviewHost(scratch: PuniScratchDirectoryOwner) {
         );
       }
     },
+    // Files the review at `state`; `completed` files it as the review workflow does.
     file: (
       state: string,
-      { title = 'A review', ...made }: PuniTestReviewCall & { readonly title?: string } = {},
+      {
+        title = 'A review',
+        completed,
+        ...made
+      }: PuniTestReviewCall & {
+        readonly title?: string;
+        readonly completed?: PuniReviewCommandSignatures['burokrat review file']['input']['completed'];
+      } = {},
     ) =>
-      call('burokrat review file', { state, title, topics: 'review', summary: 'Check it.' }, made),
+      call(
+        'burokrat review file',
+        { state, title, topics: 'review', summary: 'Check it.', completed },
+        made,
+      ),
     close: () => container.close(),
   };
 }
