@@ -61,7 +61,10 @@ export interface PuniReviewProofContext {
   readonly commit?: string | undefined;
 }
 
-/** `tenths` is how reviews wrote their scores before percentages. */
+/**
+ * How a review writes its scores: `percent` as every review now does; `tenths` as reviews were filed
+ * before, an impact from 1 to 10 and a confidence from 0 to 1.
+ */
 export type PuniReviewScale = 'percent' | 'tenths';
 
 function refuse(field: string, expected: string): never {
@@ -330,9 +333,9 @@ function requireGeneratedFindings(
 }
 
 /**
- * With its fence's points, runs also count refuted bugs. Marked `bug-proofs`, scores are
- * percentages, every fence point meets {@link proofEligibilityProblem}, each test ran at its
- * source, and the findings equal {@link reviewFindingsOf} of the points with `proving`.
+ * With its fence's points, runs also count refuted bugs. Marked `bug-proofs`, its scores are
+ * percentages, every fence point meets {@link proofEligibilityProblem}, findings rank by proof
+ * standing, each test ran at its source, and findings are {@link reviewFindingsOf} with `proving`.
  */
 export function parseReviewRecord(
   value: unknown,

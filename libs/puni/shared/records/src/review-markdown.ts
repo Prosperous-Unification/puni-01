@@ -47,7 +47,6 @@ function runBullets(run: PuniRunLink | undefined): string[] {
   ];
 }
 
-/** A score as a review on `scale` writes it: a percentage with `%`, or a `tenths` one bare. */
 function scoreText(value: number, scale: PuniReviewScale): string {
   return scale === 'percent' ? percentText(value) : String(value);
 }
@@ -205,7 +204,6 @@ function readFinding(block: string) {
 
 const scoreOf = (text: string): number => Number(text.replace(/%$/u, ''));
 
-/** A review filed on the `tenths` scale, with its scores as percentages. */
 function reviewInPercent(review: PuniReviewRecord): PuniReviewRecord {
   return {
     ...review,

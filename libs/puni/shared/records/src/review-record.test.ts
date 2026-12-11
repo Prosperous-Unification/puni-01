@@ -675,21 +675,23 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
   });
 
   test('a marked record whose finding gives a bare impact fails to read naming the percentages its findings must give', () => {
-    const forecast = [
-      { option: 'a', chance: 50 },
-      { option: 'b', chance: 50 },
-    ];
-    // With no option leading, no confidence tells the scales apart.
-    const tied = bugOf('f-1', 8, 'failed-as-claimed');
-    const body = provingBody([
-      { ...tied, forecast, recommended: undefined, confidence: undefined },
-    ]);
+    // An even forecast leads with no option, so the impact is the finding's one score.
+    const { recommended, confidence, ...scored } = bugOf('f-1', 8, 'failed-as-claimed');
+    const even = {
+      ...scored,
+      forecast: [
+        { option: 'a', chance: 50 },
+        { option: 'b', chance: 50 },
+      ],
+    };
+    const body = provingBody([even]);
     const bare = body.replace('- Impact: 8%', '- Impact: 8');
 
-    expect(bare).not.toContain('- Confidence:');
-    expect(bare).toContain('"impact": 8,');
+    expect({ recommended, confidence }).toEqual({ recommended: 'a', confidence: 90 });
+    expect(bare).not.toBe(body);
     expect(judgeReviewBody('finding', bare)).toBe(
       'findings must give their impact and confidence as percentages in a record with the Bug proofs line',
     );
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
   });
 });

@@ -10,7 +10,6 @@ export interface PuniReviewFinding {
   readonly improvement: string;
   readonly impact: PuniPercent;
   readonly rationale: string;
-  /** Present when an option leads. */
   readonly confidence?: PuniPercent;
 }
 
@@ -32,9 +31,9 @@ function improvementOf(point: PuniWorkflowPoint): string {
 }
 
 /**
- * The one derivation filing and reading share. `proving`, as for a review marked `bug-proofs`,
- * drops refuted bugs, which only the points fence keeps, and ranks by {@link rankedProvenPoints};
- * otherwise by {@link rankedPoints}. An unscored point gets impact 0 and a blank rationale.
+ * Filing and reading share it. `proving`, as a review marked `bug-proofs` is: every point but a
+ * refuted bug, which only the points fence keeps, ranked by {@link rankedProvenPoints}; otherwise
+ * every point by {@link rankedPoints}. An unscored point gets impact 0 and a blank rationale.
  */
 export function reviewFindingsOf(
   points: readonly PuniWorkflowPoint[],
