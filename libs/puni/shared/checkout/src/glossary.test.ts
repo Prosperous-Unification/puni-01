@@ -1,0 +1,180 @@
+import { describe, expect, test } from 'bun:test';
+import { glossaryMatchOf, readGlossary, termKeyOf } from './glossary';
+
+const page = [
+  '---',
+  'puni-doc-type: wiki-page',
+  'title: Glossary',
+  'read-when: naming a shared concept',
+  '---',
+  '',
+  '# Glossary',
+  '',
+  'How to use it.',
+  '',
+  '```md',
+  '## Example',
+  '```',
+  '',
+  '## Leaf',
+  '',
+  'A work item delivered whole, as [`PuniPlannedLeaf`](../../plan.ts#PuniPlannedLeaf).',
+  'It merges once.',
+  '',
+  '- Aliases: plan leaf, Work-Item',
+  '- Rejected: leaf task',
+  '',
+  '## Run',
+  '',
+  'One execution of a workflow.',
+  '',
+].join('\n');
+
+describe('[p20] the glossary reader', () => {
+  test('reads each ## heading as an entry with its definition, aliases and rejected wording', () => {
+    const glossary = readGlossary(page);
+    expect(glossary.defects).toEqual([]);
+    expect(glossary.entries).toEqual([
+      {
+        term: 'Leaf',
+        anchor: 'leaf',
+        line: 15,
+        definition: [
+          'A work item delivered whole, as [`PuniPlannedLeaf`](../../plan.ts#PuniPlannedLeaf).',
+          'It merges once.',
+        ],
+        aliases: ['plan leaf', 'Work-Item'],
+        rejected: ['leaf task'],
+      },
+      {
+        term: 'Run',
+        anchor: 'run',
+        line: 23,
+        definition: ['One execution of a workflow.'],
+        aliases: [],
+        rejected: [],
+      },
+    ]);
+    expect([...glossary.fieldLines]).toEqual([20, 21]);
+  });
+
+  test('a lookup folds case, spaces, hyphens and underscores, and finds a term, then an alias, then rejected wording', () => {
+    const glossary = readGlossary(page);
+    const leaf = { term: 'Leaf', anchor: 'leaf' };
+    expect(termKeyOf('  Work_ITEM-\tlist ')).toBe('work item list');
+    expect(glossaryMatchOf(glossary, 'LEAF')).toMatchObject({ kind: 'term', entry: leaf });
+    expect(glossaryMatchOf(glossary, 'work item')).toMatchObject({
+      kind: 'alias',
+      entry: leaf,
+      alias: 'Work-Item',
+    });
+    expect(glossaryMatchOf(glossary, 'Leaf-Task')).toMatchObject({
+      kind: 'rejected',
+      entry: leaf,
+      wording: 'leaf task',
+    });
+    expect(glossaryMatchOf(glossary, 'leaves')).toEqual({ kind: 'unknown' });
+    expect(glossaryMatchOf(glossary, ' - ')).toEqual({ kind: 'unknown' });
+  });
+
+  test('a page with no ## heading holds no entries and no defects', () => {
+    expect(readGlossary('# Glossary\n\nNone yet.\n')).toEqual({
+      entries: [],
+      defects: [],
+      fieldLines: new Set(),
+    });
+  });
+});
+
+describe('[p20] the glossary defects', () => {
+  test.each([
+    [
+      'an entry with no definition',
+      '## Leaf\n\n- Aliases: plan leaf\n',
+      ['line 1 defines Leaf with no text'],
+    ],
+    [
+      'an entry with only a comment in place of a definition',
+      '## Leaf\n\n<!-- Add a definition. -->\n',
+      ['line 1 defines Leaf with no text'],
+    ],
+    [
+      'a heading that is not a plain term',
+      '## [Leaf](x.md)\n\nText.\n',
+      [
+        'line 1 heads an entry with "[Leaf](x.md)", not a plain term of letters, digits, spaces, hyphens and apostrophes',
+      ],
+    ],
+    [
+      'a field listed twice',
+      '## Leaf\n\nText.\n\n- Aliases: a\n- Aliases: b\n',
+      ['line 6 lists the Aliases of Leaf a second time'],
+    ],
+    [
+      'an empty name in a field',
+      '## Leaf\n\nText.\n\n- Rejected: x, , y\n',
+      ['line 5 lists an empty name among the Rejected of Leaf'],
+    ],
+    [
+      'a term two entries head',
+      '## Leaf\n\nText.\n\n## leaf\n\nMore.\n',
+      ['line 5 heads leaf, which Leaf at line 1 already names'],
+    ],
+    [
+      'two distinct terms sharing one wiki anchor',
+      "## Don't\n\nText.\n\n## Dont\n\nMore.\n",
+      ["line 5 gives Dont the anchor #dont, which Don't at line 1 already uses"],
+    ],
+    [
+      'a term whose anchor is already used by the page title',
+      '# Glossary\n\n## Glossary\n\nText.\n',
+      ['line 3 gives Glossary the anchor #glossary, which a heading at line 1 already uses'],
+    ],
+    [
+      "an alias of another entry's term",
+      '## Leaf\n\nText.\n\n## Run\n\nMore.\n\n- Aliases: LEAF\n',
+      ['line 5 gives Run the alias LEAF, which Leaf at line 1 already names'],
+    ],
+    [
+      'an alias two entries give',
+      '## Leaf\n\nText.\n\n- Aliases: item\n\n## Run\n\nMore.\n\n- Aliases: Item\n',
+      ['line 7 gives Run the alias Item, which an alias of Leaf at line 1 already names'],
+    ],
+    [
+      'an alias spelling its own term',
+      '## Plan leaf\n\nText.\n\n- Aliases: plan-leaf\n',
+      ['line 1 gives Plan leaf the alias plan-leaf, which it already names'],
+    ],
+    [
+      'rejected wording an entry names',
+      '## Leaf\n\nText.\n\n## Run\n\nMore.\n\n- Rejected: leaf\n',
+      ['line 5 rejects leaf for Run, but Leaf at line 1 names it'],
+    ],
+    [
+      'rejected wording two entries reject',
+      '## Leaf\n\nText.\n\n- Rejected: job\n\n## Run\n\nMore.\n\n- Rejected: Job\n',
+      ['line 7 rejects Job for Run, which Leaf at line 1 rejects as well'],
+    ],
+  ])('%s', (_name, text, messages) => {
+    expect(readGlossary(text).defects.map(({ message }) => message)).toEqual(messages);
+  });
+
+  test('a fenced heading or field line is part of the definition, not an entry or a field', () => {
+    const glossary = readGlossary('## Leaf\n\n```md\n## Run\n- Aliases: run\n```\n');
+    expect(glossary.defects).toEqual([]);
+    expect(glossary.entries.map(({ term, aliases }) => ({ term, aliases }))).toEqual([
+      { term: 'Leaf', aliases: [] },
+    ]);
+    expect(glossary.fieldLines.size).toBe(0);
+  });
+
+  test('commented entries and fields do not affect lookup or checks', () => {
+    const glossary = readGlossary(
+      '<!--\n## Draft\n\nTemporary text.\n-->\n\n## Leaf\n\nA delivered item.\n\n<!--\n- Rejected: example\n-->\n',
+    );
+    expect(glossary.defects).toEqual([]);
+    expect(glossary.entries.map(({ term, rejected }) => ({ term, rejected }))).toEqual([
+      { term: 'Leaf', rejected: [] },
+    ]);
+  });
+});

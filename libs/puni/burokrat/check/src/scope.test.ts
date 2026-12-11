@@ -192,6 +192,22 @@ const seeds: readonly (readonly [string, () => void])[] = [
     },
   ],
   [
+    'a glossary heading one term twice, and a page writing wording it rejects',
+    () => {
+      const page = (title: string, body: string): string =>
+        `---\npuni-doc-type: wiki-page\ntitle: ${title}\nread-when: reading about ${title.toLowerCase()}\n---\n\n${body}`;
+      writeRepositoryFile(
+        root,
+        'wiki/concepts/glossary.md',
+        page(
+          'Glossary',
+          '## Leaf\n\nA delivered item.\n\n- Rejected: leaf task\n\n## leaf\n\nAgain.\n',
+        ),
+      );
+      writeRepositoryFile(root, 'wiki/how-to/plan.md', page('Plan', 'A leaf task merges.\n'));
+    },
+  ],
+  [
     'AGENTS.md giving no records location, with a section puni does not declare',
     () => {
       writeRepositoryFile(
@@ -269,6 +285,8 @@ describe('[p10] every project check and the cross-project check are the whole ch
         'code.bun',
         'entries.kind',
         'workflows.valid',
+        'glossary.entries',
+        'glossary.wording',
       ].sort(),
     );
     expect(broken).toEqual(

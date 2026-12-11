@@ -19,4 +19,4 @@ export type {
 } from '@puni-monorepo/workflow-run';
 export type { PuniPlanJudgeInput } from '@puni-monorepo/navigator-plan';
 export type { PuniSkillsInstalled } from '@puni-monorepo/burokrat-skills';
-export type { PuniWikiMapPrinted } from '@puni-monorepo/burokrat-wiki';
+export type { PuniWikiGlossaryPrinted, PuniWikiMapPrinted } from '@puni-monorepo/burokrat-wiki';

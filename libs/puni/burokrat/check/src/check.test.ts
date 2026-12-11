@@ -61,6 +61,7 @@ import {
 import { resolveReadLinks } from './rules/links.rule';
 import { requireValidWorkflows } from './rules/workflows.rule';
 import { judgeTypedDocSymbols, limitTypedPageWords } from './rules/wiki.rule';
+import { judgeGlossaryEntries, judgeGlossaryWording } from './rules/glossary.rule';
 import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
 import {
   judgeDocLinks,
@@ -772,6 +773,37 @@ const negatives: readonly (readonly [
       rule: 'workflows.valid',
       path: 'puni-workflows/notes.md',
       message: 'is not a workflow module: puni-workflows holds .ts files only',
+    },
+  ],
+  [
+    'a glossary entry with no definition',
+    judgeGlossaryEntries,
+    () => {
+      writeRepositoryFile(root, 'wiki/concepts/glossary.md', typedPage('## Leaf\n'));
+    },
+    {
+      rule: 'glossary.entries',
+      path: 'wiki/concepts/glossary.md',
+      message: 'line 5 defines Leaf with no text',
+    },
+  ],
+  [
+    'a wiki page writing wording the glossary rejects',
+    judgeGlossaryWording,
+    () => {
+      writeRepositoryFile(
+        root,
+        'wiki/concepts/glossary.md',
+        typedPage('## Leaf\n\nA delivered item.\n\n- Rejected: leaf task\n'),
+      );
+      writeRepositoryFile(root, 'wiki/how-to/plan.md', typedPage('A leaf task merges.\n'));
+    },
+    {
+      rule: 'glossary.wording',
+      path: 'wiki/how-to/plan.md',
+      message: 'line 5 writes "leaf task", which the glossary rejects for Leaf',
+      remedy:
+        'write Leaf (wiki/concepts/glossary.md#leaf), or put the wording in double quotes where the page talks about it',
     },
   ],
   [

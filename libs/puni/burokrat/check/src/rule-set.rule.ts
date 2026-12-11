@@ -38,6 +38,7 @@ import {
   requireScope,
 } from './rules/index.rule';
 import { judgeTypedDocSymbols, limitTypedPageWords } from './rules/wiki.rule';
+import { judgeGlossaryEntries, judgeGlossaryWording } from './rules/glossary.rule';
 import { resolveAgentsLinks, resolveReadLinks } from './rules/links.rule';
 import {
   judgeStatusFrontMatter,
@@ -84,6 +85,8 @@ export const codeRules: readonly PuniLeveledRule[] = [
     requireReadFirst,
     requireScope,
     requireValidWorkflows,
+    judgeGlossaryEntries,
+    judgeGlossaryWording,
   ].map(at('repository')),
   ...[
     forbidTypedDates,

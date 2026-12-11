@@ -100,7 +100,9 @@ export const burokratParser = map(
       command('priorities', prioritiesParser, {
         brief: message`List the test priorities, how to run each, and the smoke tests.`,
       }),
-      command('wiki', wikiParser, { brief: message`Print the wiki map.` }),
+      command('wiki', wikiParser, {
+        brief: message`Print the wiki map, and the terms of the glossary.`,
+      }),
       command('repo', repoParser, {
         brief: message`Set up the repositories puni governs, and raise their rules pin.`,
       }),
