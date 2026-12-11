@@ -5,13 +5,19 @@ import {
   percentText,
   pointProofSchema,
   proofText,
-  type PuniWorkflowPoint,
   roundedPercent,
 } from '@puni-monorepo/shared-points';
 import { parseReviewRecord, type PuniReviewRecord, type PuniReviewScale } from './review-record';
 import { PuniReviewRecordInvalid } from './failures';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { beforeRecordPoints, readRecordPoints } from './record-points';
+import {
+  bugProofsText,
+  proofContextOf,
+  type PuniReviewPointsContext,
+  requireGeneratedBugProofs,
+  requireReviewedCommit,
+} from './review-proofs';
 
 function bullet(label: string, value: string): string {
   return `- ${label}: ${JSON.stringify(value).slice(1, -1)}`;
@@ -41,13 +47,8 @@ function runBullets(run: PuniRunLink | undefined): string[] {
   ];
 }
 
-/** A score as a review on `scale` writes it: a percentage with `%`, or a `tenths` one bare. */
 function scoreText(value: number, scale: PuniReviewScale): string {
   return scale === 'percent' ? percentText(value) : String(value);
-}
-
-interface PuniReviewPointsContext {
-  readonly points?: readonly Pick<PuniWorkflowPoint, 'id' | 'proof'>[] | undefined;
 }
 
 function proofLine({ points }: PuniReviewPointsContext, id: string): string | undefined {
@@ -55,7 +56,7 @@ function proofLine({ points }: PuniReviewPointsContext, id: string): string | un
   return proof === undefined ? undefined : proofText({ proof });
 }
 
-/** A review's Markdown; a finding whose point in `points` has a proof gets a {@link proofText} Proof bullet. */
+/** A review's Markdown; a finding whose point has a proof gets a {@link proofText} Proof bullet, and `bugProofs` a Bug proofs line. */
 function renderBody(
   review: PuniReviewRecord,
   scale: PuniReviewScale,
@@ -75,6 +76,7 @@ function renderBody(
     maxRuns,
     stop,
     findings,
+    bugProofs,
   } = review;
   return [
     [
@@ -98,6 +100,10 @@ function renderBody(
       bullet('New findings per run', runs.join(', ')),
       bullet('Run limit', String(maxRuns)),
       bullet('Stop', stop),
+      ...optionalBullet(
+        'Bug proofs',
+        bugProofs === undefined ? undefined : bugProofsText(bugProofs),
+      ),
     ].join('\n'),
     '## Findings',
     ...(findings.length === 0
@@ -121,12 +127,16 @@ function renderBody(
   ].join('\n\n');
 }
 
-/** {@link renderBody}; pass the `points` the record files, as its reader regenerates each Proof from them. */
+/** {@link renderBody}; pass the `points` the record files, and for a proving review `mark` and `commit`, as {@link parseReviewRecord} takes them. */
 export function formatReviewBody(
   review: PuniReviewRecord,
   context: PuniReviewPointsContext = {},
 ): string {
-  return renderBody(parseReviewRecord(review), 'percent', context);
+  return renderBody(
+    parseReviewRecord(review, 'percent', proofContextOf(context)),
+    'percent',
+    context,
+  );
 }
 
 function value(line: string, label: string): string {
@@ -194,7 +204,6 @@ function readFinding(block: string) {
 
 const scoreOf = (text: string): number => Number(text.replace(/%$/u, ''));
 
-/** A review filed on the `tenths` scale, with its scores as percentages. */
 function reviewInPercent(review: PuniReviewRecord): PuniReviewRecord {
   return {
     ...review,
@@ -283,11 +292,16 @@ function readRuns(block: string) {
   const runs = runList === '' ? [] : runList.split(', ').map(Number);
   const maxRuns = Number(fields.take('Run limit'));
   const stop = fields.take('Stop');
+  const bugProofs = fields.optional('Bug proofs');
   fields.finish('the Runs section');
-  return { runs, maxRuns, stop };
+  return { runs, maxRuns, stop, bugProofs };
 }
 
-function parseBody(body: string, context: PuniReviewPointsContext): PuniReviewRecord {
+function parseBody(
+  body: string,
+  points: PuniReviewPointsContext['points'],
+  commit: string | undefined,
+): PuniReviewRecord {
   const [header = '', criteriaHeader, ...blocks] = body.split('\n\n');
   const fields = readHeader(header);
   if (criteriaHeader !== '## Criteria')
@@ -309,6 +323,13 @@ function parseBody(body: string, context: PuniReviewPointsContext): PuniReviewRe
       ? []
       : findingBlocks.map(readFinding);
   const scale = read[0]?.scale ?? 'percent';
+  const { bugProofs, ...runFields } = readRuns(runsBlock);
+  const context: PuniReviewPointsContext = {
+    points,
+    ...(bugProofs === undefined ? {} : { mark: 'bug-proofs', commit }),
+  };
+  // Before any Proof, so a marked record without its block is refused for the block.
+  const proofContext = proofContextOf(context);
   for (const { finding, proof } of read) {
     if (proof !== proofLine(context, finding.id)) {
       throw new PuniReviewRecordInvalid({
@@ -322,11 +343,13 @@ function parseBody(body: string, context: PuniReviewPointsContext): PuniReviewRe
     {
       ...fields,
       criteria: blocks.slice(0, runs).map(readCriterion),
-      ...readRuns(runsBlock),
+      ...runFields,
       findings: read.map(({ finding }) => finding),
     },
     scale,
+    proofContext,
   );
+  requireGeneratedBugProofs(bugProofs, review);
   if (renderBody(review, scale, context) !== body) {
     throw new PuniReviewRecordInvalid({
       details: { reason: 'must use the generated review Markdown format' },
@@ -343,21 +366,19 @@ export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'a
  * A review filed before its scores were percentages, `Impact: 7` and `Confidence: 0.55` with no `%`,
  * reads with them as percentages: an impact `n` as `n × 10`, a confidence as the nearest percentage.
  */
-function readReviewBody(body: string): PuniReviewRecord {
+function readReviewBody(body: string, commit?: string): PuniReviewRecord {
   const markdown = beforeRecordPoints(body).replaceAll('\r\n', '\n').replace(/\n+$/u, '');
-  return parseBody(markdown, filedPoints(body));
+  return parseBody(markdown, filedPoints(body), commit);
 }
 
-function filedPoints(body: string): PuniReviewPointsContext {
+function filedPoints(body: string): PuniReviewPointsContext['points'] {
   const held = readRecordPoints(body);
-  if (held.kind !== 'document') return {};
-  return {
-    points: held.document.points.map(({ id, proof }) => ({
-      id,
-      // The block's type loses the proof's non-empty lists, which its schema gives back.
-      proof: proof === undefined ? undefined : pointProofSchema.assert(proof),
-    })),
-  };
+  if (held.kind !== 'document') return undefined;
+  return held.document.points.map((point) => ({
+    ...point,
+    // The block's type loses the proof's non-empty lists, which its schema gives back.
+    proof: point.proof === undefined ? undefined : pointProofSchema.assert(point.proof),
+  }));
 }
 
 export interface PuniFiledReviewRecord {
@@ -365,6 +386,7 @@ export interface PuniFiledReviewRecord {
   readonly review: PuniReviewRecord;
 }
 
+/** A proving review, one with the Bug proofs line, must name in its front matter the commit its runs are at. */
 export function readFiledReview(text: string): PuniFiledReviewRecord {
   const front = parseFrontMatter(text);
   if ('problem' in front)
@@ -375,10 +397,10 @@ export function readFiledReview(text: string): PuniFiledReviewRecord {
   const lines = text.split(/\r?\n/u);
   const start = lines.indexOf('---', 1) + 1;
   const body = lines.slice(lines[start] === '' ? start + 1 : start).join('\n');
-  return {
-    commit: commit === '' ? undefined : commit,
-    review: readReviewBody(body),
-  };
+  const named = commit === '' ? undefined : commit;
+  const review = readReviewBody(body, named);
+  requireReviewedCommit(review, named);
+  return { commit: named, review };
 }
 
 /** Other kinds allow free-form bodies. */

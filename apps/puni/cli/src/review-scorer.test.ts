@@ -26,7 +26,7 @@ const point = {
   ],
 };
 const answers = {
-  find: [
+  'find-code': [
     { run: 1, candidates: [point] },
     { run: 2, candidates: [] },
   ],

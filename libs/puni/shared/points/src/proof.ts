@@ -1,4 +1,5 @@
 import { type } from 'arktype';
+import { type PuniWorkflowPoint, type PuniWorkflowPointCandidate, rankedPoints } from './point';
 
 /** A file a test needs, with its full content, so a resumed run replays exactly what was sent. */
 interface PuniTestFile {
@@ -71,6 +72,39 @@ export const pointProofSchema = type({
   tests: [proofTest, '...', proofTest.array()],
 }).or({ '+': 'reject', unprovable: [unprovable, '...', unprovable.array()] });
 
+const finderTest = proofTest.omit('run');
+
+// pointProofSchema as a finder sends it: two optional sides, for some agents can be held to no
+// union, and tests that carry no `run`, which only the prove task writes.
+export const finderProofSchema = type({
+  '+': 'reject',
+  'tests?': [finderTest, '...', finderTest.array()],
+  'unprovable?': [unprovable, '...', unprovable.array()],
+});
+
+/** In a code review every bug carries a proof, tests or why none can but never both, and no other kind of point carries one. */
+export function proofEligibilityProblem({
+  kind,
+  title,
+  proof,
+}: Pick<PuniWorkflowPointCandidate, 'kind' | 'title'> & {
+  readonly proof?: object | undefined;
+}): string | undefined {
+  if (kind !== 'bug') {
+    return proof === undefined
+      ? undefined
+      : `"${title}" is of the kind ${kind} and carries a proof, which only a bug carries`;
+  }
+  if (proof === undefined) {
+    return `"${title}" is a bug and carries no proof; give the tests that fail while it is there, or why no test can`;
+  }
+  if ('tests' in proof === 'unprovable' in proof) {
+    const given = 'tests' in proof ? 'both tests and' : 'neither tests nor';
+    return `"${title}" gives ${given} reasons no test can prove it; give exactly one`;
+  }
+  return undefined;
+}
+
 /**
  * `none`: the point carries no proof. `unproven`: no test failed as claimed and some did not pass,
  * one broken, failed otherwise or not yet run among them, or the point names only unprovable reasons.
@@ -88,6 +122,43 @@ export function proofStanding({
   const outcomes = proof.tests.map(({ run }) => run?.outcome);
   if (outcomes.includes('failed-as-claimed')) return 'proven';
   return outcomes.every((outcome) => outcome === 'passed') ? 'refuted' : 'unproven';
+}
+
+// Proven claims first, then points no proof concerns, then claims no run proved, then refuted ones.
+const standingRanks: Readonly<Record<PuniProofStanding, number>> = {
+  proven: 0,
+  none: 1,
+  unproven: 2,
+  refuted: 3,
+};
+
+export function compareProofStanding(
+  left: { readonly proof?: PuniPointProof | undefined },
+  right: { readonly proof?: PuniPointProof | undefined },
+): number {
+  return standingRanks[proofStanding(left)] - standingRanks[proofStanding(right)];
+}
+
+/** By {@link proofStanding}: proven, no proof, unproven, refuted; within a standing as {@link rankedPoints} ranks. */
+export function rankedProvenPoints(
+  points: readonly PuniWorkflowPoint[],
+): readonly PuniWorkflowPoint[] {
+  // A stable sort keeps the order rankedPoints gives within each standing.
+  return rankedPoints(points).toSorted(compareProofStanding);
+}
+
+export interface PuniBugProofCounts {
+  readonly proven: number;
+  readonly refuted: number;
+  readonly unproven: number;
+}
+
+export function bugProofCountsOf(
+  points: readonly { readonly proof?: PuniPointProof | undefined }[],
+): PuniBugProofCounts {
+  const counted = (standing: PuniProofStanding) =>
+    points.filter((point) => proofStanding(point) === standing).length;
+  return { proven: counted('proven'), refuted: counted('refuted'), unproven: counted('unproven') };
 }
 
 const outcomeTexts: Readonly<Record<PuniProofRun['outcome'], string>> = {

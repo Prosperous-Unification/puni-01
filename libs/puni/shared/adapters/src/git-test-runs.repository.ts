@@ -6,6 +6,7 @@ import type {
   PuniAcceptedTestFile,
   PuniFailedTestCase,
   PuniNewTestFiles,
+  PuniScratch,
   PuniTestOutcome,
   PuniTestRequest,
   PuniTestRuns,
@@ -18,6 +19,7 @@ import { runGitAwaited } from './bun-git-run.repository';
 import { createBunProcessRunner, type PuniProcessExit } from './bun-process-runner.repository';
 import { PuniToolFailed } from './failures';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
+import { treeDifferencesOf } from './git-tree-differences.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
 import { prepareDependencies } from './worktree-dependencies.repository';
 
@@ -235,7 +237,8 @@ function ownSerialiser(): PuniSerialiser {
  * `bun test` at a commit under {@link checkedEnvironment}, as the host user with no network or
  * filesystem isolation, so a replayed test reaches what that user can; broken past `timeLimit`. A
  * case is the one whose unredacted JUnit title equals the selector's: a describe, partial or shared
- * title is broken; the named case is listed first. All it returns passes corj.scrubText.
+ * title is broken; the named case is listed first. What a run prints passes corj.scrubText; paths,
+ * modes, ids and added contents are returned as Git names them ({@link treeDifferencesOf}).
  */
 export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTestRuns {
   const timeLimit = options.timeLimit ?? commandTimeLimit;
@@ -245,30 +248,63 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
     options.workingTreeDigest ??
     createWorkingTreeDigest({ processRunner: createBunProcessRunner() });
 
-  const inWorktree = async <Value>(
-    source: PuniTestSource,
-    work: (directory: string) => Promise<Value>,
-  ): Promise<Value> => {
+  const closeScratch = async ({
+    source,
+    directory,
+  }: Pick<PuniScratch, 'source' | 'directory'>): Promise<void> => {
+    try {
+      await inTurn(() => git(source.root, ['worktree', 'remove', '--force', directory]));
+    } finally {
+      rmSync(dirname(directory), { recursive: true, force: true });
+    }
+  };
+
+  const openScratch = async (source: PuniTestSource): Promise<PuniScratch> => {
     const directory = join(mkdtempSync(join(tmpdir(), 'puni-test-run-')), 'checkout');
     try {
       await inTurn(() =>
         gitText(source.root, ['worktree', 'add', '--quiet', '--detach', directory, source.commit]),
       );
-      try {
-        if (source.snapshot !== undefined) {
-          workingTreeDigest.replay(directory, source.commit, source.snapshot);
-        }
-        await prepareDependencies(source.root, directory, ambientEnvironment());
-        return await work(directory);
-      } finally {
-        await inTurn(() => git(source.root, ['worktree', 'remove', '--force', directory]));
+    } catch (cause) {
+      rmSync(dirname(directory), { recursive: true, force: true });
+      throw cause;
+    }
+    try {
+      if (source.snapshot !== undefined) {
+        workingTreeDigest.replay(directory, source.commit, source.snapshot);
       }
+      const reviewed = source.snapshot?.ref ?? source.commit;
+      const tree = await gitText(source.root, [
+        'rev-parse',
+        '--verify',
+        '--end-of-options',
+        `${reviewed}^{tree}`,
+      ]);
+      await prepareDependencies(source.root, directory, ambientEnvironment());
+      return { source, directory, tree };
+    } catch (cause) {
+      await closeScratch({ source, directory });
+      throw cause;
+    }
+  };
+
+  const inWorktree = async <Value>(
+    source: PuniTestSource,
+    work: (directory: string) => Promise<Value>,
+  ): Promise<Value> => {
+    const scratch = await openScratch(source);
+    try {
+      return await work(scratch.directory);
     } finally {
-      rmSync(join(directory, '..'), { recursive: true, force: true });
+      await closeScratch(scratch);
     }
   };
 
   return {
+    openScratch,
+    differences: treeDifferencesOf,
+    closeScratch,
+
     async run({ source, selector, files, expect }: PuniTestRequest): Promise<PuniTestOutcome> {
       const selected = normalizedPath(selector.file);
       if (selected.kind === 'outside') return brokenBecause(selected.problem);

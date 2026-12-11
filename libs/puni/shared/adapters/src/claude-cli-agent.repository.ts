@@ -28,6 +28,8 @@ import {
   isUnusableCommand,
 } from './agent-processes.repository';
 import { claudeTelemetryVariables } from './agent-telemetry.repository';
+import { agentLaunch } from './bubblewrap.repository';
+import { answeringModel, billingOf } from './claude-cli-reading.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
 import { corj, isSyntaxError } from '@puni-monorepo/shared-failures';
@@ -101,23 +103,6 @@ function claudeSessionVariables(
 
 const statusTimeoutMs = 30_000;
 
-function billingOf(authMethod: unknown): PuniObservedLogin['billing'] | undefined {
-  if (authMethod === 'claude.ai' || authMethod === 'oauth_token') return 'subscription';
-  if (authMethod === 'api_key' || authMethod === 'third_party') return 'metered';
-  return undefined;
-}
-
-/** The `modelUsage` entry that wrote the most output tokens. */
-function answeringModel(ending: Readonly<Record<string, unknown>>): string | undefined {
-  const used = ending['modelUsage'];
-  if (!isRecord(used)) return undefined;
-  const written = (model: string): number => {
-    const usage = used[model];
-    return isRecord(usage) && typeof usage['outputTokens'] === 'number' ? usage['outputTokens'] : 0;
-  };
-  return Object.keys(used).toSorted((left, right) => written(right) - written(left))[0];
-}
-
 function erroredWith(text: string, profile: PuniAgentProfile): PuniAdapterRoundOutcome {
   if (/not logged in|please run \/login|invalid api key|oauth token has expired/iu.test(text)) {
     return {
@@ -157,14 +142,14 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
   /** The prompt goes on standard input: Linux refuses an argument over 128 KiB. */
   async function run(
     round: PuniAdapterRoundRequest<PuniClaudeCliAgentSpec>,
-    args: readonly string[],
+    argv: readonly string[],
     prompt: string,
     environment: Readonly<Record<string, string>>,
     signal: AbortSignal,
   ): Promise<ClaudeRun | 'missing'> {
     let child;
     try {
-      child = Bun.spawn([commandOf(round.profile), ...args], {
+      child = Bun.spawn([...argv], {
         cwd: round.workspace.directory,
         env: environment,
         stdin: new Blob([prompt]),
@@ -229,6 +214,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
     strategy: 'cli',
     agent: 'claude',
     continuation: 'chosenId',
+    confines: true,
     readSpec(value) {
       if (!isRecord(value)) return { problem: 'its agent is not an object' };
       const { strategy, agent, command } = value;
@@ -325,6 +311,8 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
           ...credentialVariables(profile, secret),
         },
       });
+      const launch = agentLaunch(round, commandOf(profile), [], environment['PATH']);
+      if ('blocked' in launch) return { kind: 'blocked', by: launch.blocked };
       const tools = allowedKinds(profile.permissions.tools).flatMap((kind) => toolsByKind[kind]);
       const common = [
         '-p',
@@ -349,7 +337,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
         await round.rememberSession(session);
         return run(
           round,
-          [...common, '--session-id', session],
+          launch.argvOf([...common, '--session-id', session]),
           roundPrompt({ ...round, ask }),
           environment,
           signal,
@@ -359,7 +347,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
         round.conversation.kind === 'continuing'
           ? await run(
               round,
-              [...common, '--resume', round.conversation.session],
+              launch.argvOf([...common, '--resume', round.conversation.session]),
               roundPrompt(round),
               environment,
               signal,
@@ -369,7 +357,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
         if (/already in use/u.test(answered.stderr)) {
           answered = await run(
             round,
-            [...common, '--resume', claudeSessionOf(round.conversation.id)],
+            launch.argvOf([...common, '--resume', claudeSessionOf(round.conversation.id)]),
             roundPrompt({
               ...round,
               ask: { kind: 'unfinished' },

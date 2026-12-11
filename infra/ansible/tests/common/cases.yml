@@ -1,6 +1,6 @@
 ---
-# What every node is, whatever its type: the roles every playbook runs (guard, base and the
-# collector). puni dash ops node verify judges these on every node beside its type's own file.
+# What every node is, whatever its type: the roles every playbook runs (guard, base, tools and
+# the collector). puni dash ops node verify judges these on every node beside its type's own file.
 #
 # A case: id, the plan leaf it proves (040.2 is the infrastructure plan's, proxy:5.1 the proxy
 # plan's), a one-sentence claim, a read-only probe and what it must find, and optionally a break
@@ -30,6 +30,7 @@ roles:
       common.bun,
     ]
   otel_collector: [common.collector]
+  tools: [common.tools]
 cases:
   - id: common.ssh.key-only
     leaf: '040.2'
@@ -182,6 +183,61 @@ cases:
     expect: { exists: true, mode: '0755', owner: root, group: root }
     break: 'chmod 0777 /usr/local/bin/bun'
 
+  - id: common.tools.node
+    leaf: '040.2'
+    claim: Node.js is the version infra/ansible locks, on everyone's path.
+    probe: { kind: command, argv: [/usr/local/bin/node, --version] }
+    expect: { exit: 0, stdout: ['^{{ verify_versions.node.version | regex_escape }}$'] }
+    break: 'ln -sf /bin/true /usr/local/bin/node'
+    break_alone: The harnesses run on Node.js, so common.tools.harnesses fails too, by a path its break does not name.
+
+  - id: common.tools.harnesses
+    leaf: '040.2'
+    claim: Claude Code and Codex run at their locked versions, on everyone's path.
+    probe:
+      kind: command
+      argv: [bash, -c, '/usr/local/bin/claude --version; /usr/local/bin/codex --version']
+    expect:
+      exit: 0
+      stdout:
+        - "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../roles/tools/files/harnesses/package.json') | from_json).dependencies['@anthropic-ai/claude-code'] | regex_escape }}"
+        - "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../roles/tools/files/harnesses/package.json') | from_json).dependencies['@openai/codex'] | regex_escape }}"
+    break: 'ln -sf /bin/true /usr/local/bin/codex'
+
+  - id: common.tools.aws
+    leaf: '040.2'
+    claim: The AWS CLI is the version infra/ansible locks, on everyone's path.
+    probe: { kind: command, argv: [/usr/local/bin/aws, --version] }
+    expect: { exit: 0, stdout: ['^aws-cli/{{ verify_versions.awscli.version | regex_escape }} '] }
+    break: 'ln -sf /bin/true /usr/local/bin/aws'
+
+  - id: common.tools.yq
+    leaf: '040.2'
+    claim: yq is the version infra/ansible locks, on everyone's path.
+    probe: { kind: command, argv: [/usr/local/bin/yq, --version] }
+    expect: { exit: 0, stdout: ['version v{{ verify_versions.yq.version | regex_escape }}$'] }
+    break: rm /usr/local/bin/yq
+
+  - id: common.tools.everyday
+    leaf: '040.2'
+    claim: The everyday command-line tools and psql are installed, fd and bat under their own names.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          for p in $1; do dpkg-query --show --showformat='${db:Status-Abbrev}' "$p" | grep -q '^[ih]i' || echo "missing $p"; done;
+          psql --version; rg --version | head -1; jq --version;
+          /usr/local/bin/fd --version; /usr/local/bin/bat --version
+        - packages
+        - "{{ tools_packages | join(' ') }}"
+    expect:
+      exit: 0
+      stdout: ['^psql \(PostgreSQL\) ', '^ripgrep ', '^jq-', '^fd(find)? ', '^bat ']
+      excludes: ['missing']
+    break: DEBIAN_FRONTEND=noninteractive apt-get -oDPkg::Lock::Timeout=300 remove -y -q jq
+
   - id: common.journal.persistent
     leaf: '040.2'
     claim: The system journal is kept on disk across reboots, within its size limit.
@@ -295,6 +351,7 @@ inventory:
   nft_tables: [inet puni]
   packages:
     - '{{ base_packages }}'
+    - '{{ tools_packages }}'
     - otelcol-contrib
     # The provider's guest agent, as under services.
     - qemu-guest-agent

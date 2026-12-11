@@ -1,9 +1,21 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { isPercent, type PuniPercent } from '@puni-monorepo/shared-points';
+import {
+  bugProofCountsOf,
+  isPercent,
+  percentText,
+  proofEligibilityProblem,
+  proofStanding,
+  type PuniBugProofCounts,
+  type PuniPercent,
+  type PuniReviewFinding,
+  type PuniWorkflowPoint,
+  reviewFindingsOf,
+} from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import { type PuniRunLink, runLinkSchema } from './document-parts';
 import { slugPattern } from './records-schema';
 import { PuniReviewRecordInvalid } from './failures';
+import { requireImpactOrder, requireProvingRuns, requireStandingOrder } from './review-proofs';
 
 export interface PuniReviewCriterion {
   readonly id: string;
@@ -39,6 +51,14 @@ export interface PuniReviewRecord {
     /** Absent where no option leads, and in records filed before findings carried it. */
     readonly confidence?: PuniPercent;
   })[];
+  /** Present when the record carries the bug-proofs line, counted from its fence's points. */
+  readonly bugProofs?: PuniBugProofCounts;
+}
+
+export interface PuniReviewProofContext {
+  readonly points: readonly PuniWorkflowPoint[];
+  readonly mark?: 'bug-proofs' | undefined;
+  readonly commit?: string | undefined;
 }
 
 /**
@@ -222,11 +242,16 @@ function readStop(
   stop: unknown,
   runs: readonly number[],
   maxRuns: number,
-  count: number,
+  { findings, refuted }: { readonly findings: number; readonly refuted: number | undefined },
 ): PuniReviewRecord['stop'] {
   if (runs.length > maxRuns) refuse('runs', 'fit within maxRuns');
-  if (runs.reduce((sum, run) => sum + run, 0) !== count) {
-    refuse('runs', 'sum to the number of findings');
+  if (runs.reduce((sum, run) => sum + run, 0) !== findings + (refuted ?? 0)) {
+    refuse(
+      'runs',
+      refuted === undefined
+        ? 'sum to the number of findings'
+        : 'sum to the number of findings plus the refuted points in the puni-points block',
+    );
   }
   if (runs.slice(1, -1).includes(0)) {
     refuse('runs', 'end on the first follow-up run with zero new findings');
@@ -239,10 +264,83 @@ function readStop(
   );
 }
 
-/** `value` as a review whose scores are on `scale`, held as they are written. */
+function requireEligibleProofs(points: readonly PuniWorkflowPoint[]): void {
+  for (const point of points) {
+    const problem = proofEligibilityProblem(point);
+    if (problem !== undefined) {
+      throw new PuniReviewRecordInvalid({
+        details: {
+          reason: `the point ${point.id} of a record with the Bug proofs line breaks proof eligibility: ${problem}`,
+        },
+      });
+    }
+  }
+}
+
+const findingFields = [
+  'title',
+  'criteria',
+  'evidence',
+  'improvement',
+  'impact',
+  'rationale',
+  'confidence',
+] as const satisfies readonly (keyof PuniReviewFinding)[];
+
+function fieldText(finding: PuniReviewFinding, field: (typeof findingFields)[number]): string {
+  const held = finding[field];
+  if (held === undefined) return 'none';
+  if (field === 'impact' || field === 'confidence') return percentText(Number(held));
+  return JSON.stringify(held);
+}
+
+// What the first missing, extra or differing filed finding breaks, or undefined when all equal.
+function findingsMismatch(
+  filed: readonly PuniReviewFinding[],
+  generated: readonly PuniReviewFinding[],
+): string | undefined {
+  const generatedOf = new Map(generated.map((finding) => [finding.id, finding]));
+  const filedIds = new Set(filed.map(({ id }) => id));
+  const missing = generated.find(({ id }) => !filedIds.has(id));
+  if (missing !== undefined) return `gives ${missing.id}, which the Findings lack`;
+  for (const finding of filed) {
+    const expected = generatedOf.get(finding.id);
+    if (expected === undefined) return `gives no finding ${finding.id}, which the Findings hold`;
+    const field = findingFields.find(
+      (each) => fieldText(finding, each) !== fieldText(expected, each),
+    );
+    if (field !== undefined) {
+      return `gives ${finding.id} the ${field} ${fieldText(expected, field)}, not ${fieldText(finding, field)}`;
+    }
+  }
+  const at = generated.findIndex(({ id }, index) => filed[index]?.id !== id);
+  return at === -1
+    ? undefined
+    : `ranks ${generated[at]?.id ?? ''} at position ${String(at + 1)}, where the Findings have ${filed[at]?.id ?? ''}`;
+}
+
+function requireGeneratedFindings(
+  filed: readonly PuniReviewFinding[],
+  points: readonly PuniWorkflowPoint[],
+): void {
+  const mismatch = findingsMismatch(filed, reviewFindingsOf(points, { proving: true }));
+  if (mismatch !== undefined) {
+    refuse(
+      'findings',
+      `be generated from the puni-points block of a record with the Bug proofs line, which ${mismatch}`,
+    );
+  }
+}
+
+/**
+ * With its fence's points, runs also count refuted bugs. Marked `bug-proofs`, its scores are
+ * percentages, every fence point meets {@link proofEligibilityProblem}, findings rank by proof
+ * standing, each test ran at its source, and findings are {@link reviewFindingsOf} with `proving`.
+ */
 export function parseReviewRecord(
   value: unknown,
   scale: PuniReviewScale = 'percent',
+  context?: PuniReviewProofContext,
 ): PuniReviewRecord {
   const review = object(value, 'review');
   const criteria = parseReviewCriteria(review['criteria']);
@@ -254,35 +352,49 @@ export function parseReviewRecord(
     findings.map(({ id }) => id),
     'findings.id',
   );
-  let previous = Number.POSITIVE_INFINITY;
-  for (const { impact } of findings) {
-    if (impact > previous) refuse('findings', 'be ordered by descending impact');
-    previous = impact;
+  const proving = context?.mark === 'bug-proofs' ? context : undefined;
+  if (proving === undefined) {
+    if (review['bugProofs'] !== undefined) {
+      refuse('bugProofs', 'be counted from the points of a review marked bug-proofs');
+    }
+    requireImpactOrder(findings);
+  } else {
+    if (scale === 'tenths') {
+      refuse(
+        'findings',
+        'give their impact and confidence as percentages in a record with the Bug proofs line',
+      );
+    }
+    requireEligibleProofs(proving.points);
+    requireStandingOrder(findings, proving.points);
   }
   const runs = nonempty(list(review['runs'], 'runs'), 'runs').map((run) => integer(run, 'runs', 0));
   const maxRuns = integer(review['maxRuns'], 'maxRuns', 1);
+  const snapshot =
+    review['snapshot'] === undefined
+      ? undefined
+      : matching(review['snapshot'], 'snapshot', /^[a-f0-9]{64}$/u, 'be a SHA-256 digest');
+  if (proving !== undefined) {
+    requireProvingRuns(proving.points, { snapshot, commit: proving.commit });
+    requireGeneratedFindings(findings, proving.points);
+  }
   return {
     subject: string(review['subject'], 'subject'),
     instruction: string(review['instruction'], 'instruction'),
     criteria,
     ...(review['template'] === undefined ? {} : { template: readTemplate(review['template']) }),
-    ...(review['snapshot'] === undefined
-      ? {}
-      : {
-          snapshot: matching(
-            review['snapshot'],
-            'snapshot',
-            /^[a-f0-9]{64}$/u,
-            'be a SHA-256 digest',
-          ),
-        }),
+    ...(snapshot === undefined ? {} : { snapshot }),
     ...(review['model'] === undefined ? {} : { model: string(review['model'], 'model') }),
     ...(review['effort'] === undefined ? {} : { effort: string(review['effort'], 'effort') }),
     ...(review['run'] === undefined ? {} : { run: readRun(review['run']) }),
     ...(review['filing'] === undefined ? {} : { filing: string(review['filing'], 'filing') }),
     runs,
     maxRuns,
-    stop: readStop(review['stop'], runs, maxRuns, findings.length),
+    stop: readStop(review['stop'], runs, maxRuns, {
+      findings: findings.length,
+      refuted: context?.points.filter((point) => proofStanding(point) === 'refuted').length,
+    }),
     findings,
+    ...(proving === undefined ? {} : { bugProofs: bugProofCountsOf(proving.points) }),
   };
 }

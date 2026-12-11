@@ -1,7 +1,7 @@
 ---
 # What the owner's agent host is, beside what every node is (tests/common/cases.yml): operators
 # with exactly their keys and passwordless sudo, an OpenClaw account kept from private addresses
-# and from sudo, the agents' harnesses, herdr, Node and OpenClaw at their locked versions, and SSH
+# and from sudo, herdr and OpenClaw at their locked versions, and SSH
 # from the bastion alone. The format is common/cases.yml's.
 roles:
   guard: [agent.ssh, agent.openclaw.refused-addresses, agent.tunnel]
@@ -79,33 +79,12 @@ cases:
         - 'meta skuid \S+ ip6 daddr @refused6 reject'
     break: nft delete table inet puni-agent-host
 
-  - id: agent.node.locked
-    leaf: '040.7'
-    claim: Node.js is the version infra/ansible locks, on everyone's path.
-    probe: { kind: command, argv: [/usr/local/bin/node, --version] }
-    expect: { exit: 0, stdout: ['^{{ verify_versions.node.version | regex_escape }}$'] }
-    break: 'ln -sf /bin/true /usr/local/bin/node'
-    break_alone: The harnesses run on Node.js, so agent.harnesses.locked fails too, by a path its break does not name.
-
   - id: agent.herdr.locked
     leaf: '040.7'
     claim: herdr is the version infra/ansible locks.
     probe: { kind: command, argv: [/usr/local/bin/herdr, --version] }
     expect: { exit: 0, stdout: ['{{ verify_versions.herdr.version | regex_escape }}'] }
     break: rm /usr/local/bin/herdr
-
-  - id: agent.harnesses.locked
-    leaf: '040.7'
-    claim: Claude Code and Codex run at their locked versions.
-    probe:
-      kind: command
-      argv: [bash, -c, '/usr/local/bin/claude --version; /usr/local/bin/codex --version']
-    expect:
-      exit: 0
-      stdout:
-        - "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/harnesses/package.json') | from_json).dependencies['@anthropic-ai/claude-code'] | regex_escape }}"
-        - "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../roles/agent_host/files/harnesses/package.json') | from_json).dependencies['@openai/codex'] | regex_escape }}"
-    break: 'ln -sf /bin/true /usr/local/bin/codex'
 
   - id: agent.openclaw.installed
     leaf: '040.7'
@@ -150,4 +129,4 @@ inventory:
     - inet puni-agent-tunnel
     # wg-quick's own tables for the tunnel's default routes, once joined.
     - "{{ ['ip wg-quick-wg0', 'ip6 wg-quick-wg0'] if agent_host_tunnel_up else [] }}"
-  packages: [wireguard-tools, xz-utils, libatomic1, chrony]
+  packages: [wireguard-tools, chrony]

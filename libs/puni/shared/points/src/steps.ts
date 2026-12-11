@@ -87,19 +87,29 @@ export function mergeInput({
 export function takeMerged(
   { duplicates }: typeof mergeReplySchema.infer,
   { points, candidates, added }: Omit<PuniWorkflowPointProgress, 'passes'>,
+  options: Parameters<typeof mergedCandidates>[3] = {},
 ): PuniWorkflowPointStepResult<'duplicates'> {
-  return taken(mergedCandidates(points, candidates, duplicates), 'duplicates', (merged) => ({
-    points: merged,
-    candidates: [],
-    added: [...added, merged.length - points.length],
-  }));
+  return taken(
+    mergedCandidates(points, candidates, duplicates, options),
+    'duplicates',
+    (merged) => ({
+      points: merged,
+      candidates: [],
+      added: [...added, merged.length - points.length],
+    }),
+  );
 }
 
+// The task that finds points: `find-code` in a code review, whose finders may prove bugs, else `find`.
+export type PuniFinder = 'find' | 'find-code';
+
+/** Back to `finder` while discovery continues, so no round of a code review falls back to `find`. */
 export function afterDiscovery(
   { added, points }: Pick<PuniWorkflowPointProgress, 'added' | 'points'>,
   maxRuns: number,
-): 'find' | 'score' | 'none' {
-  if (!discoveryIsOver(added, maxRuns)) return 'find';
+  { finder = 'find' }: { readonly finder?: PuniFinder } = {},
+): PuniFinder | 'score' | 'none' {
+  if (!discoveryIsOver(added, maxRuns)) return finder;
   return points.length === 0 ? 'none' : 'score';
 }
 

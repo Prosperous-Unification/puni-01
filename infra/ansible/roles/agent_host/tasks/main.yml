@@ -49,9 +49,9 @@
   loop_control:
     label: '{{ item.name }}'
 
-- name: Install WireGuard, the clock and what Node.js needs
+- name: Install WireGuard and the clock
   ansible.builtin.apt:
-    name: [wireguard-tools, xz-utils, libatomic1, chrony]
+    name: [wireguard-tools, chrony]
     state: present
   register: agent_host_packages
 
@@ -230,109 +230,6 @@
     state: directory
     mode: '0755'
   register: agent_host_cache
-
-- name: Download the locked Node.js
-  ansible.builtin.get_url:
-    url: '{{ agent_host_versions.node.url }}'
-    checksum: '{{ agent_host_versions.node.checksum }}'
-    dest: '/var/cache/puni/node-{{ agent_host_versions.node.version }}.tar.xz'
-    mode: '0644'
-  when: not (ansible_check_mode and agent_host_cache is changed)
-
-- name: See whether Node.js is downloaded
-  ansible.builtin.stat:
-    path: '/var/cache/puni/node-{{ agent_host_versions.node.version }}.tar.xz'
-  register: agent_host_node_download
-
-# A preview downloads nothing, so it skips what needs Node.js until a real run has fetched it.
-- name: Unpack Node.js
-  ansible.builtin.unarchive:
-    src: '/var/cache/puni/node-{{ agent_host_versions.node.version }}.tar.xz'
-    dest: /opt
-    remote_src: true
-    creates: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/bin/node'
-  when: agent_host_node_download.stat.exists
-
-- name: Put Node.js on everyone's path
-  ansible.builtin.file:
-    src: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/bin/{{ item }}'
-    dest: '/usr/local/bin/{{ item }}'
-    state: link
-    force: true
-  loop: [node, npm, npx]
-  when: not (ansible_check_mode and agent_host_cache is changed)
-
-# Each lock is installed in a directory of its own, named by the lock's hash, and the harnesses
-# switch to it only once it is installed and checked. So a failed install of a new lock leaves
-# the working harnesses in place.
-- name: Make the directory for this lock's harnesses
-  ansible.builtin.file:
-    path: '{{ agent_host_harness_home }}'
-    state: directory
-    mode: '0755'
-  register: agent_host_harness_directory
-
-# package-lock.json pins every package the harnesses install, each with its checksum, down to
-# the native programs they run, such as Codex's.
-- name: Copy the harnesses' package and lock files
-  ansible.builtin.copy:
-    src: '{{ item }}'
-    dest: '{{ agent_host_harness_home }}/{{ item | basename }}'
-    mode: '0644'
-  loop: [harnesses/package.json, harnesses/package-lock.json, locked-packages.ts]
-
-# npm ci installs exactly what the lock names, and refuses any package whose checksum differs
-# from the lock. The check then fails the install if npm skipped a package this machine needs.
-# The marker is written only after both pass, so a failed install is tried again next time.
-- name: Install the locked agent harnesses
-  ansible.builtin.command:
-    argv: [/usr/local/bin/bun, locked-packages.ts]
-    chdir: '{{ agent_host_harness_home }}'
-    creates: '{{ agent_host_harness_home }}/.puni-installed'
-  environment:
-    PATH: '/usr/local/bin:{{ ansible_facts.env.PATH }}'
-  # A preview made neither the download directory nor this one, so it has nothing to install into.
-  when: not (ansible_check_mode and (agent_host_cache is changed or agent_host_harness_directory is changed))
-
-- name: Put the harnesses on everyone's path
-  ansible.builtin.file:
-    src: '{{ agent_host_harness_home }}/node_modules/.bin/{{ item }}'
-    dest: '/usr/local/bin/{{ item }}'
-    state: link
-    force: true
-  loop: [claude, codex]
-  when: not (ansible_check_mode and (agent_host_cache is changed or agent_host_harness_directory is changed))
-
-# The lock's check sees each package's files, not whether the harness runs: Claude Code, say, also
-# needs its install step. So each harness must run and report its locked version, on every apply.
-- name: Check that each harness runs at its locked version
-  ansible.builtin.command: '/usr/local/bin/{{ item.command }} --version'
-  register: agent_host_harness_version
-  changed_when: false
-  failed_when: >-
-    agent_host_harness_version.rc != 0 or
-    agent_host_harness_packages.dependencies[item.package] not in agent_host_harness_version.stdout
-  loop:
-    - { command: claude, package: '@anthropic-ai/claude-code' }
-    - { command: codex, package: '@openai/codex' }
-  loop_control:
-    label: '{{ item.command }}'
-  when: not (ansible_check_mode and (agent_host_cache is changed or agent_host_harness_directory is changed))
-
-- name: Find the harnesses of earlier locks
-  ansible.builtin.find:
-    paths: /opt/puni-harnesses
-    file_type: directory
-    excludes: ['{{ agent_host_harness_lock }}']
-  register: agent_host_old_harnesses
-
-- name: Remove the harnesses of earlier locks, now that this lock's run
-  ansible.builtin.file:
-    path: '{{ item.path }}'
-    state: absent
-  loop: '{{ agent_host_old_harnesses.files }}'
-  loop_control:
-    label: '{{ item.path }}'
 
 # get_url fetches again whenever the file there differs from the checksum, and fails rather than
 # keep a download that differs.

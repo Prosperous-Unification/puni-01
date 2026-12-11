@@ -124,6 +124,8 @@ function fakeAgent(answers: PuniFakeAgentAnswers) {
   const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
+    // It launches nothing, so it confines what it launches, as a prove round requires.
+    confines: true,
     continuation: 'chosenId',
     readSpec: (value) => ({ value: value as { strategy: string; agent: string } }),
     readModel: (value) => ({ value: value as { model: string } }),
@@ -158,7 +160,7 @@ const profile = (model: string) => ({
 
 const profiles = {
   profiles: { asking: profile('m-ask'), scoring: profile('m-score') },
-  hints: { score: 'scoring' },
+  hints: { score: 'scoring', prove: 'asking' },
 };
 
 const lifetime = 'singleton:one-per-container-tree';
@@ -223,7 +225,10 @@ export function openPair(
   const worktree = join(parent, 'sandbox');
   const host = createPerformingHost<PuniAgentAdapterEntry>({
     configuration: {
-      profiles: real.oneModel === true ? { ...profiles, hints: { score: 'asking' } } : profiles,
+      profiles:
+        real.oneModel === true
+          ? { ...profiles, hints: { score: 'asking', prove: 'asking' } }
+          : profiles,
     },
     agentAdapters: [{ strategy: 'cli', agent: 'fake', load: () => Promise.resolve(agent.adapter) }],
     runSandboxes: {

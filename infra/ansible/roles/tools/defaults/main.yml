@@ -1,0 +1,9 @@
+---
+# The locked Node.js, AWS CLI and yq, from infra/ansible/versions.json.
+tools_versions: "{{ lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json }}"
+# The harnesses' lock, files/harnesses/package-lock.json, by its hash: a new lock is a new install.
+tools_harness_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package-lock.json', rstrip=false) | hash('sha1') }}"
+# Where this lock's harnesses are installed: a directory per lock under /opt/puni-harnesses.
+tools_harness_home: '/opt/puni-harnesses/{{ tools_harness_lock }}'
+# The harnesses' package.json, whose dependencies are the locked version of each harness.
+tools_harness_packages: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package.json') | from_json }}"

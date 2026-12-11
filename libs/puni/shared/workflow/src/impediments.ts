@@ -3,6 +3,9 @@ import type { PuniRoundImpediment } from './agent-port';
 export function impedimentReason(impediment: PuniRoundImpediment): string {
   switch (impediment.kind) {
     case 'adapter':
+      if (impediment.lacks === 'confines') {
+        return `the ${impediment.strategy} adapter for ${impediment.agent} cannot confine a prove round's edits and commands to its workspace`;
+      }
       return impediment.problem === undefined
         ? `the host installs no ${impediment.strategy} adapter for ${impediment.agent}`
         : `the ${impediment.strategy} adapter for ${impediment.agent} did not load: ${impediment.problem}`;

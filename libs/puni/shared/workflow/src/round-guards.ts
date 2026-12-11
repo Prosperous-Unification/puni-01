@@ -154,6 +154,7 @@ export async function runAdapter(
   signal: AbortSignal,
   round: Pick<
     PuniAdapterRoundRequest,
+    | 'confine'
     | 'executionKey'
     | 'conversation'
     | 'ask'

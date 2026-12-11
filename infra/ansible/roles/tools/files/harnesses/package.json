@@ -1,7 +1,7 @@
 {
   "name": "puni-agent-harnesses",
   "private": true,
-  "description": "The agent harnesses puni installs on the agent host, at exact versions.",
+  "description": "The agent harnesses puni installs on every node, at exact versions.",
   "dependencies": {
     "@anthropic-ai/claude-code": "2.1.337",
     "@openai/codex": "0.174.0"

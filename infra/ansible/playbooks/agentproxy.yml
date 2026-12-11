@@ -65,6 +65,8 @@
   roles:
     - guard
     - base
+    - role: tools
+      when: puni_only_roles is not defined or 'tools' in puni_only_roles
   tasks:
     # nft refuses a rule naming a user that does not exist, so the users come first; then every
     # firewall file is staged and the change loads them, before any listener starts.

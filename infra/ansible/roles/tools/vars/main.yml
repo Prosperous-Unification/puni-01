@@ -1,0 +1,30 @@
+---
+# Role constants: what tools installs on every node. A converge refuses a vars file that sets one.
+
+# The everyday command-line tools: psql; jq for JSON; ripgrep (rg), fd-find and bat to search and
+# read files; git, tmux, htop, tree and ncdu; rsync and wget; dig (bind9-dnsutils), nc, lsof and strace
+# to look at the network and processes; zip. xz-utils unpacks Node.js's release, which links
+# libatomic1.
+tools_packages:
+  - postgresql-client
+  - jq
+  - ripgrep
+  - fd-find
+  - bat
+  - git
+  - tmux
+  - htop
+  - tree
+  - ncdu
+  - rsync
+  - wget
+  - bind9-dnsutils
+  - netcat-openbsd
+  - lsof
+  - strace
+  - zip
+  - xz-utils
+  - libatomic1
+# Debian names two of them otherwise, as other packages took the names: each link is made in
+# /usr/local/bin under the name upstream gives it.
+tools_renamed: { fd: /usr/bin/fdfind, bat: /usr/bin/batcat }

@@ -176,6 +176,7 @@ test('[p20] files the scored union of fresh passes and prints highest impact fir
   const text = readFileSync(join(records, path), 'utf8');
   expect(text).toContain('no-new-findings');
   expect(text).not.toContain('- Run: ');
+  expect(text).not.toContain('- Bug proofs:');
   expect(text.indexOf(higher.title)).toBeLessThan(text.indexOf(candidate.title));
   expect((await puni.run(['burokrat', 'check', '--repo', 'system-records'], root)).code).toBe(0);
 });
@@ -468,6 +469,7 @@ async function reviewing(workflow: string, ...inputs: string[]) {
         pause?: string;
         performer: string;
         input: Record<string, unknown>;
+        workspace?: string;
       }[];
       outputs?: { filed?: { path: string }; checkSummary?: string; report?: string };
     };
@@ -516,28 +518,28 @@ test('[p20] a review finds, merges, ranks and files findings with options and a 
   );
   expect(started.tasks).toMatchObject([
     {
-      task: 'find',
+      task: 'find-code',
       input: { run: 1, criteria: adHoc.criteria, subject: { subject: adHoc.subject } },
     },
   ]);
-  const homely = await reply('find', {
+  const homely = await reply('find-code', {
     run: 1,
     candidates: [pointOf('Slow', join(root, 'x.ts:1'))],
   });
-  const bare = await reply('find', {
+  const bare = await reply('find-code', {
     run: 1,
     candidates: [{ ...pointOf('Slow'), kind: 'question', evidence: [] }],
   });
   expect(homely.refused?.reason).toContain(root);
   expect(bare.refused?.reason).toContain('cites no evidence');
-  await reply('find', { run: 1, candidates: [pointOf('Explain timeouts')] });
+  await reply('find-code', { run: 1, candidates: [pointOf('Explain timeouts')] });
   await reply('merge', { duplicates: [] });
-  await reply('find', {
+  await reply('find-code', {
     run: 2,
     candidates: [pointOf('Timeouts lack words', 'b.ts:2'), pointOf('Name it')],
   });
   await reply('merge', { duplicates: [{ candidate: 1, point: 'f-1' }] });
-  await reply('find', { run: 3, candidates: [] });
+  await reply('find-code', { run: 3, candidates: [] });
   const short = await reply('score', { scores: [scoreOf('f-1', 20)] });
   expect(short.refused?.reason).toContain('leaves out f-2');
   const done = await reply('score', { scores: [scoreOf('f-1', 20), scoreOf('f-2', 90)] });
@@ -553,15 +555,92 @@ test('[p20] a review finds, merges, ranks and files findings with options and a 
   expect(text).not.toContain('Resolution:');
 });
 
+describe('[p20] filing a code review with a refuted bug', () => {
+  test('a code review whose only bug was refuted files through file and reads back', async () => {
+    const { started, reply, recordOf } = await reviewing(
+      'review',
+      `request=${input('request.json', { ...adHoc, maxRuns: 1 })}`,
+    );
+    const path = 'apps/one/src/timeout.test.ts';
+    const content =
+      "import { expect, test } from 'bun:test';\ntest('times out', () => { expect(1).toBe(1); });\n";
+    const scratch = started.tasks?.[0]?.workspace ?? '';
+    writeRepositoryFile(scratch, path, content);
+    const bug = {
+      ...pointOf('Timeouts never fire'),
+      kind: 'bug',
+      proof: {
+        tests: [{ name: `${path} > times out`, files: [{ path, content }], expect: 'Expected: 2' }],
+      },
+    };
+    await reply('find-code', { run: 1, candidates: [bug] });
+    const done = await reply('merge', { duplicates: [] });
+
+    expect(scratch).not.toBe('');
+    expect(done.status).toBe('done');
+    const text = recordOf(done);
+    expect(text).toContain(
+      '- New findings per run: 1\n- Run limit: 1\n- Stop: run-limit\n- Bug proofs: 0 proven, 1 refuted, 0 unproven (0%)\n\n## Findings\n\nNo findings.',
+    );
+    expect(readRecordPoints(readRecordBody(text) ?? '')).toMatchObject({
+      kind: 'document',
+      document: {
+        points: [
+          {
+            id: 'f-1',
+            kind: 'bug',
+            proof: { tests: [{ run: { outcome: 'passed' } }] },
+            resolution: { outcome: 'noted', effect: 'none', by: 'rule' },
+          },
+        ],
+      },
+    });
+    const checked = await puni.run(['burokrat', 'check', '--repo', 'system-records'], root);
+    expect(checked.stdout).toStartWith('ok: system-records, ');
+  });
+});
+
+describe('[p20] filing a proving code review', () => {
+  test('a proving code review with a proven 60% finding before an unproven 90% one files through file and reads back', async () => {
+    const { started, reply, recordOf } = await reviewing(
+      'review',
+      `request=${input('request.json', { ...adHoc, maxRuns: 1 })}`,
+    );
+    const scratch = started.tasks?.[0]?.workspace ?? '';
+    // Each test fails with Expected: 2; only the first claims that message, so only it proves its bug.
+    const bugOf = (name: string, claimed: string) => {
+      const path = `apps/one/src/${name}.test.ts`;
+      const content = `import { expect, test } from 'bun:test';\ntest('${name}', () => { expect(1).toBe(2); });\n`;
+      writeRepositoryFile(scratch, path, content);
+      const tests = [{ name: `${path} > ${name}`, files: [{ path, content }], expect: claimed }];
+      return { ...pointOf(`The ${name} bug`), kind: 'bug', proof: { tests } };
+    };
+    const candidates = [bugOf('proven', 'Expected: 2'), bugOf('unproven', 'Expected: 3')];
+    await reply('find-code', { run: 1, candidates });
+    await reply('merge', { duplicates: [] });
+    const done = await reply('score', { scores: [scoreOf('f-1', 60), scoreOf('f-2', 90)] });
+
+    expect(scratch).not.toBe('');
+    expect(done.status).toBe('done');
+    const text = recordOf(done);
+    expect(text).toContain('- Bug proofs: 1 proven, 0 refuted, 1 unproven (50%)\n');
+    expect(text).toMatch(
+      /### f-1\n[^#]+- Impact: 60%\n[^#]+- Proof: proven: [^#]+### f-2\n[^#]+- Impact: 90%\n[^#]+- Proof: unproven: /u,
+    );
+    const checked = await puni.run(['burokrat', 'check', '--repo', 'system-records'], root);
+    expect(checked.stdout).toStartWith('ok: system-records, ');
+  });
+});
+
 test('[p20] a review asked to resolve ends with every point resolved, and files how', async () => {
   const { reply, recordOf } = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
     'resolve=mixed',
   );
-  await reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Big')] });
+  await reply('find-code', { run: 1, candidates: [pointOf('Small'), pointOf('Big')] });
   await reply('merge', { duplicates: [] });
-  await reply('find', { run: 2, candidates: [] });
+  await reply('find-code', { run: 2, candidates: [] });
   const asked = await reply('score', { scores: [scoreOf('f-1', 50), scoreOf('f-2', 90)] });
   const done = await reply('resolve', {
     decisions: [{ point: 'f-2', outcome: 'deferred', reason: 'Next year.' }],
@@ -604,9 +683,9 @@ test('[p20] a review record that cannot be filed asks for other values, and lose
     `request=${input('request.json', adHoc)}`,
     'topics=a,b,c,d,e,f',
   );
-  await reply('find', { run: 1, candidates: [pointOf('Small')] });
+  await reply('find-code', { run: 1, candidates: [pointOf('Small')] });
   await reply('merge', { duplicates: [] });
-  await reply('find', { run: 2, candidates: [] });
+  await reply('find-code', { run: 2, candidates: [] });
   const asked = await reply('score', { scores: [scoreOf('f-1', 50)] });
   const done = await reply('record', { title: 'Review', topics: 'review', summary: 'Check it.' });
 
@@ -630,9 +709,9 @@ test('[p20] a review with min-impact and min-confidence notes small and unsure p
     `request=${input('request.json', adHoc)}`,
     'resolve=mixed',
   );
-  await asked.reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Unsure')] });
+  await asked.reply('find-code', { run: 1, candidates: [pointOf('Small'), pointOf('Unsure')] });
   await asked.reply('merge', { duplicates: [] });
-  await asked.reply('find', { run: 2, candidates: [] });
+  await asked.reply('find-code', { run: 2, candidates: [] });
   const owner = await asked.reply('score', { scores: [scoreOf('f-1', 40), unsure] });
   expect(owner.tasks).toMatchObject([{ task: 'resolve', input: { needsYou: [{ id: 'f-2' }] } }]);
 
@@ -643,9 +722,9 @@ test('[p20] a review with min-impact and min-confidence notes small and unsure p
     'min-impact=50',
     'min-confidence=50',
   );
-  await lean.reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Unsure')] });
+  await lean.reply('find-code', { run: 1, candidates: [pointOf('Small'), pointOf('Unsure')] });
   await lean.reply('merge', { duplicates: [] });
-  await lean.reply('find', { run: 2, candidates: [] });
+  await lean.reply('find-code', { run: 2, candidates: [] });
   const done = await lean.reply('score', { scores: [scoreOf('f-1', 40), unsure] });
   expect(done.status).toBe('done');
   expect(lean.recordOf(done)).toContain('its impact 40% is below 50%');
@@ -700,9 +779,9 @@ test('[p20] a review whose working tree changed files nothing', async () => {
     'review',
     `request=${input('request.json', { ...adHoc, workingTree: true })}`,
   );
-  await reply('find', { run: 1, candidates: [] });
+  await reply('find-code', { run: 1, candidates: [] });
   writeRepositoryFile(root, 'new.txt', 'new\n');
-  const answered = await reply('find', { run: 2, candidates: [] });
+  const answered = await reply('find-code', { run: 2, candidates: [] });
 
   expect(answered.status).not.toBe('done');
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
@@ -714,7 +793,7 @@ test('[p30] a review whose working tree changed is refused before the next round
     `request=${input('request.json', { ...adHoc, workingTree: true })}`,
   );
   writeRepositoryFile(root, 'new.txt', 'new\n');
-  const answered = await reply('find', { run: 1, candidates: [pointOf('Small')] });
+  const answered = await reply('find-code', { run: 1, candidates: [pointOf('Small')] });
 
   expect(answered.status).toBe('failed');
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
@@ -726,10 +805,10 @@ test('[p30] a review with save=off whose working tree changed ends with no point
     `request=${input('request.json', { ...adHoc, workingTree: true })}`,
     'save=off',
   );
-  await reply('find', { run: 1, candidates: [pointOf('Small')] });
+  await reply('find-code', { run: 1, candidates: [pointOf('Small')] });
   await reply('merge', { duplicates: [] });
   writeRepositoryFile(root, 'new.txt', 'new\n');
-  const answered = await reply('find', { run: 2, candidates: [] });
+  const answered = await reply('find-code', { run: 2, candidates: [] });
 
   expect(answered.status).not.toBe('done');
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
@@ -743,10 +822,10 @@ test('[p20] a review assesses against the bundled code-quality@1 and files a rec
     'instruction=Assess the code.',
   );
   expect(started.tasks).toMatchObject([
-    { task: 'find', input: { subject: { template: { id: 'code-quality', version: '1' } } } },
+    { task: 'find-code', input: { subject: { template: { id: 'code-quality', version: '1' } } } },
   ]);
-  await reply('find', { run: 1, candidates: [] });
-  const done = await reply('find', { run: 2, candidates: [] });
+  await reply('find-code', { run: 1, candidates: [] });
+  const done = await reply('find-code', { run: 2, candidates: [] });
 
   expect(done.status).toBe('done');
   expect(recordOf(done)).toContain('code-quality');
@@ -783,7 +862,9 @@ test('[p20] the shipped templates and a team template load unchanged, and a team
   const first = await reviewing('review', 'template=stress@1', 'subject=Sell tea');
 
   expect(listed.stdout).toBe('code-quality@1\ncode-quality@2\ndiagnostics@1\nstress@1\nstress@2\n');
-  expect(coded.started.tasks).toMatchObject([{ task: 'find', input: { criteria: diagnostics } }]);
+  expect(coded.started.tasks).toMatchObject([
+    { task: 'find-code', input: { criteria: diagnostics } },
+  ]);
   expect(shipped.started.tasks?.[0]?.input['criteria']).toMatchObject([
     { id: 'correctness' },
     { id: 'maintainability' },
@@ -817,7 +898,7 @@ test('[p30] a team stress@1 from before stress was shipped replaces the shipped 
   const stressed = await reviewing('review', 'template=stress@1', 'subject=Sell tea');
 
   expect(listed.stdout).toBe('code-quality@1\ncode-quality@2\nstress@1\n');
-  expect(shipped.started.tasks).toMatchObject([{ task: 'find' }]);
+  expect(shipped.started.tasks).toMatchObject([{ task: 'find-code' }]);
   expect(stressed.started.tasks).toMatchObject([{ task: 'find', input: { criteria: teamStress } }]);
 });
 
@@ -826,12 +907,12 @@ test('[p20] a review files its findings with their criteria, fields and confiden
     'review',
     `request=${input('request.json', adHoc)}`,
   );
-  await reply('find', { run: 1, candidates: [pointOf('Explain timeouts', 'b.ts:2')] });
+  await reply('find-code', { run: 1, candidates: [pointOf('Explain timeouts', 'b.ts:2')] });
   await reply('merge', { duplicates: [] });
-  await reply('find', { run: 2, candidates: [] });
+  await reply('find-code', { run: 2, candidates: [] });
   const done = await reply('score', { scores: [scoreOf('f-1', 60)] });
 
-  expect(started.tasks).toMatchObject([{ task: 'find', input: { criteria: adHoc.criteria } }]);
+  expect(started.tasks).toMatchObject([{ task: 'find-code', input: { criteria: adHoc.criteria } }]);
   expect(done.status).toBe('done');
   expect(done.outputs?.filed?.path).toMatch(/^bur\/findings\//u);
   const text = recordOf(done);
@@ -862,9 +943,9 @@ test('[p20] a review with save=off files nothing and ends with the ranked points
     `request=${input('request.json', adHoc)}`,
     'save=off',
   );
-  await reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Big')] });
+  await reply('find-code', { run: 1, candidates: [pointOf('Small'), pointOf('Big')] });
   await reply('merge', { duplicates: [] });
-  await reply('find', { run: 2, candidates: [] });
+  await reply('find-code', { run: 2, candidates: [] });
   const done = await reply('score', { scores: [scoreOf('f-1', 30), scoreOf('f-2', 90)] });
 
   expect(done.status).toBe('done');

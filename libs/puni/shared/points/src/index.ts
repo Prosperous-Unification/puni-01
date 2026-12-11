@@ -22,7 +22,18 @@ export {
   statusOf,
   withStatuses,
 } from './point';
-export { pointProofSchema, proofText } from './proof';
+export {
+  bugProofCountsOf,
+  compareProofStanding,
+  pointProofSchema,
+  proofEligibilityProblem,
+  proofStanding,
+  proofText,
+  type PuniBugProofCounts,
+  type PuniProofRun,
+  type PuniProofTest,
+} from './proof';
+export { type PuniReviewFinding, reviewFindingsOf } from './review-findings';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export {
   pointsWith,
@@ -33,6 +44,7 @@ export {
 } from './finding';
 export {
   applyClaims,
+  codeFindReplySchema,
   findReplySchema,
   mergeReplySchema,
   ownerDecisionSchema,
@@ -46,9 +58,11 @@ export {
   claimApplied,
   decidedPoints,
   defaultSettleSettings,
+  scorablePoints,
   scoredPoints,
   settledPoints,
   recommendationsTaken,
+  refutationsNoted,
   delegatedPoints,
   delegatedForOwner,
   type PuniPointSettlingSettings,
@@ -62,6 +76,7 @@ export {
   mayRedo,
   mergeInput,
   openPoints,
+  type PuniFinder,
   type PuniWorkflowPointProgress,
   reviewInput,
   takeChecks,
@@ -73,7 +88,7 @@ export {
   takeScores,
   verifyInput,
 } from './steps';
-export { formatPoints } from './points-markdown';
+export { formatPoints, formatProvenPoints } from './points-markdown';
 export { scorerProblem } from './scorer';
 export { calibratePoints, planConfidence, rankedForOwner } from './weighing';
 export {

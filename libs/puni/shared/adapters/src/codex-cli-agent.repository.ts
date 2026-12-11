@@ -23,6 +23,7 @@ import {
   isUnusableCommand,
 } from './agent-processes.repository';
 import { codexTelemetryOptions } from './agent-telemetry.repository';
+import { agentLaunch } from './bubblewrap.repository';
 import { commitNote, commitRound, isCommittedByPuni } from './codex-commit.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
@@ -124,14 +125,14 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
   /** The prompt goes on standard input: Linux refuses an argument over 128 KiB. */
   async function run(
     round: PuniAdapterRoundRequest<PuniCodexCliAgentSpec>,
-    args: readonly string[],
+    argv: readonly string[],
     prompt: string,
     environment: Readonly<Record<string, string>>,
     signal: AbortSignal,
   ): Promise<CodexRun | 'missing'> {
     let child;
     try {
-      child = Bun.spawn([commandOf(round.profile), ...args], {
+      child = Bun.spawn([...argv], {
         cwd: round.workspace.directory,
         env: environment,
         stdin: new Blob([prompt]),
@@ -206,6 +207,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
     strategy: 'cli',
     agent: 'codex',
     continuation: 'reportedId',
+    confines: true,
     readSpec(value) {
       if (!isRecord(value)) return { problem: 'its agent is not an object' };
       const { strategy, agent, command } = value;
@@ -305,6 +307,8 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
       const schemaFile = join(scratch, 'schema.json');
       // eslint-disable-next-line puni/scrubbed-writes -- the reply schema the workflow wrote, which holds no failure text
       writeFileSync(schemaFile, JSON.stringify(strict.schema));
+      // The schema lies under the host's temporary directory, which a confined round's private /tmp hides.
+      const launch = agentLaunch(round, commandOf(profile), [schemaFile], environment['PATH']);
       const { tools } = profile.permissions;
       // Codex reads the AGENTS.md of its working directory itself, so the prompt leaves it out.
       const options = [
@@ -329,16 +333,23 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         isCommittedByPuni(asked) ? `${roundPrompt(asked)}\n\n${commitNote}` : roundPrompt(asked);
       const prompt = promptOf(round);
       try {
+        if ('blocked' in launch) return { kind: 'blocked', by: launch.blocked };
         let answered =
           round.conversation.kind === 'continuing'
             ? await run(
                 round,
-                ['exec', 'resume', ...options, round.conversation.session, '-'],
+                launch.argvOf(['exec', 'resume', ...options, round.conversation.session, '-']),
                 prompt,
                 environment,
                 signal,
               )
-            : await run(round, ['exec', ...options, '-'], prompt, environment, signal);
+            : await run(
+                round,
+                launch.argvOf(['exec', ...options, '-']),
+                prompt,
+                environment,
+                signal,
+              );
         if (
           answered !== 'missing' &&
           answered.code !== 0 &&
@@ -346,7 +357,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         ) {
           answered = await run(
             round,
-            ['exec', ...options, '-'],
+            launch.argvOf(['exec', ...options, '-']),
             promptOf({ ...round, ask: { kind: 'task' } }),
             environment,
             signal,

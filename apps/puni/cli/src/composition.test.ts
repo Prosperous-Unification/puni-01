@@ -3,7 +3,9 @@ import { rejects, throws } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
 import { closeAfterEach, createMemoryHost } from '@puni-monorepo/shared-testing';
 import { type PuniServiceCallEnv, PuniEnvOutsideCall } from '@puni-monorepo/shared-service';
-import { createPuniContainer } from './composition';
+import type { PuniGraphWorkflowEngine } from '@puni-monorepo/shared-workflow';
+import type { PuniTestRuns } from '@puni-monorepo/shared-ports';
+import { createPuniContainer, type PuniContainer, puniHostOf } from './composition';
 import { type PuniCliServiceHost, puniCommandBindings, runPuni } from './main';
 
 const exportedKeys = [
@@ -208,5 +210,53 @@ describe('[p10] the puni container', () => {
       puniVersion: '0.0.0',
     };
     await rejects(runIn(puniHost, '/work', ['burokrat', 'check']), (caught) => caught === failure);
+  });
+
+  test("the review workflow is given the host's test runs", async () => {
+    const testRuns = {} as PuniTestRuns;
+    const given: unknown[] = [];
+    const recording = {
+      start: (workflow: { readonly name: string }, sdk: unknown) => {
+        if (workflow.name === 'review') given.push(sdk);
+        return Promise.reject(new Error('this engine only records what it is given'));
+      },
+    } as unknown as PuniGraphWorkflowEngine;
+    const container = track(
+      track(createPuniContainer()).createIndependentContainer(
+        ['testRuns', 'graphWorkflowEngine', 'workflowRepositoryWorkflows'],
+        {
+          testRuns: DiBag.providerWithLifetime({
+            provider: () => testRuns,
+            lifetime: 'singleton:one-per-container-tree',
+          }),
+          graphWorkflowEngine: () => recording,
+          workflowRepositoryWorkflows: () => ({ load: () => [] }),
+        },
+      ),
+    );
+    const env: PuniServiceCallEnv = {
+      host: { id: 'local', platform: 'linux', labels: {} },
+      workspace: { root: '/work' },
+      actor: { kind: 'person', id: 'local' },
+      secrets: {},
+    };
+    // Replacing services changes the container's type, not what puniHostOf resolves from it.
+    const call = puniHostOf(container as unknown as PuniContainer).openCall(env);
+    try {
+      const review = (await call.resolve('workflowCatalog').list(env)).find(
+        ({ name }) => name === 'review',
+      );
+      await rejects(
+        review?.start({ inputs: {}, env, state: '/work/run.json' }) ?? Promise.resolve(),
+        {
+          message: 'this engine only records what it is given',
+        },
+      );
+      const [sdk, ...more] = given as readonly { readonly testRuns: unknown }[];
+      expect(more).toEqual([]);
+      expect(sdk?.testRuns).toBe(testRuns);
+    } finally {
+      await call.close();
+    }
   });
 });

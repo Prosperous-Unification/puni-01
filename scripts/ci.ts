@@ -1,4 +1,5 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 function required(name: string): string {
   const value = Bun.env[name];
@@ -61,7 +62,44 @@ const checkCommits = (base: string, head: string, merged = false) =>
     ...(merged ? ['--merged'] : []),
   ]);
 
-function dispatch() {
+/**
+ * Why a session confined as the adapters' tests confine one fails on this host, or undefined when it
+ * writes in a scratch directory under /tmp and reads an input under /tmp past the private /tmp;
+ * `confinedCommand` is the adapters', which only the bubblewrap task loads.
+ */
+function confinementFailure(
+  confinedCommand: (
+    bwrap: string,
+    command: readonly string[],
+    mounts: { readonly writable: string; readonly readable: readonly string[] },
+  ) => readonly string[],
+): string | undefined {
+  const bwrap = Bun.which('bwrap');
+  if (bwrap === null) return 'no bwrap on PATH';
+  const scratch = mkdtempSync('/tmp/puni-ci-scratch-');
+  const inputs = mkdtempSync('/tmp/puni-ci-input-');
+  try {
+    const input = join(inputs, 'input.json');
+    writeFileSync(input, 'read');
+    const probe = Bun.spawnSync(
+      [
+        ...confinedCommand(bwrap, ['sh', '-c', `cat '${input}' > probe`], {
+          writable: scratch,
+          readable: [input],
+        }),
+      ],
+      { stderr: 'pipe' },
+    );
+    if (probe.exitCode !== 0) return `bwrap failed: ${probe.stderr.toString().trim()}`;
+    if (readFileSync(join(scratch, 'probe'), 'utf8') !== 'read') return 'bwrap wrote no probe';
+    return undefined;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+    rmSync(inputs, { recursive: true, force: true });
+  }
+}
+
+async function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
   switch (task) {
     case 'pushed-commits': {
@@ -102,6 +140,20 @@ function dispatch() {
       run(['bun', 'run', script]);
       break;
     }
+    // The adapters' tests start a real bwrap; a runner whose AppArmor refuses unprivileged user
+    // namespaces is opened to them only when the probe shows it must be.
+    case 'bubblewrap': {
+      run(['sudo', 'apt-get', 'update']);
+      run(['sudo', 'apt-get', 'install', '-y', 'bubblewrap']);
+      const { confinedCommand } =
+        // eslint-disable-next-line no-restricted-syntax -- the gate job runs the other ci.ts tasks without installed dependencies, so only this task may load a workspace package
+        await import('@puni-monorepo/shared-adapters');
+      if (confinementFailure(confinedCommand) === undefined) break;
+      run(['sudo', 'sysctl', '-w', 'kernel.apparmor_restrict_unprivileged_userns=0']);
+      const failure = confinementFailure(confinedCommand);
+      if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
+      break;
+    }
     case 'start':
       if (required('GATE_PART') === 'postgres') {
         save('PUNI_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres');
@@ -136,7 +188,7 @@ function dispatch() {
 
 if (import.meta.main) {
   try {
-    dispatch();
+    await dispatch();
   } catch (error) {
     if (error instanceof Error && typeof error.cause === 'number') process.exitCode = error.cause;
     else {

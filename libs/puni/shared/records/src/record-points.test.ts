@@ -82,6 +82,13 @@ describe('[p20] the shared points block', () => {
       expect(repeated.problems.join('\n')).toContain('repeats an option id');
   });
 
+  test('refuses a block that repeats a point id', () => {
+    expect(readRecordPoints(block([point, point]))).toEqual({
+      kind: 'invalid',
+      problems: ['the puni-points block repeats point f-1'],
+    });
+  });
+
   test('a stored status cannot hide an unanswered scored point', () => {
     expect(readRecordPoints(block([{ ...point, status: 'decided' }]))).toEqual({
       kind: 'invalid',
@@ -123,6 +130,59 @@ describe('[p20] the shared points block', () => {
     const filed = readRecordPoints(block([{ ...bug, proof: { tests: [] } }]));
     expect(filed.kind).toBe('invalid');
     if (filed.kind === 'invalid') expect(filed.problems.join('\n')).toContain('proof');
+  });
+
+  test('an unscored refuted point without an other weight is accepted as its named case, and a refuted point with a partial score is refused', () => {
+    const passed = { commit: 'abc123', outcome: 'passed', why: 'the named case passed' } as const;
+    const refuted = {
+      id: 'f-1',
+      kind: 'bug',
+      title: 'Adding is off by one',
+      criteria: ['scope'],
+      evidence: ['libs/a/src/a.ts:1'],
+      options: [
+        { id: 'a', text: 'Fix it', consequences: 'It holds.', effect: 'change', reversible: true },
+        { id: 'b', text: 'Leave it', consequences: 'It fails.', effect: 'none', reversible: true },
+      ],
+      status: 'decided',
+      proof: {
+        tests: [
+          {
+            name: 'libs/a/src/a.test.ts > adds',
+            files: [{ path: 'libs/a/src/a.test.ts', content: "test('adds', () => {});" }],
+            expect: 'Expected: 3',
+            run: passed,
+          },
+        ],
+      },
+      resolution: { outcome: 'noted', effect: 'none', reason: 'It is refuted.', by: 'rule' },
+    } as const;
+    const partly = {
+      ...refuted,
+      impact: 40,
+      rationale: 'It adds wrong.',
+      forecast: [
+        { option: 'a', chance: 90 },
+        { option: 'b', chance: 10 },
+      ],
+    };
+    const unproven = {
+      ...refuted,
+      proof: { tests: [{ ...refuted.proof.tests[0], run: { ...passed, outcome: 'broken' } }] },
+    };
+
+    expect(readRecordPoints(formatRecordPoints([refuted]))).toEqual({
+      kind: 'document',
+      document: { schema: 'puni.points/1', points: [refuted] },
+    });
+    expect(readRecordPoints(block([partly]))).toEqual({
+      kind: 'invalid',
+      problems: ['the other weight of f-1 is missing'],
+    });
+    expect(readRecordPoints(block([unproven]))).toEqual({
+      kind: 'invalid',
+      problems: ['the impact of f-1 is missing'],
+    });
   });
 
   test('refuses a second block or a marker that is not a JSON points fence', () => {
