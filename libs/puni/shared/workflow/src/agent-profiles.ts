@@ -95,18 +95,26 @@ export function readProfilesFile(value: unknown): PuniValueOrProblem<PuniProfile
   };
 }
 
-/** By `hint`: the run's own mapping, then the host's `hints`; otherwise the run's profile. None for a run that chose none. */
+// The hint of rounds that run code to prove a claim: confined, and performed only by a profile mapped to it.
+export const proveHint = 'prove';
+
+/** By `hint`: the run's own mapping, then the host's `hints`; otherwise the run's profile, except for {@link proveHint}, which never falls back to a profile chosen for broader work and, unmapped, is a problem naming the hint. None for a run that chose none. */
 export function profileNameFor(
   choice: PuniProfileChoice | undefined,
   hint: PuniProfileHint | undefined,
   hints: Readonly<Record<string, PuniProfileName>>,
-): PuniProfileName | undefined {
-  if (choice === undefined) return undefined;
+): PuniValueOrProblem<PuniProfileName | undefined> {
+  if (choice === undefined) return { value: undefined };
   if (hint !== undefined) {
-    if (Object.hasOwn(choice.byHint, hint)) return choice.byHint[hint];
-    if (Object.hasOwn(hints, hint)) return hints[hint];
+    if (Object.hasOwn(choice.byHint, hint)) return { value: choice.byHint[hint] };
+    if (Object.hasOwn(hints, hint)) return { value: hints[hint] };
   }
-  return choice.profile;
+  if (hint === proveHint) {
+    return {
+      problem: `no profile is mapped to the hint ${hint}, which never falls back to the run's profile; map one with --profile-for ${hint}=NAME or the host's hints`,
+    };
+  }
+  return { value: choice.profile };
 }
 
 function permissionOf(
@@ -286,7 +294,7 @@ export function labelsOfAgent(
   { profiles, hints }: PuniProfilesFile,
 ): Readonly<Record<string, string>> {
   const hint: unknown = 'propose';
-  const name = profileNameFor(choice, isProfileHint(hint) ? hint : undefined, hints);
+  const name = profileNameFor(choice, isProfileHint(hint) ? hint : undefined, hints).value;
   const profile = name === undefined ? undefined : profiles[name];
   if (!isRecord(profile) || !isRecord(profile['agent']) || !isRecord(profile['model'])) return {};
   const { agent } = profile['agent'];

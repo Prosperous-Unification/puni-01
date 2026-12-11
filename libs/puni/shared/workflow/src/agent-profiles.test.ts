@@ -1,11 +1,46 @@
 import { describe, expect, test } from 'bun:test';
-import { isProfileName, type PuniProfileName } from './agent-port';
-import { labelsOfAgent, noProfiles, type PuniProfilesFile } from './agent-profiles';
+import {
+  isProfileHint,
+  isProfileName,
+  type PuniProfileHint,
+  type PuniProfileName,
+} from './agent-port';
+import { labelsOfAgent, noProfiles, profileNameFor, type PuniProfilesFile } from './agent-profiles';
 
 function named(name: string): PuniProfileName {
   if (!isProfileName(name)) throw new Error(`${name} is no profile name`);
   return name;
 }
+
+function hinted(hint: string): PuniProfileHint {
+  if (!isProfileHint(hint)) throw new Error(`${hint} is no profile hint`);
+  return hint;
+}
+
+describe('[p20] profileNameFor', () => {
+  const choice = { profile: named('broad'), byHint: {} };
+
+  test('a run with a profile and no mapping for prove is refused naming the hint', () => {
+    const chosen = profileNameFor(choice, hinted('prove'), {});
+    expect(chosen.value).toBeUndefined();
+    expect(chosen.problem).toContain('prove');
+  });
+
+  test("prove takes the run's own mapping, then the host's", () => {
+    const own = { ...choice, byHint: { prove: named('confined') } };
+    expect(profileNameFor(own, hinted('prove'), { prove: named('host') })).toEqual({
+      value: named('confined'),
+    });
+    expect(profileNameFor(choice, hinted('prove'), { prove: named('host') })).toEqual({
+      value: named('host'),
+    });
+  });
+
+  test("any other unmapped hint falls back to the run's profile, and a run with none names none", () => {
+    expect(profileNameFor(choice, hinted('score'), {})).toEqual({ value: named('broad') });
+    expect(profileNameFor(undefined, hinted('prove'), {})).toEqual({ value: undefined });
+  });
+});
 
 describe('[p20] labelsOfAgent', () => {
   const file: PuniProfilesFile = {

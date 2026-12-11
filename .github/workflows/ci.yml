@@ -136,6 +136,10 @@ jobs:
         env:
           MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
         run: bun scripts/ci.ts merge-group
+      # Before the part's clock starts, so its install falls outside the time budget.
+      - name: install bubblewrap for the confined-session tests
+        if: matrix.part == 'test'
+        run: bun scripts/ci.ts bubblewrap
       - name: set up the gate part
         run: bun scripts/ci.ts start
       - name: ${{ matrix.part }}

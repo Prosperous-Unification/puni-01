@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type {
   PuniAgentProfile,
   PuniAdapterRoundRequest,
@@ -40,7 +40,7 @@ afterEach(() => {
  * late once `slow` is called; a turn writes its
  * arguments, its prompt, its environment's credential and telemetry variables to files beside it, streams a
  * text, then answers what `answer` gave it, or sleeps when that is `sleep`, or sleeps deaf to
- * SIGTERM when it is `stubborn`.
+ * SIGTERM when it is `stubborn`. A turn also lists the /tmp it sees.
  */
 function fakeClaude() {
   const root = mkdtempSync(join(tmpdir(), 'puni-fake-claude-'));
@@ -52,6 +52,7 @@ function fakeClaude() {
 if [ "$1" = auth ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${root}/auth'; exit 0; fi
 printf '%s\\n' "$@" > '${root}/args'
 cat > '${root}/prompt'
+ls -A /tmp > '${root}/tmp-listing'
 env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | grep -v '^ANTHROPIC_CUSTOM_HEADERS=' | sort > '${root}/env'
 printf '%s' "$ANTHROPIC_CUSTOM_HEADERS" > '${root}/headers'
 printf '%s' "$OTEL_RESOURCE_ATTRIBUTES" > '${root}/attributes'
@@ -81,6 +82,7 @@ cat '${root}/result'
     headers: () => readFileSync(join(root, 'headers'), 'utf8'),
     attributes: () => readFileSync(join(root, 'attributes'), 'utf8'),
     telemetry: () => readFileSync(join(root, 'telemetry'), 'utf8'),
+    tmpListing: () => readFileSync(join(root, 'tmp-listing'), 'utf8').split('\n'),
   };
 }
 
@@ -221,6 +223,27 @@ describe('[p20] the Claude Code CLI agent', () => {
     expect(args).toContain('dontAsk');
     expect(claude.prompt()).toContain('Write a text.\n\nThe input:');
     expect(claude.env()).toBe('PUNI_PUSH=forbidden\n');
+  });
+
+  test('a confined round starts the agent under bwrap', async () => {
+    const claude = fakeClaude();
+    const scratch = dirname(claude.command);
+    const hostTemporary = mkdtempSync('/tmp/puni-host-');
+    directories.push(hostTemporary);
+    const { round } = roundOf(
+      profileOf(claude.command),
+      { PATH: process.env['PATH'] ?? '' },
+      {
+        confine: 'toWorkspace',
+        workspace: { kind: 'worktree', directory: scratch, environment: {} },
+      },
+    );
+    claude.answer(success({ text: 'green tea' }));
+
+    const outcome = await createClaudeCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'replied', reply: { text: 'green tea' } });
+    expect(claude.tmpListing()).not.toContain(basename(hostTemporary));
   });
 
   test("gives the workspace's AGENTS.md as system prompt, since its own settings sources are off", async () => {

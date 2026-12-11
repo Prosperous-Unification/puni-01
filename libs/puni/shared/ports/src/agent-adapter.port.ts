@@ -136,7 +136,9 @@ export type PuniRoundTelemetry =
   | { readonly kind: 'off' }
   | { readonly kind: 'on'; readonly endpoint: string; readonly traceparent: string };
 
+/** One round an adapter performs. With `confine` set to `toWorkspace`, as for a prove round that works in its visit's scratch, an adapter that starts a process starts it under bubblewrap, writable only in `workspace.directory` behind a private /tmp (the adapters' `confinedCommand`), and blocks the round naming `bwrap` on a host without it; the process still reads the host and shares its network. A round without `confine` starts its agent unconfined. */
 export interface PuniAdapterRoundRequest<Spec extends PuniAgentSpec = PuniAgentSpec> {
+  readonly confine?: 'toWorkspace' | undefined;
   readonly profile: PuniAgentProfile<Spec>;
   readonly session: PuniSessionAttributes;
   readonly telemetry: PuniRoundTelemetry;

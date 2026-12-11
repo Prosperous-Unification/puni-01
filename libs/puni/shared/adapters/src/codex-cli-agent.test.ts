@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type {
   PuniAgentProfile,
   PuniAdapterRoundRequest,
@@ -37,7 +37,8 @@ afterEach(() => {
  * prompt, the schema file it was given and its credential and telemetry variables beside it, writes `tea.txt` in its
  * working directory when `write` gave it one, then streams a thread, a
  * message and its usage, or the failure `fail` gave it, and exits with the code `exit` gave it;
- * once `stubborn` is called, it sleeps deaf to SIGTERM before it answers.
+ * once `stubborn` is called, it sleeps deaf to SIGTERM before it answers. `exec` also lists the
+ * /tmp it sees.
  */
 function fakeCodex() {
   const root = mkdtempSync(join(tmpdir(), 'puni-fake-codex-'));
@@ -49,6 +50,7 @@ function fakeCodex() {
 if [ "$1" = login ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${root}/login' >&2; exit "$(cat '${root}/login-code')"; fi
 printf '%s\\n' "$@" > '${root}/args'
 cat > '${root}/prompt'
+ls -A /tmp > '${root}/tmp-listing'
 while [ "$#" -gt 0 ]; do if [ "$1" = --output-schema ]; then cp "$2" '${root}/schema'; fi; shift; done
 env | grep -E '^(CODEX|OPENAI|PUNI_PUSH|OTEL_|TRACEPARENT=)' | sort > '${root}/env'
 echo '{"type":"thread.started","thread_id":"0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000"}'
@@ -91,6 +93,7 @@ if [ -f '${root}/exit' ]; then exit "$(cat '${root}/exit')"; fi
     args: () => readFileSync(join(root, 'args'), 'utf8').split('\n').slice(0, -1),
     schema: (): unknown => JSON.parse(readFileSync(join(root, 'schema'), 'utf8')),
     env: () => readFileSync(join(root, 'env'), 'utf8'),
+    tmpListing: () => readFileSync(join(root, 'tmp-listing'), 'utf8').split('\n'),
   };
 }
 
@@ -379,6 +382,26 @@ describe('[p20] the Codex CLI agent', () => {
 
     expect(outcome).toMatchObject({ kind: 'replied', reply: { tea: 'Sencha' } });
     expect(codex.prompt()).toContain('x'.repeat(200_000));
+  });
+
+  test('a confined Codex round opens its reply schema under a private /tmp', async () => {
+    const codex = fakeCodex();
+    codex.say(JSON.stringify({ tea: 'sencha', note: 'hot' }));
+    const scratch = dirname(codex.command);
+    const hostTemporary = mkdtempSync('/tmp/puni-host-');
+    directories.push(hostTemporary);
+    const { round } = roundOf(profileOf(codex.command), {
+      confine: 'toWorkspace',
+      workspace: { kind: 'workspace', directory: scratch, environment: {} },
+    });
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'replied', reply: { tea: 'sencha', note: 'hot' } });
+    expect(codex.schema()).toMatchObject({ required: ['tea', 'note'] });
+    const args = codex.args();
+    expect(args[args.indexOf('--output-schema') + 1]).toStartWith(tmpdir());
+    expect(codex.tmpListing()).not.toContain(basename(hostTemporary));
   });
 
   test('keeps the thread Codex names, holds the reply to a strict schema, and relaxes it back', async () => {
