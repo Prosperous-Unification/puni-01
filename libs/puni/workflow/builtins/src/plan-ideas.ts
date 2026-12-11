@@ -6,6 +6,7 @@ import type { PuniPlanSdk } from './plan-run';
 export interface PuniPlanDueIdea {
   readonly path: string;
   readonly title: string;
+  readonly asked: string | null;
   readonly due: string | null;
   readonly conditions: readonly { readonly id: string; readonly text: string }[];
 }

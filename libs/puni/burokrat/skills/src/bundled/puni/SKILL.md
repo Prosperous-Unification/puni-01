@@ -128,7 +128,8 @@ state file and its companion files until the result is reported or the owner agr
 ### Ideas
 
 File an idea with
-`puni navigator idea add --title TITLE --topics TOPICS --summary SUMMARY --body-file FILE --due DATE --condition TEXT`.
+`puni navigator idea add --title TITLE --topics TOPICS --summary SUMMARY --body-file FILE --asked TEXT --due DATE --condition TEXT`.
+Give `--asked` the author's own words, unchanged, so the idea keeps what they meant.
 Repeat `--condition` for each checkable go condition. Give the body the sections `## Idea`,
 `## Why not now`, and `## When it is a go`.
 

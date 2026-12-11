@@ -12,6 +12,8 @@ import type {
 import type { PuniCommandSignature, PuniServiceTable } from '@puni-monorepo/shared-service';
 
 export type PuniIdeaAddRequest = PuniRecordAddRequest<'navigator idea add'> & {
+  /** What the author asked for, in their own words: kept verbatim beside the body's write-up. */
+  readonly asked: string;
   /** The day the idea is relevant again, or is checked and maybe dropped: YYYY-MM-DD. */
   readonly due: string;
   /** Each condition under which the idea is a go, in order. */
@@ -23,6 +25,8 @@ export interface PuniDueIdea {
   readonly path: string;
   readonly title: string;
   readonly topics: readonly string[];
+  /** The author's own words; absent where the idea was filed before ideas kept them. */
+  readonly asked: string | null;
   /** Absent where the idea holds no data block, as one filed before ideas had one. */
   readonly due: string | null;
   readonly conditions: readonly { readonly id: string; readonly text: string }[];
@@ -41,6 +45,7 @@ export interface PuniIdeaCommandSignatures {
   readonly 'navigator idea add': PuniCommandSignature & {
     readonly request: PuniIdeaAddRequest;
     readonly input: PuniRecordAddCommandSignature<'navigator idea add'>['input'] & {
+      readonly asked: string;
       readonly due: string;
       readonly conditions: readonly string[];
     };

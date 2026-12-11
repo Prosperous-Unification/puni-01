@@ -288,7 +288,7 @@ describe('[p20] navigatorParser', () => {
       },
     ],
     [
-      'idea add --title T --topics a --summary S --status 020-confirmed --due 2031-07-01 --condition A --condition B',
+      'idea add --title T --topics a --summary S --status 020-confirmed --asked Q --due 2031-07-01 --condition A --condition B',
       {
         kind: 'navigator idea add',
         title: 'T',
@@ -297,6 +297,7 @@ describe('[p20] navigatorParser', () => {
         bodyFile: undefined,
         supersedes: undefined,
         status: '020-confirmed',
+        asked: 'Q',
         due: '2031-07-01',
         conditions: ['A', 'B'],
       },
@@ -314,6 +315,7 @@ describe('[p20] navigatorParser', () => {
   });
 
   test.each([
+    'idea add --title T --topics a --summary S --due 2031-07-01 --condition A',
     'stray',
     'plan stray',
     'plan export nav/plans/x.md',

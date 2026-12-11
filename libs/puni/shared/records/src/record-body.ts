@@ -18,7 +18,7 @@ export function judgeRecordBody(kind: PuniRecordKind, body: string): string | un
   ];
   return problems.length === 0
     ? undefined
-    : `${problems.join('; ')}; write each section, pass the body with --body-file, and name --due and --condition`;
+    : `${problems.join('; ')}; write each section, pass the body with --body-file, and name --asked, --due and --condition`;
 }
 
 /** The body a draft files: given, read from its file, or made of its sections; then its appendix. */

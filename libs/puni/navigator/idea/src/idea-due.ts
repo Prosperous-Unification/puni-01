@@ -32,6 +32,7 @@ export function listDueIdeas(
       path: file.path,
       title: valueOf('title') ?? '',
       topics: recordTopicsOf(valueOf('topics') ?? ''),
+      asked: document !== undefined && 'asked' in document ? document.asked : null,
       due: document?.due ?? null,
       conditions: document?.conditions ?? [],
     });
