@@ -24,6 +24,31 @@ const now = () => Math.floor(Date.now() / 1000);
 const save = (assignment: string) => {
   appendFileSync(required('GITHUB_ENV'), `${assignment}\n`);
 };
+const hasCommit = (ref: string) =>
+  Bun.spawnSync(['git', 'cat-file', '-e', `${ref}^{commit}`], {
+    stdout: 'ignore',
+    stderr: 'ignore',
+  }).exitCode === 0;
+
+/**
+ * The base of a pushed range. A new ref starts at main. A force-push replaces `before`: it is
+ * fetched while GitHub still serves it, so the commits it replaced are judged too; once it is gone,
+ * every commit of the branch since main is judged, and the log says so.
+ */
+function pushedBase(before: string, head: string): string {
+  if (before === emptySha) return 'origin/main';
+  if (hasCommit(before)) return before;
+  if (
+    Bun.spawnSync(['git', 'fetch', '--no-tags', 'origin', before], { stdout: 'ignore' })
+      .exitCode === 0
+  )
+    return before;
+  console.error(
+    `pushed-commits: ${before}, replaced by a force-push, cannot be fetched; judging the branch from its merge base with origin/main`,
+  );
+  return run(['git', 'merge-base', 'origin/main', head], { quiet: true }).toString().trim();
+}
+
 const verifyCommit = (ref: string) => run(['git', 'cat-file', '-e', `${ref}^{commit}`]);
 const checkCommits = (base: string, head: string, merged = false) =>
   run([
@@ -78,15 +103,11 @@ async function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
   switch (task) {
     case 'pushed-commits': {
-      const before = required('PUSHED_RANGE_BASE');
-      const base = before === emptySha ? 'origin/main' : before;
+      const head = required('PUSHED_RANGE_HEAD');
+      const base = pushedBase(required('PUSHED_RANGE_BASE'), head);
       const ref = required('GITHUB_REF');
       verifyCommit(base);
-      checkCommits(
-        base,
-        required('PUSHED_RANGE_HEAD'),
-        ref === 'refs/heads/main' || ref.startsWith('refs/tags/'),
-      );
+      checkCommits(base, head, ref === 'refs/heads/main' || ref.startsWith('refs/tags/'));
       break;
     }
     case 'smoke': {

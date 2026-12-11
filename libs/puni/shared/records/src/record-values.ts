@@ -106,7 +106,7 @@ export function judgeRecordValue(
     case 'commit':
       return /^[0-9a-f]{7,40}$/u.test(value) ? undefined : `is ${value}`;
     case 'topics': {
-      const topics = value.split(',').map((topic) => topic.trim());
+      const topics = recordTopicsOf(value);
       if (topics.length > recordTopicLimit) return `has ${String(topics.length)} entries`;
       const invalid = topics.filter((topic) => !slugPattern.test(topic));
       if (invalid.length > 0) return `has invalid entries ${JSON.stringify(invalid)}`;
@@ -151,4 +151,9 @@ export function describeSchema(): string {
   const required = Object.entries(requiredRecordKeys).map(([key, form]) => `${key}: ${form}`);
   const optional = Object.entries(optionalRecordKeys).map(([key, form]) => `${key}: ${form}`);
   return `required keys: ${required.join('; ')}; optional keys: ${optional.join('; ')}`;
+}
+
+/** The topics a record's front-matter `topics` value lists, in order; the one place they are split. */
+export function recordTopicsOf(value: string): readonly string[] {
+  return value.split(',').map((topic) => topic.trim());
 }

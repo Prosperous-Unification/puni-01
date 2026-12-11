@@ -113,6 +113,21 @@ async function dispatch(): Promise<number> {
         throw new Error('NX_BASE: set NX_BASE to the base of the range, as NX_BASE=origin/main');
       return run(['bun', 'run', 'puni', 'burokrat', 'check', '--commits', `${base}..HEAD`]);
     }
+    case 'last-commit': {
+      // The post-commit hook: the commit checks CI runs on a pull request, on the commit just made,
+      // so a missing Docs line or a credential shows in the output of git commit itself.
+      const parent = Bun.spawnSync(['git', 'rev-parse', '-q', '--verify', 'HEAD~1'], {
+        stdout: 'ignore',
+      });
+      if (parent.exitCode !== 0) return 0;
+      const code = run(['bun', 'run', 'puni', 'burokrat', 'check', '--commits', 'HEAD~1..HEAD']);
+      if (code !== 0) {
+        console.error(
+          'fix: this commit fails the check CI runs on it; fix it and git commit --amend',
+        );
+      }
+      return code;
+    }
     case 'lint-fast': {
       const help = Bun.spawnSync(['bun', 'lint', '--help']);
       if (!help.stdout.toString().includes('Find and fix problems')) {
