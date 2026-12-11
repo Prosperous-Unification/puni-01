@@ -16,6 +16,19 @@ function capture(args: string[]): string {
   return child.stdout.toString().trim();
 }
 
+/**
+ * What a failing gate part prints last: the gate's remedies live in the output an agent reads at the
+ * moment it fails, not in a page it must find.
+ */
+function gateFailed(part: string): string {
+  return [
+    `gate: ${part} failed.`,
+    'fix: an Nx task names itself above; re-run it alone with bunx nx run <project>:<target> --output-style=static.',
+    'fix: a puni burokrat check finding says its remedy; do what it says.',
+    'Fix the work, not the check: raising a budget, skipping a test or disabling a rule weakens the gate, which only the owner decides.',
+  ].join('\n');
+}
+
 function withRemedy(args: string[], remedy: string): number {
   const code = run(args);
   if (code !== 0) console.error(`fix: ${remedy}`);
@@ -53,6 +66,9 @@ function pinBun(version: string): number {
   if (code !== 0) return code;
   writeFileSync('.bun-version', `${version}\n`);
   console.log(`bun:pin: .bun-version and bun-types are now Bun ${version}`);
+  console.log(
+    `bun:pin: the nodes run the same Bun: set bun in infra/ansible/versions.json to ${version}, with the checksum of bun-linux-x64.zip from the release's SHASUMS256.txt`,
+  );
   return 0;
 }
 
@@ -66,9 +82,17 @@ async function dispatch(): Promise<number> {
   switch (task) {
     case 'gate':
       if (args.length === 0) throw new Error('name the gate parts to run');
-      for (const part of args) {
-        const code = run(['bun', 'run', part]);
-        if (code !== 0) return code;
+      {
+        // A part may itself be a gate; only the outermost prints the remedies, once.
+        const outermost = Bun.env['PUNI_GATE_NESTED'] !== '1';
+        process.env['PUNI_GATE_NESTED'] = '1';
+        for (const part of args) {
+          const code = run(['bun', 'run', part]);
+          if (code !== 0) {
+            if (outermost) console.error(gateFailed(part));
+            return code;
+          }
+        }
       }
       return 0;
     case 'bun-check':
@@ -81,13 +105,28 @@ async function dispatch(): Promise<number> {
     case 'dead-code':
       return withRemedy(
         ['bunx', '--no-install', 'knip', '--no-progress'],
-        'delete the unused code, or drop the export of what only its own file uses',
+        'delete the unused code, or drop the export of what only its own file uses; a file run by path, not imported, is an entry in knip.jsonc',
       );
     case 'commits': {
       const base = Bun.env['NX_BASE'];
       if (!base)
         throw new Error('NX_BASE: set NX_BASE to the base of the range, as NX_BASE=origin/main');
       return run(['bun', 'run', 'puni', 'burokrat', 'check', '--commits', `${base}..HEAD`]);
+    }
+    case 'last-commit': {
+      // The post-commit hook: the commit checks CI runs on a pull request, on the commit just made,
+      // so a missing Docs line or a credential shows in the output of git commit itself.
+      const parent = Bun.spawnSync(['git', 'rev-parse', '-q', '--verify', 'HEAD~1'], {
+        stdout: 'ignore',
+      });
+      if (parent.exitCode !== 0) return 0;
+      const code = run(['bun', 'run', 'puni', 'burokrat', 'check', '--commits', 'HEAD~1..HEAD']);
+      if (code !== 0) {
+        console.error(
+          'fix: this commit fails the check CI runs on it; fix it and git commit --amend',
+        );
+      }
+      return code;
     }
     case 'lint-fast': {
       const help = Bun.spawnSync(['bun', 'lint', '--help']);
@@ -121,7 +160,7 @@ async function dispatch(): Promise<number> {
     case 'infra-lint': {
       if (!Bun.which('yamllint') || !Bun.which('ansible-lint')) {
         throw new Error(
-          'infra:lint needs yamllint and ansible-lint on PATH: pip install --require-hashes -r infra/ansible/controller/requirements.txt',
+          'infra:lint needs yamllint and ansible-lint on PATH: in a virtual environment, pip install --require-hashes -r infra/ansible/controller/requirements.txt, then ansible-galaxy collection install -r infra/ansible/controller/collections.yml',
         );
       }
       const code = run(['yamllint', '--strict', '.'], 'infra/ansible');

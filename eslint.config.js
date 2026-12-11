@@ -223,14 +223,22 @@ const timersAndRandomness = {
 };
 
 /**
- * A bare `true` or `false` among other arguments: wiki/concepts/naming.md names it instead. Optique's
+ * A bare `true` or `false` among other arguments says nothing at the call site. Optique's
  * `withDefault` and TypeScript's `createSourceFile` fix their own parameters.
  */
 const positionalBoolean = {
   selector:
     ":matches(CallExpression, NewExpression):not([callee.name='withDefault'], [callee.property.name='createSourceFile']) > Literal.arguments[raw=/^(true|false)$/]:not(:first-child:last-child)",
-  message:
-    'name what a bare true or false means: pass a string-literal value or an options field (wiki/concepts/naming.md)',
+  message: 'name what a bare true or false means: pass a string-literal value or an options field',
+};
+
+/** An acronym in a name this code declares is one word, `parseJson`, as TypeScript's own precedent has it. */
+const acronymName = {
+  // Only declared names: a reference (`extends DOMException`) or a key another API fixes
+  // (`toJSON`, `baseURL`) keeps its spelling.
+  selector:
+    ':matches(VariableDeclarator, FunctionDeclaration, ClassDeclaration, TSTypeAliasDeclaration, TSInterfaceDeclaration, TSEnumDeclaration) > Identifier.id[name=/[a-z][A-Z]{3,}|[A-Z]{3,}[a-z]|[a-z][A-Z]{2}$/]',
+  message: 'write an acronym in a name as one word, as parseJson and githubUrlPattern do',
 };
 
 const toThrow = {
@@ -269,6 +277,7 @@ function libraryRuntime(kind) {
       dynamicImport,
       localExportList,
       positionalBoolean,
+      acronymName,
       ...(reachesRuntime ? [] : [metaRequire]),
       ...(readsNoClock ? clock.syntax : []),
     ],
@@ -1055,7 +1064,7 @@ function enclosingFunction(node) {
 }
 
 /**
- * A sink scrubs the failure text it writes (wiki/concepts/failure-reports.md). What a write call
+ * A sink scrubs the failure text it writes, through `scrubbedFields`. What a write call
  * (`sinkMethods`, `sinkFunctions`) is given, each `const` of the same function it names followed
  * to its value, holds JSON only as `JSON.stringify(scrubbedFields(value))`, and a name of
  * `failureTextFields` only inside `scrubbedFields(…)` or `corj.scrubText(…)`. An MCP `callTool`
@@ -1071,7 +1080,7 @@ export const scrubbedWritesRule = {
     const report = (node, what) =>
       context.report({
         node,
-        message: `fail loudly: ${what} reaches a write unscrubbed: write JSON as JSON.stringify(scrubbedFields(value)), text through corj.scrubText (wiki/concepts/failure-reports.md)`,
+        message: `fail loudly: ${what} reaches a write unscrubbed: write JSON as JSON.stringify(scrubbedFields(value)), text through corj.scrubText`,
       });
     /** The value of the `const` of the function `within` that `identifier` names, if it is one. */
     const constValue = (identifier, within) => {
@@ -1212,7 +1221,7 @@ export default tseslint.config(
   },
   { files: ['**/*.ts'], rules: { 'jsdoc/no-types': 'error' } },
   {
-    // JSDoc holds only what a name, a type or a test cannot say (wiki/concepts/documentation.md),
+    // JSDoc holds only what a name, a type or a test cannot say (tests/jsdoc-share.test.ts),
     // so no rule asks for it on every export; only declarations in a library's index.ts need it.
     files: ['**/*.ts'],
     ignores: tests,
@@ -1286,7 +1295,13 @@ export default tseslint.config(
     rules: {
       ...restrictImports(intoLibraryFiles, testFiles),
       'no-restricted-properties': ['error', processExit],
-      'no-restricted-syntax': ['error', dynamicImport, localExportList, positionalBoolean],
+      'no-restricted-syntax': [
+        'error',
+        dynamicImport,
+        localExportList,
+        positionalBoolean,
+        acronymName,
+      ],
       ...moduleBoundaries({ testing: false }),
     },
   },
@@ -1345,7 +1360,7 @@ export default tseslint.config(
     files: tests,
     rules: {
       ...restrictImports(intoLibraryFiles),
-      'no-restricted-syntax': ['error', dynamicImport, toThrow],
+      'no-restricted-syntax': ['error', dynamicImport, toThrow, acronymName],
       ...moduleBoundaries({ testing: true }),
     },
   },

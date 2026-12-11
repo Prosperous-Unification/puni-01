@@ -2,3 +2,7 @@ pre-commit:
   commands:
     secrets:
       run: bun apps/puni/cli/src/entrypoint.ts burokrat check --staged
+post-commit:
+  commands:
+    commit-checks:
+      run: bun scripts/workspace.ts last-commit

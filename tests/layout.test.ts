@@ -36,11 +36,25 @@ function guard(backing: PuniCheckBacking, name: string, run: () => void): void {
 const isTest = (path: string) => /\.test(-host)?\.ts$/u.test(path);
 
 describe('[p10] what the gate runs', () => {
+  guard('one-home', "a record's topics are split only by recordTopicsOf", () => {
+    const home = 'libs/puni/shared/records/src/record-values.ts';
+    const splitting = [...listVisible('apps'), ...listVisible('libs')]
+      .filter((path) => path.endsWith('.ts') && !isTest(path) && path !== home)
+      .filter((path) =>
+        /topics?\b[^\n]*\.split\(\s*['"`],/u.test(readFileSync(join(root, path), 'utf8')),
+      )
+      .map(
+        (path) =>
+          `${path}: read a record's topics with recordTopicsOf from @puni-monorepo/shared-records`,
+      );
+    expect(splitting).toEqual([]);
+  });
+
   guard('shape', 'no test is skipped, focused or left to do', () => {
     const marked = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
       .filter((path) => isTest(path))
       .filter((path) =>
-        /\b(?:test|it|describe)\.(?:skip|only|todo|skipIf|if|failing)\b/u.test(
+        /\bx(?:test|it|describe)\s*\(|\b(?:test|it|describe)(?:\.(?:concurrent|serial))?\.(?:skip|only|todo|skipIf|if|failing|failingIf|todoIf)\b/u.test(
           readFileSync(join(root, path), 'utf8'),
         ),
       );
