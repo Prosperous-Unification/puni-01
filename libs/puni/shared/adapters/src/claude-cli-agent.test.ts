@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type {
   PuniAgentProfile,
@@ -51,6 +51,7 @@ function fakeClaude() {
     `#!/bin/sh
 if [ "$1" = auth ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${root}/auth'; exit 0; fi
 printf '%s\\n' "$@" > '${root}/args'
+if [ -n "$CLAUDE_CONFIG_DIR" ]; then echo saved > "$CLAUDE_CONFIG_DIR/projects/session.jsonl"; fi
 cat > '${root}/prompt'
 ls -A /tmp > '${root}/tmp-listing'
 env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | grep -v '^ANTHROPIC_CUSTOM_HEADERS=' | sort > '${root}/env'
@@ -225,14 +226,19 @@ describe('[p20] the Claude Code CLI agent', () => {
     expect(claude.env()).toBe('PUNI_PUSH=forbidden\n');
   });
 
-  test('a confined round starts the agent under bwrap', async () => {
+  test('a confined round starts the agent under bwrap, saving its session in the configuration it resumes from', async () => {
     const claude = fakeClaude();
     const scratch = dirname(claude.command);
     const hostTemporary = mkdtempSync('/tmp/puni-host-');
     directories.push(hostTemporary);
+    // Outside /tmp, which the confined round's private /tmp would hide.
+    const here = realpathSync(import.meta.dir);
+    const parent = here.startsWith('/tmp/') ? realpathSync(homedir()) : here;
+    const configuration = mkdtempSync(join(parent, 'puni-claude-configuration-'));
+    directories.push(configuration);
     const { round } = roundOf(
       profileOf(claude.command),
-      { PATH: process.env['PATH'] ?? '' },
+      { PATH: process.env['PATH'] ?? '', CLAUDE_CONFIG_DIR: configuration },
       {
         confine: 'toWorkspace',
         workspace: { kind: 'worktree', directory: scratch, environment: {} },
@@ -244,6 +250,7 @@ describe('[p20] the Claude Code CLI agent', () => {
 
     expect(outcome).toMatchObject({ kind: 'replied', reply: { text: 'green tea' } });
     expect(claude.tmpListing()).not.toContain(basename(hostTemporary));
+    expect(readFileSync(join(configuration, 'projects', 'session.jsonl'), 'utf8')).toBe('saved\n');
   });
 
   test("gives the workspace's AGENTS.md as system prompt, since its own settings sources are off", async () => {

@@ -308,7 +308,12 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
       // eslint-disable-next-line puni/scrubbed-writes -- the reply schema the workflow wrote, which holds no failure text
       writeFileSync(schemaFile, JSON.stringify(strict.schema));
       // The schema lies under the host's temporary directory, which a confined round's private /tmp hides.
-      const launch = agentLaunch(round, commandOf(profile), [schemaFile], environment['PATH']);
+      const launch = agentLaunch(
+        round,
+        commandOf(profile),
+        { kept: [], readable: [schemaFile] },
+        environment['PATH'],
+      );
       const { tools } = profile.permissions;
       // Codex reads the AGENTS.md of its working directory itself, so the prompt leaves it out.
       const options = [

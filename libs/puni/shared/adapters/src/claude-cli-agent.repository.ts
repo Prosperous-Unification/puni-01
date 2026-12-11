@@ -29,7 +29,7 @@ import {
 } from './agent-processes.repository';
 import { claudeTelemetryVariables } from './agent-telemetry.repository';
 import { agentLaunch } from './bubblewrap.repository';
-import { answeringModel, billingOf } from './claude-cli-reading.repository';
+import { answeringModel, billingOf, claudeSessions } from './claude-cli-reading.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
 import { corj, isSyntaxError } from '@puni-monorepo/shared-failures';
@@ -311,7 +311,14 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
           ...credentialVariables(profile, secret),
         },
       });
-      const launch = agentLaunch(round, commandOf(profile), [], environment['PATH']);
+      // A resumed round reads the session its first try saved.
+      const kept = round.confine === undefined ? [] : [claudeSessions(environment)];
+      const launch = agentLaunch(
+        round,
+        commandOf(profile),
+        { kept, readable: [] },
+        environment['PATH'],
+      );
       if ('blocked' in launch) return { kind: 'blocked', by: launch.blocked };
       const tools = allowedKinds(profile.permissions.tools).flatMap((kind) => toolsByKind[kind]);
       const common = [
