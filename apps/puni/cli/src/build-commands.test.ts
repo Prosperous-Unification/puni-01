@@ -192,7 +192,7 @@ describe('[p10] puni workflow run build', () => {
       {
         leaf: [doLeaf],
         'score-leaf': [{ confidence: 90, reason: 'It does what was asked.' }],
-        find: [
+        'find-code': [
           {
             run: 1,
             candidates: [
@@ -276,7 +276,7 @@ describe('[p10] puni workflow run build', () => {
     expect(forged).toMatch(/^Merge pull request of puni\/leaves\/\w+\/010$/u);
     expect(leafMerge).toBe('Merge leaf 010');
     expect(host.seen.map(({ task }) => task)).toEqual([
-      ...['leaf', 'score-leaf', 'find', 'merge', 'find', 'score'],
+      ...['leaf', 'score-leaf', 'find-code', 'merge', 'find-code', 'score'],
     ]);
     expect(host.seen[0]?.instructions).toContain(
       'a verb for what changes something, the value it returns for what does not, an assertion for a boolean, and a named option rather than a bare true or false',

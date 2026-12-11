@@ -1,4 +1,3 @@
-import { isAbsolute, relative, resolve } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { formatPoints, type PuniWorkflowPointCriterion } from '@puni-monorepo/shared-points';
 import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
@@ -11,17 +10,15 @@ import {
   puniChannels,
   createTask,
 } from '@puni-monorepo/shared-workflow';
-import { type PuniFindingsSdk, findingsOf } from './findings';
+import { type PuniFindingsSdk, findingsOf, type PuniReviewTask } from './findings';
+import type { PuniReviewTestSource } from './find-code';
 import {
   type PuniStressSdk,
   type PuniStressSubject,
-  recordedSubject,
-  readStressRecord,
-  type PuniRepositoryPlace,
-  repositoryPlaces,
   stressBody,
   stressVerificationTasks,
 } from './stress';
+import { stressSubject } from './review-subject';
 import {
   createFindingTasks,
   findVisits,
@@ -42,7 +39,12 @@ import {
   recordValuesOf,
 } from './record-task';
 import { lastValueChannel, requireKept } from './closing';
-import { PuniWorkflowInputInvalid, PuniReviewRefused, PuniReviewRunsExceeded } from './failures';
+import {
+  PuniWorkflowInputInvalid,
+  PuniReviewRefused,
+  PuniReviewRunsExceeded,
+  PuniRunStateMissing,
+} from './failures';
 
 /** `check` runs each time the node runs: before each paid agent round, each judged reply and each settling. */
 function checkedFirst<State, Update>(
@@ -81,7 +83,7 @@ function readRuns(inputs: Readonly<Record<string, string>>): number | undefined 
   return boundedRuns(runs);
 }
 
-/** Each source a review gives `testRuns` has, as its root, the checkout root the review resolved. */
+/** Each source a review gives `testRuns` has, as its root, the checkout root the review resolved; {@link testSourceOf} builds it. */
 export type PuniReviewSdk = PuniFindingsSdk &
   PuniStressSdk & {
     readonly testRuns: PuniTestRuns;
@@ -106,16 +108,29 @@ const ReviewState = Annotation.Root({
   ...pointChannels,
   ...recordChannels,
   subject: lastValueChannel<PuniStressSubject>(),
-  review: lastValueChannel<{
-    readonly criteria?: readonly PuniWorkflowPointCriterion[];
-    readonly maxRuns?: number;
-  }>(),
+  review: lastValueChannel<PuniReviewTask>(),
   report: lastValueChannel<string>(),
   filed: lastValueChannel<{ readonly path: string }>(),
   checkSummary: lastValueChannel<string>(),
 });
 type Shape = typeof ReviewState.State;
 type Update = Partial<Shape>;
+
+// The one test source of a code review, so no scratch or proof run falls back to the commit alone.
+function testSourceOf(review: PuniReviewTask | undefined): PuniReviewTestSource {
+  const { root, commit, snapshot, snapshotRef } = review ?? {};
+  const missing = (reason: string) => new PuniRunStateMissing({ details: { reason } });
+  if (root === undefined || commit === undefined) {
+    throw missing('the code review kept no root and commit from its start, which its tests need');
+  }
+  if (snapshot === undefined && snapshotRef === undefined) return { root, commit };
+  if (snapshot === undefined || snapshotRef === undefined) {
+    throw missing(
+      `the code review kept ${snapshot === undefined ? 'a snapshotRef without its snapshot' : 'a snapshot without its snapshotRef'}, so its tests would run at the commit alone`,
+    );
+  }
+  return { root, commit, snapshot: { ref: snapshotRef, digest: snapshot } };
+}
 
 function templateOf(inputs: Readonly<Record<string, string>>) {
   const [id = '', version] = (inputs['template'] ?? '').split('@');
@@ -159,67 +174,6 @@ function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | 
   return save === 'on' && missing !== undefined
     ? `the input ${missing} is missing, which save=on needs`
     : undefined;
-}
-
-const revisionWord = /^(?:[^\s.]\S*\.{2,3}\S+|[0-9a-f]{7,40})$/u;
-
-/** A goal that merely mentions a file is not code: every word must be a path, a commit id or a range. */
-function codeIn(
-  subject: string,
-  places: readonly PuniRepositoryPlace[],
-  exists: (path: string) => boolean,
-): string | undefined {
-  const code = (text: string) => {
-    const recorded = recordedSubject(text, places, exists);
-    return 'text' in recorded && recorded.text.startsWith('code: ')
-      ? recorded.text.slice('code: '.length)
-      : undefined;
-  };
-  const fromCheckout = (word: string) => {
-    const root = places[0]?.root;
-    if (root === undefined || isAbsolute(word)) return undefined;
-    const way = relative(root, resolve(root, word));
-    if (way === '..' || way.startsWith('../') || !exists(resolve(root, word))) return undefined;
-    return way === '' ? '.' : way;
-  };
-  const whole = code(subject);
-  if (whole !== undefined) return whole;
-  const words = subject
-    .trim()
-    .split(/\s+/u)
-    .filter((word) => word !== '');
-  const named = words.map((word) =>
-    revisionWord.test(word) ? word : (code(word) ?? fromCheckout(word)),
-  );
-  return words.length > 0 && named.every((each) => each !== undefined)
-    ? named.join(', ')
-    : undefined;
-}
-
-function stressSubject(
-  puni: PuniReviewSdk,
-  subject: string,
-  env: PuniServiceCallEnv,
-  { save }: { readonly save: boolean },
-): PuniStressSubject {
-  const places = repositoryPlaces(puni.checkoutRegistry, env);
-  const exists = (path: string) => puni.fileSystem.exists(path);
-  const code = codeIn(subject, places, exists);
-  if (code !== undefined) {
-    throw new PuniReviewRefused({
-      details: {
-        reason: `the stress template is not for code, and the subject is code: ${code}; review code with another template, such as code-quality`,
-      },
-    });
-  }
-  const recorded = recordedSubject(subject, places, exists);
-  if ('problem' in recorded) {
-    if (!save) return subject;
-    throw new PuniReviewRefused({ details: { reason: recorded.problem } });
-  }
-  return (
-    readStressRecord(recorded.text, places, puni.checkoutFiles) ?? (save ? recorded.text : subject)
-  );
 }
 
 export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
@@ -268,6 +222,11 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       alwaysEvidence: ({ puniInputs }) => !isStress(puniInputs),
       none: 'conclude',
       settings: ({ puniInputs }) => settleSettingsOf(puniInputs),
+      proving: {
+        isCode: ({ puniInputs }) => !isStress(puniInputs),
+        testRuns: () => puni.testRuns,
+        source: ({ review: started }) => testSourceOf(started),
+      },
     });
     const verification = stressVerificationTasks<Shape>(({ review }) => review?.criteria ?? []);
     const finish = ({ puniInputs }: Shape) => (saves(puniInputs) ? 'file' : END);
@@ -316,6 +275,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
         }),
       )
       .addNode(...checkedFirst(tasks.find, unchanged))
+      .addNode(...checkedFirst(tasks.findCode, unchanged))
       .addNode(...checkedFirst(tasks.merge, unchanged))
       .addNode(...checkedFirst(tasks.score, unchanged))
       .addNode(...checkedFirst(tasks.settle, unchanged))
@@ -372,7 +332,11 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       .addNode(...createRecordTask<Shape>())
       .addNode(...createCheckTask<Shape>(puni))
       .addEdge(START, 'start')
-      .addEdge('start', 'find')
+      .addConditionalEdges(
+        'start',
+        ({ puniInputs }) => (isStress(puniInputs) ? 'find' : 'find-code'),
+        ['find', 'find-code'],
+      )
       .addConditionalEdges('settle', (state) => (waitsForOwner(state) ? 'resolve' : 'conclude'), [
         'resolve',
         'conclude',

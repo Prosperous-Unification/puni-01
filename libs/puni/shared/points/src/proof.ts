@@ -1,4 +1,5 @@
 import { type } from 'arktype';
+import type { PuniWorkflowPointCandidate } from './point';
 
 /** A file a test needs, with its full content, so a resumed run replays exactly what was sent. */
 interface PuniTestFile {
@@ -70,6 +71,39 @@ export const pointProofSchema = type({
   '+': 'reject',
   tests: [proofTest, '...', proofTest.array()],
 }).or({ '+': 'reject', unprovable: [unprovable, '...', unprovable.array()] });
+
+const finderTest = proofTest.omit('run');
+
+// pointProofSchema as a finder sends it: two optional sides, for some agents can be held to no
+// union, and tests that carry no `run`, which only the prove task writes.
+export const finderProofSchema = type({
+  '+': 'reject',
+  'tests?': [finderTest, '...', finderTest.array()],
+  'unprovable?': [unprovable, '...', unprovable.array()],
+});
+
+/** In a code review every bug carries a proof, tests or why none can but never both, and no other kind of point carries one. */
+export function proofEligibilityProblem({
+  kind,
+  title,
+  proof,
+}: Pick<PuniWorkflowPointCandidate, 'kind' | 'title'> & {
+  readonly proof?: object | undefined;
+}): string | undefined {
+  if (kind !== 'bug') {
+    return proof === undefined
+      ? undefined
+      : `"${title}" is of the kind ${kind} and carries a proof, which only a bug carries`;
+  }
+  if (proof === undefined) {
+    return `"${title}" is a bug and carries no proof; give the tests that fail while it is there, or why no test can`;
+  }
+  if ('tests' in proof === 'unprovable' in proof) {
+    const given = 'tests' in proof ? 'both tests and' : 'neither tests nor';
+    return `"${title}" gives ${given} reasons no test can prove it; give exactly one`;
+  }
+  return undefined;
+}
 
 /**
  * `none`: the point carries no proof. `unproven`: no test failed as claimed and some did not pass,

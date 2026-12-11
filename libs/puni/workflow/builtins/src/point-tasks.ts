@@ -1,6 +1,7 @@
 import { Annotation } from '@langchain/langgraph';
 import {
   afterDiscovery,
+  codeFindReplySchema,
   decidedPoints,
   defaultSettleSettings,
   findInput,
@@ -11,6 +12,7 @@ import {
   mergeReplySchema,
   needsOwner,
   ownerDecisionSchema,
+  type PuniFinder,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointCriterion,
@@ -33,8 +35,10 @@ import {
   type PuniGraphChannelsState,
   type PuniReplyOrigin,
   type PuniReplyVerdict,
+  type PuniTestRuns,
   createTask,
 } from '@puni-monorepo/shared-workflow';
+import { codeFindProblem, type PuniReviewTestSource } from './find-code';
 import findStep from './point-find.md' with { type: 'text' };
 import mergeStep from './point-merge.md' with { type: 'text' };
 import scoreStep from './point-score.md' with { type: 'text' };
@@ -66,6 +70,11 @@ export type PuniWorkflowPointUpdate = Partial<PuniWorkflowPointProgress> & {
 
 export const performPoints = {
   find: { profileHint: 'propose', instructions: stepText(findStep, ['readOnly', 'filePaths']) },
+  // Confined by the `prove` hint, as its rounds may run the tests they write.
+  findCode: {
+    profileHint: 'prove',
+    instructions: stepText(findStep, ['provesBugs', 'filePaths']),
+  },
   merge: { profileHint: 'propose', instructions: stepText(mergeStep) },
   score: { profileHint: 'score', instructions: stepText(scoreStep, ['readOnly', 'filePaths']) },
   verify: { profileHint: 'score', instructions: stepText(verifyStep, ['readOnly', 'filePaths']) },
@@ -104,25 +113,51 @@ function pathProblem(reply: object, env: PuniServiceCallEnv): string | undefined
 
 export const findVisits = 100;
 
-/** The workflow enters at `find` and draws the edge out of `settle`; a discovery that finds no point goes to `none`. */
+/** A code review's finders prove bugs in a scratch of `source` that `testRuns` opens for each visit. */
+export interface PuniBugProving<State> {
+  readonly isCode: (state: State) => boolean;
+  // Read only when a round runs, for no SDK is used while the graph is built.
+  readonly testRuns: () => Pick<
+    PuniTestRuns,
+    'openScratch' | 'differences' | 'closeScratch' | 'newTestFiles'
+  >;
+  readonly source: (state: State) => PuniReviewTestSource;
+}
+
+type PuniPointGraphTask<State> = PuniGraphTask<
+  State,
+  PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>
+>;
+
+/** The workflow enters at `find`, or at `find-code` for a code review, and draws the edge out of `settle`; a discovery that finds no point goes to `none`. */
 export function createFindingTasks<State extends PuniWorkflowPointState>(
   spec: PuniWorkflowPointSubject<State> & {
     readonly maxRuns: (state: State) => number;
     readonly alwaysEvidence?: ((state: State) => boolean) | undefined;
     readonly none: string;
     readonly settings: (state: State) => PuniPointSettlingSettings | undefined;
+    readonly proving: PuniBugProving<State>;
   },
 ): {
-  readonly find: PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>>;
-  readonly merge: PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>>;
-  readonly score: PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>>;
+  readonly find: PuniPointGraphTask<State>;
+  readonly findCode: PuniPointGraphTask<State>;
+  readonly merge: PuniPointGraphTask<State>;
+  readonly score: PuniPointGraphTask<State>;
   readonly settle: PuniGraphTask<State, PuniWorkflowPointUpdate>;
 } {
-  const { subject, criteria, maxRuns, none } = spec;
-  const onward = (state: State, added: readonly number[], points: readonly PuniWorkflowPoint[]) => {
-    const next = afterDiscovery({ added, points }, maxRuns(state));
+  const { subject, criteria, maxRuns, none, proving } = spec;
+  const finderOf = (state: State): PuniFinder => (proving.isCode(state) ? 'find-code' : 'find');
+  const onward = (
+    state: State,
+    added: readonly number[],
+    points: readonly PuniWorkflowPoint[],
+    finder: PuniFinder,
+  ) => {
+    const next = afterDiscovery({ added, points }, maxRuns(state), { finder });
     return next === 'none' ? none : next;
   };
+  const found = (reply: typeof findReplySchema.infer, state: State) =>
+    takeFound(reply, state.added, criteria(state), spec.alwaysEvidence?.(state));
   return {
     find: createAgentTask<State, PuniWorkflowPointUpdate, typeof findReplySchema>('find', {
       ...performPoints.find,
@@ -133,28 +168,57 @@ export function createFindingTasks<State extends PuniWorkflowPointState>(
         judge: (reply, state, env, { made }) => {
           const path = pathProblem(reply.candidates, env);
           if (path !== undefined) return Promise.resolve(refused('host-path', path));
-          return verdict(
-            takeFound(reply, state.added, criteria(state), spec.alwaysEvidence?.(state)),
-            made,
-          );
+          return verdict(found(reply, state), made);
         },
       },
       then: {
         targets: ['merge', 'find', 'score', none],
         route: ({ added }, state) =>
-          added === undefined ? 'merge' : onward(state, added, state.points),
+          added === undefined ? 'merge' : onward(state, added, state.points, 'find'),
       },
     }),
+    findCode: createAgentTask<State, PuniWorkflowPointUpdate, typeof codeFindReplySchema>(
+      'find-code',
+      {
+        ...performPoints.findCode,
+        visits: findVisits,
+        input: (state) => findInput(subject(state), criteria(state), state.added),
+        visitWorkspace: (state) => ({
+          scratches: proving.testRuns(),
+          source: proving.source(state),
+        }),
+        reply: {
+          schema: codeFindReplySchema,
+          judge: async (reply, state, env, stamp) => {
+            const path = pathProblem(reply.candidates, env);
+            if (path !== undefined) return refused('host-path', path);
+            const taken = found(reply, state);
+            if (!('update' in taken)) return refused(taken.code, taken.reason);
+            const source = proving.source(state);
+            const problem = await codeFindProblem(reply, proving.testRuns(), source, stamp);
+            if (problem !== undefined) return refused(problem.code, problem.reason);
+            return verdict(taken, stamp.made);
+          },
+        },
+        then: {
+          targets: ['merge', 'find-code', 'score', none],
+          route: ({ added }, state) =>
+            added === undefined ? 'merge' : onward(state, added, state.points, 'find-code'),
+        },
+      },
+    ),
     merge: createAgentTask<State, PuniWorkflowPointUpdate, typeof mergeReplySchema>('merge', {
       ...performPoints.merge,
       input: mergeInput,
       reply: {
         schema: mergeReplySchema,
-        judge: (reply, state, _env, { made }) => verdict(takeMerged(reply, state), made),
+        judge: (reply, state, _env, { made }) =>
+          verdict(takeMerged(reply, state, { bugSurvives: proving.isCode(state) }), made),
       },
       then: {
-        targets: ['find', 'score', none],
-        route: ({ added = [], points = [] }, state) => onward(state, added, points),
+        targets: ['find', 'find-code', 'score', none],
+        route: ({ added = [], points = [] }, state) =>
+          onward(state, added, points, finderOf(state)),
       },
     }),
     score: createAgentTask<State, PuniWorkflowPointUpdate, typeof scoreReplySchema>('score', {
