@@ -21,15 +21,16 @@ const regularModes = new Set(['100644', '100755']);
 
 const caseSeparator = ' > ';
 
-// The `file > title` a test's name selects, or why it names no single case.
-function caseOf(name: string): { readonly file: string } | { readonly problem: string } {
+export function testCaseOf(
+  name: string,
+): { readonly file: string; readonly title: string } | { readonly problem: string } {
   const at = name.indexOf(caseSeparator);
   const file = at < 0 ? '' : name.slice(0, at);
   const title = at < 0 ? '' : name.slice(at + caseSeparator.length);
   if (file.trim() === '' || title.trim() === '') {
     return { problem: `the test "${name}" names no case; name it as file > title` };
   }
-  return { file };
+  return { file, title };
 }
 
 // Each test's files by the path newTestFiles normalized, or why one is no new test file of its own.
@@ -40,7 +41,7 @@ async function proofFilesOf(
 ): Promise<{ readonly files: ReadonlyMap<string, string> } | { readonly problem: string }> {
   const files = new Map<string, string>();
   for (const { name, files: sent } of tests) {
-    const selected = caseOf(name);
+    const selected = testCaseOf(name);
     if ('problem' in selected) return selected;
     const fresh = await testRuns.newTestFiles(
       source,

@@ -22,7 +22,14 @@ export {
   statusOf,
   withStatuses,
 } from './point';
-export { pointProofSchema, proofEligibilityProblem, proofText } from './proof';
+export {
+  pointProofSchema,
+  proofEligibilityProblem,
+  proofStanding,
+  proofText,
+  type PuniProofRun,
+  type PuniProofTest,
+} from './proof';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export {
   pointsWith,
@@ -47,9 +54,11 @@ export {
   claimApplied,
   decidedPoints,
   defaultSettleSettings,
+  scorablePoints,
   scoredPoints,
   settledPoints,
   recommendationsTaken,
+  refutationsNoted,
   delegatedPoints,
   delegatedForOwner,
   type PuniPointSettlingSettings,

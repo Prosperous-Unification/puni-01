@@ -319,6 +319,64 @@ describe('[p20] review record', () => {
     throws(() => parseReviewRecord({ ...review, ...changes }), problem);
   });
 
+  test('run counts sum to findings plus refuted points in the fence', () => {
+    const passed = { commit: 'abc123', outcome: 'passed', why: 'the named case passed' } as const;
+    const refuted = {
+      id: 'f-2',
+      kind: 'bug',
+      title: 'The state is lost',
+      criteria: finding.criteria,
+      evidence: finding.evidence,
+      options: [
+        { id: 'a', text: 'Fix it', consequences: 'It holds.', effect: 'change', reversible: true },
+        { id: 'b', text: 'Leave it', consequences: 'It fails.', effect: 'none', reversible: true },
+      ],
+      proof: {
+        tests: [
+          {
+            name: 'libs/a/src/a.test.ts > keeps the state',
+            files: [
+              { path: 'libs/a/src/a.test.ts', content: "test('keeps the state', () => {});" },
+            ],
+            expect: 'Expected: kept',
+            run: passed,
+          },
+        ],
+      },
+      resolution: { outcome: 'noted', effect: 'none', reason: 'It is refuted.', by: 'rule' },
+    } as const;
+    const scored = {
+      ...refuted,
+      id: finding.id,
+      kind: 'improvement',
+      title: finding.title,
+      proof: undefined,
+      resolution: undefined,
+      impact: finding.impact,
+      rationale: finding.rationale,
+      forecast: [
+        { option: 'a', chance: 50 },
+        { option: 'b', chance: 50 },
+      ],
+      other: 0,
+    } as const;
+    const counted = { ...review, runs: [2, 0] };
+    const points = [scored, refuted];
+
+    const read = { ...counted, findings: [finding] };
+    expect(parseReviewRecord(counted, 'percent', { points })).toEqual(read);
+    throws(() => parseReviewRecord(counted), /runs must sum to the number of findings$/u);
+    throws(
+      () => parseReviewRecord(review, 'percent', { points }),
+      /runs must sum to the number of findings plus the refuted points in the puni-points block/u,
+    );
+    const body = `${formatReviewBody(counted, { points })}\n\n${formatRecordPoints(points)}`;
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
+    expect(readFiledReview(`---\ncommit: abc\n---\n\n${body}`).review).toEqual(read);
+    const onlyRefuted = { ...review, runs: [1], maxRuns: 1, stop: 'run-limit', findings: [] };
+    expect(parseReviewRecord(onlyRefuted, 'percent', { points: [refuted] }).findings).toEqual([]);
+  });
+
   test('accepts an empty first run followed by a finding at the run limit', () => {
     const body = formatReviewBody({ ...review, runs: [0, 1], maxRuns: 2, stop: 'run-limit' });
     expect(judgeReviewBody('finding', body)).toBeUndefined();

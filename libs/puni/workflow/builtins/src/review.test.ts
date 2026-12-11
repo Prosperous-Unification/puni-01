@@ -16,6 +16,7 @@ import {
 import {
   describeGraphWorkflow,
   envKey,
+  type PuniTestRuns,
   type PuniWorkflowAnswer,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
@@ -113,6 +114,14 @@ afterEach(() => {
 });
 
 type FakeDifference = Readonly<Record<string, string | boolean>>;
+type PuniTestRequest = Parameters<PuniTestRuns['run']>[0];
+type PuniTestOutcome = Awaited<ReturnType<PuniTestRuns['run']>>;
+
+/** What a fake review host's scratches differ by, and how it runs a proof's test. */
+interface FakeScratch {
+  differences: readonly FakeDifference[];
+  readonly run?: (request: PuniTestRequest) => Promise<PuniTestOutcome>;
+}
 
 /** A difference that adds `path` as Git names it, its bytes base64 as the scratch port gives them. */
 const added = (path: string, content: string | Buffer, mode = '100644'): FakeDifference => ({
@@ -143,7 +152,7 @@ const provenBug = (test: unknown = proofTest) => candidate('bug', { tests: [test
  * /scratch/1, which differs from its tree by `scratch.differences`, and newTestFiles accepts every
  * path, normalized as the adapter does, as a new test file; `sources` keeps each source it was given.
  */
-function codeReviewHost(scratch: { differences: readonly FakeDifference[] }) {
+function codeReviewHost(scratch: FakeScratch) {
   const sources: unknown[] = [];
   const puni = {
     burokrat: {
@@ -170,14 +179,14 @@ function codeReviewHost(scratch: { differences: readonly FakeDifference[] }) {
         const accepted = paths.map((sent) => ({ sent, path: posix.normalize(sent) }));
         return Promise.resolve({ problems: [], accepted });
       },
-      run: () => Promise.reject(new Error('a finder round runs no proof')),
+      run: scratch.run ?? (() => Promise.reject(new Error('a finder round runs no proof'))),
     },
   } as unknown as PuniReviewSdk;
   return { puni, sources };
 }
 
-/** The engine running a code review on `codeReviewHost`, started; `reply` answers its open task. */
-async function startedCodeReview(scratch: { differences: readonly FakeDifference[] }) {
+/** The engine running a code review on `codeReviewHost`, started; `reply` answers its open task and `next` takes the next step. */
+async function startedCodeReview(scratch: FakeScratch) {
   const root = mkdtempSync(join(tmpdir(), 'puni-review-'));
   roots.push(root);
   const engine = track(
@@ -207,7 +216,8 @@ async function startedCodeReview(scratch: { differences: readonly FakeDifference
   });
   const reply = (task: string, given: unknown) =>
     engine.submit(reviewWorkflow, puni, runEnv, { state, task, reply: given });
-  return { started, reply, sources };
+  const next = () => engine.next(reviewWorkflow, puni, runEnv, state);
+  return { started, reply, next, sources };
 }
 
 type PuniTicket = Extract<PuniWorkflowAnswer, { readonly status: 'needs_agent' }>['tasks'][number];
@@ -375,6 +385,185 @@ describe('[p20] the find-code task of a code review', () => {
 
     expect(await refusalOf(reply, findCode(provenBug()))).toContain(
       `the round's scratch adds ${proofFile.path} with other bytes than its proof file's content`,
+    );
+  });
+});
+
+const reviewed = { commit: 'c'.repeat(40) };
+const titled = (title: string) => ({ ...proofTest, name: `${proofFile.path} > ${title}` });
+const failedWith = (...cases: readonly object[]): PuniTestOutcome =>
+  ({ kind: 'failed', cases }) as unknown as PuniTestOutcome;
+
+/**
+ * A code review whose first discovery run finds `candidates`, whose tests share {@link proofFile},
+ * and whose second finds nothing, answered; `run` runs each proof's test, and `requests` keeps the
+ * test each run was asked for, by its case title.
+ */
+async function provingReview(
+  candidates: readonly unknown[],
+  run: (request: PuniTestRequest) => Promise<PuniTestOutcome>,
+) {
+  const requests: PuniTestRequest[] = [];
+  const scratch: FakeScratch = {
+    differences: [added(proofFile.path, proofContent)],
+    run: (request) => {
+      requests.push(request);
+      return run(request);
+    },
+  };
+  const review = await startedCodeReview(scratch);
+  await review.reply('find-code', findCode(...candidates));
+  scratch.differences = [];
+  await review.reply('merge', { duplicates: [] });
+  const proved = await review.reply('find-code', { run: 2, candidates: [] });
+  const titles = () =>
+    requests.map(({ selector }) => (selector.kind === 'case' ? selector.title : selector.file));
+  return { ...review, proved, requests, titles };
+}
+
+/** The points the score ticket of `answer` asks about. */
+function scoredOf(answer: PuniWorkflowAnswer): readonly Record<string, unknown>[] {
+  const { input } = ticketOf(answer, 'score');
+  const { points } = input as { readonly points: readonly Record<string, unknown>[] };
+  return points;
+}
+
+describe('[p20] the prove task of a code review', () => {
+  test("the review graph's prove task has a visit bound and the graph is sound", () => {
+    const described = describeGraphWorkflow(reviewWorkflow, {} as PuniReviewSdk);
+
+    expect(described).not.toHaveProperty('problem');
+    const tasks = 'description' in described ? described.description.tasks : [];
+    expect(tasks.find(({ id }) => id === 'prove')).toMatchObject({
+      kind: 'run',
+      visits: findVisits,
+    });
+  });
+
+  test('prove blocks when its visits are spent and a continued run finishes only the pending tests', async () => {
+    const titles = Array.from({ length: findVisits + 1 }, (_, at) => `adds ${String(at)}`);
+    const { proved, next, requests } = await provingReview(
+      [candidate('bug', { tests: titles.map(titled) })],
+      () => Promise.resolve({ kind: 'passed' }),
+    );
+    const ranFirst = requests.length;
+
+    const done = await next();
+
+    expect(proved).toMatchObject({ status: 'blocked', task: 'prove' });
+    expect(ranFirst).toBe(findVisits);
+    expect(done).toMatchObject({ status: 'done' });
+    expect(
+      requests.map(({ selector }) => (selector.kind === 'case' ? selector.title : '')),
+    ).toEqual(titles);
+  });
+
+  test("a failing test whose named case's message holds expect proves the bug", async () => {
+    const message = 'Expected: 3\nReceived: 2';
+    const { proved, requests } = await provingReview([provenBug()], () =>
+      Promise.resolve(failedWith({ name: 'adds', message, named: true, matched: true })),
+    );
+
+    expect(requests).toEqual([
+      {
+        source: { root: '/repo', ...reviewed },
+        selector: { kind: 'case', file: proofFile.path, title: 'adds' },
+        files: [proofFile],
+        expect: proofTest.expect,
+      },
+    ]);
+    expect(scoredOf(proved)).toMatchObject([
+      {
+        id: 'f-1',
+        proof: {
+          tests: [
+            { ...proofTest, run: { ...reviewed, outcome: 'failed-as-claimed', why: message } },
+          ],
+        },
+      },
+    ]);
+  });
+
+  test('a failure without expect or a broken run leaves the bug unproven with why', async () => {
+    const outcomes: PuniTestOutcome[] = [
+      failedWith({ name: 'adds', message: 'Received: 2', named: true, matched: false }),
+      failedWith(
+        { name: 'subtracts', message: 'Expected: 3', matched: true },
+        { name: 'divides', message: 'Expected: 3', matched: true },
+      ),
+      { kind: 'broken', why: 'it wrote no test report: bun crashed' },
+    ];
+    const { proved } = await provingReview(
+      [candidate('bug', { tests: [titled('adds'), titled('subtracts'), titled('multiplies')] })],
+      () => Promise.resolve(outcomes.shift() ?? { kind: 'passed' }),
+    );
+
+    const [point] = scoredOf(proved);
+    expect(point).not.toHaveProperty('resolution');
+    expect(point).toMatchObject({
+      proof: {
+        tests: [
+          {
+            run: {
+              outcome: 'failed-otherwise',
+              why: 'its message lacks the expected text: Received: 2',
+            },
+          },
+          {
+            run: {
+              outcome: 'failed-otherwise',
+              why: 'the named case did not fail; subtracts; divides did',
+            },
+          },
+          { run: { outcome: 'broken', why: 'it wrote no test report: bun crashed' } },
+        ],
+      },
+    });
+  });
+
+  test('a resumed prove runs only pending tests', async () => {
+    let stopped = false;
+    const { proved, next, titles } = await provingReview(
+      [candidate('bug', { tests: [titled('adds'), titled('subtracts'), titled('multiplies')] })],
+      ({ selector }) => {
+        if (selector.kind === 'case' && selector.title === 'multiplies' && !stopped) {
+          stopped = true;
+          return Promise.reject(new Error('the test runner was stopped'));
+        }
+        return Promise.resolve(failedWith({ name: 'x', message: 'Expected: 3', named: true }));
+      },
+    );
+    const before = titles();
+
+    const resumed = await next();
+
+    expect(proved).toMatchObject({ status: 'failed' });
+    expect(before).toEqual(['adds', 'subtracts', 'multiplies']);
+    expect(titles().slice(before.length)).toEqual(['multiplies']);
+    expect(scoredOf(resumed)).toMatchObject([
+      { proof: { tests: [{ run: {} }, { run: {} }, { run: { outcome: 'failed-otherwise' } }] } },
+    ]);
+  });
+
+  test('with resolve off a refuted bug is noted by rule and not scored', async () => {
+    const { proved, reply } = await provingReview([provenBug(), candidate('improvement')], () =>
+      Promise.resolve({ kind: 'passed' }),
+    );
+
+    expect(scoredOf(proved)).toMatchObject([{ id: 'f-2', kind: 'improvement' }]);
+    const score = {
+      point: 'f-2',
+      ...{ impact: 40, rationale: 'It reads better.', other: 0 },
+      weights: [
+        { option: 'a', weight: 80 },
+        { option: 'b', weight: 20 },
+      ],
+    };
+    const done = await reply('score', { scores: [score] });
+    expect(done).toMatchObject({ status: 'done' });
+    const report = done.status === 'done' ? String(done.outputs['report']) : '';
+    expect(report).toContain(
+      '- Resolution: noted (rule: every test that claims it passed, so it is refuted)',
     );
   });
 });

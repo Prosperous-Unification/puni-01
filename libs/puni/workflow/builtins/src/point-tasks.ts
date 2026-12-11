@@ -18,6 +18,8 @@ import {
   type PuniWorkflowPointCriterion,
   type PuniWorkflowPointProgress,
   rankedPoints,
+  refutationsNoted,
+  scorablePoints,
   scoreReplySchema,
   scorerProblem,
   settledPoints,
@@ -38,13 +40,14 @@ import {
   type PuniTestRuns,
   createTask,
 } from '@puni-monorepo/shared-workflow';
-import { codeFindProblem, type PuniReviewTestSource } from './find-code';
+import { codeFindProblem, type PuniReviewTestSource, testCaseOf } from './find-code';
+import { pendingTestOf, proofRunOf, withProofRun } from './point-proofs';
 import findStep from './point-find.md' with { type: 'text' };
 import mergeStep from './point-merge.md' with { type: 'text' };
 import scoreStep from './point-score.md' with { type: 'text' };
 import verifyStep from './point-verify.md' with { type: 'text' };
 import { stepText } from './step-text';
-import { PuniWorkflowInputInvalid } from './failures';
+import { PuniRunStateMissing, PuniWorkflowInputInvalid } from './failures';
 
 const last = <Value>(initial: () => Value) =>
   Annotation<Value>({ reducer: (_, next) => next, default: initial });
@@ -113,13 +116,13 @@ function pathProblem(reply: object, env: PuniServiceCallEnv): string | undefined
 
 export const findVisits = 100;
 
-/** A code review's finders prove bugs in a scratch of `source` that `testRuns` opens for each visit. */
+/** A code review's finders prove bugs in a scratch of `source` that `testRuns` opens for each visit, and `prove` runs their tests at it. */
 export interface PuniBugProving<State> {
   readonly isCode: (state: State) => boolean;
   // Read only when a round runs, for no SDK is used while the graph is built.
   readonly testRuns: () => Pick<
     PuniTestRuns,
-    'openScratch' | 'differences' | 'closeScratch' | 'newTestFiles'
+    'openScratch' | 'differences' | 'closeScratch' | 'newTestFiles' | 'run'
   >;
   readonly source: (state: State) => PuniReviewTestSource;
 }
@@ -129,7 +132,39 @@ type PuniPointGraphTask<State> = PuniGraphTask<
   PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>
 >;
 
-/** The workflow enters at `find`, or at `find-code` for a code review, and draws the edge out of `settle`; a discovery that finds no point goes to `none`. */
+/** Runs one pending test, if any, and keeps its run on its point: a continued review runs the rest. */
+async function provePoints(
+  points: readonly PuniWorkflowPoint[],
+  testRuns: Pick<PuniTestRuns, 'run'>,
+  source: PuniReviewTestSource,
+): Promise<readonly PuniWorkflowPoint[]> {
+  const pending = pendingTestOf(points);
+  if (pending === undefined) return points;
+  const selected = testCaseOf(pending.name);
+  if ('problem' in selected) {
+    throw new PuniRunStateMissing({ details: { reason: selected.problem } });
+  }
+  const { name, files, expect } = pending;
+  const outcome = await testRuns.run({
+    source,
+    selector: { kind: 'case', ...selected },
+    files,
+    expect,
+  });
+  const run = proofRunOf(outcome, source);
+  return refutationsNoted(withProofRun(points, pending, { name, files, expect, run }));
+}
+
+export function nextAfterProof({
+  points,
+}: Pick<PuniWorkflowPointState, 'points'>): 'prove' | 'score' | 'settle' {
+  if (pendingTestOf(points) !== undefined) return 'prove';
+  return scorablePoints(points).length === 0 ? 'settle' : 'score';
+}
+
+export const proveTargets = ['prove', 'score', 'settle'] as const;
+
+/** The workflow enters at `find`, or at `find-code` for a code review, and draws the edges out of `prove` and `settle`; a discovery that finds no point goes to `none`. */
 export function createFindingTasks<State extends PuniWorkflowPointState>(
   spec: PuniWorkflowPointSubject<State> & {
     readonly maxRuns: (state: State) => number;
@@ -142,6 +177,7 @@ export function createFindingTasks<State extends PuniWorkflowPointState>(
   readonly find: PuniPointGraphTask<State>;
   readonly findCode: PuniPointGraphTask<State>;
   readonly merge: PuniPointGraphTask<State>;
+  readonly prove: PuniGraphTask<State, PuniWorkflowPointUpdate>;
   readonly score: PuniPointGraphTask<State>;
   readonly settle: PuniGraphTask<State, PuniWorkflowPointUpdate>;
 } {
@@ -154,6 +190,7 @@ export function createFindingTasks<State extends PuniWorkflowPointState>(
     finder: PuniFinder,
   ) => {
     const next = afterDiscovery({ added, points }, maxRuns(state), { finder });
+    if (next === 'score' && pendingTestOf(points) !== undefined) return 'prove';
     return next === 'none' ? none : next;
   };
   const found = (reply: typeof findReplySchema.infer, state: State) =>
@@ -201,7 +238,7 @@ export function createFindingTasks<State extends PuniWorkflowPointState>(
           },
         },
         then: {
-          targets: ['merge', 'find-code', 'score', none],
+          targets: ['merge', 'find-code', 'prove', 'score', none],
           route: ({ added }, state) =>
             added === undefined ? 'merge' : onward(state, added, state.points, 'find-code'),
         },
@@ -216,17 +253,24 @@ export function createFindingTasks<State extends PuniWorkflowPointState>(
           verdict(takeMerged(reply, state, { bugSurvives: proving.isCode(state) }), made),
       },
       then: {
-        targets: ['find', 'find-code', 'score', none],
+        targets: ['find', 'find-code', 'prove', 'score', none],
         route: ({ added = [], points = [] }, state) =>
           onward(state, added, points, finderOf(state)),
       },
+    }),
+    // One test per visit, so a review with more pending tests blocks and a continued run runs the rest.
+    prove: createTask<State, PuniWorkflowPointUpdate>('prove', {
+      visits: findVisits,
+      run: async (state) => ({
+        points: await provePoints(state.points, proving.testRuns(), proving.source(state)),
+      }),
     }),
     score: createAgentTask<State, PuniWorkflowPointUpdate, typeof scoreReplySchema>('score', {
       ...performPoints.score,
       input: (state) => ({
         subject: subject(state),
         criteria: criteria(state),
-        points: state.points,
+        points: scorablePoints(state.points),
       }),
       reply: {
         schema: scoreReplySchema,

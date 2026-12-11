@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import type { PuniReviewBrief } from './contract';
-import { advanceReview, openReview } from './review-progress';
+import { advanceReview, completeReview, openReview } from './review-progress';
 
 const input: PuniReviewBrief = {
   root: '/review',
@@ -64,4 +64,39 @@ test('[p20] a comparison cannot refer to a later candidate and erase an unreview
       }),
     /candidate 1 must duplicate a pool ID or an earlier candidate/u,
   );
+});
+
+// A `bun test -t` that takes the case title below as a pattern reads its `[1]` as `1`; this finds it.
+describe('[p20] completing a review whose only bug was refuted accepts runs 1 and no findings with its points', () => {
+  test('completing a review whose only bug was refuted accepts runs [1] and no findings with its points', () => {
+    const passed = {
+      commit: input.commit,
+      outcome: 'passed',
+      why: 'the named case passed',
+    } as const;
+    const refuted = {
+      id: 'f-1',
+      kind: 'bug',
+      ...{ title: finding.title, criteria: finding.criteria, evidence: finding.evidence },
+      options: [],
+      proof: {
+        tests: [
+          {
+            name: 'manual.test.ts > recovers',
+            files: [{ path: 'manual.test.ts', content: "test('recovers', () => {});" }],
+            expect: 'Expected: recovered',
+            run: passed,
+          },
+        ],
+      },
+      resolution: { outcome: 'noted', effect: 'none', reason: 'It is refuted.', by: 'rule' },
+    } as const;
+    const once = { ...input, maxRuns: 1 };
+
+    const { task, runs } = completeReview(once, [1], [], { points: [refuted] });
+
+    expect(task).toMatchObject({ kind: 'complete', runs: [1], stop: 'run-limit', findings: [] });
+    expect(runs).toEqual([1]);
+    throws(() => completeReview(once, [1], []), /runs must sum to the number of findings/u);
+  });
 });

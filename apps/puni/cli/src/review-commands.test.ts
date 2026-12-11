@@ -468,6 +468,7 @@ async function reviewing(workflow: string, ...inputs: string[]) {
         pause?: string;
         performer: string;
         input: Record<string, unknown>;
+        workspace?: string;
       }[];
       outputs?: { filed?: { path: string }; checkSummary?: string; report?: string };
     };
@@ -551,6 +552,51 @@ test('[p20] a review finds, merges, ranks and files findings with options and a 
   expect(text).toContain('- Evidence: b.ts:2');
   expect(text).toContain('Recommended: Say it. Option a: Say it. Clear. Option b: Leave it.');
   expect(text).not.toContain('Resolution:');
+});
+
+describe('[p20] filing a code review with a refuted bug', () => {
+  test('a code review whose only bug was refuted files through file and reads back', async () => {
+    const { started, reply, recordOf } = await reviewing(
+      'review',
+      `request=${input('request.json', { ...adHoc, maxRuns: 1 })}`,
+    );
+    const path = 'apps/one/src/timeout.test.ts';
+    const content =
+      "import { expect, test } from 'bun:test';\ntest('times out', () => { expect(1).toBe(1); });\n";
+    const scratch = started.tasks?.[0]?.workspace ?? '';
+    writeRepositoryFile(scratch, path, content);
+    const bug = {
+      ...pointOf('Timeouts never fire'),
+      kind: 'bug',
+      proof: {
+        tests: [{ name: `${path} > times out`, files: [{ path, content }], expect: 'Expected: 2' }],
+      },
+    };
+    await reply('find-code', { run: 1, candidates: [bug] });
+    const done = await reply('merge', { duplicates: [] });
+
+    expect(scratch).not.toBe('');
+    expect(done.status).toBe('done');
+    const text = recordOf(done);
+    expect(text).toContain(
+      '- New findings per run: 1\n- Run limit: 1\n- Stop: run-limit\n\n## Findings\n\nNo findings.',
+    );
+    expect(readRecordPoints(readRecordBody(text) ?? '')).toMatchObject({
+      kind: 'document',
+      document: {
+        points: [
+          {
+            id: 'f-1',
+            kind: 'bug',
+            proof: { tests: [{ run: { outcome: 'passed' } }] },
+            resolution: { outcome: 'noted', effect: 'none', by: 'rule' },
+          },
+        ],
+      },
+    });
+    const checked = await puni.run(['burokrat', 'check', '--repo', 'system-records'], root);
+    expect(checked.stdout).toStartWith('ok: system-records, ');
+  });
 });
 
 test('[p20] a review asked to resolve ends with every point resolved, and files how', async () => {

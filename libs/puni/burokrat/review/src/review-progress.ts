@@ -5,6 +5,7 @@ import {
   parseReviewRecord,
   reviewStopReason,
   type PuniReviewCandidate,
+  type PuniReviewProofContext,
   type PuniReviewRecord,
 } from '@puni-monorepo/shared-records';
 import type {
@@ -22,25 +23,31 @@ export function openReview(input: PuniReviewBrief): PuniReviewProgress {
   return { task: { ...input, kind: 'discover', run: 1 }, runs: [] };
 }
 
+/** With the points it files, `runs` also count its refuted bugs, which leave the findings. */
 export function completeReview(
   input: PuniReviewBrief,
   runs: readonly number[],
   findings: PuniReviewRecord['findings'],
+  context?: PuniReviewProofContext,
 ): PuniReviewProgress {
   const { subject, instruction, criteria, template, snapshot, model, effort, maxRuns } = input;
-  const review = parseReviewRecord({
-    subject,
-    instruction,
-    criteria,
-    template,
-    snapshot,
-    model,
-    effort,
-    runs,
-    maxRuns,
-    stop: reviewStopReason(runs, maxRuns),
-    findings,
-  });
+  const review = parseReviewRecord(
+    {
+      subject,
+      instruction,
+      criteria,
+      template,
+      snapshot,
+      model,
+      effort,
+      runs,
+      maxRuns,
+      stop: reviewStopReason(runs, maxRuns),
+      findings,
+    },
+    'percent',
+    context,
+  );
   return { task: { ...review, kind: 'complete' }, runs };
 }
 

@@ -8,6 +8,7 @@ import {
   type PuniWorkflowPointResolution,
 } from './point';
 import { percentText, type PuniPercent } from './percent';
+import { proofStanding } from './proof';
 import { judgeScores, idMismatch } from './scoring';
 import type { ownerDecisionSchema, scoreReplySchema, verifyReplySchema } from './replies';
 
@@ -27,15 +28,21 @@ export const defaultSettleSettings: PuniPointSettlingSettings = {
   minImpact: 30,
 };
 
+export function scorablePoints(points: readonly PuniWorkflowPoint[]): readonly PuniWorkflowPoint[] {
+  return points.filter((point) => proofStanding(point) !== 'refuted');
+}
+
 export function scoredPoints(
   points: readonly PuniWorkflowPoint[],
   scores: (typeof scoreReplySchema.infer)['scores'],
 ): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
-  const judged = judgeScores(points, scores);
+  const asked = scorablePoints(points);
+  const judged = judgeScores(asked, scores);
   if (judged.problem !== undefined) return judged;
+  const scoreOf = new Map(asked.map(({ id }, index) => [id, judged.value[index]]));
   return {
-    value: points.map((point, index) => {
-      const score = judged.value[index];
+    value: points.map((point) => {
+      const score = scoreOf.get(point.id);
       if (score === undefined) return point;
       const { impact, rationale, forecast, other, recommended, confidence } = score;
       return { ...point, impact, rationale, forecast, other, recommended, confidence };
@@ -94,6 +101,21 @@ export function settledPoints(
     if (point.resolution !== undefined || point.impact === undefined) return point;
     const resolution = settlement(point, settings);
     return resolution === undefined ? point : { ...point, resolution };
+  });
+}
+
+export function refutationsNoted(
+  points: readonly PuniWorkflowPoint[],
+): readonly PuniWorkflowPoint[] {
+  return points.map((point) => {
+    if (point.resolution !== undefined || proofStanding(point) !== 'refuted') return point;
+    const resolution: PuniWorkflowPointResolution = {
+      outcome: 'noted',
+      effect: 'none',
+      reason: 'every test that claims it passed, so it is refuted',
+      by: 'rule',
+    };
+    return { ...point, resolution };
   });
 }
 

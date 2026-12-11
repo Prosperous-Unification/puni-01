@@ -1,6 +1,7 @@
 import {
   percentSchema,
   pointProofSchema,
+  proofStanding,
   type PuniWorkflowPoint,
   recordedPointScoreProblem,
   statusOf,
@@ -19,12 +20,29 @@ const recordPointsSchema = type({
   '+': 'reject',
   schema: type.unit(version),
   points: pointOf(percentages)
-    .merge({ other: percentSchema, 'proof?': pointProofSchema.or('undefined') })
+    .merge({ 'other?': percentSchema.or('undefined'), 'proof?': pointProofSchema.or('undefined') })
     .array(),
 });
 
 type Document = PuniDeepReadonly<typeof recordPointsSchema.infer>;
 
+type PuniRecordPoint = Document['points'][number];
+
+// A refuted bug, noted by rule, that carries no part of a score, as prove leaves it.
+function isUnscoredRefutation(point: PuniRecordPoint): boolean {
+  const { kind, proof, resolution, impact, rationale, forecast, other } = point;
+  return (
+    kind === 'bug' &&
+    proof !== undefined &&
+    proofStanding({ proof: pointProofSchema.assert(proof) }) === 'refuted' &&
+    resolution?.outcome === 'noted' &&
+    resolution.by === 'rule' &&
+    resolution.effect === 'none' &&
+    [impact, rationale, forecast, other].every((part) => part === undefined)
+  );
+}
+
+/** Every point carries its complete score, `other` included, but an unscored refuted bug. */
 function decodeRecordPoints(value: unknown): { document: Document } | { problem: string } {
   const document = recordPointsSchema(value);
   if (document instanceof type.errors) {
@@ -34,7 +52,7 @@ function decodeRecordPoints(value: unknown): { document: Document } | { problem:
   for (const point of document.points) {
     if (seen.has(point.id)) return { problem: `the ${fence} block repeats point ${point.id}` };
     seen.add(point.id);
-    const problem = recordedPointScoreProblem(point);
+    const problem = isUnscoredRefutation(point) ? undefined : recordedPointScoreProblem(point);
     if (problem !== undefined) return { problem };
     const status = statusOf(point, undefined);
     if (point.status !== status) {
