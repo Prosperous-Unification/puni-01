@@ -598,10 +598,11 @@ test('[p20] lefthook, which runs the pre-commit hook, stays a devDependency', ()
 });
 
 /**
- * The pre-commit hook runs only the one check whose breach cannot be undone once pushed: the
- * staged secrets check. CI judges everything else, the commits of a pull request included.
+ * The pre-commit hook blocks only the one breach that cannot be undone once pushed: a staged
+ * secret. The post-commit hook blocks nothing; it runs the commit checks CI runs on a pull
+ * request on the commit just made, so its findings show where the commit was made.
  */
-test('[p10] the pre-commit hook runs only the staged secrets check', () => {
+test('[p10] the pre-commit hook runs only the staged secrets check; post-commit judges the commit', () => {
   const hooks = Bun.YAML.parse(readFileSync(join(root, 'lefthook.yml'), 'utf8'));
   expect(hooks).toEqual({
     'pre-commit': {
@@ -609,7 +610,45 @@ test('[p10] the pre-commit hook runs only the staged secrets check', () => {
         secrets: { run: 'bun apps/puni/cli/src/entrypoint.ts burokrat check --staged' },
       },
     },
+    'post-commit': {
+      commands: { 'commit-checks': { run: 'bun scripts/workspace.ts last-commit' } },
+    },
   });
+});
+
+test('[p20] the post-commit check judges HEAD~1..HEAD and says to amend on a finding', () => {
+  const dir = scratchDirectories.createDirectory('puni-last-commit-');
+  const git = (...args: string[]) =>
+    Bun.spawnSync(['git', ...args], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'a',
+        GIT_AUTHOR_EMAIL: 'a@example.invalid',
+        GIT_COMMITTER_NAME: 'a',
+        GIT_COMMITTER_EMAIL: 'a@example.invalid',
+      },
+    });
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'one');
+  const bin = scratchDirectories.createDirectory('puni-last-commit-bin-');
+  writeBunStub(join(bin, 'bun'), "console.log(Bun.argv.slice(2).join(' ')); process.exit(1);");
+  const only = Bun.spawnSync(['bun', join(root, 'scripts/workspace.ts'), 'last-commit'], {
+    cwd: dir,
+    env: { ...process.env, CLAUDECODE: '0', AGENT: '0' },
+  });
+  expect(only.exitCode).toBe(0);
+  git('commit', '-q', '--allow-empty', '-m', 'two');
+  const child = Bun.spawnSync(
+    [process.execPath, join(root, 'scripts/workspace.ts'), 'last-commit'],
+    {
+      cwd: dir,
+      env: { PATH: `${bin}:/usr/bin:/bin` },
+    },
+  );
+  expect(child.stdout.toString()).toContain('run puni burokrat check --commits HEAD~1..HEAD');
+  expect(child.stderr.toString()).toContain('git commit --amend');
+  expect(child.exitCode).toBe(1);
 });
 
 describe('[p10] gate:affected judges every commit of the pull request for secrets', () => {
