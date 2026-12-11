@@ -71,7 +71,11 @@ function confinementFailure(
   confinedCommand: (
     bwrap: string,
     command: readonly string[],
-    mounts: { readonly writable: string; readonly readable: readonly string[] },
+    mounts: {
+      readonly writable: string;
+      readonly kept: readonly string[];
+      readonly readable: readonly string[];
+    },
   ) => readonly string[],
 ): string | undefined {
   const bwrap = Bun.which('bwrap');
@@ -85,6 +89,7 @@ function confinementFailure(
       [
         ...confinedCommand(bwrap, ['sh', '-c', `cat '${input}' > probe`], {
           writable: scratch,
+          kept: [],
           readable: [input],
         }),
       ],

@@ -105,7 +105,7 @@ export async function performAcpRound(
     workspace: round.workspace.environment,
     added: { ...sessionVariables(round.session), ...telemetryVariables(round.telemetry) },
   });
-  const launch = agentLaunch(round, command, [], environment['PATH']);
+  const launch = agentLaunch(round, command, { kept: [], readable: [] }, environment['PATH']);
   if ('blocked' in launch) return { kind: 'blocked', by: launch.blocked };
   let child;
   try {
