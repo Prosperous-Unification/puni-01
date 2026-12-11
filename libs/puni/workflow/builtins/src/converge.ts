@@ -105,7 +105,6 @@ function runOf(env: PuniServiceCallEnv): { readonly runId: string; readonly exec
 
 const convergeService = 'puni-converge';
 
-/** Once `work` has succeeded, a span that cannot be sent never undoes it: the step is named in `untraced` instead, with why. */
 async function traced(
   puni: PuniConvergeSdk,
   state: Shape,
