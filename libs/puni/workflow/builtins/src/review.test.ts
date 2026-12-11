@@ -566,4 +566,46 @@ describe('[p20] the prove task of a code review', () => {
       '- Resolution: noted (rule: every test that claims it passed, so it is refuted)',
     );
   });
+
+  test('an unsaved code review reports a proven 60% bug before an unproven 90% bug and a refuted bug last, each with its standing', async () => {
+    const bug = (title: string) => ({
+      ...candidate('bug', { tests: [titled(title.replaceAll(' ', '-'))] }),
+      title,
+    });
+    const outcomes: Readonly<Record<string, PuniTestOutcome>> = {
+      'refuted-bug': { kind: 'passed' },
+      'unproven-bug': { kind: 'broken', why: 'it wrote no test report' },
+      'proven-bug': failedWith({ name: 'x', message: 'Expected: 3', named: true, matched: true }),
+    };
+    const { reply } = await provingReview(
+      [bug('refuted bug'), bug('unproven bug'), bug('proven bug')],
+      ({ selector }) =>
+        Promise.resolve(outcomes[selector.kind === 'case' ? selector.title : ''] ?? failedWith()),
+    );
+    const scoreOf = (point: string, impact: number) => ({
+      point,
+      ...{ impact, rationale: 'It breaks.', other: 0 },
+      weights: [
+        { option: 'a', weight: 80 },
+        { option: 'b', weight: 20 },
+      ],
+    });
+
+    const done = await reply('score', { scores: [scoreOf('f-2', 90), scoreOf('f-3', 60)] });
+
+    const report = done.status === 'done' ? String(done.outputs['report']) : '';
+    const at = (text: string) => report.indexOf(text);
+    expect(report).toStartWith('### f-3 proven bug\n');
+    expect(at('### f-2 unproven bug')).toBeLessThan(at('### f-1 refuted bug'));
+    const ran = `at ${'c'.repeat(40)}`;
+    expect(report).toContain(
+      `### f-3 proven bug\n- Kind: bug; impact 60%\n- Proof: proven: ${proofFile.path} > proven-bug failed as claimed ${ran}\n`,
+    );
+    expect(report).toContain(
+      `### f-2 unproven bug\n- Kind: bug; impact 90%\n- Proof: unproven: ${proofFile.path} > unproven-bug broke ${ran}\n`,
+    );
+    expect(report).toContain(
+      `### f-1 refuted bug\n- Kind: bug\n- Proof: refuted: ${proofFile.path} > refuted-bug passed ${ran}\n`,
+    );
+  });
 });

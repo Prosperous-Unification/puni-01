@@ -3,7 +3,7 @@ import {
   type PuniWorkflowPoint,
   type PuniWorkflowPointCriterion,
   proofStanding,
-  rankedPoints,
+  rankedProvenPoints,
 } from '@puni-monorepo/shared-points';
 import type { PuniWorkflowSdkCall } from './closing';
 import type { PuniRecordsCheckSdk } from './record-task';
@@ -74,10 +74,10 @@ function improvementOf(point: PuniWorkflowPoint): string {
   ].join(' ');
 }
 
-/** Every point but a refuted bug, which only the points fence keeps. */
+/** Every point but a refuted bug, which only the points fence keeps, ranked by {@link rankedProvenPoints}. */
 export function findingsOf(points: readonly PuniWorkflowPoint[]): readonly PuniReviewFinding[] {
   const kept = points.filter((point) => proofStanding(point) !== 'refuted');
-  return rankedPoints(kept).map((point) => ({
+  return rankedProvenPoints(kept).map((point) => ({
     id: point.id,
     title: point.title,
     criteria: point.criteria,

@@ -1,5 +1,5 @@
 import { type } from 'arktype';
-import type { PuniWorkflowPointCandidate } from './point';
+import { type PuniWorkflowPoint, type PuniWorkflowPointCandidate, rankedPoints } from './point';
 
 /** A file a test needs, with its full content, so a resumed run replays exactly what was sent. */
 interface PuniTestFile {
@@ -122,6 +122,43 @@ export function proofStanding({
   const outcomes = proof.tests.map(({ run }) => run?.outcome);
   if (outcomes.includes('failed-as-claimed')) return 'proven';
   return outcomes.every((outcome) => outcome === 'passed') ? 'refuted' : 'unproven';
+}
+
+// Proven claims first, then points no proof concerns, then claims no run proved, then refuted ones.
+const standingRanks: Readonly<Record<PuniProofStanding, number>> = {
+  proven: 0,
+  none: 1,
+  unproven: 2,
+  refuted: 3,
+};
+
+export function compareProofStanding(
+  left: { readonly proof?: PuniPointProof | undefined },
+  right: { readonly proof?: PuniPointProof | undefined },
+): number {
+  return standingRanks[proofStanding(left)] - standingRanks[proofStanding(right)];
+}
+
+/** By {@link proofStanding}: proven, no proof, unproven, refuted; within a standing as {@link rankedPoints} ranks. */
+export function rankedProvenPoints(
+  points: readonly PuniWorkflowPoint[],
+): readonly PuniWorkflowPoint[] {
+  // A stable sort keeps the order rankedPoints gives within each standing.
+  return rankedPoints(points).toSorted(compareProofStanding);
+}
+
+export interface PuniBugProofCounts {
+  readonly proven: number;
+  readonly refuted: number;
+  readonly unproven: number;
+}
+
+export function bugProofCountsOf(
+  points: readonly { readonly proof?: PuniPointProof | undefined }[],
+): PuniBugProofCounts {
+  const counted = (standing: PuniProofStanding) =>
+    points.filter((point) => proofStanding(point) === standing).length;
+  return { proven: counted('proven'), refuted: counted('refuted'), unproven: counted('unproven') };
 }
 
 const outcomeTexts: Readonly<Record<PuniProofRun['outcome'], string>> = {

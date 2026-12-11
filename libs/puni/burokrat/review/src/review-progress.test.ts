@@ -100,3 +100,50 @@ describe('[p20] completing a review whose only bug was refuted accepts runs 1 an
     throws(() => completeReview(once, [1], []), /runs must sum to the number of findings/u);
   });
 });
+
+describe('[p20] completing a proving code review', () => {
+  test('completing a proving code review accepts a proven 60% finding before an unproven 90% one', () => {
+    const bug = (id: string, outcome: 'failed-as-claimed' | 'broken', commit = input.commit) =>
+      ({
+        id,
+        kind: 'bug',
+        ...{ title: finding.title, criteria: finding.criteria, evidence: finding.evidence },
+        options: [],
+        proof: {
+          tests: [
+            {
+              name: `manual.test.ts > ${id}`,
+              files: [{ path: 'manual.test.ts', content: `test('${id}', () => {});` }],
+              expect: 'Expected: recovered',
+              run: { commit, outcome, why: `It ${outcome}.` },
+            },
+          ],
+        },
+      }) as const;
+    const scored = (id: string, impact: number) => ({
+      ...finding,
+      id,
+      impact,
+      rationale: 'It breaks.',
+    });
+    const findings = [scored('f-1', 60), scored('f-2', 90)];
+    const points = [bug('f-1', 'failed-as-claimed'), bug('f-2', 'broken')];
+
+    const { task } = completeReview(input, [2, 0], findings, { points, mark: 'bug-proofs' });
+
+    expect(task).toMatchObject({
+      kind: 'complete',
+      findings: [{ id: 'f-1' }, { id: 'f-2' }],
+      bugProofs: { proven: 1, refuted: 0, unproven: 1 },
+    });
+    throws(
+      () => completeReview(input, [2, 0], findings, { points }),
+      /findings must be ordered by descending impact/u,
+    );
+    const elsewhere = [bug('f-1', 'failed-as-claimed', 'e'.repeat(40)), bug('f-2', 'broken')];
+    throws(
+      () => completeReview(input, [2, 0], findings, { points: elsewhere, mark: 'bug-proofs' }),
+      /the test manual\.test\.ts > f-1 of f-1 ran at e{40} with no snapshot, not at the reviewed source f{40} with no snapshot/u,
+    );
+  });
+});

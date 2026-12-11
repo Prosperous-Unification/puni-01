@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import {
+  proofStanding,
+  type PuniProofRun,
+  type PuniProofTest,
+  type PuniWorkflowPoint,
+} from '@puni-monorepo/shared-points';
+import {
   formatRecordPoints,
   formatReviewBody,
   judgeReviewBody,
@@ -390,5 +396,210 @@ describe('[p20] review record', () => {
       'impact',
     );
     expect(judgeReviewBody('assessment', 'Free-form run output.')).toBeUndefined();
+  });
+});
+
+const reviewed = 'c'.repeat(40);
+
+/** The one test of bug `id`, at `run`'s source where given, where it failed as claimed. */
+function testOf(id: string, run?: Pick<PuniProofRun, 'commit' | 'snapshot'>): PuniProofTest {
+  return {
+    name: `libs/a/src/a.test.ts > ${id}`,
+    files: [{ path: 'libs/a/src/a.test.ts', content: `test('${id}', () => {});` }],
+    expect: 'Expected: 1',
+    ...(run === undefined
+      ? {}
+      : { run: { ...run, outcome: 'failed-as-claimed', why: 'It failed.' } }),
+  };
+}
+
+/** A bug of a commit review of `reviewed`, scored at `impact` unless refuted, whose one test ran with `outcome`. */
+function bugOf(id: string, impact: number, outcome: PuniProofRun['outcome']): PuniWorkflowPoint {
+  const run = { commit: reviewed, outcome, why: `It ${outcome}.` };
+  const point: PuniWorkflowPoint = {
+    ...{ id, kind: 'bug', title: `Bug ${id}`, criteria: finding.criteria },
+    evidence: finding.evidence,
+    options: [
+      { id: 'a', text: 'Fix it', consequences: 'It holds.', effect: 'change', reversible: true },
+      { id: 'b', text: 'Leave it', consequences: 'It fails.', effect: 'none', reversible: true },
+    ],
+    proof: { tests: [{ ...testOf(id), run }] },
+  };
+  if (outcome === 'passed') {
+    const reason = 'It is refuted.';
+    return { ...point, resolution: { outcome: 'noted', effect: 'none', reason, by: 'rule' } };
+  }
+  const forecast = [
+    { option: 'a', chance: 90 },
+    { option: 'b', chance: 10 },
+  ];
+  const score = { forecast, other: 0, recommended: 'a', confidence: 90 };
+  return { ...point, impact, rationale: finding.rationale, ...score };
+}
+
+const findingOf = ({ id, impact }: Pick<PuniWorkflowPoint, 'id' | 'impact'>) => ({
+  ...finding,
+  id,
+  title: `Bug ${id}`,
+  impact: impact ?? 0,
+});
+
+/** A commit review of `reviewed` that files `points` with the bug-proofs line, as the review workflow does. */
+function provingBody(
+  points: readonly PuniWorkflowPoint[],
+  changes: Partial<Parameters<typeof formatReviewBody>[0]> = {},
+): string {
+  const found = points.filter((point) => proofStanding(point) !== 'refuted');
+  const filed = { ...review, runs: [points.length, 0], findings: found.map(findingOf), ...changes };
+  const markdown = formatReviewBody(filed, { points, mark: 'bug-proofs', commit: reviewed });
+  return `${markdown}\n\n${formatRecordPoints(points)}`;
+}
+
+const filedAt = (body: string, commit = reviewed) => `---\ncommit: ${commit}\n---\n\n${body}`;
+
+/** `markdown`, a review without the line, given the bug-proofs line `counts`, then the block of `points`. */
+function markedBy(markdown: string, counts: string, points: readonly PuniWorkflowPoint[]): string {
+  const marked = markdown.replace(/(\n- Stop: [^\n]+)/u, `$1\n- Bug proofs: ${counts}`);
+  return `${marked}\n\n${formatRecordPoints(points)}`;
+}
+
+describe('[p20] the bug-proofs line of a proving code review', () => {
+  test('the bug-proofs line is regenerated from the fence', () => {
+    const points = [
+      bugOf('f-1', 60, 'failed-as-claimed'),
+      bugOf('f-2', 50, 'failed-as-claimed'),
+      bugOf('f-3', 0, 'passed'),
+      bugOf('f-4', 90, 'failed-otherwise'),
+    ];
+    const body = provingBody(points);
+
+    expect(body).toContain(
+      '- Stop: no-new-findings\n- Bug proofs: 2 proven, 1 refuted, 1 unproven (25%)\n',
+    );
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
+    expect(readFiledReview(filedAt(body)).review.bugProofs).toEqual({
+      proven: 2,
+      refuted: 1,
+      unproven: 1,
+    });
+    const typed = body.replace(
+      '2 proven, 1 refuted, 1 unproven (25%)',
+      '3 proven, 1 refuted, 0 unproven (0%)',
+    );
+    expect(judgeReviewBody('finding', typed)).toBe(
+      'the Bug proofs line must be generated from the puni-points block, which gives 2 proven, 1 refuted, 1 unproven (25%)',
+    );
+    throws(
+      () => parseReviewRecord({ ...review, bugProofs: { proven: 1, refuted: 0, unproven: 0 } }),
+      /bugProofs must be counted from the points of a review marked bug-proofs/u,
+    );
+  });
+
+  test('a code review with no bugs files 0 of 0 with an empty fence and reads', () => {
+    const body = provingBody([], { runs: [0], maxRuns: 1, stop: 'run-limit' });
+
+    expect(body).toContain(
+      '- Stop: run-limit\n- Bug proofs: 0 proven, 0 refuted, 0 unproven (0%)\n\n## Findings\n\nNo findings.\n\n```json puni-points\n',
+    );
+    expect(body).toContain('"points": []');
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
+    expect(readFiledReview(filedAt(body)).review).toMatchObject({
+      findings: [],
+      bugProofs: { proven: 0, refuted: 0, unproven: 0 },
+    });
+  });
+
+  test('a record with the bug-proofs line reads in standing-then-impact order', () => {
+    const proven = bugOf('f-1', 60, 'failed-as-claimed');
+    const unproven = bugOf('f-2', 90, 'failed-otherwise');
+    const points = [proven, unproven];
+    const body = provingBody(points);
+
+    expect(body.indexOf('### f-1')).toBeLessThan(body.indexOf('### f-2'));
+    expect(readFiledReview(filedAt(body)).review.findings.map(({ id }) => id)).toEqual([
+      'f-1',
+      'f-2',
+    ]);
+    const byImpact = {
+      ...review,
+      runs: [2, 0],
+      findings: [findingOf(unproven), findingOf(proven)],
+    };
+    throws(
+      () => formatReviewBody(byImpact, { points, mark: 'bug-proofs', commit: reviewed }),
+      /findings must be ordered by proof standing, then descending impact, as a record with the Bug proofs line is, which f-1 after f-2 breaks/u,
+    );
+    const unmarked = `${formatReviewBody(byImpact, { points })}\n\n${formatRecordPoints(points)}`;
+    expect(readFiledReview(filedAt(unmarked)).review).not.toHaveProperty('bugProofs');
+  });
+
+  test('a record with the bug-proofs line and no fence fails to read naming the missing fence', () => {
+    const [markdown = ''] = provingBody([bugOf('f-1', 80, 'failed-as-claimed')]).split('\n\n```');
+
+    expect(judgeReviewBody('finding', markdown)).toBe(
+      'a record with the Bug proofs line must carry its puni-points block, which is missing',
+    );
+  });
+
+  test('a marked record whose fence holds a test with no run fails to read naming it', () => {
+    const pending: PuniWorkflowPoint = {
+      ...bugOf('f-1', 80, 'failed-as-claimed'),
+      proof: { tests: [testOf('f-1')] },
+    };
+    const markdown = formatReviewBody(review, { points: [pending] });
+
+    expect(
+      judgeReviewBody(
+        'finding',
+        markedBy(markdown, '0 proven, 0 refuted, 1 unproven (100%)', [pending]),
+      ),
+    ).toBe(
+      'the test libs/a/src/a.test.ts > f-1 of f-1 has no run, which every test of a record with the Bug proofs line needs',
+    );
+    const unprovable = {
+      unprovable: [{ reason: 'documentation', why: 'A page says it.' }],
+    } as const;
+    const reasoned: PuniWorkflowPoint = { ...pending, proof: unprovable };
+    const unproven = markedBy(
+      formatReviewBody(review, { points: [reasoned] }),
+      '0 proven, 0 refuted, 1 unproven (100%)',
+      [reasoned],
+    );
+    expect(judgeReviewBody('finding', unproven)).toBeUndefined();
+  });
+
+  test('a marked record whose test ran at another commit or snapshot fails to read naming it', () => {
+    const body = provingBody([bugOf('f-1', 80, 'failed-as-claimed')]);
+
+    throws(
+      () => readFiledReview(filedAt(body, 'd'.repeat(40))),
+      new RegExp(
+        `the test libs/a/src/a.test.ts > f-1 of f-1 ran at ${reviewed} with no snapshot, not at the reviewed source ${'d'.repeat(40)} with no snapshot`,
+        'u',
+      ),
+    );
+    const snapshot = 'a'.repeat(64);
+    const unsnapped = bugOf('f-1', 80, 'failed-as-claimed');
+    const markdown = formatReviewBody({ ...review, snapshot }, { points: [unsnapped] });
+    expect(
+      judgeReviewBody(
+        'finding',
+        markedBy(markdown, '1 proven, 0 refuted, 0 unproven (0%)', [unsnapped]),
+      ),
+    ).toBe(
+      `the test libs/a/src/a.test.ts > f-1 of f-1 ran at ${reviewed} with no snapshot, not at the reviewed source the reviewed commit with snapshot ${snapshot}`,
+    );
+    const snapped = testOf('f-1', { commit: reviewed, snapshot });
+    const atSnapshot: PuniWorkflowPoint = { ...unsnapped, proof: { tests: [snapped] } };
+    const filed = `${formatReviewBody({ ...review, snapshot }, { points: [atSnapshot], mark: 'bug-proofs', commit: reviewed })}\n\n${formatRecordPoints([atSnapshot])}`;
+    expect(readFiledReview(filedAt(filed)).review.bugProofs).toEqual({
+      proven: 1,
+      refuted: 0,
+      unproven: 0,
+    });
+    throws(
+      () => readFiledReview(`---\ntitle: t\n---\n\n${filed}`),
+      /must name its reviewed commit in its front matter/u,
+    );
   });
 });
