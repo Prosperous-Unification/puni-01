@@ -29,6 +29,7 @@ import {
   isUnusableCommand,
 } from './agent-processes.repository';
 import { telemetryVariables } from './agent-telemetry.repository';
+import { agentLaunch } from './bubblewrap.repository';
 import {
   choiceSetters,
   type PuniAcpSessionChoices,
@@ -99,15 +100,18 @@ export async function performAcpRound(
     return { kind: 'failed', reason: `${name} has no gateway endpoint; ACP names none` };
   }
   const secret = await round.credential();
+  const environment = agentEnvironment(round.ambient, {
+    agentOwn: agentVariableNames(agent, profile),
+    workspace: round.workspace.environment,
+    added: { ...sessionVariables(round.session), ...telemetryVariables(round.telemetry) },
+  });
+  const launch = agentLaunch(round, command, [], environment['PATH']);
+  if ('blocked' in launch) return { kind: 'blocked', by: launch.blocked };
   let child;
   try {
-    child = Bun.spawn([command, ...args], {
+    child = Bun.spawn([...launch.argvOf(args)], {
       cwd: round.workspace.directory,
-      env: agentEnvironment(round.ambient, {
-        agentOwn: agentVariableNames(agent, profile),
-        workspace: round.workspace.environment,
-        added: { ...sessionVariables(round.session), ...telemetryVariables(round.telemetry) },
-      }),
+      env: environment,
       stdin: 'pipe',
       stdout: 'pipe',
       stderr: 'pipe',

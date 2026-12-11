@@ -20,7 +20,7 @@ import {
   type PuniSessionAttributes,
   type PuniTaskPin,
 } from './agent-port';
-import { type PuniProfilesFile, profileNameFor, resolveProfile } from './agent-profiles';
+import { type PuniProfilesFile, profileNameFor, proveHint, resolveProfile } from './agent-profiles';
 import type {
   PuniIds,
   PuniJournalledRoundTry,
@@ -43,7 +43,7 @@ import { openRoundWorkspace, type PuniVisitWorkspace } from './visit-workspace';
 
 export const roundsKey = 'puni_rounds';
 
-/** What a round runs with. Given a `visit` workspace, a round opens a scratch once it holds its slot and runs its session there, outside the run's sandbox and forbidden to push or open a pull request; the try's journal entry keeps it as `scratch`, so a try adopted after a crash or cancellation goes on in it, and a cancelled round leaves it open. Any other outcome closes it, a reply's `differences` journalled first, so a replayed round is judged from them. A handed-out round's ticket names its scratch, kept until its reply is judged and journalled as closed at `scratchClosedAt` before it is closed. A scratch whose host goes down between journalling the end and closing is left behind. Without `visit`, as for every round outside the code review's find task, a round works in `workspace`. */
+/** What a round runs with. Given a `visit` workspace, a round opens a scratch once it holds its slot and runs its session there, outside the run's sandbox and forbidden to push or open a pull request; the try's journal entry keeps it as `scratch`, so a try adopted after a crash or cancellation goes on in it, and a cancelled round leaves it open. Any other outcome closes it, a reply's `differences` journalled first, so a replayed round is judged from them. A handed-out round's ticket names its scratch, kept until its reply is judged and journalled as closed at `scratchClosedAt` before it is closed. A scratch whose host goes down between journalling the end and closing is left behind. A round under the prove hint in a visit's scratch starts its agent confined to the scratch, writing nowhere else on the host. Without `visit`, as for every round outside the code review's find task, a round works in `workspace`. */
 export interface PuniRoundContext {
   readonly runId: string;
   readonly session: PuniSessionAttributes;
@@ -118,6 +118,7 @@ export type PuniRoundDecision =
       readonly profile: PuniAgentProfile;
       readonly adapter: PuniAgentAdapter;
       readonly digest: string;
+      readonly hint?: PuniProfileHint | undefined;
     }
   | { readonly kind: 'blocked'; readonly by: PuniRoundImpediment };
 
@@ -148,6 +149,7 @@ export async function decideRound(
       profile: decided.profile,
       adapter: adapter.adapter,
       digest: decided.digest ?? '',
+      hint: round.hint,
     };
   }
   const handOut = async (): Promise<PuniRoundDecision> => {
@@ -161,7 +163,11 @@ export async function decideRound(
     return { kind: 'handOut' };
   };
   if (round.pin === 'handOut' || round.handOutNow) return handOut();
-  const name = profileNameFor(context.choice, round.hint, context.profiles.hints);
+  const named = profileNameFor(context.choice, round.hint, context.profiles.hints);
+  if (named.problem !== undefined) {
+    return { kind: 'blocked', by: { kind: 'profile', task: round.task, problem: named.problem } };
+  }
+  const name = named.value;
   if (name === undefined) {
     return round.pin === 'perform'
       ? {
@@ -176,7 +182,7 @@ export async function decideRound(
   }
   const resolved = await resolveProfile(name, context.profiles, context.adapters, round.task);
   if ('blocked' in resolved) return { kind: 'blocked', by: resolved.blocked };
-  return { kind: 'perform', ...resolved.resolved };
+  return { kind: 'perform', ...resolved.resolved, hint: round.hint };
 }
 
 function entry(
@@ -191,7 +197,7 @@ function outcomeOf(round: PuniJournalledRoundTry): PuniAdapterRoundOutcome | und
   return round.finished ? entryOf(round)?.outcome : undefined;
 }
 
-/** A try the journal finished is answered again without performing; an unfinished one is adopted on this host, and blocks naming its host on another. Given a visit workspace, it works in a scratch, as PuniRoundContext says. */
+/** A try the journal finished is answered again without performing; an unfinished one is adopted on this host, and blocks naming its host on another. Given a visit workspace, it works in a scratch, as PuniRoundContext says, and a round under the prove hint is confined to it. */
 export async function performRound(
   context: PuniRoundContext,
   decision: Extract<PuniRoundDecision, { kind: 'perform' }>,
@@ -310,6 +316,9 @@ export async function performRound(
         logLine(context, current, round.executionKey, tryNumber, 'began', observed.login),
       );
       const outcome = await runAdapter(place.context, adapter, place.profile, signal, {
+        ...(decision.hint === proveHint && context.visit !== undefined
+          ? { confine: 'toWorkspace' as const }
+          : {}),
         executionKey: round.executionKey,
         conversation,
         ask,

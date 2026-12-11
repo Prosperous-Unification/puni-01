@@ -36,6 +36,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'builds chat model clients; writes nothing',
   },
   'libs/puni/shared/adapters/src/build-git.repository.ts': { none: passesThrough },
+  'libs/puni/shared/adapters/src/bubblewrap.repository.ts': {
+    none: 'builds the bwrap command that confines an agent; writes nothing',
+  },
   'libs/puni/shared/adapters/src/bun-git-publishing.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git-run.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git.repository.ts': {
@@ -46,6 +49,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'LangGraph checkpoints; a task failure reaches them already redacted by reportingFailures',
   },
   'libs/puni/shared/adapters/src/claude-cli-agent.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/claude-cli-reading.repository.ts': {
+    none: "reads Claude Code's login status and result; writes nothing",
+  },
   'libs/puni/shared/adapters/src/codex-cli-agent.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/codex-commit.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/env-secret-provider.repository.ts': {

@@ -1,0 +1,118 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { PuniAdapterRoundRequest } from '@puni-monorepo/shared-ports';
+
+/** Loaded in each test's body, so that on a base without bubblewrap.repository.ts the test fails rather than its file. */
+const bubblewrapModule = () =>
+  // eslint-disable-next-line no-restricted-syntax -- a static import of bubblewrap.repository.ts would break this file on a base without it, so its named tests could prove nothing there
+  import('./bubblewrap.repository');
+
+const directories: string[] = [];
+
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+/** A directory made under `parent`, removed after the test. */
+function directoryUnder(parent: string, prefix: string): string {
+  const directory = mkdtempSync(join(parent, prefix));
+  directories.push(directory);
+  return directory;
+}
+
+const path = process.env['PATH'] ?? '';
+
+function confinedRound(directory: string): Pick<PuniAdapterRoundRequest, 'confine' | 'workspace'> {
+  return { confine: 'toWorkspace', workspace: { kind: 'worktree', directory, environment: {} } };
+}
+
+/** Runs `script` with `sh` confined to `scratch`, reading `readable` besides. */
+async function runConfined(scratch: string, readable: readonly string[], script: string) {
+  const { agentLaunch } = await bubblewrapModule();
+  const launch = agentLaunch(confinedRound(scratch), 'sh', readable, path);
+  if ('blocked' in launch) throw new Error(`no confined sh: ${JSON.stringify(launch.blocked)}`);
+  const ran = Bun.spawnSync([...launch.argvOf(['-c', script])], {
+    cwd: scratch,
+    env: { PATH: path },
+  });
+  return { code: ran.exitCode, stderr: ran.stderr.toString() };
+}
+
+describe('[p20] bubblewrap confinement', () => {
+  test('a confined command binds only the scratch worktree writable', async () => {
+    const { confinedCommand } = await bubblewrapModule();
+    expect(
+      confinedCommand('/usr/bin/bwrap', ['codex', 'exec'], {
+        writable: '/tmp/scratch',
+        readable: ['/tmp/schema.json'],
+      }),
+    ).toEqual([
+      '/usr/bin/bwrap',
+      '--ro-bind',
+      '/',
+      '/',
+      '--tmpfs',
+      '/tmp',
+      '--bind',
+      '/tmp/scratch',
+      '/tmp/scratch',
+      '--ro-bind',
+      '/tmp/schema.json',
+      '/tmp/schema.json',
+      '--chdir',
+      '/tmp/scratch',
+      '--',
+      'codex',
+      'exec',
+    ]);
+    const scratch = directoryUnder('/tmp', 'puni-scratch-');
+    const outside = directoryUnder('/var/tmp', 'puni-outside-');
+    const hostTemporary = directoryUnder('/tmp', 'puni-host-');
+    const ran = await runConfined(
+      scratch,
+      [],
+      `echo found > found.txt; echo escaped > '${outside}/escaped.txt'; echo escaped > '${hostTemporary}/escaped.txt'; true`,
+    );
+    expect(ran.code).toBe(0);
+    expect(readFileSync(join(scratch, 'found.txt'), 'utf8')).toBe('found\n');
+    expect(existsSync(join(outside, 'escaped.txt'))).toBe(false);
+    expect(existsSync(join(hostTemporary, 'escaped.txt'))).toBe(false);
+  });
+
+  test('a confined child whose scratch worktree and schema lie under /tmp writes its test there and reads the schema', async () => {
+    const scratch = directoryUnder('/tmp', 'puni-scratch-');
+    const schema = join(directoryUnder('/tmp', 'puni-schema-'), 'schema.json');
+    writeFileSync(schema, '{"type":"object"}');
+    const ran = await runConfined(
+      scratch,
+      [schema],
+      `cat '${schema}' > proof.test.ts && ! echo changed > '${schema}'`,
+    );
+    expect(ran.code).toBe(0);
+    expect(ran.stderr).toContain('Read-only');
+    expect(readFileSync(join(scratch, 'proof.test.ts'), 'utf8')).toBe('{"type":"object"}');
+    expect(readFileSync(schema, 'utf8')).toBe('{"type":"object"}');
+  });
+
+  test('a host without bwrap refuses a confined session naming bwrap', async () => {
+    const { agentLaunch } = await bubblewrapModule();
+    const scratch = directoryUnder('/tmp', 'puni-scratch-');
+    const nowhere = join(scratch, 'no-bin');
+    expect(agentLaunch(confinedRound(scratch), 'sh', [], nowhere)).toEqual({
+      blocked: { kind: 'agentCommand', command: 'bwrap' },
+    });
+    const unconfined = agentLaunch(
+      { ...confinedRound(scratch), confine: undefined },
+      'sh',
+      [],
+      nowhere,
+    );
+    expect('argvOf' in unconfined ? unconfined.argvOf(['-c', 'true']) : unconfined).toEqual([
+      'sh',
+      '-c',
+      'true',
+    ]);
+  });
+});
