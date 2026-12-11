@@ -10,8 +10,13 @@ repository it governs.
 ## Working here
 
 - The gate is `bun run gate`; `bun run fix` repairs what a tool can. Bun and Nx only.
-- Unsure where something lives? `bun run puni burokrat wiki map` maps a
-  task to the file to read first.
+- Unsure where something lives? `bun run puni burokrat wiki map` prints one
+  line per partition; `wiki map PARTITION` lists its libraries, each as the
+  task it serves and the file to read first: its `readWhen` and `readFirst`
+  in `project.json`, kept true when the library changes. A cross-library
+  judgment no check, type or JSDoc can hold is a wiki page with a `read-when`
+  line; `puni burokrat check` says where it goes.
+- `--help` on any `puni` command says what it does; JSDoc on a symbol says why.
 - Every commit, commit message and pull request here is public: no
   credentials, hostnames, addresses, personal data or record content.
 - Records live in <https://github.com/Prosperous-Unification/puni-01-records>,
