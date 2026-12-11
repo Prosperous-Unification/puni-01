@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { smokeTests } from '@puni-monorepo/burokrat-check';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
@@ -349,6 +349,24 @@ else console.log(await Bun.stdin.text());`,
       });
       expect([ending, child.exitCode]).toEqual([ending, exitCode]);
     }
+  });
+
+  test('the gate job runs its result task with no node_modules, as on a runner that installed none', () => {
+    const bare = scratchDirectories.createDirectory('puni-ci-bare-');
+    copyFileSync(join(root, 'scripts/ci.ts'), join(bare, 'ci.ts'));
+    copyFileSync(join(root, 'bunfig.toml'), join(bare, 'bunfig.toml'));
+    const runResult = (parts: string) => {
+      const child = Bun.spawnSync([process.execPath, 'ci.ts', 'result'], {
+        cwd: bare,
+        env: { PARTS: parts, PATH: process.env['PATH'] ?? '' },
+        stderr: 'pipe',
+      });
+      return { exitCode: child.exitCode, stderr: child.stderr.toString() };
+    };
+    expect(runResult('success')).toEqual({ exitCode: 0, stderr: '' });
+    const failed = runResult('failure');
+    expect(failed.exitCode).toBe(1);
+    expect(failed.stderr).toContain('the gate parts ended failure');
   });
 });
 

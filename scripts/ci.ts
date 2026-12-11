@@ -1,6 +1,5 @@
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { confinedCommand } from '@puni-monorepo/shared-adapters';
 
 function required(name: string): string {
   const value = Bun.env[name];
@@ -40,9 +39,16 @@ const checkCommits = (base: string, head: string, merged = false) =>
 
 /**
  * Why a session confined as the adapters' tests confine one fails on this host, or undefined when it
- * writes in a scratch directory under /tmp and reads an input under /tmp past the private /tmp.
+ * writes in a scratch directory under /tmp and reads an input under /tmp past the private /tmp;
+ * `confinedCommand` is the adapters', which only the bubblewrap task loads.
  */
-function confinementFailure(): string | undefined {
+function confinementFailure(
+  confinedCommand: (
+    bwrap: string,
+    command: readonly string[],
+    mounts: { readonly writable: string; readonly readable: readonly string[] },
+  ) => readonly string[],
+): string | undefined {
   const bwrap = Bun.which('bwrap');
   if (bwrap === null) return 'no bwrap on PATH';
   const scratch = mkdtempSync('/tmp/puni-ci-scratch-');
@@ -68,7 +74,7 @@ function confinementFailure(): string | undefined {
   }
 }
 
-function dispatch() {
+async function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
   switch (task) {
     case 'pushed-commits': {
@@ -118,9 +124,12 @@ function dispatch() {
     case 'bubblewrap': {
       run(['sudo', 'apt-get', 'update']);
       run(['sudo', 'apt-get', 'install', '-y', 'bubblewrap']);
-      if (confinementFailure() === undefined) break;
+      const { confinedCommand } =
+        // eslint-disable-next-line no-restricted-syntax -- the gate job runs the other ci.ts tasks without installed dependencies, so only this task may load a workspace package
+        await import('@puni-monorepo/shared-adapters');
+      if (confinementFailure(confinedCommand) === undefined) break;
       run(['sudo', 'sysctl', '-w', 'kernel.apparmor_restrict_unprivileged_userns=0']);
-      const failure = confinementFailure();
+      const failure = confinementFailure(confinedCommand);
       if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
       break;
     }
@@ -158,7 +167,7 @@ function dispatch() {
 
 if (import.meta.main) {
   try {
-    dispatch();
+    await dispatch();
   } catch (error) {
     if (error instanceof Error && typeof error.cause === 'number') process.exitCode = error.cause;
     else {

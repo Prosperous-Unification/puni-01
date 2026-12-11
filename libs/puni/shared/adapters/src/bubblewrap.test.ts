@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PuniAdapterRoundRequest } from '@puni-monorepo/shared-ports';
 
@@ -17,9 +25,28 @@ afterEach(() => {
 
 /** A directory made under `parent`, removed after the test. */
 function directoryUnder(parent: string, prefix: string): string {
-  const directory = mkdtempSync(join(parent, prefix));
+  let directory: string;
+  try {
+    directory = mkdtempSync(join(parent, prefix));
+  } catch (cause) {
+    throw new Error(`could not create a directory under ${parent}`, { cause });
+  }
   directories.push(directory);
   return directory;
+}
+
+const liesUnderTmp = (path: string) => path === '/tmp' || path.startsWith('/tmp/');
+
+/**
+ * A directory outside /tmp, removed after the test: beside this test file, or in the home directory
+ * when the checkout lies under /tmp, where the private /tmp rather than the read-only root would hide it.
+ */
+function directoryOutsideTemporary(): string {
+  const here = realpathSync(import.meta.dir);
+  const parent = liesUnderTmp(here) ? realpathSync(homedir()) : here;
+  if (liesUnderTmp(parent))
+    throw new Error(`${parent} lies under /tmp, so no write there shows the read-only root bind`);
+  return directoryUnder(parent, 'puni-outside-');
 }
 
 const path = process.env['PATH'] ?? '';
@@ -67,8 +94,8 @@ describe('[p20] bubblewrap confinement', () => {
       'codex',
       'exec',
     ]);
+    const outside = directoryOutsideTemporary();
     const scratch = directoryUnder('/tmp', 'puni-scratch-');
-    const outside = directoryUnder('/var/tmp', 'puni-outside-');
     const hostTemporary = directoryUnder('/tmp', 'puni-host-');
     const ran = await runConfined(
       scratch,
