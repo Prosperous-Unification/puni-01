@@ -1,4 +1,6 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { confinedCommand } from '@puni-monorepo/shared-adapters';
 
 function required(name: string): string {
   const value = Bun.env[name];
@@ -35,6 +37,36 @@ const checkCommits = (base: string, head: string, merged = false) =>
     `${base}..${head}`,
     ...(merged ? ['--merged'] : []),
   ]);
+
+/**
+ * Why a session confined as the adapters' tests confine one fails on this host, or undefined when it
+ * writes in a scratch directory under /tmp and reads an input under /tmp past the private /tmp.
+ */
+function confinementFailure(): string | undefined {
+  const bwrap = Bun.which('bwrap');
+  if (bwrap === null) return 'no bwrap on PATH';
+  const scratch = mkdtempSync('/tmp/puni-ci-scratch-');
+  const inputs = mkdtempSync('/tmp/puni-ci-input-');
+  try {
+    const input = join(inputs, 'input.json');
+    writeFileSync(input, 'read');
+    const probe = Bun.spawnSync(
+      [
+        ...confinedCommand(bwrap, ['sh', '-c', `cat '${input}' > probe`], {
+          writable: scratch,
+          readable: [input],
+        }),
+      ],
+      { stderr: 'pipe' },
+    );
+    if (probe.exitCode !== 0) return `bwrap failed: ${probe.stderr.toString().trim()}`;
+    if (readFileSync(join(scratch, 'probe'), 'utf8') !== 'read') return 'bwrap wrote no probe';
+    return undefined;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+    rmSync(inputs, { recursive: true, force: true });
+  }
+}
 
 function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
@@ -79,6 +111,17 @@ function dispatch() {
       const script = /^bun run ([\w:-]+)$/u.exec(command)?.[1];
       if (script === undefined) throw new Error(`invalid gate command ${command}`);
       run(['bun', 'run', script]);
+      break;
+    }
+    // The adapters' tests start a real bwrap; a runner whose AppArmor refuses unprivileged user
+    // namespaces is opened to them only when the probe shows it must be.
+    case 'bubblewrap': {
+      run(['sudo', 'apt-get', 'update']);
+      run(['sudo', 'apt-get', 'install', '-y', 'bubblewrap']);
+      if (confinementFailure() === undefined) break;
+      run(['sudo', 'sysctl', '-w', 'kernel.apparmor_restrict_unprivileged_userns=0']);
+      const failure = confinementFailure();
+      if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
       break;
     }
     case 'start':
