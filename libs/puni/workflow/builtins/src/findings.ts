@@ -7,9 +7,14 @@ import {
 import type { PuniWorkflowSdkCall } from './closing';
 import type { PuniRecordsCheckSdk } from './record-task';
 
-interface ReviewTask {
+/** What a review run keeps of `burokrat review start`; `snapshot` is a working tree's digest, held at `snapshotRef`, and a stress review keeps only criteria and maxRuns. */
+export interface PuniReviewTask {
   readonly criteria?: readonly PuniWorkflowPointCriterion[];
   readonly maxRuns?: number;
+  readonly root?: string;
+  readonly commit?: string;
+  readonly snapshot?: string;
+  readonly snapshotRef?: string;
 }
 
 export interface PuniReviewFinding {
@@ -31,7 +36,7 @@ export interface PuniFindingsSdk extends PuniRecordsCheckSdk {
       readonly start: PuniWorkflowSdkCall<
         | { readonly request: string; readonly state: string }
         | { readonly requested: unknown; readonly state: string },
-        ReviewTask
+        PuniReviewTask
       >;
       readonly file: PuniWorkflowSdkCall<
         {

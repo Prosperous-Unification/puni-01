@@ -22,7 +22,7 @@ export {
   statusOf,
   withStatuses,
 } from './point';
-export { pointProofSchema, proofText } from './proof';
+export { pointProofSchema, proofEligibilityProblem, proofText } from './proof';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export {
   pointsWith,
@@ -33,6 +33,7 @@ export {
 } from './finding';
 export {
   applyClaims,
+  codeFindReplySchema,
   findReplySchema,
   mergeReplySchema,
   ownerDecisionSchema,
@@ -62,6 +63,7 @@ export {
   mayRedo,
   mergeInput,
   openPoints,
+  type PuniFinder,
   type PuniWorkflowPointProgress,
   reviewInput,
   takeChecks,

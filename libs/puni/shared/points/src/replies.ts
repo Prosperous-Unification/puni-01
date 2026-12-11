@@ -1,4 +1,5 @@
 import { type } from 'arktype';
+import { finderProofSchema } from './proof';
 import { relationKindNames } from './relations';
 
 const text = 'string > 0';
@@ -25,6 +26,16 @@ export const findReplySchema = type({
   '+': 'reject',
   run: 'number.integer',
   candidates: pointCandidateSchema.array(),
+});
+
+/** For a code review's `find-code`: a candidate may carry a proof, whose tests refuse a `run`, which only the prove task writes. */
+export const codeFindReplySchema = type({
+  '+': 'reject',
+  run: 'number.integer',
+  candidates: pointCandidateSchema
+    .merge({ 'proof?': finderProofSchema })
+    .onUndeclaredKey('reject')
+    .array(),
 });
 
 /** Two optional fields, for some agents can be held to no union. */
