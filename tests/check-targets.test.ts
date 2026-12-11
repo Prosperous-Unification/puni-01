@@ -730,6 +730,59 @@ describe('[p10] the CI workflow judges every push for secrets', () => {
   });
 });
 
+test('[p10] pushed-commits after a force-push judges the branch from main when the old head is gone', () => {
+  const bin = scratchDirectories.createDirectory('puni-ci-force-');
+  const calls = join(bin, 'calls');
+  writeFileSync(
+    join(bin, 'git'),
+    `#!${process.execPath}
+import { appendFileSync } from 'node:fs';
+const args = Bun.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(['git', ...args]) + '\\n');
+if (args[0] === 'merge-base') console.log('mergebase');
+else if (args[2] === 'gone^{commit}' || args[0] === 'fetch') process.exitCode = 1;
+`,
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(bin, 'bun'),
+    `#!${process.execPath}
+import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(['bun', ...Bun.argv.slice(2)]) + '\\n');
+`,
+    { mode: 0o755 },
+  );
+  const child = Bun.spawnSync(
+    [process.execPath, ...ciArgs('pushed-commits', 'secrets in the pushed commits')],
+    {
+      env: {
+        PATH: bin,
+        PUSHED_RANGE_BASE: 'gone',
+        PUSHED_RANGE_HEAD: 'head',
+        GITHUB_REF: 'refs/heads/topic',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+  );
+  expect(child.exitCode).toBe(0);
+  expect(child.stderr.toString()).toContain('replaced by a force-push');
+  const ran = readFileSync(calls, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line): unknown => JSON.parse(line));
+  expect(ran).toContainEqual(['git', 'fetch', '--no-tags', 'origin', 'gone']);
+  expect(ran.at(-1)).toEqual([
+    'bun',
+    'run',
+    'puni',
+    'burokrat',
+    'check',
+    '--commits',
+    'mergebase..head',
+  ]);
+});
+
 /**
  * Runs the `gate:lint:fast` script with `bun` a stub: one whose `bun lint --help`
  * describes the linter when `hasLint`, and whose `bun lint` run records its arguments and exits
