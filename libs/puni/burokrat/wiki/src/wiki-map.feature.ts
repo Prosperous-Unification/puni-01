@@ -86,11 +86,11 @@ function listNames(names: readonly string[]): string {
   return names.length === 0 ? 'none' : names.join(', ');
 }
 
-export function createWikiServices({
+export function createWikiMapServices({
   wikiMapPrinter,
 }: {
   readonly wikiMapPrinter: PuniWikiMapPrinter;
-}): PuniServiceTable<PuniWikiCommandSignatures> {
+}): PuniServiceTable<Pick<PuniWikiCommandSignatures, 'burokrat wiki map'>> {
   return {
     'burokrat wiki map': serviceOf('burokrat wiki map', (root, input) => {
       const outcome = unlessStopped(wikiMapPrinter.print(root, input.partition));

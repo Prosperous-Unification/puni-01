@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { slugHeading } from '@puni-monorepo/shared-checkout';
 import {
   removeScratchDirectoriesAfterEach,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { type PuniTestCheckHost, dropRemedies, openCheckHost } from './check.test-host';
 import type { PuniRepositoryRule } from './finding';
-import { listAnchors, slugHeading } from './links';
+import { listAnchors } from './links';
 import { forbidFileHeaders, opensWithHeader } from './rules/code.rule';
 import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
 import { resolveReadLinks } from './rules/links.rule';

@@ -1,5 +1,11 @@
 import { posix } from 'node:path';
-import { leavesRoot, type PuniMarkdownOptions, readMarkdown } from '@puni-monorepo/shared-checkout';
+import {
+  headingTitle,
+  leavesRoot,
+  type PuniMarkdownOptions,
+  readMarkdown,
+  slugHeading,
+} from '@puni-monorepo/shared-checkout';
 import { splitFences } from './docs';
 
 /** Rules versions 1 and 2 read front matter and HTML comments as prose; later pins keep that so they read no less. */
@@ -39,19 +45,11 @@ export function resolveTarget(path: string, target: string): string | undefined 
   return leavesRoot(resolved) ? undefined : resolved;
 }
 
-export function slugHeading(heading: string): string {
-  return heading
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, '$1')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
-    .replaceAll(' ', '-');
-}
-
 function anchorHeadings(lines: readonly string[]): ReadonlySet<string> {
   const anchors = new Set<string>();
   const seen = new Map<string, number>();
   for (const line of lines) {
-    const heading = /^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u.exec(line)?.[1];
+    const heading = headingTitle(line);
     if (heading === undefined) continue;
     const slug = slugHeading(heading);
     const count = seen.get(slug) ?? 0;

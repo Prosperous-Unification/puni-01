@@ -6,7 +6,10 @@ import { userInfo } from 'node:os';
 import { readWhenRemedy } from '@puni-monorepo/shared-checkout';
 import { readFirstRemedy, scopeRemedy } from '@puni-monorepo/shared-nx';
 import { readInvocation as readProgramInvocation } from '@puni-monorepo/shared-command';
-import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
+import {
+  removeScratchDirectoriesAfterEach,
+  writeRepositoryFile,
+} from '@puni-monorepo/shared-testing';
 import {
   type PuniServiceCallEnv,
   envOutsideCall,
@@ -127,6 +130,24 @@ describe('[p10] runPuni', () => {
     expect(map.printed).not.toContain('puni burokrat check');
     expect((await runIn(root, ['burokrat', 'wiki', 'map', 'app'])).printed).toContain(
       '- changing one: [one](apps/one/src/index.ts)\n',
+    );
+  });
+
+  test('wiki glossary prints a term found by its alias, and the map links the glossary', async () => {
+    const root = makeStateRepository(scratchDirectories);
+    writeRepositoryFile(
+      root,
+      'wiki/concepts/glossary.md',
+      '---\npuni-doc-type: wiki-page\ntitle: Glossary\nread-when: naming a shared concept\n---\n\n## Run\n\nOne execution of a workflow.\n\n- Aliases: workflow run\n',
+    );
+    expect(await runIn(root, ['burokrat', 'wiki', 'glossary', 'Workflow-Run'])).toEqual({
+      code: 0,
+      printed:
+        '# Run\n\nworkflow run is an alias of Run.\n\nOne execution of a workflow.\n\n- Aliases: workflow run\n- Entry: wiki/concepts/glossary.md#run\n',
+      errors: '',
+    });
+    expect((await runIn(root, ['burokrat', 'wiki', 'map'])).printed).toContain(
+      '- naming a shared concept: [Glossary](wiki/concepts/glossary.md)\n',
     );
   });
 

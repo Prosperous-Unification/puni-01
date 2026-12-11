@@ -10,7 +10,7 @@ export interface PuniMarkdownLink {
   readonly code: string | undefined;
 }
 
-interface PuniMarkdownLine {
+export interface PuniMarkdownLine {
   readonly text: string;
   readonly line: number;
 }
@@ -314,6 +314,20 @@ export function readMarkdown(text: string, options: PuniMarkdownOptions): PuniMa
     }
   }
   return { spans, links, codeLines, prose };
+}
+
+/** The title on a line of ATX Markdown, without the opening or closing hashes. */
+export function headingTitle(line: string): string | undefined {
+  return /^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u.exec(line)?.[1];
+}
+
+/** The anchor GitHub gives a heading of this text, before a repeat of it takes a `-1` suffix. */
+export function slugHeading(heading: string): string {
+  return heading
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, '$1')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
+    .replaceAll(' ', '-');
 }
 
 export function isMarkdown(path: string): boolean {
