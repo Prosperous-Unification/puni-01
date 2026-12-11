@@ -376,10 +376,10 @@ function readReviewBody(body: string, commit?: string): PuniReviewRecord {
 function filedPoints(body: string): PuniReviewPointsContext['points'] {
   const held = readRecordPoints(body);
   if (held.kind !== 'document') return undefined;
-  return held.document.points.map(({ id, proof }) => ({
-    id,
+  return held.document.points.map((point) => ({
+    ...point,
     // The block's type loses the proof's non-empty lists, which its schema gives back.
-    proof: proof === undefined ? undefined : pointProofSchema.assert(proof),
+    proof: point.proof === undefined ? undefined : pointProofSchema.assert(point.proof),
   }));
 }
 
