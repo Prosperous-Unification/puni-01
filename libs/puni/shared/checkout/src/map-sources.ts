@@ -83,7 +83,7 @@ function readPage(path: string, text: string): PageReading {
   return { page: { name: title, path, readWhen } };
 }
 
-/** Before `docTypesRulesVersion`, every `.md` under `wiki/` outside the generated index; from it, every `wiki-page` where that type lives. */
+/** Before `docTypesRulesVersion`, every `.md` under `wiki/` outside the generated index; from it, every wiki document where its declared type lives. */
 function listPages(
   files: PuniCheckoutFiles,
   rulesVersion: number,
@@ -97,11 +97,11 @@ function listPages(
   }
   return visible.filter(isMarkdown).flatMap((path) => {
     const text = files.readText(path);
-    const declared = readDocType(text);
+    const declared = readDocType(text, rulesVersion);
     const isPage =
       declared.kind === 'declared' &&
-      declared.type === 'wiki-page' &&
-      docTypes['wiki-page'].isPlaced(path, 'system-state');
+      (declared.type === 'wiki-page' || declared.type === 'wiki-glossary') &&
+      docTypes[declared.type].isPlaced(path, 'system-state');
     return isPage ? [{ path, text }] : [];
   });
 }

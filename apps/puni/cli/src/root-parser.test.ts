@@ -63,8 +63,26 @@ describe('readInvocation', () => {
   test.each([
     ['b wiki map', { kind: 'burokrat wiki map', partition: undefined }],
     ['b wiki map dash', { kind: 'burokrat wiki map', partition: 'dash' }],
-    ['b wiki glossary', { kind: 'burokrat wiki glossary', term: undefined }],
-    ['b wiki glossary plan-leaf', { kind: 'burokrat wiki glossary', term: 'plan-leaf' }],
+    [
+      'b wiki glossary',
+      {
+        kind: 'burokrat wiki glossary',
+        search: undefined,
+        section: undefined,
+        json: false,
+        term: undefined,
+      },
+    ],
+    [
+      'b wiki glossary plan-leaf',
+      {
+        kind: 'burokrat wiki glossary',
+        search: undefined,
+        section: undefined,
+        json: false,
+        term: 'plan-leaf',
+      },
+    ],
     [
       'bur check',
       {
@@ -174,7 +192,9 @@ describe('readInvocation', () => {
     const help = readPrinted(['b', '--help']);
     expect(help).toMatch(/^Usage: puni burokrat \[\(check /mu);
     expect(help).toContain('--commits BASE..HEAD');
-    expect(help.replace(/\s+/gu, ' ')).toContain('wiki [(map [PARTITION] | glossary [TERM])]');
+    expect(help.replace(/\s+/gu, ' ')).toContain(
+      'wiki [(map [PARTITION] | glossary [--search QUERY] [--section SECTION] [--json] [TERM])]',
+    );
     expect(help).toContain('| upgrade)]');
     expect(readListedNames(help)).toEqual([
       'check',

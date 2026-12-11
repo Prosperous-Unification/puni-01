@@ -41,8 +41,11 @@ export {
   docTypeKey,
   type PuniDocTypeName,
   docTypeNames,
+  docTypeNamesAt,
   docTypes,
   docTypesRulesVersion,
+  glossaryDocRulesVersion,
+  glossaryPath,
   listPlacedTypes,
   readDocType,
 } from './doc-types';
@@ -51,7 +54,10 @@ export {
   type PuniGlossary,
   type PuniGlossaryEntry,
   glossaryMatchOf,
-  glossaryPath,
+  type PuniGlossarySection,
+  glossarySections,
+  glossarySectionTitles,
+  termKeyOf,
   glossaryRemedy,
   readGlossary,
 } from './glossary';

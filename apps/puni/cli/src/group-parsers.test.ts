@@ -34,8 +34,26 @@ describe('[p10] [smoke] burokratParser', () => {
   test.each([
     ['wiki map', { kind: 'burokrat wiki map', partition: undefined }],
     ['wiki map dash/ops', { kind: 'burokrat wiki map', partition: 'dash/ops' }],
-    ['wiki glossary', { kind: 'burokrat wiki glossary', term: undefined }],
-    ['wiki glossary leaf', { kind: 'burokrat wiki glossary', term: 'leaf' }],
+    [
+      'wiki glossary',
+      {
+        kind: 'burokrat wiki glossary',
+        search: undefined,
+        section: undefined,
+        json: false,
+        term: undefined,
+      },
+    ],
+    [
+      'wiki glossary leaf',
+      {
+        kind: 'burokrat wiki glossary',
+        search: undefined,
+        section: undefined,
+        json: false,
+        term: 'leaf',
+      },
+    ],
     ['skills install --platform claude', { kind: 'burokrat skills install', platform: 'claude' }],
     [
       'review start --request r.json --state s.json',

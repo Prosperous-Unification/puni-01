@@ -1,11 +1,15 @@
 import { headingTitle, type PuniMarkdownLine, readMarkdown, slugHeading } from './markdown';
+import { glossaryPath, readDocType } from './doc-types';
 
-/** Where a system-state repository keeps its glossary; one without the file keeps none and has opted out. */
-export const glossaryPath = 'wiki/concepts/glossary.md';
+export const glossarySections = ['puni', 'general'] as const;
+export type PuniGlossarySection = (typeof glossarySections)[number];
+export const glossarySectionTitles = { puni: 'PUNI terms', general: 'General terms' } as const;
 
-export const glossaryRemedy = `give each entry of ${glossaryPath} a plain term as its ## heading and a definition, and list in its "- Aliases:" and "- Rejected:" lines only names no other entry holds`;
+export const glossaryRemedy = `give each term in ${glossaryPath} a plain heading, a definition and unique names in its "- Aliases:" and "- Rejected:" lines; use ### entries under ## ${glossarySectionTitles.puni} and ## ${glossarySectionTitles.general} in a wiki-glossary, or ## entries in a wiki-page`;
 
+/** A null section marks an H2 entry from a `wiki-page` glossary. */
 export interface PuniGlossaryEntry {
+  readonly section: PuniGlossarySection | null;
   readonly term: string;
   readonly anchor: string;
   readonly line: number;
@@ -43,13 +47,13 @@ export function termKeyOf(name: string): string {
     .trim();
 }
 
-const entryHeading = /^ {0,3}##[ \t]/u;
 const fieldLine = /^- (Aliases|Rejected):(.*)$/u;
 const plainTerm = /^[\p{L}\p{N}](?:[\p{L}\p{N} '’-]*[\p{L}\p{N}])?$/u;
 
 type PuniFieldLabel = 'Aliases' | 'Rejected';
 
 interface PuniEntryDraft {
+  readonly section: PuniGlossarySection | null;
   readonly term: string;
   readonly anchor: string;
   readonly line: number;
@@ -70,10 +74,16 @@ function withoutBlankEnds(lines: readonly string[]): string[] {
   return kept;
 }
 
-/** The entries in page order, each `## ` heading one, and every defect of their structure and names. */
-export function readGlossary(text: string): PuniGlossary {
-  const lines = text.split('\n');
-  const markdown = readMarkdown(text, { frontMatter: 'skip', comments: 'skip' });
+/** A wiki-page uses H2 for terms. A wiki-glossary uses H2 for sections and H3 for terms. */
+export function readGlossary(text: string, rulesVersion = Infinity): PuniGlossary {
+  const markdownText = text.replaceAll('\r\n', '\n');
+  const declared = readDocType(markdownText, rulesVersion);
+  const isSectioned = declared.kind === 'declared' && declared.type === 'wiki-glossary';
+  const sections = new Set<PuniGlossarySection>();
+  let section: PuniGlossarySection | null = null;
+  let current: PuniEntryDraft | undefined;
+  const lines = markdownText.split('\n');
+  const markdown = readMarkdown(markdownText, { frontMatter: 'skip', comments: 'skip' });
   const proseLines = new Set(
     markdown.prose.filter(({ text: prose }) => prose.trim() !== '').map(({ line }) => line),
   );
@@ -93,15 +103,18 @@ export function readGlossary(text: string): PuniGlossary {
   for (let at = firstBodyLine(lines); at < lines.length; at += 1) {
     const written = lines[at] ?? '';
     const line = at + 1;
-    const current = drafts.at(-1);
     if (!proseLines.has(line)) {
       current?.body.push({ text: written, line });
       continue;
     }
-    const heading = headingTitle(written);
+    const heading =
+      headingTitle(written) ?? (isSectioned && /^ {0,3}#{1,6}\s*$/u.test(written) ? '' : undefined);
     if (heading !== undefined) {
       const anchor = slugHeading(heading);
-      if (entryHeading.test(written)) {
+      const level = written.trimStart().match(/^#+/u)?.[0].length;
+      if (level === (isSectioned ? 3 : 2)) {
+        if (isSectioned && section === null)
+          report(line, `places entry ${heading} outside a glossary section`);
         const previous = anchors.get(anchor);
         if (previous !== undefined && termKeyOf(previous.term ?? '') !== termKeyOf(heading)) {
           report(
@@ -116,8 +129,32 @@ export function readGlossary(text: string): PuniGlossary {
             `heads an entry with ${JSON.stringify(heading)}, not a plain term of letters, digits, spaces, hyphens and apostrophes`,
           );
         }
-        drafts.push({ term: heading, anchor, line, body: [], fields: new Map() });
+        current = { section, term: heading, anchor, line, body: [], fields: new Map() };
+        drafts.push(current);
         continue;
+      }
+      if (isSectioned) {
+        const previous = anchors.get(anchor);
+        if (previous?.term !== undefined) {
+          report(
+            line,
+            `gives a heading the anchor #${anchor}, already used by ${previous.term} at line ${String(previous.line)}`,
+          );
+        }
+        current = undefined;
+        if (level === 2) {
+          section = glossarySections.find((key) => glossarySectionTitles[key] === heading) ?? null;
+          if (section === null)
+            report(line, `heads an unknown glossary section ${JSON.stringify(heading)}`);
+          else if (sections.has(section)) report(line, `repeats the glossary section ${heading}`);
+          else sections.add(section);
+        } else if (level !== 1 || sections.size > 0) {
+          report(
+            line,
+            `heads ${JSON.stringify(heading)} at level ${String(level)}; use ## for sections and ### for entries`,
+          );
+          section = null;
+        }
       }
       if (!anchors.has(anchor)) anchors.set(anchor, { line });
     }
@@ -142,11 +179,21 @@ export function readGlossary(text: string): PuniGlossary {
       names.filter((name) => termKeyOf(name) !== ''),
     );
   }
-  const entries = drafts.map(({ term, anchor, line, body, fields }): PuniGlossaryEntry => {
+  if (isSectioned) {
+    for (const key of glossarySections) {
+      if (!sections.has(key))
+        report(
+          firstBodyLine(lines) + 1,
+          `is missing glossary section ## ${glossarySectionTitles[key]}`,
+        );
+    }
+  }
+  const entries = drafts.map(({ section, term, anchor, line, body, fields }): PuniGlossaryEntry => {
     if (!body.some((piece) => definitionLines.has(piece.line))) {
       report(line, `defines ${term} with no text`);
     }
     return {
+      section,
       term,
       anchor,
       line,

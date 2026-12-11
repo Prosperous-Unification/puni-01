@@ -1,5 +1,10 @@
-import { countWords, readMarkdown, repositoryScope } from '@puni-monorepo/shared-checkout';
-import { pageWordBudget } from '../budgets';
+import {
+  countWords,
+  glossaryDocRulesVersion,
+  readMarkdown,
+  repositoryScope,
+} from '@puni-monorepo/shared-checkout';
+import { glossaryWordBudget, pageWordBudget } from '../budgets';
 import { isSymbolName, isTypedDocumentation, readDeclaredType } from '../docs';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 import { readAsBefore } from '../links';
@@ -65,15 +70,16 @@ export const judgeTypedDocSymbols: PuniRepositoryRule = {
 function judgePageWords(
   { files, scope }: PuniRuleReading,
   isPage: (path: string) => boolean,
+  budget: number,
 ): PuniRuleBreach[] {
   return files
     .listVisible(scope)
     .filter(isPage)
     .flatMap((path) => {
       const words = countWords(files.readText(path));
-      return words <= pageWordBudget
+      return words <= budget
         ? []
-        : [{ path, message: `has ${String(words)} words; at most ${String(pageWordBudget)}` }];
+        : [{ path, message: `has ${String(words)} words; at most ${String(budget)}` }];
     });
 }
 
@@ -85,5 +91,21 @@ export const limitTypedPageWords: PuniRepositoryRule = {
   since: 4,
   remedy: pageWordsRemedy,
   judge: (reading) =>
-    judgePageWords(reading, (path) => readDeclaredType(reading.files, path) === 'wiki-page'),
+    judgePageWords(
+      reading,
+      (path) => readDeclaredType(reading.files, path) === 'wiki-page',
+      pageWordBudget,
+    ),
+};
+
+export const limitGlossaryWords: PuniRepositoryRule = {
+  id: 'glossary.words',
+  since: glossaryDocRulesVersion,
+  remedy: `shorten definitions and link to their sources until the glossary holds at most ${String(glossaryWordBudget)} words`,
+  judge: (reading) =>
+    judgePageWords(
+      reading,
+      (path) => readDeclaredType(reading.files, path) === 'wiki-glossary',
+      glossaryWordBudget,
+    ),
 };

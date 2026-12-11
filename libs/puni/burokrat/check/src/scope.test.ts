@@ -17,7 +17,7 @@ import {
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
+import { agentsWordBudget, glossaryWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import { appliesAt } from './finding';
 import { codeRules, crossProjectRules, latestRulesVersion } from './rule-set.rule';
@@ -201,8 +201,8 @@ const seeds: readonly (readonly [string, () => void])[] = [
         'wiki/concepts/glossary.md',
         page(
           'Glossary',
-          '## Leaf\n\nA delivered item.\n\n- Rejected: leaf task\n\n## leaf\n\nAgain.\n',
-        ),
+          `## PUNI terms\n\n### Leaf\n\nA delivered item.\n\n- Rejected: leaf task\n\n## General terms\n\n### leaf\n\n${words(glossaryWordBudget)}\n`,
+        ).replace('wiki-page', 'wiki-glossary'),
       );
       writeRepositoryFile(root, 'wiki/how-to/plan.md', page('Plan', 'A leaf task merges.\n'));
     },
@@ -287,6 +287,7 @@ describe('[p10] every project check and the cross-project check are the whole ch
         'workflows.valid',
         'glossary.entries',
         'glossary.wording',
+        'glossary.words',
       ].sort(),
     );
     expect(broken).toEqual(

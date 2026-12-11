@@ -1,7 +1,7 @@
 import {
   docTypeKey,
   type PuniDocTypeName,
-  docTypeNames,
+  docTypeNamesAt,
   docTypes,
   docTypesRulesVersion,
   isMarkdown,
@@ -13,19 +13,23 @@ import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
 const declaring = `front matter declaring it: a --- line, "${docTypeKey}: <type>", a --- line (or that line first in the front matter it has)`;
 
-const everyPlace = docTypeNames.map((name) => `${name} ${docTypes[name].lives}`).join('; ');
-
 function remedyAt(
   path: string,
   repository: PuniRepositoryType,
+  rulesVersion: number,
   problem: 'undeclared' | 'unknown' | { readonly misplaced: PuniDocTypeName },
 ): string {
-  const placed = listPlacedTypes(path, repository);
+  const placed = listPlacedTypes(path, repository, rulesVersion);
   if (placed.length === 0 && typeof problem === 'object') {
     const { lives } = docTypes[problem.misplaced];
     return `move or rename it to where ${problem.misplaced} lives: ${lives}`;
   }
-  if (placed.length === 0) return `move or rename it to where its type lives: ${everyPlace}`;
+  if (placed.length === 0) {
+    const everyPlace = docTypeNamesAt(rulesVersion)
+      .map((name) => `${name} ${docTypes[name].lives}`)
+      .join('; ');
+    return `move or rename it to where its type lives: ${everyPlace}`;
+  }
   const here = placed.join(' or ');
   if (problem === 'undeclared') return `open it with ${declaring}, the type here being ${here}`;
   if (problem === 'unknown') return `declare ${here}, the type that lives here`;
@@ -41,28 +45,28 @@ function judgeDocTypesOf(repository: PuniRepositoryType): PuniRepositoryRule {
     id: 'docs.type',
     since: docTypesRulesVersion,
     remedy: `give the file ${declaring}`,
-    judge: ({ files, scope }) =>
+    judge: ({ files, scope, registry: { rulesVersion } }) =>
       files
         .listVisible(scope)
         .filter((path) => isMarkdown(path) && !isUninspected(path, repository))
         .flatMap((path): PuniRuleBreach[] => {
-          const declared = readDocType(files.readText(path));
+          const declared = readDocType(files.readText(path), rulesVersion);
           switch (declared.kind) {
             case 'undeclared':
-              if (listPlacedTypes(path, repository).includes('record')) return [];
+              if (listPlacedTypes(path, repository, rulesVersion).includes('record')) return [];
               return [
                 {
                   path,
                   message: `declares no ${docTypeKey} in its front matter`,
-                  remedy: remedyAt(path, repository, 'undeclared'),
+                  remedy: remedyAt(path, repository, rulesVersion, 'undeclared'),
                 },
               ];
             case 'unknown':
               return [
                 {
                   path,
-                  message: `declares ${docTypeKey} ${JSON.stringify(declared.value)}, which is no type; the types are ${docTypeNames.join(', ')}`,
-                  remedy: remedyAt(path, repository, 'unknown'),
+                  message: `declares ${docTypeKey} ${JSON.stringify(declared.value)}, which is no type; the types are ${docTypeNamesAt(rulesVersion).join(', ')}`,
+                  remedy: remedyAt(path, repository, rulesVersion, 'unknown'),
                 },
               ];
             case 'declared': {
@@ -72,7 +76,7 @@ function judgeDocTypesOf(repository: PuniRepositoryType): PuniRepositoryRule {
                 {
                   path,
                   message: `declares ${docTypeKey} ${declared.type}, which lives ${type.lives}`,
-                  remedy: remedyAt(path, repository, { misplaced: declared.type }),
+                  remedy: remedyAt(path, repository, rulesVersion, { misplaced: declared.type }),
                 },
               ];
             }
