@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { declareDocType, docTypeNames, listPlacedTypes, readDocType } from './doc-types';
+import { declareDocType, docTypeNames, listPlacedTypes, readDocType } from './index';
 
 describe('[p20] readDocType', () => {
   test.each([
@@ -38,6 +38,8 @@ describe('[p20] where each type lives', () => {
     ['AGENTS.md', 'system-state', ['agents']],
     ['AGENTS.md', 'system-records', ['agents']],
     ['README.md', 'system-state', ['readme']],
+    ['wiki/concepts/glossary.md', 'system-state', ['wiki-page', 'wiki-glossary']],
+    ['wiki/concepts/glossary.md', 'system-records', ['wiki-page']],
     ['wiki/gate.md', 'system-state', ['wiki-page']],
     ['wiki/how-to/x.mdx', 'system-state', ['wiki-page']],
     ['wiki/ops/x.md', 'system-state', []],
@@ -53,6 +55,13 @@ describe('[p20] where each type lives', () => {
   });
 
   test('the types are the closed set, in order', () => {
-    expect(docTypeNames).toEqual(['agents', 'readme', 'wiki-page', 'product', 'record']);
+    expect(docTypeNames).toEqual([
+      'agents',
+      'readme',
+      'wiki-page',
+      'wiki-glossary',
+      'product',
+      'record',
+    ]);
   });
 });

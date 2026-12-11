@@ -4,8 +4,8 @@
   "projectType": "library",
   "tags": ["scope:burokrat", "type:group"],
   "metadata": {
-    "readWhen": "changing what the wiki map command prints or how it refuses a partition",
-    "readFirst": "src/wiki-map.feature.ts"
+    "readWhen": "changing how the wiki map finds pages and libraries, or how glossary lookup and search print terms",
+    "readFirst": "src/group.ts"
   },
   "sourceRoot": "libs/puni/burokrat/wiki/src",
   "targets": {

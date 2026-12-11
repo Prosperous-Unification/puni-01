@@ -2,6 +2,7 @@ import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-servi
 import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type {
   PuniCheckoutFilesResource,
+  PuniGlossarySection,
   PuniProjectSource,
   PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
@@ -28,6 +29,9 @@ export interface PuniWikiMapPrinter {
 interface PuniWikiGlossaryRequest {
   readonly kind: 'burokrat wiki glossary';
   readonly term?: string | undefined;
+  readonly search?: string | undefined;
+  readonly section?: PuniGlossarySection | undefined;
+  readonly json?: boolean | undefined;
 }
 
 export type PuniWikiGlossaryOutcome =
@@ -35,8 +39,9 @@ export type PuniWikiGlossaryOutcome =
   | { readonly kind: 'unknown'; readonly term: string; readonly listing: string }
   | PuniCallStop;
 
+/** An exact lookup prints one entry. Listing and search print a collection. */
 export interface PuniWikiGlossaryPrinter {
-  print(cwd: string, term: string | undefined): PuniWikiGlossaryOutcome;
+  print(cwd: string, input: PuniWikiGlossaryInput): PuniWikiGlossaryOutcome;
 }
 
 export interface PuniWikiRequirements {
@@ -51,7 +56,7 @@ export interface PuniWikiMapPrinted {
   readonly text: string;
 }
 
-type PuniWikiGlossaryInput = Omit<PuniWikiGlossaryRequest, 'kind'>;
+export type PuniWikiGlossaryInput = Omit<PuniWikiGlossaryRequest, 'kind'>;
 
 export interface PuniWikiGlossaryPrinted {
   readonly text: string;

@@ -23,8 +23,10 @@ export interface PuniMarkdownReading {
 }
 
 /** Rules versions 1 and 2 read HTML comments as `prose`. */
+/** Skipping link destinations retains source offsets in the returned prose. */
 export interface PuniMarkdownOptions {
   readonly frontMatter: 'skip' | 'prose';
+  readonly linkDestinations?: 'skip' | 'prose';
   readonly comments: 'skip' | 'prose';
 }
 
@@ -217,7 +219,7 @@ function readInline(
   definitions: ReadonlyMap<string, string>,
   link: number | undefined,
   found: Found,
-  comments: PuniMarkdownOptions['comments'],
+  options: PuniMarkdownOptions,
 ): void {
   const blank = (start: number, end: number): void => {
     for (let at = start; at < end; at += 1) {
@@ -230,7 +232,7 @@ function readInline(
       at += 1;
       continue;
     }
-    if (comments === 'skip' && text.startsWith('<!--', at)) {
+    if (options.comments === 'skip' && text.startsWith('<!--', at)) {
       const close = text.indexOf('-->', at + 4);
       const end = close === -1 ? text.length : close + 3;
       blank(at, end);
@@ -268,15 +270,8 @@ function readInline(
       line: lineAt(offset + at),
       code: sole === null ? undefined : (sole[2] ?? '').trim(),
     });
-    readInline(
-      inner,
-      offset + at + 1,
-      lineAt,
-      definitions,
-      found.links.length - 1,
-      found,
-      comments,
-    );
+    if (options.linkDestinations === 'skip') blank(close + 1, end);
+    readInline(inner, offset + at + 1, lineAt, definitions, found.links.length - 1, found, options);
     at = end - 1;
   }
 }
@@ -308,7 +303,7 @@ export function readMarkdown(text: string, options: PuniMarkdownOptions): PuniMa
       return paragraph[index]?.line ?? 0;
     };
     const found: Found = { spans, links, blanked: joined.split('') };
-    readInline(joined, 0, lineAt, definitions, undefined, found, options.comments);
+    readInline(joined, 0, lineAt, definitions, undefined, found, options);
     for (const [index, line] of found.blanked.join('').split('\n').entries()) {
       prose.push({ text: line, line: paragraph[index]?.line ?? 0 });
     }

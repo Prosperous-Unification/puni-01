@@ -2,6 +2,7 @@ import {
   type PuniCheckoutFiles,
   type PuniGlossary,
   type PuniGlossaryEntry,
+  glossaryDocRulesVersion,
   glossaryPath,
   glossaryRemedy,
   isMarkdown,
@@ -15,9 +16,9 @@ import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 const glossaryRulesVersion = 18;
 
 /** `undefined` where the repository keeps no glossary, which is no finding. */
-function glossaryOf(files: PuniCheckoutFiles): PuniGlossary | undefined {
+function glossaryOf(files: PuniCheckoutFiles, rulesVersion: number): PuniGlossary | undefined {
   if (files.describe(glossaryPath) !== 'file' || !files.isShown(glossaryPath)) return undefined;
-  return readGlossary(files.readText(glossaryPath));
+  return readGlossary(files.readText(glossaryPath), rulesVersion);
 }
 
 /** Holds the glossary's structure and names; its links are judged by `links.resolve`, like any page's. */
@@ -25,8 +26,11 @@ export const judgeGlossaryEntries: PuniRepositoryRule = {
   id: 'glossary.entries',
   since: glossaryRulesVersion,
   remedy: glossaryRemedy,
-  judge: ({ files }) =>
-    (glossaryOf(files)?.defects ?? []).map(({ message }) => ({ path: glossaryPath, message })),
+  judge: ({ files, registry }) =>
+    (glossaryOf(files, registry.rulesVersion)?.defects ?? []).map(({ message }) => ({
+      path: glossaryPath,
+      message,
+    })),
 };
 
 const syntaxCharacter = /[\\^$.*+?()[\]{}|/]/gu;
@@ -90,8 +94,8 @@ export const judgeGlossaryWording: PuniRepositoryRule = {
   id: 'glossary.wording',
   since: glossaryRulesVersion,
   remedy: 'write the term the glossary gives for that wording',
-  judge({ files }) {
-    const glossary = glossaryOf(files);
+  judge({ files, registry }) {
+    const glossary = glossaryOf(files, registry.rulesVersion);
     if (glossary === undefined) return [];
     const rejections = glossary.entries.flatMap((entry) =>
       entry.rejected.map((wording) => ({ entry, pattern: wordingPattern(wording) })),
@@ -99,7 +103,14 @@ export const judgeGlossaryWording: PuniRepositoryRule = {
     if (rejections.length === 0) return [];
     return files
       .listVisible(repositoryScope)
-      .filter((path) => isMarkdown(path) && readDeclaredType(files, path) === 'wiki-page')
+      .filter((path) => {
+        if (!isMarkdown(path)) return false;
+        const type = readDeclaredType(files, path);
+        return (
+          type === 'wiki-page' ||
+          (registry.rulesVersion >= glossaryDocRulesVersion && type === 'wiki-glossary')
+        );
+      })
       .flatMap((path) =>
         pageBreachesOf(
           files,
