@@ -15,6 +15,7 @@ export function createAcpAgent(
     strategy: 'acp',
     agent,
     continuation: 'reportedId',
+    confines: true,
     readSpec(value) {
       if (!isRecord(value)) return { problem: 'its agent is not an object' };
       const { strategy, command, args, mode } = value;

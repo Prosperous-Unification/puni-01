@@ -38,7 +38,7 @@ import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from '
 import { entryOf, type PuniRoundJournalEntry } from './round-entry';
 import { stopKept } from './run-cancel';
 import { refuseOutsideEngine } from './failures';
-import { adapterOf, conversationOf, leaseLost } from './round-lookups';
+import { adapterOf, confinementRefusal, conversationOf, leaseLost } from './round-lookups';
 import { openRoundWorkspace, type PuniVisitWorkspace } from './visit-workspace';
 
 export const roundsKey = 'puni_rounds';
@@ -142,7 +142,7 @@ export async function decideRound(
   const retry =
     settled?.kind === 'blocked' || settled?.kind === 'failed' || settled?.kind === 'timedOut';
   if (decided?.decision === 'perform' && decided.profile !== undefined && !retry) {
-    const adapter = await adapterOf(context, decided.profile);
+    const adapter = await adapterOf(context, decided.profile, round.hint);
     if ('blocked' in adapter) return { kind: 'blocked', by: adapter.blocked };
     return {
       kind: 'perform',
@@ -182,6 +182,8 @@ export async function decideRound(
   }
   const resolved = await resolveProfile(name, context.profiles, context.adapters, round.task);
   if ('blocked' in resolved) return { kind: 'blocked', by: resolved.blocked };
+  const refused = confinementRefusal(resolved.resolved.adapter, round.hint);
+  if (refused !== undefined) return { kind: 'blocked', by: refused };
   return { kind: 'perform', ...resolved.resolved, hint: round.hint };
 }
 

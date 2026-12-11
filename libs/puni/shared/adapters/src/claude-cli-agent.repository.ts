@@ -214,6 +214,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
     strategy: 'cli',
     agent: 'claude',
     continuation: 'chosenId',
+    confines: true,
     readSpec(value) {
       if (!isRecord(value)) return { problem: 'its agent is not an object' };
       const { strategy, agent, command } = value;
