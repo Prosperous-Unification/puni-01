@@ -4,6 +4,7 @@ import {
   type PuniRecordsCatalog,
   readIdeaData,
   readRecordBody,
+  recordTopicsOf,
   recordPlaceOf,
 } from '@puni-monorepo/shared-records';
 import type { PuniDueIdea } from './contract';
@@ -30,6 +31,7 @@ export function listDueIdeas(
     due.push({
       path: file.path,
       title: valueOf('title') ?? '',
+      topics: recordTopicsOf(valueOf('topics') ?? ''),
       due: document?.due ?? null,
       conditions: document?.conditions ?? [],
     });

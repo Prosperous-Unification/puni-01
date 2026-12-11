@@ -70,6 +70,7 @@ export {
   judgeStatusFields,
   judgeRecordValue,
   recordKeyForms,
+  recordTopicsOf,
 } from './record-values';
 export {
   hasStatus,

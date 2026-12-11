@@ -146,6 +146,7 @@ describe('[p20] navigator idea due', () => {
       {
         path: filed,
         title: 'First note',
+        topics: ['ops', 'k3s'],
         due: '2031-07-01',
         conditions: [{ id: 'c1', text: 'Nodes are rebuilt weekly.' }],
       },

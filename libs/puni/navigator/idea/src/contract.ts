@@ -22,6 +22,7 @@ export type PuniIdeaAddRequest = PuniRecordAddRequest<'navigator idea add'> & {
 export interface PuniDueIdea {
   readonly path: string;
   readonly title: string;
+  readonly topics: readonly string[];
   /** Absent where the idea holds no data block, as one filed before ideas had one. */
   readonly due: string | null;
   readonly conditions: readonly { readonly id: string; readonly text: string }[];
