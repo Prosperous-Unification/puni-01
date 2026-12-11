@@ -8,7 +8,7 @@ export interface PuniConfinedMounts {
   readonly readable: readonly string[];
 }
 
-/** The argv that starts `command` under the bubblewrap at `bwrap`, so it writes only `writable` and the session directories in `kept`. Its mounts go in this order: the host's root read-only, a private /tmp, then `writable` and each of `kept` read-write and each of `readable` read-only, each at its own path; later mounts lie over earlier ones, so a scratch worktree or a reply schema under /tmp stays visible. The command still reads every file the host's user can, the operator's home and any credentials in it included, and shares the host's network, processes and devices: confinement keeps a session from writing outside them, not from reading or sending what it reads. Rounds handed out to a person or another host run unconfined and rely only on the tree check. */
+/** The argv that starts `command` under the bubblewrap at `bwrap`, so it writes only `writable` and the session directories in `kept`. Its mounts go in this order: the host's root read-only, a private /dev whose null, zero and random devices open, a private /tmp, then `writable` and each of `kept` read-write and each of `readable` read-only, each at its own path; later mounts lie over earlier ones, so a scratch worktree or a reply schema under /tmp stays visible. The command still reads every file the host's user can, the operator's home and any credentials in it included, and shares the host's network and processes: confinement keeps a session from writing outside them, not from reading or sending what it reads. Rounds handed out to a person or another host run unconfined and rely only on the tree check. */
 export function confinedCommand(
   bwrap: string,
   command: readonly string[],
@@ -19,6 +19,8 @@ export function confinedCommand(
     '--ro-bind',
     '/',
     '/',
+    '--dev',
+    '/dev',
     '--tmpfs',
     '/tmp',
     '--bind',

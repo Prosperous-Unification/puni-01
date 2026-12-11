@@ -86,6 +86,8 @@ describe('[p20] bubblewrap confinement', () => {
       '--ro-bind',
       '/',
       '/',
+      '--dev',
+      '/dev',
       '--tmpfs',
       '/tmp',
       '--bind',
@@ -137,6 +139,16 @@ describe('[p20] bubblewrap confinement', () => {
     ]);
     expect(ran).toEqual({ code: 0, stderr: '' });
     expect(readFileSync(join(sessions, 'session.jsonl'), 'utf8')).toBe('saved\n');
+  });
+
+  test('a confined child writes to /dev/null and reads /dev/urandom', async () => {
+    const scratch = directoryUnder('/tmp', 'puni-scratch-');
+    const ran = await runConfined(
+      scratch,
+      [],
+      'echo gone > /dev/null && head -c 1 /dev/urandom > /dev/null',
+    );
+    expect(ran).toEqual({ code: 0, stderr: '' });
   });
 
   test('a host without bwrap refuses a confined session naming bwrap', async () => {
