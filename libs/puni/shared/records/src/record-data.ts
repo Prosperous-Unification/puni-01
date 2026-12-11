@@ -2,7 +2,7 @@ import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
 import { buildReportSchema, buildReportV3Schema } from './build-report';
-import { ideaDataSchema } from './idea-data';
+import { ideaDataSchema, ideaDataV1Schema } from './idea-data';
 import { planForm2DataSchema, planForm2V6DataSchema } from './plan-form-2';
 
 /** The data schemas of one record kind. */
@@ -32,7 +32,7 @@ export const recordDataSchemas: PuniRecordDataSchemas = {
     presence: 'optional',
     versions: { 6: planForm2V6DataSchema, 7: planForm2DataSchema },
   },
-  idea: { presence: 'optional', versions: { 1: ideaDataSchema } },
+  idea: { presence: 'optional', versions: { 1: ideaDataV1Schema, 2: ideaDataSchema } },
 };
 
 /** A change to a version no filed record holds is made in place, so no kind keeps another such version. */

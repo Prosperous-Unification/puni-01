@@ -21,7 +21,7 @@ const records = '/w/demo-records';
 const filed = 'nav/ideas/010-draft/2031-04-05-first-note.md';
 const written = '# First note\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n';
 const block =
-  '```json puni-data\n{\n  "schema": "puni.idea/1",\n  "due": "2031-07-01",\n  "conditions": [\n    {\n      "id": "c1",\n      "text": "Nodes are rebuilt weekly."\n    }\n  ]\n}\n```\n';
+  '```json puni-data\n{\n  "schema": "puni.idea/2",\n  "asked": "Keep the first note until the nodes are rebuilt weekly.",\n  "due": "2031-07-01",\n  "conditions": [\n    {\n      "id": "c1",\n      "text": "Nodes are rebuilt weekly."\n    }\n  ]\n}\n```\n';
 
 const pair: PuniMemoryTree = {
   [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, ideaRulesVersion),
@@ -33,6 +33,7 @@ const request: PuniIdeaAddRequest = {
   title: 'First note',
   topics: 'ops,k3s',
   summary: 'The first one.',
+  asked: 'Keep the first note until the nodes are rebuilt weekly.',
   due: '2031-07-01',
   conditions: ['Nodes are rebuilt weekly.'],
 };
@@ -96,7 +97,7 @@ describe('[p20] navigator idea add', () => {
       code: 2,
       stdout: '',
       stderr:
-        'error: body has an empty "## Idea" section; has an empty "## Why not now" section; write each section, pass the body with --body-file, and name --due and --condition\n',
+        'error: body has an empty "## Idea" section; has an empty "## Why not now" section; write each section, pass the body with --body-file, and name --asked, --due and --condition\n',
     });
     expect(host.nodes.has(`${records}/${filed}`)).toBe(false);
   });
@@ -139,7 +140,7 @@ describe('[p20] navigator idea due', () => {
     expect(await due('2031-06-30')).toEqual({ code: 0, stdout: 'no ideas due\n', stderr: '' });
     expect(await due('2031-07-01')).toEqual({
       code: 0,
-      stdout: `2031-07-01 ${filed} First note\n  c1: Nodes are rebuilt weekly.\n`,
+      stdout: `2031-07-01 ${filed} First note\n  asked: Keep the first note until the nodes are rebuilt weekly.\n  c1: Nodes are rebuilt weekly.\n`,
       stderr: '',
     });
     expect(JSON.parse((await due('2031-08-01', true)).stdout)).toEqual([
@@ -147,6 +148,7 @@ describe('[p20] navigator idea due', () => {
         path: filed,
         title: 'First note',
         topics: ['ops', 'k3s'],
+        asked: 'Keep the first note until the nodes are rebuilt weekly.',
         due: '2031-07-01',
         conditions: [{ id: 'c1', text: 'Nodes are rebuilt weekly.' }],
       },

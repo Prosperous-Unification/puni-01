@@ -22,7 +22,7 @@ export function createIdeaServices({
       name: 'navigator idea add',
       run: ({ input, env }) =>
         filing.run({
-          input: { ...input, appendix: formatIdeaData(input.due, input.conditions) },
+          input: { ...input, appendix: formatIdeaData(input.asked, input.due, input.conditions) },
           env,
         }),
     },

@@ -1,6 +1,6 @@
 import { ideaSections } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
-import { ideaDataSchema, type PuniIdeaData } from './idea-data';
+import { ideaDataSchema, ideaDataV1Schema, type PuniIdeaData } from './idea-data';
 import { readRecordData, recordDataSchemas } from './record-data';
 
 const headingPattern = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/u;
@@ -75,6 +75,8 @@ export function judgeIdeaBody(body: string): readonly string[] {
 export function readIdeaData(body: string): PuniIdeaData | undefined {
   const reading = readRecordData('idea', body, recordDataSchemas);
   if (reading.kind !== 'document') return undefined;
-  const document = ideaDataSchema(reading.document);
-  return document instanceof type.errors ? undefined : document;
+  const current = ideaDataSchema(reading.document);
+  if (!(current instanceof type.errors)) return current;
+  const first = ideaDataV1Schema(reading.document);
+  return first instanceof type.errors ? undefined : first;
 }
