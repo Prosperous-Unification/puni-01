@@ -167,10 +167,15 @@ async function finalTree({ source, directory, tree }: PuniScratch): Promise<stri
   try {
     const index = { GIT_INDEX_FILE: join(scratchIndex, 'index') };
     await gitText(directory, ['read-tree', tree], index);
-    const leftOut = holdsDependencyLink(source.root, directory)
-      ? [':(top,literal,exclude)node_modules']
-      : [];
-    await gitText(directory, ['add', '--all', '--', ':(top)', ...leftOut], index);
+    await gitText(directory, ['add', '--all', '--', ':(top)'], index);
+    // Dropped after adding, as naming a path .gitignore ignores makes git add fail.
+    if (holdsDependencyLink(source.root, directory)) {
+      await gitText(
+        directory,
+        ['rm', '--cached', '-q', '--ignore-unmatch', '--', ':(top,literal)node_modules'],
+        index,
+      );
+    }
     return await gitText(directory, ['write-tree'], index);
   } finally {
     rmSync(scratchIndex, { recursive: true, force: true });

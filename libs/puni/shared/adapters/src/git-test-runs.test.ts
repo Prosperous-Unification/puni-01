@@ -573,6 +573,19 @@ describe('[p20] createGitTestRuns', () => {
     ]);
   });
 
+  test('differences leave out the dependency link when .gitignore names it without a slash', async () => {
+    const source = repository({ '.gitignore': 'node_modules\n', 'bun.lock': '{}\n' });
+    mkdirSync(join(source.root, 'node_modules', 'left-pad'), { recursive: true });
+    writeFileSync(join(source.root, 'node_modules', 'left-pad', 'index.js'), '');
+    const differences = await differencesAfter(source, (directory) => {
+      expect(lstatSync(join(directory, 'node_modules')).isSymbolicLink()).toBe(true);
+      writeFileSync(join(directory, 'new.ts'), 'export {};\n');
+    });
+    expect(differences).toEqual([
+      { kind: 'added', path: 'new.ts', mode: '100644', content: base64('export {};\n') },
+    ]);
+  });
+
   test("differences return an added file's exact bytes, a leading byte-order mark and invalid UTF-8 included", async () => {
     const source = repository({});
     const contents = {
