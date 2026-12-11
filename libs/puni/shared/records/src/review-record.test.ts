@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import {
-  proofStanding,
-  type PuniProofRun,
-  type PuniProofTest,
-  type PuniWorkflowPoint,
-} from '@puni-monorepo/shared-points';
+import * as sharedPoints from '@puni-monorepo/shared-points';
+import type { PuniProofRun, PuniProofTest, PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import {
   formatRecordPoints,
   formatReviewBody,
@@ -437,20 +433,20 @@ function bugOf(id: string, impact: number, outcome: PuniProofRun['outcome']): Pu
   return { ...point, impact, rationale: finding.rationale, ...score };
 }
 
-const findingOf = ({ id, impact }: Pick<PuniWorkflowPoint, 'id' | 'impact'>) => ({
-  ...finding,
-  id,
-  title: `Bug ${id}`,
-  impact: impact ?? 0,
-});
+/**
+ * The Findings a record with the bug-proofs line files for `points`, read from the namespace in a
+ * test's body so that, on a base without reviewFindingsOf, the test fails rather than its file.
+ */
+function findingsFor(points: readonly PuniWorkflowPoint[]) {
+  return sharedPoints.reviewFindingsOf(points, { proving: true });
+}
 
 /** A commit review of `reviewed` that files `points` with the bug-proofs line, as the review workflow does. */
 function provingBody(
   points: readonly PuniWorkflowPoint[],
   changes: Partial<Parameters<typeof formatReviewBody>[0]> = {},
 ): string {
-  const found = points.filter((point) => proofStanding(point) !== 'refuted');
-  const filed = { ...review, runs: [points.length, 0], findings: found.map(findingOf), ...changes };
+  const filed = { ...review, runs: [points.length, 0], findings: findingsFor(points), ...changes };
   const markdown = formatReviewBody(filed, { points, mark: 'bug-proofs', commit: reviewed });
   return `${markdown}\n\n${formatRecordPoints(points)}`;
 }
@@ -523,7 +519,7 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
     const byImpact = {
       ...review,
       runs: [2, 0],
-      findings: [findingOf(unproven), findingOf(proven)],
+      findings: findingsFor(points).toReversed(),
     };
     throws(
       () => formatReviewBody(byImpact, { points, mark: 'bug-proofs', commit: reviewed }),
@@ -534,7 +530,8 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
   });
 
   test('a record with the bug-proofs line and no fence fails to read naming the missing fence', () => {
-    const [markdown = ''] = provingBody([bugOf('f-1', 80, 'failed-as-claimed')]).split('\n\n```');
+    const proving = provingBody([bugOf('f-1', 80, 'failed-as-claimed')]);
+    const [markdown = ''] = proving.split('\n\n```');
 
     expect(judgeReviewBody('finding', markdown)).toBe(
       'a record with the Bug proofs line must carry its puni-points block, which is missing',
@@ -561,7 +558,7 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
     } as const;
     const reasoned: PuniWorkflowPoint = { ...pending, proof: unprovable };
     const unproven = markedBy(
-      formatReviewBody(review, { points: [reasoned] }),
+      formatReviewBody({ ...review, findings: findingsFor([reasoned]) }, { points: [reasoned] }),
       '0 proven, 0 refuted, 1 unproven (100%)',
       [reasoned],
     );
@@ -591,7 +588,7 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
     );
     const snapped = testOf('f-1', { commit: reviewed, snapshot });
     const atSnapshot: PuniWorkflowPoint = { ...unsnapped, proof: { tests: [snapped] } };
-    const filed = `${formatReviewBody({ ...review, snapshot }, { points: [atSnapshot], mark: 'bug-proofs', commit: reviewed })}\n\n${formatRecordPoints([atSnapshot])}`;
+    const filed = provingBody([atSnapshot], { snapshot });
     expect(readFiledReview(filedAt(filed)).review.bugProofs).toEqual({
       proven: 1,
       refuted: 0,
@@ -601,5 +598,100 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
       () => readFiledReview(`---\ntitle: t\n---\n\n${filed}`),
       /must name its reviewed commit in its front matter/u,
     );
+  });
+
+  test("a marked improvement-only review whose fence lacks the improvement's point fails to read naming the finding", () => {
+    const improvement: PuniWorkflowPoint = {
+      ...bugOf('f-1', 80, 'failed-as-claimed'),
+      kind: 'improvement',
+      title: 'Improvement f-1',
+      proof: undefined,
+    };
+    const findings = findingsFor([improvement]);
+    const markdown = formatReviewBody({ ...review, findings }, { points: [] });
+
+    expect(
+      judgeReviewBody('finding', markedBy(markdown, '0 proven, 0 refuted, 0 unproven (0%)', [])),
+    ).toBe(
+      'findings must be generated from the puni-points block of a record with the Bug proofs line, which gives no finding f-1, which the Findings hold',
+    );
+    const fenced = markedBy(markdown, '0 proven, 0 refuted, 0 unproven (0%)', [improvement]);
+    expect(judgeReviewBody('finding', fenced)).toBeUndefined();
+  });
+
+  test('a marked record whose fenced bug carries no proof, or whose improvement carries one, fails to read naming the point', () => {
+    const bare: PuniWorkflowPoint = { ...bugOf('f-1', 80, 'failed-as-claimed'), proof: undefined };
+    const bareFindings = findingsFor([bare]);
+    const bareMarkdown = formatReviewBody(
+      { ...review, findings: bareFindings },
+      { points: [bare] },
+    );
+
+    expect(
+      judgeReviewBody(
+        'finding',
+        markedBy(bareMarkdown, '0 proven, 0 refuted, 0 unproven (0%)', [bare]),
+      ),
+    ).toBe(
+      'the point f-1 of a record with the Bug proofs line breaks proof eligibility: "Bug f-1" is a bug and carries no proof; give the tests that fail while it is there, or why no test can',
+    );
+    const proved: PuniWorkflowPoint = {
+      ...bugOf('f-1', 80, 'failed-as-claimed'),
+      kind: 'improvement',
+      title: 'Improvement f-1',
+    };
+    const provedFindings = findingsFor([proved]);
+    const provedMarkdown = formatReviewBody(
+      { ...review, findings: provedFindings },
+      { points: [proved] },
+    );
+    expect(
+      judgeReviewBody(
+        'finding',
+        markedBy(provedMarkdown, '1 proven, 0 refuted, 0 unproven (0%)', [proved]),
+      ),
+    ).toBe(
+      'the point f-1 of a record with the Bug proofs line breaks proof eligibility: "Improvement f-1" is of the kind improvement and carries a proof, which only a bug carries',
+    );
+  });
+
+  test("a marked record whose finding's impact differs from its fence point fails to read naming the finding", () => {
+    const points = [bugOf('f-1', 80, 'failed-as-claimed')];
+    const findings = findingsFor(points).map((each) => ({ ...each, impact: 70 }));
+    const filed = { ...review, findings };
+    const markdown = formatReviewBody(filed, { points });
+    const reason =
+      'findings must be generated from the puni-points block of a record with the Bug proofs line, which gives f-1 the impact 80%, not 70%';
+
+    expect(
+      judgeReviewBody(
+        'finding',
+        markedBy(markdown, '1 proven, 0 refuted, 0 unproven (0%)', points),
+      ),
+    ).toBe(reason);
+    throws(() => formatReviewBody(filed, { points, mark: 'bug-proofs', commit: reviewed }), {
+      message: new RegExp(`${reason}$`, 'u'),
+    });
+  });
+
+  test('a marked record whose finding gives a bare impact fails to read naming the percentages its findings must give', () => {
+    // An even forecast leads with no option, so the impact is the finding's one score.
+    const { recommended, confidence, ...scored } = bugOf('f-1', 8, 'failed-as-claimed');
+    const even = {
+      ...scored,
+      forecast: [
+        { option: 'a', chance: 50 },
+        { option: 'b', chance: 50 },
+      ],
+    };
+    const body = provingBody([even]);
+    const bare = body.replace('- Impact: 8%', '- Impact: 8');
+
+    expect({ recommended, confidence }).toEqual({ recommended: 'a', confidence: 90 });
+    expect(bare).not.toBe(body);
+    expect(judgeReviewBody('finding', bare)).toBe(
+      'findings must give their impact and confidence as percentages in a record with the Bug proofs line',
+    );
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
   });
 });

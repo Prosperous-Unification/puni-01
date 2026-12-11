@@ -32,8 +32,8 @@ export {
   type PuniBugProofCounts,
   type PuniProofRun,
   type PuniProofTest,
-  rankedProvenPoints,
 } from './proof';
+export { type PuniReviewFinding, reviewFindingsOf } from './review-findings';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export {
   pointsWith,

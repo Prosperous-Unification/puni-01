@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
+import { reviewFindingsOf } from '@puni-monorepo/shared-points';
 import type { PuniReviewBrief } from './contract';
 import { advanceReview, completeReview, openReview } from './review-progress';
 
@@ -109,6 +110,8 @@ describe('[p20] completing a proving code review', () => {
         kind: 'bug',
         ...{ title: finding.title, criteria: finding.criteria, evidence: finding.evidence },
         options: [],
+        impact: outcome === 'failed-as-claimed' ? 60 : 90,
+        rationale: 'It breaks.',
         proof: {
           tests: [
             {
@@ -120,14 +123,8 @@ describe('[p20] completing a proving code review', () => {
           ],
         },
       }) as const;
-    const scored = (id: string, impact: number) => ({
-      ...finding,
-      id,
-      impact,
-      rationale: 'It breaks.',
-    });
-    const findings = [scored('f-1', 60), scored('f-2', 90)];
     const points = [bug('f-1', 'failed-as-claimed'), bug('f-2', 'broken')];
+    const findings = reviewFindingsOf(points, { proving: true });
 
     const { task } = completeReview(input, [2, 0], findings, { points, mark: 'bug-proofs' });
 
