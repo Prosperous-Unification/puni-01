@@ -48,6 +48,14 @@ export {
 } from './doc-types';
 export { formatScalar, type PuniFrontMatter, parseFrontMatter } from './front-matter';
 export {
+  type PuniGlossary,
+  type PuniGlossaryEntry,
+  glossaryMatchOf,
+  glossaryPath,
+  glossaryRemedy,
+  readGlossary,
+} from './glossary';
+export {
   generatedIndexDirectory,
   type PuniMapProject,
   type PuniMapSources,
@@ -58,10 +66,12 @@ export {
 } from './map-sources';
 export { describeValue, isRecord, parseJson, requireOnlyKeys } from './json';
 export {
+  headingTitle,
   isMarkdown,
   type PuniMarkdownLink,
   type PuniMarkdownOptions,
   readMarkdown,
+  slugHeading,
 } from './markdown';
 export { checkoutModule } from './module';
 export {

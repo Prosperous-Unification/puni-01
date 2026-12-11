@@ -63,6 +63,8 @@ describe('readInvocation', () => {
   test.each([
     ['b wiki map', { kind: 'burokrat wiki map', partition: undefined }],
     ['b wiki map dash', { kind: 'burokrat wiki map', partition: 'dash' }],
+    ['b wiki glossary', { kind: 'burokrat wiki glossary', term: undefined }],
+    ['b wiki glossary plan-leaf', { kind: 'burokrat wiki glossary', term: 'plan-leaf' }],
     [
       'bur check',
       {
@@ -154,10 +156,12 @@ describe('readInvocation', () => {
     expect(readListedNames(readPrinted([...line.split(' '), '--help']))).toEqual(names);
   });
 
-  test('[p30] b wiki --help prints the wiki help listing map', () => {
+  test('[p30] b wiki --help prints the wiki help listing map and glossary', () => {
     const help = readPrinted(['b', 'wiki', '--help']);
-    expect(help).toContain('Print the wiki map.\nUsage: puni burokrat');
-    expect(readListedNames(help)).toEqual(['map']);
+    expect(help).toContain(
+      'Print the wiki map, and the terms of the glossary.\nUsage: puni burokrat',
+    );
+    expect(readListedNames(help)).toEqual(['map', 'glossary']);
   });
 
   test.each(spellings)('[p20] %s --help prints the %s help', (spelling, group) => {
@@ -170,7 +174,7 @@ describe('readInvocation', () => {
     const help = readPrinted(['b', '--help']);
     expect(help).toMatch(/^Usage: puni burokrat \[\(check /mu);
     expect(help).toContain('--commits BASE..HEAD');
-    expect(help).toContain('wiki [map [PARTITION]]');
+    expect(help.replace(/\s+/gu, ' ')).toContain('wiki [(map [PARTITION] | glossary [TERM])]');
     expect(help).toContain('| upgrade)]');
     expect(readListedNames(help)).toEqual([
       'check',
@@ -375,10 +379,14 @@ describe('[p20] listCommands', () => {
         path: 'puni burokrat priorities',
         brief: 'List the test priorities, how to run each, and the smoke tests.',
       },
-      { path: 'puni burokrat wiki', brief: 'Print the wiki map.' },
+      { path: 'puni burokrat wiki', brief: 'Print the wiki map, and the terms of the glossary.' },
       {
         path: 'puni burokrat wiki map',
         brief: 'Print the map from a task to the file to read first.',
+      },
+      {
+        path: 'puni burokrat wiki glossary',
+        brief: 'Print a term of the glossary, or list every term.',
       },
       {
         path: 'puni burokrat repo',

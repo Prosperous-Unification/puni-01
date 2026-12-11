@@ -861,7 +861,9 @@ test('[p20] the shipped templates and a team template load unchanged, and a team
   const stressed = await reviewing('review', 'template=stress', 'subject=Sell tea');
   const first = await reviewing('review', 'template=stress@1', 'subject=Sell tea');
 
-  expect(listed.stdout).toBe('code-quality@1\ncode-quality@2\ndiagnostics@1\nstress@1\nstress@2\n');
+  expect(listed.stdout).toBe(
+    'code-quality@1\ncode-quality@2\ncode-quality@3\ndiagnostics@1\nstress@1\nstress@2\n',
+  );
   expect(coded.started.tasks).toMatchObject([
     { task: 'find-code', input: { criteria: diagnostics } },
   ]);
@@ -897,7 +899,7 @@ test('[p30] a team stress@1 from before stress was shipped replaces the shipped 
   );
   const stressed = await reviewing('review', 'template=stress@1', 'subject=Sell tea');
 
-  expect(listed.stdout).toBe('code-quality@1\ncode-quality@2\nstress@1\n');
+  expect(listed.stdout).toBe('code-quality@1\ncode-quality@2\ncode-quality@3\nstress@1\n');
   expect(shipped.started.tasks).toMatchObject([{ task: 'find-code' }]);
   expect(stressed.started.tasks).toMatchObject([{ task: 'find', input: { criteria: teamStress } }]);
 });

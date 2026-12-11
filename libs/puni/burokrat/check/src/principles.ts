@@ -41,6 +41,8 @@ export const ruleBacking: Readonly<Record<string, PuniCheckBacking>> = {
   'docs.type': 'state',
   'docs.words': 'one-home',
   'entries.kind': 'one-home',
+  'glossary.entries': 'one-home',
+  'glossary.wording': 'one-home',
   'history.date': 'state',
   'history.records': 'one-home',
   'index.leftover': 'state',
