@@ -113,6 +113,7 @@ export {
   parseReviewRecord,
   type PuniReviewCandidate,
   type PuniReviewCriterion,
+  type PuniReviewProofContext,
   type PuniReviewRecord,
   reviewStopReason,
 } from './review-record';

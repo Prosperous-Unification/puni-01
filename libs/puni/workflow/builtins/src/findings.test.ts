@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import { findingsOf } from './findings';
 
@@ -16,4 +16,38 @@ const point = (id: string, confidence: number): PuniWorkflowPoint => ({
 test('[p30] findings of equal impact keep the order the points rank in: the less sure first', () => {
   const ids = findingsOf([point('f-1', 67), point('f-2', 56)]).map(({ id }) => id);
   expect(ids).toEqual(['f-2', 'f-1']);
+});
+
+describe('[p20] the findings a review files', () => {
+  test('an unscored point is filed with impact 0 and a blank rationale', () => {
+    const [finding] = findingsOf([{ ...point('f-1', 50), impact: undefined }]);
+    expect(finding).toMatchObject({ impact: 0, rationale: '' });
+  });
+
+  test('a refuted bug is not among findings', () => {
+    const passed = {
+      commit: 'c'.repeat(40),
+      outcome: 'passed',
+      why: 'the named case passed',
+    } as const;
+    const refuted: PuniWorkflowPoint = {
+      ...point('f-1', 90),
+      kind: 'bug',
+      impact: undefined,
+      confidence: undefined,
+      proof: {
+        tests: [
+          {
+            name: 'libs/a/src/a.test.ts > adds',
+            files: [{ path: 'libs/a/src/a.test.ts', content: "test('adds', () => {});" }],
+            expect: 'Expected: 3',
+            run: passed,
+          },
+        ],
+      },
+      resolution: { outcome: 'noted', effect: 'none', reason: 'It is refuted.', by: 'rule' },
+    };
+
+    expect(findingsOf([refuted, point('f-2', 60)]).map(({ id }) => id)).toEqual(['f-2']);
+  });
 });

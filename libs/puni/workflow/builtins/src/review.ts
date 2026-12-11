@@ -22,6 +22,8 @@ import { stressSubject } from './review-subject';
 import {
   createFindingTasks,
   findVisits,
+  nextAfterProof,
+  proveTargets,
   pointChannels,
   readResolve,
   cutInputs,
@@ -277,6 +279,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       .addNode(...checkedFirst(tasks.find, unchanged))
       .addNode(...checkedFirst(tasks.findCode, unchanged))
       .addNode(...checkedFirst(tasks.merge, unchanged))
+      .addNode(...checkedFirst(tasks.prove, unchanged))
       .addNode(...checkedFirst(tasks.score, unchanged))
       .addNode(...checkedFirst(tasks.settle, unchanged))
       .addNode(...createResolutionTask<Shape>('conclude'))
@@ -337,6 +340,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
         ({ puniInputs }) => (isStress(puniInputs) ? 'find' : 'find-code'),
         ['find', 'find-code'],
       )
+      .addConditionalEdges('prove', nextAfterProof, [...proveTargets])
       .addConditionalEdges('settle', (state) => (waitsForOwner(state) ? 'resolve' : 'conclude'), [
         'resolve',
         'conclude',

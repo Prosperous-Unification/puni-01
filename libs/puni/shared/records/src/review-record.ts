@@ -1,5 +1,10 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { isPercent, type PuniPercent } from '@puni-monorepo/shared-points';
+import {
+  isPercent,
+  proofStanding,
+  type PuniPercent,
+  type PuniWorkflowPoint,
+} from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import { type PuniRunLink, runLinkSchema } from './document-parts';
 import { slugPattern } from './records-schema';
@@ -39,6 +44,10 @@ export interface PuniReviewRecord {
     /** Absent where no option leads, and in records filed before findings carried it. */
     readonly confidence?: PuniPercent;
   })[];
+}
+
+export interface PuniReviewProofContext {
+  readonly points: readonly Pick<PuniWorkflowPoint, 'proof'>[];
 }
 
 /**
@@ -222,11 +231,16 @@ function readStop(
   stop: unknown,
   runs: readonly number[],
   maxRuns: number,
-  count: number,
+  { findings, refuted }: { readonly findings: number; readonly refuted: number | undefined },
 ): PuniReviewRecord['stop'] {
   if (runs.length > maxRuns) refuse('runs', 'fit within maxRuns');
-  if (runs.reduce((sum, run) => sum + run, 0) !== count) {
-    refuse('runs', 'sum to the number of findings');
+  if (runs.reduce((sum, run) => sum + run, 0) !== findings + (refuted ?? 0)) {
+    refuse(
+      'runs',
+      refuted === undefined
+        ? 'sum to the number of findings'
+        : 'sum to the number of findings plus the refuted points in the puni-points block',
+    );
   }
   if (runs.slice(1, -1).includes(0)) {
     refuse('runs', 'end on the first follow-up run with zero new findings');
@@ -239,10 +253,11 @@ function readStop(
   );
 }
 
-/** `value` as a review whose scores are on `scale`, held as they are written. */
+/** `value` as a review on `scale`, as written; with its fence's points, runs also count refuted bugs. */
 export function parseReviewRecord(
   value: unknown,
   scale: PuniReviewScale = 'percent',
+  context?: PuniReviewProofContext,
 ): PuniReviewRecord {
   const review = object(value, 'review');
   const criteria = parseReviewCriteria(review['criteria']);
@@ -282,7 +297,10 @@ export function parseReviewRecord(
     ...(review['filing'] === undefined ? {} : { filing: string(review['filing'], 'filing') }),
     runs,
     maxRuns,
-    stop: readStop(review['stop'], runs, maxRuns, findings.length),
+    stop: readStop(review['stop'], runs, maxRuns, {
+      findings: findings.length,
+      refuted: context?.points.filter((point) => proofStanding(point) === 'refuted').length,
+    }),
     findings,
   };
 }

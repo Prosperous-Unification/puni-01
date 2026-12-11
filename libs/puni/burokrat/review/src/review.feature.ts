@@ -149,15 +149,20 @@ export function createJournaledReview({
       return fileReview(parts, resolve(cwd, request.state), () => {
         const { input, found, progress } = reopen(cwd, request.state);
         const { completed } = request;
+        const points = completed?.points;
         const { task } =
           completed === undefined
             ? progress
-            : completeReview(input, completed.runs, completed.findings);
+            : completeReview(
+                input,
+                completed.runs,
+                completed.findings,
+                points === undefined ? undefined : { points },
+              );
         if (task.kind !== 'complete')
           refuseReview(`finish the ${task.kind} step before filing this review`);
         const records = checkoutRegistry.resolve(found, 'system-records');
         const filing = ids.unique();
-        const points = completed?.points;
         const review = formatReviewBody(
           { ...task, filing, ...(run === undefined ? {} : { run }) },
           { points },

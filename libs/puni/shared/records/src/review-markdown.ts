@@ -8,7 +8,12 @@ import {
   type PuniWorkflowPoint,
   roundedPercent,
 } from '@puni-monorepo/shared-points';
-import { parseReviewRecord, type PuniReviewRecord, type PuniReviewScale } from './review-record';
+import {
+  parseReviewRecord,
+  type PuniReviewProofContext,
+  type PuniReviewRecord,
+  type PuniReviewScale,
+} from './review-record';
 import { PuniReviewRecordInvalid } from './failures';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { beforeRecordPoints, readRecordPoints } from './record-points';
@@ -49,6 +54,10 @@ function scoreText(value: number, scale: PuniReviewScale): string {
 interface PuniReviewPointsContext {
   readonly points?: readonly Pick<PuniWorkflowPoint, 'id' | 'proof'>[] | undefined;
 }
+
+// What a parse of the review checks its run counts against: the points, when the record files them.
+const proofContextOf = ({ points }: PuniReviewPointsContext): PuniReviewProofContext | undefined =>
+  points === undefined ? undefined : { points };
 
 function proofLine({ points }: PuniReviewPointsContext, id: string): string | undefined {
   const proof = points?.find((point) => point.id === id)?.proof;
@@ -121,12 +130,16 @@ function renderBody(
   ].join('\n\n');
 }
 
-/** {@link renderBody}; pass the `points` the record files, as its reader regenerates each Proof from them. */
+/** {@link renderBody}; pass the `points` the record files: they count in its runs and give each Proof. */
 export function formatReviewBody(
   review: PuniReviewRecord,
   context: PuniReviewPointsContext = {},
 ): string {
-  return renderBody(parseReviewRecord(review), 'percent', context);
+  return renderBody(
+    parseReviewRecord(review, 'percent', proofContextOf(context)),
+    'percent',
+    context,
+  );
 }
 
 function value(line: string, label: string): string {
@@ -326,6 +339,7 @@ function parseBody(body: string, context: PuniReviewPointsContext): PuniReviewRe
       findings: read.map(({ finding }) => finding),
     },
     scale,
+    proofContextOf(context),
   );
   if (renderBody(review, scale, context) !== body) {
     throw new PuniReviewRecordInvalid({
