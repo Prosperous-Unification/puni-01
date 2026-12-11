@@ -15,6 +15,7 @@ import type {
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
   PuniAdapterRoundRequest,
+  PuniProfileHint,
   PuniProfileName,
   PuniAdapterRoundOutcome,
 } from './agent-port';
@@ -44,13 +45,17 @@ type Update = typeof State.Update;
 
 const replySchema = type({ text: 'string' });
 
-/** A fake agent adapter that answers each round by `answer`, and keeps every round it was given. */
-function fakeAdapter(answer: (round: PuniAdapterRoundRequest) => PuniAdapterRoundOutcome) {
+/** A fake agent adapter that answers each round by `answer`, and keeps every round it was given; it declares `confines` only when `confinement` is `declared`. */
+function fakeAdapter(
+  answer: (round: PuniAdapterRoundRequest) => PuniAdapterRoundOutcome,
+  { confinement = 'undeclared' }: { readonly confinement?: 'declared' | 'undeclared' } = {},
+) {
   const rounds: PuniAdapterRoundRequest[] = [];
   const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
     continuation: 'chosenId',
+    ...(confinement === 'declared' ? { confines: true as const } : {}),
     readSpec: (value) => ({ value: value as { strategy: string; agent: string } }),
     readModel: (value) => ({ value: value as { model: string } }),
     readPermissions: (tools) => ({ value: tools }),
@@ -214,6 +219,45 @@ describe('[p20] the rounds a task performs itself', () => {
     expect(misread).toEqual([
       { failure: expect.stringContaining('the reply does not meet its schema') as string },
     ]);
+  });
+
+  test("a prove round whose profile's adapter does not confine is blocked naming the adapter", async () => {
+    const unconfined = fakeAdapter(() => replied({ text: 'a test' }));
+    const confined = fakeAdapter(() => replied({ text: 'a test' }), { confinement: 'declared' });
+    const writer = 'writer' as PuniProfileName;
+    const proving = { profileChoice: { profile: writer, byHint: { prove: writer } } };
+    const request = {
+      task: 'brew',
+      key: 'one',
+      instructions: 'Prove.',
+      input: {},
+      hint: 'prove' as PuniProfileHint,
+    };
+    const refused: PuniTaskRoundResult<{ text: string }>[] = [];
+    const proved: PuniTaskRoundResult<{ text: string }>[] = [];
+
+    const first = open(unconfined.entry);
+    await first.engine.start(
+      brewing(request, refused),
+      {},
+      { inputs: {}, env: first.env, state: 'run.sqlite', ...proving },
+    );
+    const second = open(confined.entry);
+    await second.engine.start(
+      brewing(request, proved),
+      {},
+      { inputs: {}, env: second.env, state: 'run.sqlite', ...proving },
+    );
+
+    expect(unconfined.rounds).toEqual([]);
+    expect(refused).toEqual([
+      {
+        failure:
+          "the cli adapter for fake cannot confine a prove round's edits and commands to its workspace",
+      },
+    ]);
+    expect(confined.rounds).toHaveLength(1);
+    expect(proved).toMatchObject([{ reply: { text: 'a test' } }]);
   });
 
   test('a round replayed after its node crashed reuses its kept reply, and its agent is not asked again', async () => {

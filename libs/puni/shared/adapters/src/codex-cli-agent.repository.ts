@@ -207,6 +207,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
     strategy: 'cli',
     agent: 'codex',
     continuation: 'reportedId',
+    confines: true,
     readSpec(value) {
       if (!isRecord(value)) return { problem: 'its agent is not an object' };
       const { strategy, agent, command } = value;

@@ -83,6 +83,7 @@ export type PuniRoundImpediment =
       readonly agent: string;
       /** Why the installed adapter did not load; absent when none is installed. */
       readonly problem?: string;
+      readonly lacks?: 'confines';
     }
   | { readonly kind: 'agentCommand'; readonly command: string }
   | {
@@ -176,10 +177,11 @@ export type PuniAdapterRoundOutcome =
 
 type PuniAgentContinuation = 'chosenId' | 'reportedId' | 'none';
 
-/** Reads no secret to observe a login; its agent's environment is an allow-list (`ambientNames`). */
+/** Reads no secret to observe a login; its agent's environment is an allow-list (`ambientNames`). One that declares `confines` starts its agent as a process, confined when a round asks (`confine` on {@link PuniAdapterRoundRequest}), so its edits and commands stay in the round's workspace; a round under the prove hint, which writes and runs a test, is blocked naming the adapter's strategy and agent before it is performed when its adapter does not, as the API chat adapter, whose round is one in-process model call, does not. */
 export interface PuniAgentAdapter<Spec extends PuniAgentSpec = PuniAgentSpec> {
   readonly strategy: PuniStrategyName;
   readonly agent: PuniAgentName;
+  readonly confines?: true;
   readonly continuation: PuniAgentContinuation;
   readSpec(value: unknown): PuniValueOrProblem<Spec>;
   readModel(value: unknown): PuniValueOrProblem<PuniModelChoice>;
