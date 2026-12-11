@@ -23,12 +23,16 @@ export {
   withStatuses,
 } from './point';
 export {
+  bugProofCountsOf,
+  compareProofStanding,
   pointProofSchema,
   proofEligibilityProblem,
   proofStanding,
   proofText,
+  type PuniBugProofCounts,
   type PuniProofRun,
   type PuniProofTest,
+  rankedProvenPoints,
 } from './proof';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export {
@@ -84,7 +88,7 @@ export {
   takeScores,
   verifyInput,
 } from './steps';
-export { formatPoints } from './points-markdown';
+export { formatPoints, formatProvenPoints } from './points-markdown';
 export { scorerProblem } from './scorer';
 export { calibratePoints, planConfidence, rankedForOwner } from './weighing';
 export {

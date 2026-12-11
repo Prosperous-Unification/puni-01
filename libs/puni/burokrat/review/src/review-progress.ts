@@ -23,12 +23,12 @@ export function openReview(input: PuniReviewBrief): PuniReviewProgress {
   return { task: { ...input, kind: 'discover', run: 1 }, runs: [] };
 }
 
-/** With the points it files, `runs` also count its refuted bugs, which leave the findings. */
+/** With the points it files, `runs` also count its refuted bugs; marked `bug-proofs`, its runs must be at `input`'s commit. */
 export function completeReview(
   input: PuniReviewBrief,
   runs: readonly number[],
   findings: PuniReviewRecord['findings'],
-  context?: PuniReviewProofContext,
+  context?: Omit<PuniReviewProofContext, 'commit'>,
 ): PuniReviewProgress {
   const { subject, instruction, criteria, template, snapshot, model, effort, maxRuns } = input;
   const review = parseReviewRecord(
@@ -46,7 +46,7 @@ export function completeReview(
       findings,
     },
     'percent',
-    context,
+    context === undefined ? undefined : { ...context, commit: input.commit },
   );
   return { task: { ...review, kind: 'complete' }, runs };
 }

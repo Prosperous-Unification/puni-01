@@ -50,4 +50,29 @@ describe('[p20] the findings a review files', () => {
 
     expect(findingsOf([refuted, point('f-2', 60)]).map(({ id }) => id)).toEqual(['f-2']);
   });
+
+  test('a proven bug at 60% ranks before an unproven bug at 90%', () => {
+    const ranOne = (outcome: 'failed-as-claimed' | 'broken'): PuniWorkflowPoint['proof'] => ({
+      tests: [
+        {
+          name: 'libs/a/src/a.test.ts > adds',
+          files: [{ path: 'libs/a/src/a.test.ts', content: "test('adds', () => {});" }],
+          expect: 'Expected: 3',
+          run: { commit: 'c'.repeat(40), outcome, why: outcome },
+        },
+      ],
+    });
+    const bug = (id: string, impact: number, proof: PuniWorkflowPoint['proof']) =>
+      ({ ...point(id, 80), kind: 'bug', impact, proof }) satisfies PuniWorkflowPoint;
+
+    const ranked = findingsOf([
+      bug('f-1', 90, ranOne('broken')),
+      bug('f-2', 60, ranOne('failed-as-claimed')),
+    ]);
+
+    expect(ranked.map(({ id, impact }) => [id, impact])).toEqual([
+      ['f-2', 60],
+      ['f-1', 90],
+    ]);
+  });
 });

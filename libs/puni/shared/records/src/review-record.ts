@@ -1,7 +1,9 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import {
+  bugProofCountsOf,
   isPercent,
   proofStanding,
+  type PuniBugProofCounts,
   type PuniPercent,
   type PuniWorkflowPoint,
 } from '@puni-monorepo/shared-points';
@@ -9,6 +11,7 @@ import { type } from 'arktype';
 import { type PuniRunLink, runLinkSchema } from './document-parts';
 import { slugPattern } from './records-schema';
 import { PuniReviewRecordInvalid } from './failures';
+import { requireImpactOrder, requireProvingRuns, requireStandingOrder } from './review-proofs';
 
 export interface PuniReviewCriterion {
   readonly id: string;
@@ -44,10 +47,14 @@ export interface PuniReviewRecord {
     /** Absent where no option leads, and in records filed before findings carried it. */
     readonly confidence?: PuniPercent;
   })[];
+  /** Present when the record carries the bug-proofs line, counted from its fence's points. */
+  readonly bugProofs?: PuniBugProofCounts;
 }
 
 export interface PuniReviewProofContext {
-  readonly points: readonly Pick<PuniWorkflowPoint, 'proof'>[];
+  readonly points: readonly Pick<PuniWorkflowPoint, 'id' | 'proof'>[];
+  readonly mark?: 'bug-proofs' | undefined;
+  readonly commit?: string | undefined;
 }
 
 /**
@@ -253,7 +260,7 @@ function readStop(
   );
 }
 
-/** `value` as a review on `scale`, as written; with its fence's points, runs also count refuted bugs. */
+/** With its fence's points, runs also count refuted bugs; marked `bug-proofs`, findings rank by proof standing and each test ran at its source. */
 export function parseReviewRecord(
   value: unknown,
   scale: PuniReviewScale = 'percent',
@@ -269,28 +276,28 @@ export function parseReviewRecord(
     findings.map(({ id }) => id),
     'findings.id',
   );
-  let previous = Number.POSITIVE_INFINITY;
-  for (const { impact } of findings) {
-    if (impact > previous) refuse('findings', 'be ordered by descending impact');
-    previous = impact;
-  }
+  const proving = context?.mark === 'bug-proofs' ? context : undefined;
+  if (proving === undefined) {
+    if (review['bugProofs'] !== undefined) {
+      refuse('bugProofs', 'be counted from the points of a review marked bug-proofs');
+    }
+    requireImpactOrder(findings);
+  } else requireStandingOrder(findings, proving.points);
   const runs = nonempty(list(review['runs'], 'runs'), 'runs').map((run) => integer(run, 'runs', 0));
   const maxRuns = integer(review['maxRuns'], 'maxRuns', 1);
+  const snapshot =
+    review['snapshot'] === undefined
+      ? undefined
+      : matching(review['snapshot'], 'snapshot', /^[a-f0-9]{64}$/u, 'be a SHA-256 digest');
+  if (proving !== undefined) {
+    requireProvingRuns(proving.points, { snapshot, commit: proving.commit });
+  }
   return {
     subject: string(review['subject'], 'subject'),
     instruction: string(review['instruction'], 'instruction'),
     criteria,
     ...(review['template'] === undefined ? {} : { template: readTemplate(review['template']) }),
-    ...(review['snapshot'] === undefined
-      ? {}
-      : {
-          snapshot: matching(
-            review['snapshot'],
-            'snapshot',
-            /^[a-f0-9]{64}$/u,
-            'be a SHA-256 digest',
-          ),
-        }),
+    ...(snapshot === undefined ? {} : { snapshot }),
     ...(review['model'] === undefined ? {} : { model: string(review['model'], 'model') }),
     ...(review['effort'] === undefined ? {} : { effort: string(review['effort'], 'effort') }),
     ...(review['run'] === undefined ? {} : { run: readRun(review['run']) }),
@@ -302,5 +309,6 @@ export function parseReviewRecord(
       refuted: context?.points.filter((point) => proofStanding(point) === 'refuted').length,
     }),
     findings,
+    ...(proving === undefined ? {} : { bugProofs: bugProofCountsOf(proving.points) }),
   };
 }

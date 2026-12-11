@@ -1,5 +1,9 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import { formatPoints, type PuniWorkflowPointCriterion } from '@puni-monorepo/shared-points';
+import {
+  formatPoints,
+  formatProvenPoints,
+  type PuniWorkflowPointCriterion,
+} from '@puni-monorepo/shared-points';
 import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
 import { stressTemplateId } from '@puni-monorepo/shared-records';
 import {
@@ -285,14 +289,11 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       .addNode(...createResolutionTask<Shape>('conclude'))
       .addNode(
         ...createTask<Shape, Update>('conclude', {
+          // A code review reports its points as it files them, by proof standing, then impact.
           run: async ({ points, puniInputs }, env) => {
-            if (!isStress(puniInputs)) {
-              await puni.burokrat.review.next({
-                input: { state: puniInputs['journal'] ?? '' },
-                env,
-              });
-            }
-            return { report: formatPoints(points) };
+            if (isStress(puniInputs)) return { report: formatPoints(points) };
+            await puni.burokrat.review.next({ input: { state: puniInputs['journal'] ?? '' }, env });
+            return { report: formatProvenPoints(points) };
           },
         }),
       )

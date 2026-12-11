@@ -176,6 +176,7 @@ test('[p20] files the scored union of fresh passes and prints highest impact fir
   const text = readFileSync(join(records, path), 'utf8');
   expect(text).toContain('no-new-findings');
   expect(text).not.toContain('- Run: ');
+  expect(text).not.toContain('- Bug proofs:');
   expect(text.indexOf(higher.title)).toBeLessThan(text.indexOf(candidate.title));
   expect((await puni.run(['burokrat', 'check', '--repo', 'system-records'], root)).code).toBe(0);
 });
@@ -579,7 +580,7 @@ describe('[p20] filing a code review with a refuted bug', () => {
     expect(done.status).toBe('done');
     const text = recordOf(done);
     expect(text).toContain(
-      '- New findings per run: 1\n- Run limit: 1\n- Stop: run-limit\n\n## Findings\n\nNo findings.',
+      '- New findings per run: 1\n- Run limit: 1\n- Stop: run-limit\n- Bug proofs: 0 proven, 1 refuted, 0 unproven (0%)\n\n## Findings\n\nNo findings.',
     );
     expect(readRecordPoints(readRecordBody(text) ?? '')).toMatchObject({
       kind: 'document',
@@ -594,6 +595,38 @@ describe('[p20] filing a code review with a refuted bug', () => {
         ],
       },
     });
+    const checked = await puni.run(['burokrat', 'check', '--repo', 'system-records'], root);
+    expect(checked.stdout).toStartWith('ok: system-records, ');
+  });
+});
+
+describe('[p20] filing a proving code review', () => {
+  test('a proving code review with a proven 60% finding before an unproven 90% one files through file and reads back', async () => {
+    const { started, reply, recordOf } = await reviewing(
+      'review',
+      `request=${input('request.json', { ...adHoc, maxRuns: 1 })}`,
+    );
+    const scratch = started.tasks?.[0]?.workspace ?? '';
+    // Each test fails with Expected: 2; only the first claims that message, so only it proves its bug.
+    const bugOf = (name: string, claimed: string) => {
+      const path = `apps/one/src/${name}.test.ts`;
+      const content = `import { expect, test } from 'bun:test';\ntest('${name}', () => { expect(1).toBe(2); });\n`;
+      writeRepositoryFile(scratch, path, content);
+      const tests = [{ name: `${path} > ${name}`, files: [{ path, content }], expect: claimed }];
+      return { ...pointOf(`The ${name} bug`), kind: 'bug', proof: { tests } };
+    };
+    const candidates = [bugOf('proven', 'Expected: 2'), bugOf('unproven', 'Expected: 3')];
+    await reply('find-code', { run: 1, candidates });
+    await reply('merge', { duplicates: [] });
+    const done = await reply('score', { scores: [scoreOf('f-1', 60), scoreOf('f-2', 90)] });
+
+    expect(scratch).not.toBe('');
+    expect(done.status).toBe('done');
+    const text = recordOf(done);
+    expect(text).toContain('- Bug proofs: 1 proven, 0 refuted, 1 unproven (50%)\n');
+    expect(text).toMatch(
+      /### f-1\n[^#]+- Impact: 60%\n[^#]+- Proof: proven: [^#]+### f-2\n[^#]+- Impact: 90%\n[^#]+- Proof: unproven: /u,
+    );
     const checked = await puni.run(['burokrat', 'check', '--repo', 'system-records'], root);
     expect(checked.stdout).toStartWith('ok: system-records, ');
   });
