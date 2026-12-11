@@ -191,7 +191,48 @@ describe('[p30] the glossary rules and older pins', () => {
     writeWikiPage('wiki/how-to/plan.md', 'Plan', 'A leaf task merges.\n');
     expect(await findingsOf('glossary.entries', 'glossary.wording')).toEqual([]);
     expect((await host.runCheck({}, root)).stdout).toContain(
-      'later rules versions add or change: glossary.entries, glossary.wording;',
+      'later rules versions add or change: glossary.entries, glossary.wording, glossary.words;',
     );
+  });
+});
+
+describe('[p20] the typed glossary at the document kind pin', () => {
+  const path = 'wiki/concepts/glossary.md';
+  const header =
+    '---\npuni-doc-type: wiki-glossary\ntitle: Glossary\nread-when: looking up terms\n---\n';
+  const body = '## PUNI terms\n### Node\nMachine.\n\n## General terms\n### Run\nExecution.\n';
+  const withinCap =
+    header + body + 'word '.repeat(1500 - (header + body).trim().split(/\s+/u).length);
+
+  test('accepts exactly 1500 words and reports the count, path and remedy one word beyond', async () => {
+    writeRepositoryFile(root, path, withinCap);
+    expect(
+      await findingsOf('docs.type', 'docs.words', 'glossary.words', 'glossary.entries'),
+    ).toEqual([]);
+    writeRepositoryFile(root, path, withinCap + 'extra');
+    expect(await findingsOf('glossary.words')).toEqual([
+      `glossary.words ${path}: has 1501 words; at most 1500`,
+    ]);
+  });
+
+  test('refuses the kind elsewhere and retains the ordinary budget on legacy glossaries', async () => {
+    writeRepositoryFile(root, 'wiki/concepts/extra.md', header + body);
+    writeGlossary('## Leaf\n\n' + 'word '.repeat(500));
+    expect(await findingsOf('docs.type')).toEqual([
+      `docs.type wiki/concepts/extra.md: declares puni-doc-type wiki-glossary, which lives only at ${path} in the system-state repository`,
+    ]);
+    expect(await findingsOf('docs.words')).toHaveLength(1);
+    expect(await findingsOf('glossary.words')).toEqual([]);
+  });
+
+  test('pin 18 retains its document kinds and legacy entry and wording checks', async () => {
+    root = makeRepository(scratchDirectories, 18);
+    writeRepositoryFile(root, path, withinCap + 'extra');
+    expect(await findingsOf('glossary.words')).toEqual([]);
+    expect((await findingsOf('docs.type'))[0]).toContain('"wiki-glossary", which is no type');
+    writeGlossary(glossary);
+    writeWikiPage('wiki/how-to/plan.md', 'Plan', 'A leaf task.\n');
+    expect(await findingsOf('glossary.entries', 'docs.type')).toEqual([]);
+    expect(await findingsOf('glossary.wording')).toHaveLength(1);
   });
 });

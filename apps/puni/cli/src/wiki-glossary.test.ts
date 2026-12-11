@@ -138,3 +138,86 @@ Workflow instances, a workflow-instance-pool and "workflow instance" are other w
     expect(await checkReportOf(root)).not.toContain('glossary.');
   });
 });
+
+const sectionedGlossary = glossary
+  .replace('wiki-page', 'wiki-glossary')
+  .replace('## workflow run', '## PUNI terms\n\n### workflow run')
+  .replace('## leaf', '## General terms\n\n### leaf');
+
+describe('[p20] the sectioned glossary through the CLI', () => {
+  test('discovers the typed page and resolves all three exact names to the original anchor', async () => {
+    const root = repositoryWithGlossary(sectionedGlossary);
+    expect((await runIn(root, wiki('map', 'concepts'))).stdout).toContain(
+      `[Glossary](${glossaryPath})`,
+    );
+    for (const name of ['Workflow-Run', 'workflow_execution', 'workflow instance']) {
+      const lookup = await runIn(root, wiki('glossary', name));
+      expect(lookup.code).toBe(0);
+      expect(lookup.stdout).toContain(`${glossaryPath}#workflow-run`);
+    }
+  });
+
+  test('search combines alias and definition tokens and shares its section filter with listing', async () => {
+    const root = repositoryWithGlossary(sectionedGlossary);
+    const search = await runIn(
+      root,
+      wiki('glossary', '--section', 'puni', '--search', 'EXECUTION carry', '--json'),
+    );
+    expect(search.code).toBe(0);
+    const entry = {
+      term: 'workflow run',
+      section: 'puni',
+      anchor: 'workflow-run',
+      definition: ['An attempt to carry out a workflow.'],
+      aliases: ['workflow execution'],
+      rejected: ['workflow instance'],
+    };
+    expect(JSON.parse(search.stdout)).toEqual([entry]);
+    const exact = await runIn(root, wiki('glossary', 'workflow execution', '--json'));
+    expect(JSON.parse(exact.stdout)).toEqual(entry);
+    const list = await runIn(root, wiki('glossary', '--section', 'general'));
+    expect(list.stdout).toContain(`[leaf](${glossaryPath}#leaf)`);
+    expect(list.stdout).not.toContain('#workflow-run');
+    const excluded = await runIn(
+      root,
+      wiki('glossary', '--search', 'execution', '--section', 'general', '--json'),
+    );
+    expect(JSON.parse(excluded.stdout)).toEqual([]);
+  });
+
+  test('explains invalid combinations and blank searches', async () => {
+    const root = repositoryWithGlossary(sectionedGlossary);
+    for (const [args, guidance] of [
+      [['leaf', '--search', 'plan'], 'exact lookup'],
+      [['leaf', '--section', 'general'], 'exact lookup'],
+      [['--search', '  '], 'give --search at least one word'],
+    ] as const) {
+      const refusal = await runIn(root, wiki('glossary', ...args));
+      expect(refusal.code).toBe(2);
+      expect(refusal.stderr).toContain(guidance);
+    }
+  });
+
+  test('checks the independent cap, ordinary pages, and malformed glossary sections', async () => {
+    const root = repositoryWithGlossary(sectionedGlossary + ' word'.repeat(550));
+    writeRepositoryFile(
+      root,
+      pagePath,
+      glossary.replace(/# Glossary[\s\S]*/u, '# Working with runs\n\n' + 'word '.repeat(550)),
+    );
+    const report = await checkReportOf(root);
+    expect(report).toContain(`docs.words ${pagePath}`);
+    expect(report).not.toContain(`docs.words ${glossaryPath}`);
+    expect(report).not.toContain(`glossary.words ${glossaryPath}`);
+    expect(report).not.toContain(`docs.type ${glossaryPath}`);
+    expect(report).not.toContain(`glossary.entries ${glossaryPath}`);
+    writeRepositoryFile(root, glossaryPath, sectionedGlossary + ' word'.repeat(1500));
+    expect(await checkReportOf(root)).toContain('at most 1500');
+    writeRepositoryFile(
+      root,
+      glossaryPath,
+      sectionedGlossary.replace('## General terms', '## Other'),
+    );
+    expect(await checkReportOf(root)).toContain(`glossary.entries ${glossaryPath}`);
+  });
+});

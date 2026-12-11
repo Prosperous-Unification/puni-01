@@ -145,6 +145,15 @@ describe('the wiki glossary command', () => {
     });
   });
 
+  test('[p20] a glossary missing on the new pin gets sectioned-document guidance', async () => {
+    root = makeRepository(scratchDirectories);
+    writeRepositoryFile(root, 'puni.json', formatRegistry('system-state', fixtureRemotes, 19));
+    const guidance = await runGlossary();
+    expect(guidance.code).toBe(1);
+    expect(guidance.stderr).toContain('puni-doc-type: wiki-glossary');
+    expect(guidance.stderr).toContain('### heading');
+  });
+
   test('[p20] a defective glossary is one error line naming each defect, exit 1', async () => {
     writeGlossary('## Leaf\n\n- Aliases: run\n\n## Run\n\nText.\n');
     expect(await runGlossary('run')).toEqual({
@@ -168,5 +177,30 @@ describe('the wiki glossary command', () => {
     expect((await runMap()).stdout).toContain(`### Concepts\n\n`);
     expect((await runMap()).stdout).toContain(page);
     expect((await runMap('concepts')).stdout).toContain(page);
+  });
+});
+
+describe('[p20] search in a legacy glossary', () => {
+  const search = (query: string) =>
+    runTestCliCommand(
+      { commands: wikiCommandBindings, services: services() },
+      'burokrat wiki glossary',
+      { kind: 'burokrat wiki glossary', search: query, json: true },
+      root,
+    );
+
+  test('matches visible link labels and aliases across fields, omitting destinations and rejected wording', async () => {
+    const leaf = await search('APP plan');
+    expect(JSON.parse(leaf.stdout)).toMatchObject([{ term: 'Leaf', section: null }]);
+    for (const query of ['example.invalid', 'index.ts', 'leaf task']) {
+      expect(JSON.parse((await search(query)).stdout)).toEqual([]);
+    }
+  });
+
+  test('returns terms in page order when both definitions contain a query word', async () => {
+    expect(JSON.parse((await search('one')).stdout)).toMatchObject([
+      { term: 'Leaf' },
+      { term: 'Run' },
+    ]);
   });
 });

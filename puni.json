@@ -1,6 +1,6 @@
 {
   "this-repo-type": "system-state",
-  "rules-version": 18,
+  "rules-version": 19,
   "all-repos": [
     {
       "type": "system-state",

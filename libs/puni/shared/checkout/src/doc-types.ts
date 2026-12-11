@@ -7,6 +7,11 @@ export const docTypeKey = 'puni-doc-type';
 
 export const docTypesRulesVersion = 4;
 
+export const glossaryDocRulesVersion = 19;
+
+/** A system-state repository opts into the glossary by keeping it at this path. */
+export const glossaryPath = 'wiki/concepts/glossary.md';
+
 type PuniDocJudging = 'documentation' | 'product' | 'record';
 
 export interface PuniDocType {
@@ -37,6 +42,11 @@ const typeEntries = {
     lives: `only directly in wiki/ or in one of its sections (${wikiSections.map(({ directory }) => `wiki/${directory}/`).join(', ')})`,
     isPlaced: (path) => path.startsWith('wiki/') && pageSectionOf(path).kind !== 'unplaced',
   },
+  'wiki-glossary': {
+    judgedAs: 'documentation',
+    lives: `only at ${glossaryPath} in the system-state repository`,
+    isPlaced: (path, repository) => path === glossaryPath && repository === 'system-state',
+  },
   product: {
     judgedAs: 'product',
     lives: `outside wiki/ and the records' kind directories, under a name other than ${entryNames.join(', ')}`,
@@ -62,6 +72,12 @@ function isDocTypeName(value: string): value is PuniDocTypeName {
 
 export const docTypeNames: readonly PuniDocTypeName[] = Object.keys(docTypes).filter(isDocTypeName);
 
+export function docTypeNamesAt(rulesVersion: number): readonly PuniDocTypeName[] {
+  return rulesVersion < glossaryDocRulesVersion
+    ? docTypeNames.filter((name) => name !== 'wiki-glossary')
+    : docTypeNames;
+}
+
 export type PuniDocTypeDeclaration =
   | { readonly kind: 'declared'; readonly type: PuniDocTypeName }
   | { readonly kind: 'unknown'; readonly value: string }
@@ -75,13 +91,15 @@ function readFrontMatterLines(text: string): string[] | undefined {
 
 const keyLine = new RegExp(`^${docTypeKey}:(.*)$`, 'u');
 
-/** Reads only the first `puni-doc-type:` line, so front matter holding other YAML declares a type as well. */
-export function readDocType(text: string): PuniDocTypeDeclaration {
+/** Reads the first `puni-doc-type:` line and recognizes kinds available at the supplied rules pin. */
+export function readDocType(text: string, rulesVersion = Infinity): PuniDocTypeDeclaration {
   const lines = readFrontMatterLines(text) ?? [];
   for (const line of lines) {
     const value = keyLine.exec(line)?.[1]?.trim();
     if (value === undefined) continue;
-    return isDocTypeName(value) ? { kind: 'declared', type: value } : { kind: 'unknown', value };
+    return isDocTypeName(value) && docTypeNamesAt(rulesVersion).includes(value)
+      ? { kind: 'declared', type: value }
+      : { kind: 'unknown', value };
   }
   return { kind: 'undeclared' };
 }
@@ -93,6 +111,11 @@ export function declareDocType(text: string, type: PuniDocTypeName): string {
   return `---\n${line}\n---\n\n${text}`;
 }
 
-export function listPlacedTypes(path: string, repository: PuniRepositoryType): PuniDocTypeName[] {
-  return docTypeNames.filter((name) => docTypes[name].isPlaced(path, repository));
+/** The rules pin controls which matching kinds can be offered as placement remedies. */
+export function listPlacedTypes(
+  path: string,
+  repository: PuniRepositoryType,
+  rulesVersion = Infinity,
+): PuniDocTypeName[] {
+  return docTypeNamesAt(rulesVersion).filter((name) => docTypes[name].isPlaced(path, repository));
 }

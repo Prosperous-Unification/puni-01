@@ -36,6 +36,7 @@ describe('[p20] the glossary reader', () => {
     expect(glossary.defects).toEqual([]);
     expect(glossary.entries).toEqual([
       {
+        section: null,
         term: 'Leaf',
         anchor: 'leaf',
         line: 15,
@@ -47,6 +48,7 @@ describe('[p20] the glossary reader', () => {
         rejected: ['leaf task'],
       },
       {
+        section: null,
         term: 'Run',
         anchor: 'run',
         line: 23,
@@ -176,5 +178,41 @@ describe('[p20] the glossary defects', () => {
     expect(glossary.entries.map(({ term, rejected }) => ({ term, rejected }))).toEqual([
       { term: 'Leaf', rejected: [] },
     ]);
+  });
+});
+
+describe('[p20] the sectioned glossary reader', () => {
+  const header = '---\npuni-doc-type: wiki-glossary\n---\n';
+  const body =
+    '## PUNI terms\n### Node\nA machine.\n- Aliases: host\n## General terms\n### Run\nOne execution.\n';
+
+  test('ends each entry at the next section and retains page order and line numbers', () => {
+    const glossary = readGlossary(header + body);
+    expect(glossary.defects).toEqual([]);
+    expect(glossary.entries).toMatchObject([
+      { term: 'Node', section: 'puni', line: 5, definition: ['A machine.'] },
+      { term: 'Run', section: 'general', line: 9, definition: ['One execution.'] },
+    ]);
+  });
+
+  test('reads the sections and entries identically with CRLF line endings', () => {
+    const text = header + body;
+    expect(readGlossary(text.replaceAll('\n', '\r\n'))).toEqual(readGlossary(text));
+  });
+
+  test.each([
+    [body.replace('## PUNI terms\n', ''), 'places entry Node outside a glossary section'],
+    [body.replace('General terms', 'PUNI terms'), 'repeats the glossary section PUNI terms'],
+    [body.replace('General terms', 'PUNI terms'), 'is missing glossary section ## General terms'],
+    [body.replace('PUNI terms', 'Other'), 'heads an unknown glossary section "Other"'],
+    [body.replace('### Node', '#### Node'), 'at level 4; use ## for sections and ### for entries'],
+    [body.replace('### Node', '###'), 'not a plain term'],
+    [body.replace('A machine.', ''), 'defines Node with no text'],
+    [body.replace('### Run', '### Host'), 'gives Node the alias host, which Host'],
+    [body.replace('### Node', '### General terms'), 'already used by General terms'],
+    [body.replace('### Run', '### PUNI terms'), 'gives PUNI terms the anchor #puni-terms'],
+  ])('diagnoses a malformed heading or name in %s', (text, expected) => {
+    const { defects } = readGlossary(header + text);
+    expect(defects.map(({ message }) => message).join('\n')).toContain(expected);
   });
 });

@@ -37,7 +37,7 @@ import {
   requireReadWhen,
   requireScope,
 } from './rules/index.rule';
-import { judgeTypedDocSymbols, limitTypedPageWords } from './rules/wiki.rule';
+import { judgeTypedDocSymbols, limitGlossaryWords, limitTypedPageWords } from './rules/wiki.rule';
 import { judgeGlossaryEntries, judgeGlossaryWording } from './rules/glossary.rule';
 import { resolveAgentsLinks, resolveReadLinks } from './rules/links.rule';
 import {
@@ -100,6 +100,7 @@ export const codeRules: readonly PuniLeveledRule[] = [
     judgeTypedDocPaths,
     judgeTypedDocCommands,
     limitTypedPageWords,
+    limitGlossaryWords,
     judgeTypedDocSymbols,
     judgeTypedDocReferences,
     judgeTypedDocSpans,

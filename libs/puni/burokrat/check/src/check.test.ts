@@ -25,7 +25,7 @@ import {
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
+import { agentsWordBudget, glossaryWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
 import { digestRulesSection } from './agents-rules';
 import {
   type PuniTestCheckHost,
@@ -60,7 +60,7 @@ import {
 } from './rules/index.rule';
 import { resolveReadLinks } from './rules/links.rule';
 import { requireValidWorkflows } from './rules/workflows.rule';
-import { judgeTypedDocSymbols, limitTypedPageWords } from './rules/wiki.rule';
+import { judgeTypedDocSymbols, limitGlossaryWords, limitTypedPageWords } from './rules/wiki.rule';
 import { judgeGlossaryEntries, judgeGlossaryWording } from './rules/glossary.rule';
 import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
 import {
@@ -807,6 +807,22 @@ const negatives: readonly (readonly [
     },
   ],
   [
+    'a glossary over its own budget',
+    limitGlossaryWords,
+    () => {
+      writeRepositoryFile(
+        root,
+        'wiki/concepts/glossary.md',
+        typedPage(words(glossaryWordBudget - 3)).replace('wiki-page', 'wiki-glossary'),
+      );
+    },
+    {
+      rule: 'glossary.words',
+      path: 'wiki/concepts/glossary.md',
+      message: `has ${String(glossaryWordBudget + 1)} words; at most ${String(glossaryWordBudget)}`,
+    },
+  ],
+  [
     'a page over budget',
     limitTypedPageWords,
     () => {
@@ -1408,7 +1424,7 @@ const negatives: readonly (readonly [
       rule: 'docs.type',
       path: 'wiki/how-to/x.mdx',
       message:
-        'declares puni-doc-type "howto", which is no type; the types are agents, readme, wiki-page, product, record',
+        'declares puni-doc-type "howto", which is no type; the types are agents, readme, wiki-page, wiki-glossary, product, record',
       remedy: 'declare wiki-page, the type that lives here',
     },
   ],
@@ -1451,7 +1467,7 @@ const negatives: readonly (readonly [
       path: 'libs/x/AGENTS.md',
       message: 'declares no puni-doc-type in its front matter',
       remedy:
-        "move or rename it to where its type lives: agents only as AGENTS.md at the repository root; readme only as README.md at the repository root; wiki-page only directly in wiki/ or in one of its sections (wiki/concepts/, wiki/how-to/); product outside wiki/ and the records' kind directories, under a name other than AGENTS.md, CLAUDE.md, README.md; record only directly in a kind directory of the records repository or that of one of its statuses (nav/plans, nav/research, nav/ideas, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)",
+        "move or rename it to where its type lives: agents only as AGENTS.md at the repository root; readme only as README.md at the repository root; wiki-page only directly in wiki/ or in one of its sections (wiki/concepts/, wiki/how-to/); wiki-glossary only at wiki/concepts/glossary.md in the system-state repository; product outside wiki/ and the records' kind directories, under a name other than AGENTS.md, CLAUDE.md, README.md; record only directly in a kind directory of the records repository or that of one of its statuses (nav/plans, nav/research, nav/ideas, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)",
     },
   ],
   [
