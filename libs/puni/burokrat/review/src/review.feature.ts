@@ -6,6 +6,7 @@ import {
   formatReviewBody,
   PuniReviewTemplateFailed,
   runLinkOf,
+  slugifyTitle,
 } from '@puni-monorepo/shared-records';
 import {
   defectCall,
@@ -172,6 +173,8 @@ export function createJournaledReview({
           draft: {
             kind: task.template === undefined ? 'finding' : 'assessment-review',
             title: request.title,
+            // A workflow's rerun, such as a build's final review after a fix, files beside its earlier review of that day.
+            ...(completed === undefined ? {} : { suffix: slugifyTitle(filing.slice(0, 8)) }),
             topics: request.topics,
             summary: request.summary,
             commit: input.commit,
