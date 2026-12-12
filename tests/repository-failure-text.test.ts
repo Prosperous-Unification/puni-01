@@ -54,6 +54,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   },
   'libs/puni/shared/adapters/src/codex-cli-agent.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/codex-commit.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/codex-home.repository.ts': {
+    none: 'finds and mounts a Codex home; writes nothing but the home it makes',
+  },
   'libs/puni/shared/adapters/src/env-secret-provider.repository.ts': {
     none: 'reads the environment; writes nothing',
   },

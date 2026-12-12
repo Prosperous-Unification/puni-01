@@ -88,6 +88,8 @@ describe('[p20] bubblewrap confinement', () => {
       '/',
       '--dev',
       '/dev',
+      '--proc',
+      '/proc',
       '--tmpfs',
       '/tmp',
       '--bind',
@@ -147,6 +149,16 @@ describe('[p20] bubblewrap confinement', () => {
       scratch,
       [],
       'echo gone > /dev/null && head -c 1 /dev/urandom > /dev/null',
+    );
+    expect(ran).toEqual({ code: 0, stderr: '' });
+  });
+
+  test("a confined child starts its own sandbox, as Codex's tool commands do", async () => {
+    const scratch = directoryUnder('/tmp', 'puni-scratch-');
+    const ran = await runConfined(
+      scratch,
+      [],
+      'bwrap --ro-bind / / --dev /dev --proc /proc -- true',
     );
     expect(ran).toEqual({ code: 0, stderr: '' });
   });

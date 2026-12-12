@@ -24,6 +24,8 @@ import {
 } from './agent-processes.repository';
 import { codexTelemetryOptions } from './agent-telemetry.repository';
 import { agentLaunch } from './bubblewrap.repository';
+import { codexConfinedMounts, codexHomeOf } from './codex-home.repository';
+import { PuniProfileUnusable } from './failures';
 import { commitNote, commitRound, isCommittedByPuni } from './codex-commit.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
@@ -92,9 +94,7 @@ interface CodexRun {
 
 /** Only the ID token's `email` claim is read; the token is neither checked nor kept. */
 function codexEmail(ambient: Readonly<Record<string, string>>): string | undefined {
-  const home =
-    ambient['CODEX_HOME'] ??
-    (ambient['HOME'] === undefined ? undefined : join(ambient['HOME'], '.codex'));
+  const home = codexHomeOf(ambient);
   if (home === undefined) return undefined;
   let auth: unknown;
   try {
@@ -308,10 +308,18 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
       // eslint-disable-next-line puni/scrubbed-writes -- the reply schema the workflow wrote, which holds no failure text
       writeFileSync(schemaFile, JSON.stringify(strict.schema));
       // The schema lies under the host's temporary directory, which a confined round's private /tmp hides.
+      const home = round.confine === undefined ? undefined : codexHomeOf(environment);
+      if (round.confine !== undefined && home === undefined) {
+        throw new PuniProfileUnusable({
+          details: { reason: 'neither CODEX_HOME nor HOME is set, so no Codex home is known' },
+        });
+      }
+      const mounts = home === undefined ? { kept: [], readable: [] } : codexConfinedMounts(home);
+      const readable = [schemaFile, ...mounts.readable];
       const launch = agentLaunch(
         round,
         commandOf(profile),
-        { kept: [], readable: [schemaFile] },
+        { ...mounts, readable },
         environment['PATH'],
       );
       const { tools } = profile.permissions;

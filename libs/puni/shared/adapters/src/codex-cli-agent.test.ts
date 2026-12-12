@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type {
   PuniAgentProfile,
@@ -58,6 +66,7 @@ echo '{"type":"turn.started"}'
 if [ -f '${root}/stubborn' ]; then trap '' TERM; sleep 30; fi
 if [ -f '${root}/fail' ]; then echo "{\\"type\\":\\"turn.failed\\",\\"error\\":{\\"message\\":\\"$(cat '${root}/fail')\\"}}"; exit 1; fi
 if [ -f '${root}/write' ]; then cp '${root}/write' tea.txt; fi
+if [ -n "$CODEX_HOME" ]; then echo saved > "$CODEX_HOME/session.jsonl"; { echo changed >> "$CODEX_HOME/config.toml"; } 2>/dev/null || touch '${root}/config-refused'; fi
 echo '{"type":"item.completed","item":{"type":"command_execution"}}'
 echo "{\\"type\\":\\"item.completed\\",\\"item\\":{\\"type\\":\\"agent_message\\",\\"text\\":$(cat '${root}/message')}}"
 echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
@@ -384,15 +393,22 @@ describe('[p20] the Codex CLI agent', () => {
     expect(codex.prompt()).toContain('x'.repeat(200_000));
   });
 
-  test('a confined Codex round opens its reply schema under a private /tmp', async () => {
+  test('a confined Codex round opens its reply schema under a private /tmp, and keeps its state but not its configuration', async () => {
     const codex = fakeCodex();
     codex.say(JSON.stringify({ tea: 'sencha', note: 'hot' }));
     const scratch = dirname(codex.command);
     const hostTemporary = mkdtempSync('/tmp/puni-host-');
     directories.push(hostTemporary);
+    // Outside /tmp, which the confined round's private /tmp would hide.
+    const here = realpathSync(import.meta.dir);
+    const parent = here.startsWith('/tmp/') ? realpathSync(homedir()) : here;
+    const home = mkdtempSync(join(parent, 'puni-codex-home-'));
+    directories.push(home);
+    writeFileSync(join(home, 'config.toml'), 'model = "kept"\n');
     const { round } = roundOf(profileOf(codex.command), {
       confine: 'toWorkspace',
       workspace: { kind: 'workspace', directory: scratch, environment: {} },
+      ambient: { PATH: process.env['PATH'] ?? '', CODEX_HOME: home },
     });
 
     const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
@@ -402,6 +418,9 @@ describe('[p20] the Codex CLI agent', () => {
     const args = codex.args();
     expect(args[args.indexOf('--output-schema') + 1]).toStartWith(tmpdir());
     expect(codex.tmpListing()).not.toContain(basename(hostTemporary));
+    expect(readFileSync(join(home, 'session.jsonl'), 'utf8')).toBe('saved\n');
+    expect(readFileSync(join(home, 'config.toml'), 'utf8')).toBe('model = "kept"\n');
+    expect(existsSync(join(scratch, 'config-refused'))).toBe(true);
   });
 
   test('keeps the thread Codex names, holds the reply to a strict schema, and relaxes it back', async () => {
