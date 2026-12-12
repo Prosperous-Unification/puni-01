@@ -312,7 +312,8 @@ describe('[p20] listCommands', () => {
       },
       {
         path: 'puni dash ops node list',
-        brief: "List the nodes of an inventory: each one's name, type and release.",
+        brief:
+          "List the nodes of an inventory: each one's name, type and since when puni manages it.",
       },
       {
         path: 'puni dash ops node ssh',
@@ -320,7 +321,7 @@ describe('[p20] listCommands', () => {
       },
       {
         path: 'puni dash ops node converge',
-        brief: "Preview a node's playbook, or apply it once it is released.",
+        brief: "Preview a node's playbook, or apply it once puni manages the node.",
       },
       {
         path: 'puni dash ops node verify',

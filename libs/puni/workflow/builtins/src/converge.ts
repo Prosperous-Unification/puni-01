@@ -217,7 +217,7 @@ const approveReply = type({ '+': 'reject', digest: 'string', 'given?': 'boolean'
 export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
   name: 'converge',
   description:
-    "Bring a node to what its type's playbook says: check, preview, a person's approval, apply, then apply a test machine again, or preview a real node, to see nothing changes. A real node is applied only once the owner has released its live apply, and an agentproxy node only by the owner.",
+    "Bring a node to what its type's playbook says: check, preview, a person's approval, apply, then apply a test machine again, or preview a real node, to see nothing changes. A real node is applied only from the time the owner set in its puniManagedFrom, and an agentproxy node only by the owner.",
   inputs: {
     node: { description: 'The node, by its name in its inventory.' },
     inventory: {

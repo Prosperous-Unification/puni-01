@@ -41,14 +41,18 @@ export interface PuniOpsK3sRequest {
   readonly args: readonly string[];
 }
 
-/** One node of an inventory. Each release is the owner's act, committed to the records. */
+/** One node of an inventory. Handing a node to puni is the owner's act, committed to the records. */
 export interface PuniOpsNode {
   readonly name: string;
   readonly ssh: string;
   readonly roles: readonly string[];
   readonly type?: PuniNodeType | undefined;
   readonly test?: true | undefined;
-  readonly released?: true | undefined;
+  /**
+   * When puni starts managing the node, as UTC `YYYY-MM-DDTHH:MM:SSZ`: from then on a live apply
+   * may change it; before then, or absent, it is only previewed.
+   */
+  readonly puniManagedFrom?: string | undefined;
   // No playbook reads it yet: base is to admit the proxy's root keys only where it is set.
   readonly proxyRootReleased?: true | undefined;
 }
@@ -73,7 +77,7 @@ interface PuniOpsNodeListRequest {
 interface PuniOpsListedNode {
   readonly name: string;
   readonly type?: PuniNodeType | undefined;
-  readonly released: boolean;
+  readonly puniManagedFrom?: string | undefined;
 }
 
 /**

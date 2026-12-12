@@ -97,7 +97,7 @@ describe('[p20] ops node list', () => {
         ssh: 'm1plat1-alias',
         roles: ['k3s-server'],
         type: 'plat',
-        released: true,
+        puniManagedFrom: '2026-12-01T00:00:00Z',
       },
       { name: 'm2bast1', ssh: 'm2bast1-alias', roles: [], type: 'bast' },
       { name: 'alpha', ssh: 'alpha.example', roles: [] },
@@ -108,7 +108,8 @@ describe('[p20] ops node list', () => {
     const run = await open(pair(listed)).list('records');
     expect(run).toEqual({
       code: 0,
-      stdout: 'm1plat1  plat  released\nm2bast1  bast  not released\nalpha    -     not released\n',
+      stdout:
+        'm1plat1  plat  managed from 2026-12-01T00:00:00Z\nm2bast1  bast  not managed\nalpha    -     not managed\n',
       stderr: '',
     });
   });
@@ -118,9 +119,9 @@ describe('[p20] ops node list', () => {
     expect(JSON.parse(run.stdout)).toEqual({
       inventory: 'records',
       nodes: [
-        { name: 'm1plat1', type: 'plat', released: true },
-        { name: 'm2bast1', type: 'bast', released: false },
-        { name: 'alpha', released: false },
+        { name: 'm1plat1', type: 'plat', puniManagedFrom: '2026-12-01T00:00:00Z' },
+        { name: 'm2bast1', type: 'bast' },
+        { name: 'alpha' },
       ],
     });
   });
@@ -145,7 +146,7 @@ describe('[p20] ops node list', () => {
       ...pair(listed),
       '/home/puni/.cache/puni/test-vms/nodes.json': vms,
     }).list('test-vms');
-    expect(run.stdout).toBe('t9bast1  bast  not released\n');
+    expect(run.stdout).toBe('t9bast1  bast  not managed\n');
   });
 
   test('a records repository with no inventory fails loudly, naming the file to add', async () => {
@@ -231,7 +232,7 @@ describe('[p20] the node inventory', () => {
     ['{"nodes": ["alpha"]}', 'nodes[0] is "alpha"; expected an object'],
     [
       node({ address: 'x' }),
-      'nodes[0] has unknown keys address; it holds only name, ssh, roles, type, test, released, proxyRootReleased',
+      'nodes[0] has unknown keys address; it holds only name, ssh, roles, type, test, puniManagedFrom, proxyRootReleased',
     ],
     [
       node({ name: 'm1plat1', type: 'apps' }),
@@ -246,8 +247,18 @@ describe('[p20] the node inventory', () => {
       'nodes[0].type is plat, but the name alpha says no type; a name repeats its type, as m1plat1 does',
     ],
     [node({ test: false }), 'nodes[0].test is false; expected true, or no test key'],
-    [node({ released: false }), 'nodes[0].released is false; expected true, or no released key'],
-    [node({ released: 'yes' }), 'nodes[0].released is "yes"; expected true, or no released key'],
+    [
+      node({ puniManagedFrom: true }),
+      'nodes[0].puniManagedFrom is true; expected a UTC time as YYYY-MM-DDTHH:MM:SSZ, such as 2026-12-13T09:00:00Z',
+    ],
+    [
+      node({ puniManagedFrom: '2026-12-13' }),
+      'nodes[0].puniManagedFrom is "2026-12-13"; expected a UTC time as YYYY-MM-DDTHH:MM:SSZ, such as 2026-12-13T09:00:00Z',
+    ],
+    [
+      node({ puniManagedFrom: '2026-02-30T09:00:00Z' }),
+      'nodes[0].puniManagedFrom is "2026-02-30T09:00:00Z"; expected a UTC time as YYYY-MM-DDTHH:MM:SSZ, such as 2026-12-13T09:00:00Z',
+    ],
     [
       node({ proxyRootReleased: false }),
       'nodes[0].proxyRootReleased is false; expected true, or no proxyRootReleased key',

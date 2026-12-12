@@ -18,8 +18,8 @@ describe('[p20] the glossary of this repository', () => {
     const anchors = glossary.entries.map(({ anchor }) => anchor);
     const established =
       `acceptance agent-profile agent-round agent-ticket bug-proof build build-report
-      converge disposable-worktree finding gate leaf live-apply-release node-inventory node-type partition
-      plan point point-relation principle profile-hint record record-name record-status repository-pair
+      converge disposable-worktree finding gate leaf node-inventory node-type partition
+      plan point point-relation principle profile-hint puni-managed-from record record-name record-status repository-pair
       review review-template rule rules-version run run-sandbox stress-test supersession task-attempt
       test-stamp verify-case wiki-map work-item workflow workflow-task`.split(/\s+/u);
     for (const anchor of established) expect(anchors).toContain(anchor);

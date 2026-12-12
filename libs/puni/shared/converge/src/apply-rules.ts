@@ -11,7 +11,7 @@ export const ownerOnlyNodeType = 'agentproxy';
 
 /**
  * Why `node` may not be changed: asked by the command, the workflow at each step and the controller.
- * A real node needs its live apply released, which only the owner commits; agents can push records,
+ * A real node is applied only from its inventory's puniManagedFrom, which only the owner commits; agents can push records,
  * so this catches mistakes only. An agentproxy node takes no approval given in advance and no caller
  * but a person; puni knows a person only by `PUNI_ACTOR_KIND`, which an agent can set, so what holds
  * it is the owner's SSH key, reaching the controller only through the owner's agent socket.
@@ -21,8 +21,8 @@ export const ownerOnlyNodeType = 'agentproxy';
 export function refusalToApply(node: PuniConvergeNode, ask: PuniApplyAsk): string | undefined {
   if (node.isTestMachine) {
     if (node.addressRefusal !== undefined) return node.addressRefusal;
-  } else if (!node.released) {
-    return `${node.name} is a real node whose live apply is not released (its inventory does not say released: true); only the owner releases a node, by committing that to the records, and until then it is only previewed`;
+  } else if (!node.puniManaged) {
+    return `${node.name} is a real node puni does not manage yet (its inventory gives no puniManagedFrom, or one still to come); only the owner hands a node to puni, by committing puniManagedFrom to the records, and until then it is only previewed`;
   }
   if (node.type === ownerOnlyNodeType) {
     if (ask.given) {

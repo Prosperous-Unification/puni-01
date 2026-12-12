@@ -209,8 +209,8 @@ const recordsOf = () => join(dirname(root), 'demo-records');
 
 /**
  * A state repository holding a committed `infra/ansible`; its records beside it, committed and
- * pushed to an origin, with real nodes: `m1bast1` not released, `m2bast1` and `m1agentproxy1`
- * released, and `alpha` with no type; no SSH agent socket; a test VMs' inventory naming `t1bast1`; a host configuration
+ * pushed to an origin, with real nodes: `m1bast1` not managed, `m2bast1` and `m1agentproxy1`
+ * managed, and `alpha` with no type; no SSH agent socket; a test VMs' inventory naming `t1bast1`; a host configuration
  * naming the local collector, which has received nothing yet; and the fakes first on the `PATH`.
  */
 beforeEach(() => {
@@ -230,13 +230,19 @@ beforeEach(() => {
     JSON.stringify({
       nodes: [
         { name: 'm1bast1', ssh: 'm1bast1', roles: [], type: 'bast' },
-        { name: 'm2bast1', ssh: 'm2bast1', roles: [], type: 'bast', released: true },
+        {
+          name: 'm2bast1',
+          ssh: 'm2bast1',
+          roles: [],
+          type: 'bast',
+          puniManagedFrom: '2026-12-01T00:00:00Z',
+        },
         {
           name: 'm1agentproxy1',
           ssh: 'm1agentproxy1',
           roles: [],
           type: 'agentproxy',
-          released: true,
+          puniManagedFrom: '2026-12-01T00:00:00Z',
         },
         { name: 'alpha', ssh: 'alpha', roles: [] },
       ],
@@ -693,17 +699,17 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
 
-  test('an unreleased real node is previewed, and its apply is refused before any run starts, by the command and by puni workflow run', async () => {
+  test('an unmanaged real node is previewed, and its apply is refused before any run starts, by the command and by puni workflow run', async () => {
     plays('m1bast1', [true, false]);
     const previewed = await converge('m1bast1');
     expect([previewed.code, previewed.stderr]).toEqual([0, '']);
     expect(previewed.stdout).toContain('m1bast1 would change 1 tasks');
-    const unreleased =
-      'm1bast1 is a real node whose live apply is not released (its inventory does not say released: true)';
+    const unmanaged =
+      'm1bast1 is a real node puni does not manage yet (its inventory gives no puniManagedFrom, or one still to come)';
     for (const args of [['--apply'], ['--apply', '--yes']]) {
       const refused = await converge('m1bast1', ...args);
       expect(refused.code).toBe(2);
-      expect(refused.stderr).toContain(unreleased);
+      expect(refused.stderr).toContain(unmanaged);
     }
     const state = join(fake, 'direct.sqlite');
     const started = await puni.run(
@@ -711,7 +717,7 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       root,
     );
     expect(started.stdout).toContain('"task":"prepare"');
-    expect(started.stdout).toContain(unreleased);
+    expect(started.stdout).toContain(unmanaged);
     expect(runs().map(({ mode }) => mode)).toEqual(['check']);
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
@@ -736,7 +742,7 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       },
     ],
   ])(
-    'a released real node with %s of its type is refused before any run starts, naming the test to run',
+    'a managed real node with %s of its type is refused before any run starts, naming the test to run',
     async (_, unstamp) => {
       unstamp();
       const refused = await converge('m2bast1', '--apply', '--yes');
@@ -747,12 +753,12 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     },
   );
 
-  test('a released real node is applied once a person approves, through its alias, pinned to the key its preview found, with no agent', async () => {
+  test('a managed real node is applied once a person approves, through its alias, pinned to the key its preview found, with no agent', async () => {
     plays('m2bast1', [true, false]);
     process.env['SSH_AUTH_SOCK'] = join(fake, 'agent.sock');
     const agent = listenAt(join(fake, 'agent.sock'));
     try {
-      const state = join(fake, 'released.sqlite');
+      const state = join(fake, 'managed.sqlite');
       const started = await converge('m2bast1', '--apply', '--yes', '--state', state);
       expect([started.code, started.stderr]).toEqual([0, '']);
       expect(started.stdout).toContain(
@@ -817,10 +823,10 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     expect(confirms()).toHaveLength(1);
   });
 
-  /** The records' nodes.json with m2bast1's release withdrawn. */
+  /** The records' nodes.json with m2bast1's puniManagedFrom withdrawn. */
   const withdrawnNodes = () =>
     readFileSync(join(recordsOf(), 'dash', 'ops', 'nodes.json'), 'utf8').replace(
-      '"name":"m2bast1","ssh":"m2bast1","roles":[],"type":"bast","released":true',
+      '"name":"m2bast1","ssh":"m2bast1","roles":[],"type":"bast","puniManagedFrom":"2026-12-01T00:00:00Z"',
       '"name":"m2bast1","ssh":"m2bast1","roles":[],"type":"bast"',
     );
 
@@ -828,7 +834,7 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     ['prepares its image', 'image'],
     ['checks no other converge of the node runs', 'ps'],
   ])(
-    'a release withdrawn while the apply %s stops it before anything is applied',
+    'a puniManagedFrom withdrawn while the apply %s stops it before anything is applied',
     async (_, hook) => {
       plays('m2bast1', [true, false]);
       const state = join(fake, 'withdrawn.sqlite');
@@ -847,12 +853,12 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       const refused = await approve(state, started.stdout);
       expect(existsSync(join(fake, `on-${hook}`))).toBe(false);
       expect(refused.stdout).toContain('"task":"apply"');
-      expect(refused.stdout).toContain('m2bast1 is a real node whose live apply is not released');
+      expect(refused.stdout).toContain('m2bast1 is a real node puni does not manage yet');
       expect(runs().map(({ mode }) => mode)).toEqual(['check']);
     },
   );
 
-  test('a release withdrawn upstream, which the records clone has not pulled, is refused at apply', async () => {
+  test('a puniManagedFrom withdrawn upstream, which the records clone has not pulled, is refused at apply', async () => {
     plays('m2bast1', [true, false]);
     const state = join(fake, 'behind.sqlite');
     const started = await converge('m2bast1', '--apply', '--state', state);
@@ -862,11 +868,13 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     runGit(other, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'withdraw']);
     runGit(other, ['push', '-q', 'origin', 'HEAD']);
     const refused = await approve(state, started.stdout);
-    expect(refused.stdout).toContain('is behind its upstream branch, which may withdraw a release');
+    expect(refused.stdout).toContain(
+      'is behind its upstream branch, which may withdraw a puniManagedFrom',
+    );
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
 
-  test('a release not yet pushed to the records origin is refused at apply', async () => {
+  test('a puniManagedFrom not yet pushed to the records origin is refused at apply', async () => {
     plays('m2bast1', [true, false]);
     const state = join(fake, 'unpushed.sqlite');
     const started = await converge('m2bast1', '--apply', '--state', state);

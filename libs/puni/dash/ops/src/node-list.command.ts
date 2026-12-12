@@ -32,7 +32,7 @@ export const opsNodeListCommandBinding: PuniOpsCommandBindings['dash ops node li
     const typeWidth = Math.max(...outcome.nodes.map((node) => (node.type ?? '-').length));
     for (const node of outcome.nodes) {
       io.stdout(
-        `${node.name.padEnd(width)}  ${(node.type ?? '-').padEnd(typeWidth)}  ${node.released ? 'released' : 'not released'}\n`,
+        `${node.name.padEnd(width)}  ${(node.type ?? '-').padEnd(typeWidth)}  ${node.puniManagedFrom === undefined ? 'not managed' : `managed from ${node.puniManagedFrom}`}\n`,
       );
     }
     return puniExitCodes.done.code;

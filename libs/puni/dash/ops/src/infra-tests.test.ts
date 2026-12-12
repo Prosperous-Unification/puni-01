@@ -14,7 +14,7 @@ const real: PuniConvergeNode = {
   name: 'm1plat1',
   type: 'plat',
   isTestMachine: false,
-  released: true,
+  puniManaged: true,
   ssh: 'm1plat1',
   address: '192.0.2.4',
 };
@@ -23,7 +23,7 @@ const testVm: PuniConvergeNode = {
   ...real,
   name: 't9plat1',
   isTestMachine: true,
-  released: false,
+  puniManaged: false,
   address: '127.0.0.1',
 };
 
