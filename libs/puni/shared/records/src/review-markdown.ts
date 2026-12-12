@@ -2,13 +2,13 @@ import { parseFrontMatter, parseJson, type PuniRecordKind } from '@puni-monorepo
 import type { PuniRunLink } from './document-parts';
 import {
   percentOfTenths,
-  percentText,
   pointProofSchema,
   proofText,
   roundedPercent,
 } from '@puni-monorepo/shared-points';
 import { parseReviewRecord, type PuniReviewRecord, type PuniReviewScale } from './review-record';
 import { PuniReviewRecordInvalid } from './failures';
+import { scaleOf, scoredFinding, scoreText } from './review-scores';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { beforeRecordPoints, readRecordPoints } from './record-points';
 import {
@@ -45,10 +45,6 @@ function runBullets(run: PuniRunLink | undefined): string[] {
           bullet('Work item', subject.workItemId),
         ]),
   ];
-}
-
-function scoreText(value: number, scale: PuniReviewScale): string {
-  return scale === 'percent' ? percentText(value) : String(value);
 }
 
 function proofLine({ points }: PuniReviewPointsContext, id: string): string | undefined {
@@ -187,22 +183,12 @@ function readFinding(block: string) {
   const improvement = fields.take('Improvement');
   const impact = fields.take('Impact');
   const confidence = fields.optional('Confidence');
-  const finding = {
-    id,
-    title,
-    criteria,
-    evidence,
-    improvement,
-    impact: scoreOf(impact),
-    ...(confidence === undefined ? {} : { confidence: scoreOf(confidence) }),
-    rationale: fields.take('Rationale'),
-  };
+  const finding = { id, title, criteria, evidence, improvement };
+  const rationale = fields.take('Rationale');
   const proof = fields.optional('Proof');
   fields.finish('the finding');
-  return { finding, proof, scale: impact.endsWith('%') ? 'percent' : 'tenths' } as const;
+  return { finding, impact, confidence, rationale, proof };
 }
-
-const scoreOf = (text: string): number => Number(text.replace(/%$/u, ''));
 
 function reviewInPercent(review: PuniReviewRecord): PuniReviewRecord {
   return {
@@ -322,15 +308,16 @@ function parseBody(
     findingBlocks.length === 1 && findingBlocks[0] === 'No findings.'
       ? []
       : findingBlocks.map(readFinding);
-  const scale = read[0]?.scale ?? 'percent';
   const { bugProofs, ...runFields } = readRuns(runsBlock);
+  const scale = scaleOf(read, bugProofs !== undefined);
+  const scored = read.map((each) => ({ finding: scoredFinding(each, scale), proof: each.proof }));
   const context: PuniReviewPointsContext = {
     points,
     ...(bugProofs === undefined ? {} : { mark: 'bug-proofs', commit }),
   };
   // Before any Proof, so a marked record without its block is refused for the block.
   const proofContext = proofContextOf(context);
-  for (const { finding, proof } of read) {
+  for (const { finding, proof } of scored) {
     if (proof !== proofLine(context, finding.id)) {
       throw new PuniReviewRecordInvalid({
         details: {
@@ -344,7 +331,7 @@ function parseBody(
       ...fields,
       criteria: blocks.slice(0, runs).map(readCriterion),
       ...runFields,
-      findings: read.map(({ finding }) => finding),
+      findings: scored.map(({ finding }) => finding),
     },
     scale,
     proofContext,
@@ -383,6 +370,8 @@ function filedPoints(body: string): PuniReviewPointsContext['points'] {
 
 export interface PuniFiledReviewRecord {
   readonly commit: string | undefined;
+  /** Its front matter's `created-at`, by which reruns filed the same day are ordered. */
+  readonly createdAt: string | undefined;
   readonly review: PuniReviewRecord;
 }
 
@@ -394,13 +383,14 @@ export function readFiledReview(text: string): PuniFiledReviewRecord {
       details: { reason: `its front matter is ${front.problem}` },
     });
   const commit = front.fields.find(({ key }) => key === 'commit')?.value;
+  const createdAt = front.fields.find(({ key }) => key === 'created-at')?.value;
   const lines = text.split(/\r?\n/u);
   const start = lines.indexOf('---', 1) + 1;
   const body = lines.slice(lines[start] === '' ? start + 1 : start).join('\n');
   const named = commit === '' ? undefined : commit;
   const review = readReviewBody(body, named);
   requireReviewedCommit(review, named);
-  return { commit: named, review };
+  return { commit: named, createdAt: createdAt === '' ? undefined : createdAt, review };
 }
 
 /** Other kinds allow free-form bodies. */

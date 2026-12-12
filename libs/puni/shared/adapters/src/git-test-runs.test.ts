@@ -131,6 +131,30 @@ describe('[p20] createGitTestRuns', () => {
     });
   });
 
+  test('a failing case message holding a tab, a carriage return and an escaped entity comes back as thrown, matching an expect that holds them', async () => {
+    const source = repository({});
+    const outcome = await (
+      await testRuns()
+    ).run({
+      source,
+      selector: { kind: 'case', file: 'a.test.ts', title: 'columns' },
+      expect: 'a\tb\rc &#9;',
+      files: [
+        {
+          path: 'a.test.ts',
+          content: lines(
+            "import { test } from 'bun:test';",
+            "test('columns', () => { throw new Error('got a\\tb\\rc &#9;'); });",
+          ),
+        },
+      ],
+    });
+    expect(outcome).toEqual({
+      kind: 'failed',
+      cases: [{ name: 'columns', message: 'got a\tb\rc &#9;', named: true, matched: true }],
+    });
+  });
+
   test('a failing case message holding a credential is returned scrubbed', async () => {
     const source = repository({});
     const outcome = await (

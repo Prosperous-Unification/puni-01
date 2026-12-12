@@ -674,7 +674,7 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
     });
   });
 
-  test('a marked record whose finding gives a bare impact fails to read naming the percentages its findings must give', () => {
+  test('a finding whose score is bare in a percentage record fails to read naming the form the template writes', () => {
     // An even forecast leads with no option, so the impact is the finding's one score.
     const { recommended, confidence, ...scored } = bugOf('f-1', 8, 'failed-as-claimed');
     const even = {
@@ -690,7 +690,21 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
     expect({ recommended, confidence }).toEqual({ recommended: 'a', confidence: 90 });
     expect(bare).not.toBe(body);
     expect(judgeReviewBody('finding', bare)).toBe(
-      'findings must give their impact and confidence as percentages in a record with the Bug proofs line',
+      'the impact of f-1, `8`, must be written as the review template writes it: 8%',
+    );
+    const unmarked = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 55 }] });
+    expect(judgeReviewBody('finding', unmarked.replace('- Impact: 80%', '- Impact: 80'))).toBe(
+      'the impact of f-1, `80`, must be written as the review template writes it: 80%',
+    );
+    expect(
+      judgeReviewBody(
+        'finding',
+        unmarked
+          .replace('- Impact: 80%', '- Impact: 80')
+          .replace('- Confidence: 55%', '- Confidence: 0.55'),
+      ),
+    ).toBe(
+      'the impact of f-1, `80`, reads as tenths, at most 10, since no score of the record has %; a percentage is written `80%`',
     );
     expect(judgeReviewBody('finding', body)).toBeUndefined();
   });

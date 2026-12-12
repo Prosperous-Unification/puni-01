@@ -67,14 +67,22 @@ function testCommand(selector: PuniTestSelector, report: string): readonly strin
   ];
 }
 
+const namedEntities: Readonly<Record<string, string>> = {
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  amp: '&',
+};
+
+// In one pass, so that a decoded `&amp;` never starts another reference.
 function xmlText(value: string): string {
-  return value
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&#10;', '\n')
-    .replaceAll('&amp;', '&');
+  return value.replaceAll(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu, (whole, name: string) => {
+    if (!name.startsWith('#')) return namedEntities[name] ?? whole;
+    const hex = name[1] === 'x' || name[1] === 'X';
+    const point = Number.parseInt(name.slice(hex ? 2 : 1), hex ? 16 : 10);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+  });
 }
 
 interface PuniReportedCase {
