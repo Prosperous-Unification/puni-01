@@ -69,9 +69,13 @@ export interface PuniRecordStatusChangeResult {
   readonly previous: PuniRecordStatus;
 }
 
-/** The Burokrat check library supplies it, so the groups that need it import none of that library. */
+/** Judges a records snapshot or the commits in a range, using the rules pinned by the caller. */
 export interface PuniRecordsCheck {
-  judge(cwd: string, root: string): readonly PuniRuleFinding[];
+  judge(
+    cwd: string,
+    root: string,
+    range?: { readonly base: string; readonly head: string },
+  ): readonly PuniRuleFinding[];
 }
 
 export interface PuniRemoteRecords {

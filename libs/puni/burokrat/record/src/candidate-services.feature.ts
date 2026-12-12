@@ -6,7 +6,7 @@ import {
   parseFrontMatter,
   PuniRulesPinAhead,
 } from '@puni-monorepo/shared-checkout';
-import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
+import { formatFinding, type PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import { judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
@@ -260,6 +260,24 @@ export function createCandidateServices({
     };
   };
 
+  const judgeCandidate = (root: string, candidate: PuniRecordCandidate) => {
+    const { repository, run, commit, base, record, predecessors, inputs } = candidate;
+    const files = open(repository, run, commit);
+    const findings = recordsCheck.judge(root, files.root);
+    const own = [record.path, ...predecessors, ...inputs];
+    const blocks = findings.filter((finding) => concerns(finding, own));
+    const others = findings.filter((finding) => !concerns(finding, own));
+    if (commit === base) return { blocks, others };
+    const history = recordsCheck.judge(root, files.root, { base, head: commit });
+    if (others.length === 0) return { blocks: [...blocks, ...history], others };
+    const previous = open(repository, run, base);
+    const inherited = new Set(recordsCheck.judge(root, previous.root).map(formatFinding));
+    const kept = others.filter((finding) => inherited.has(formatFinding(finding)));
+    const introduced = others.filter((finding) => !inherited.has(formatFinding(finding)));
+    open(repository, run, commit);
+    return { blocks: [...blocks, ...history, ...introduced], others: kept };
+  };
+
   const publish = (root: string, candidate: PuniRecordCandidate): PuniPublishOutcome => {
     const { repository, commit, base, run } = candidate;
     locate(root, repository);
@@ -270,10 +288,11 @@ export function createCandidateServices({
       return refuseCall(`the candidate ${commit} is not exactly one commit on ${base}`);
     }
     if (!candidateGit.holds(repository, tip, commit)) {
-      // A remote set back behind the base must not get back what was taken out of it.
-      if (tip !== base || candidateGit.push(repository, base, commit) === 'moved') {
-        return { kind: 'moved' };
-      }
+      // Do not restore diverged history or push findings found in the exact candidate.
+      if (tip !== base) return { kind: 'moved' };
+      const { blocks } = judgeCandidate(root, candidate);
+      if (blocks.length > 0) return refuseCall(blocks.map(formatFinding).join('\n'));
+      if (candidateGit.push(repository, base, commit) === 'moved') return { kind: 'moved' };
       tip = commit;
     }
     const notes: string[] = [];
@@ -320,16 +339,9 @@ export function createCandidateServices({
       'burokrat record check',
       (root, candidate: PuniRecordCandidate) =>
         inCall(() => {
-          const { repository, run, commit, record, predecessors, inputs } = candidate;
-          locate(root, repository);
-          judgeRunId(run);
-          const files = open(repository, run, commit);
-          const findings = recordsCheck.judge(root, files.root);
-          const own = [record.path, ...predecessors, ...inputs];
-          return {
-            blocks: findings.filter((finding) => concerns(finding, own)),
-            others: findings.filter((finding) => !concerns(finding, own)),
-          };
+          locate(root, candidate.repository);
+          judgeRunId(candidate.run);
+          return judgeCandidate(root, candidate);
         }),
     ),
     'burokrat record publish': serviceOf(

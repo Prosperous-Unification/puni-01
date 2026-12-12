@@ -33,19 +33,27 @@ test('[p20] a records candidate can be filed, checked and published with the mem
     },
   );
   const git = memory.services.git();
-  const checked: { commit: string; files: readonly string[] }[] = [];
+  const checked: {
+    commit: string;
+    files: readonly string[];
+    range?: { base: string; head: string };
+  }[] = [];
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, burokratRecordModule])
       .withServices({
         ...memory.services,
         recordsCheck: () => ({
-          judge: (_cwd: string, root: string) => {
+          judge: (_cwd: string, root: string, range?: { base: string; head: string }) => {
             const head = git.readFullHead(root);
             if ('failure' in head) throw new Error(head.failure);
             const tree = git.listCommittedFiles(root, head.text);
             if ('failure' in tree) throw new Error(tree.failure);
-            checked.push({ commit: head.text, files: tree.files });
+            checked.push({
+              commit: head.text,
+              files: tree.files,
+              ...(range === undefined ? {} : { range }),
+            });
             return [];
           },
         }),
@@ -75,12 +83,13 @@ test('[p20] a records candidate can be filed, checked and published with the mem
   });
   const { output: check } = await services['burokrat record check'].run({ env, input: candidate });
   expect(check).toEqual({ blocks: [], others: [] });
-  expect(checked).toEqual([
-    { commit: candidate.commit, files: ['AGENTS.md', candidate.record.path] },
-  ]);
+  const snapshot = { commit: candidate.commit, files: ['AGENTS.md', candidate.record.path] };
+  const history = { ...snapshot, range: { base: candidate.base, head: candidate.commit } };
+  expect(checked).toEqual([snapshot, history]);
   const publish = () => services['burokrat record publish'].run({ env, input: candidate });
   expect((await publish()).output).toMatchObject({ kind: 'published', commit: candidate.commit });
   expect((await publish()).output).toMatchObject({ kind: 'published', commit: candidate.commit });
+  expect(checked).toEqual([snapshot, history, snapshot, history]);
   expect(git.fetchDefaultBranch(records, 'origin')).toEqual({
     branch: 'main',
     commit: candidate.commit,
