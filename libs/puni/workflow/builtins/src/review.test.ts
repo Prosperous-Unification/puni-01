@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { recordsModule, type PuniRecordCandidate } from '@puni-monorepo/shared-records';
 import { rejects } from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import {
@@ -10,6 +12,8 @@ import {
   createHostFileSystem,
   createHostRunStores,
   createManualTimers,
+  createMemoryHost,
+  fixtureRemotes,
   createPerformingProviders,
   testEnv,
 } from '@puni-monorepo/shared-testing';
@@ -189,6 +193,18 @@ function codeReviewHost(scratch: FakeScratch) {
 async function startedCodeReview(scratch: FakeScratch) {
   const root = mkdtempSync(join(tmpdir(), 'puni-review-'));
   roots.push(root);
+  const { puni, sources } = codeReviewHost(scratch);
+  const run = await startReview(root, puni, {
+    template: 'code-quality',
+    subject: 'libs/a',
+    instruction: 'Find bugs.',
+    journal: join(root, 'review.json'),
+    save: 'off',
+  });
+  return { ...run, sources };
+}
+
+async function startReview(root: string, puni: PuniReviewSdk, inputs: Record<string, string>) {
   const engine = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
@@ -204,20 +220,12 @@ async function startedCodeReview(scratch: FakeScratch) {
       .buildContainer(),
   ).resolve('graphWorkflowEngine');
   const runEnv = testEnv(root);
-  const { puni, sources } = codeReviewHost(scratch);
   const state = 'run.sqlite';
-  const started = await engine.start(reviewWorkflow, puni, {
-    inputs: {
-      ...{ template: 'code-quality', subject: 'libs/a', instruction: 'Find bugs.' },
-      ...{ journal: join(root, 'review.json'), save: 'off' },
-    },
-    env: runEnv,
-    state,
-  });
+  const started = await engine.start(reviewWorkflow, puni, { inputs, env: runEnv, state });
   const reply = (task: string, given: unknown) =>
     engine.submit(reviewWorkflow, puni, runEnv, { state, task, reply: given });
   const next = () => engine.next(reviewWorkflow, puni, runEnv, state);
-  return { started, reply, next, sources };
+  return { started, reply, next };
 }
 
 type PuniTicket = Extract<PuniWorkflowAnswer, { readonly status: 'needs_agent' }>['tasks'][number];
@@ -608,4 +616,188 @@ describe('[p20] the prove task of a code review', () => {
       `### f-1 refuted bug\n- Kind: bug\n- Proof: refuted: ${proofFile.path} > refuted-bug passed ${ran}\n`,
     );
   });
+});
+
+describe('[p20] publication of saved reviews', () => {
+  for (const template of ['code-quality', 'stress']) {
+    test.each(['on', 'off'])(
+      `${template} with save=%s publishes only a checked result and retries the same record`,
+      async (save) => {
+        const root = mkdtempSync(join(tmpdir(), 'puni-saved-review-'));
+        roots.push(root);
+        const state = join(root, 'demo');
+        mkdirSync(state);
+        const records = join(root, 'demo-records');
+        const remote = '/remote';
+        const committed = { 'AGENTS.md': '# Records\n' };
+        const memory = createMemoryHost(
+          {},
+          {
+            repositories: {
+              [state]: {
+                committed: { 'puni.json': formatRegistry('system-state', fixtureRemotes, 6) },
+              },
+              [records]: { committed, remotes: { origin: [remote] } },
+              [remote]: { committed, bare: true },
+            },
+          },
+        );
+        const checked: string[] = [];
+        const pushes: PuniRecordCandidate[] = [];
+        const filings: string[] = [];
+        const container = track(
+          DiBag.createBuilder()
+            .withInstalledModules([checkoutModule, recordsModule])
+            .withServices(memory.services)
+            .buildContainer(),
+        );
+        const git = memory.services.git();
+        const files = memory.services.fileSystem();
+        files.write(join(records, 'unrelated'), 'local work');
+        memory.stage(join(records, 'unrelated'));
+        const checkoutFiles = container.resolve('checkoutFiles');
+        const { puni: code } = codeReviewHost({ differences: [] });
+        const codeRecord = {
+          path: 'bur/findings/report.md',
+          text: '---\ntitle: Review\n---\n\n# Review\n',
+        };
+        const catalog = container.resolve('recordsCatalog');
+        const puni: PuniReviewSdk = {
+          ...code,
+          git,
+          fileSystem: files,
+          checkoutFiles,
+          checkoutRegistry: container.resolve('checkoutRegistry'),
+          remoteRecords: {
+            read(root, work) {
+              const tip = git.fetchDefaultBranch(root, 'origin');
+              if ('failure' in tip) throw new Error(tip.failure);
+              const directory = join(root, '.git', 'candidate');
+              const added = git.addDetachedWorktree(root, directory, tip.commit);
+              if ('failure' in added) throw new Error(added.failure);
+              try {
+                return work(checkoutFiles.open(directory, 'system-records'));
+              } finally {
+                git.removeWorktree(root, directory, { force: true });
+              }
+            },
+          },
+          recordsCatalog: {
+            ...catalog,
+            file: (checkout, draft) => {
+              filings.push('stress');
+              return catalog.file(checkout, draft);
+            },
+          },
+          reviewTemplates: { load: () => ({ criteria: [] }) },
+          burokrat: {
+            review: {
+              ...code.burokrat.review,
+              start: () =>
+                Promise.resolve({
+                  output: { root: state, commit: 'c'.repeat(40), maxRuns: 1, criteria: [] },
+                }),
+              file: () => {
+                filings.push('code-quality');
+                return Promise.resolve({ output: { ...codeRecord, findings: [] } });
+              },
+            },
+            record: {
+              check: ({ input }) => {
+                checked.push(input.commit);
+                const blocks = checked.length === 1 ? [{ path: '.', message: 'needs repair' }] : [];
+                const others = [{ path: 'nav/plans/draft.md', message: 'an existing draft issue' }];
+                return Promise.resolve({ output: { blocks, others } });
+              },
+              publish: (call) => {
+                pushes.push(call.input);
+                if (pushes.length === 1) return Promise.reject(new Error('records push refused'));
+                const { repository, base, commit } = call.input;
+                const pushed = git.pushCommit(records, { ...repository, base, commit });
+                if ('failure' in pushed) throw new Error(pushed.failure);
+                return Promise.resolve({
+                  output:
+                    'moved' in pushed
+                      ? { kind: 'moved' }
+                      : {
+                          kind: 'published',
+                          commit,
+                          branch: repository.branch,
+                          checkout: 'kept',
+                          notes: [],
+                        },
+                });
+              },
+            },
+          },
+        };
+        const run = await startReview(state, puni, {
+          template,
+          save,
+          runs: '1',
+          title: 'Review',
+          topics: 'review',
+          summary: 'Findings.',
+          subject: 'Serve tea',
+          instruction: 'Review it.',
+          journal: 'review.json',
+        });
+        const answered = await run.reply(template === 'stress' ? 'find' : 'find-code', {
+          run: 1,
+          candidates: [],
+        });
+        if (save === 'off') {
+          expect(answered).toMatchObject({ status: 'done' });
+          expect([filings, checked, pushes]).toEqual([[], [], []]);
+          return;
+        }
+        expect(answered).toMatchObject({ status: 'blocked', task: 'check' });
+        expect(pushes).toEqual([]);
+        expect(await run.next()).toMatchObject({ status: 'failed', task: 'publish' });
+        const [candidate] = pushes;
+        if (candidate?.path === undefined) throw new Error('no candidate was pushed');
+        const path = candidate.path;
+        expect(git.readCommittedText(remote, 'main', path)).toEqual({ absent: true });
+        files.write(join(records, path), 'an unrelated local edit after the failure');
+        if (template === 'stress') {
+          puni.remoteRecords.read(records, (checkout) => {
+            checkout.write('AGENTS.md', '# Updated records\n');
+            const update = git.commitPaths(checkout.root, ['AGENTS.md'], 'Update records');
+            if ('failure' in update) throw new Error(update.failure);
+            expect(
+              git.pushCommit(records, {
+                ...candidate.repository,
+                base: candidate.base,
+                commit: update.commit,
+              }),
+            ).toEqual({ pushed: true });
+          });
+        }
+        const done = await run.next();
+        expect(done).toMatchObject({
+          status: 'done',
+          outputs: {
+            filed: { path },
+            published: { commit: pushes.at(-1)?.commit },
+            alsoFound: [{ path: 'nav/plans/draft.md', message: 'an existing draft issue' }],
+          },
+        });
+        expect(filings).toEqual([template]);
+        expect(pushes.slice(0, 2)).toEqual([candidate, candidate]);
+        expect(checked).toHaveLength(template === 'stress' ? 3 : 2);
+        expect(git.listCommittedFiles(remote, 'main')).toEqual({ files: ['AGENTS.md', path] });
+        const held = git.readCommittedText(remote, 'main', path);
+        if (!('text' in held)) throw new Error('no published record');
+        if (template === 'stress') {
+          expect(git.readCommittedText(remote, 'main', 'AGENTS.md')).toEqual({
+            text: '# Updated records\n',
+          });
+          expect(held.text).toContain(`- Run: ${candidate.run}`);
+          expect(held.text).toContain('puni-points');
+        } else {
+          expect(held.text).toBe(codeRecord.text);
+        }
+      },
+    );
+  }
 });

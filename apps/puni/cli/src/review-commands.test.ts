@@ -21,6 +21,7 @@ import {
   type PuniTestInProcessCli,
   openInProcessPuni,
 } from './in-process.test-host';
+import { plain } from './governed-pair.test-host';
 import { makeStateRepository } from './repository.test-host';
 
 callerIsAPerson();
@@ -49,7 +50,7 @@ beforeEach(() => {
     '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
   );
   symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
-  runGit(records, ['init', '-q']);
+  runGit(records, ['init', '-q', '-b', 'trunk']);
 });
 
 function input(name: string, value: unknown): string {
@@ -449,6 +450,15 @@ let runs = 0;
 
 /** A run of `workflow`, with a run file and a journal of its own, whose record inputs are given, and a driver of its tickets. */
 async function reviewing(workflow: string, ...inputs: string[]) {
+  const remote = join(dirname(root), 'records.git');
+  if (!inputs.includes('save=off') && !existsSync(remote)) {
+    plain(records, 'config', 'user.name', 't');
+    plain(records, 'config', 'user.email', 't@t');
+    plain(records, 'add', 'AGENTS.md', 'CLAUDE.md');
+    plain(records, 'commit', '-qm', 'records');
+    plain(records, 'clone', '-q', '--bare', '.', remote);
+    plain(records, 'remote', 'add', 'origin', remote);
+  }
   runs += 1;
   const run = join(dirname(root), `run-${String(runs)}.sqlite`);
   const journal = join(dirname(root), `review-${String(runs)}.json`);
@@ -487,7 +497,7 @@ async function reviewing(workflow: string, ...inputs: string[]) {
     return last;
   };
   const recordOf = (done: { outputs?: { filed?: { path: string } } }) =>
-    readFileSync(join(records, done.outputs?.filed?.path ?? ''), 'utf8');
+    plain(remote, 'show', `HEAD:${done.outputs?.filed?.path ?? ''}`);
   return { started, reply, recordOf };
 }
 const pointOf = (title: string, evidence = 'apps/one/src/index.ts:1') => ({
@@ -544,7 +554,7 @@ test('[p20] a review finds, merges, ranks and files findings with options and a 
   expect(short.refused?.reason).toContain('leaves out f-2');
   const done = await reply('score', { scores: [scoreOf('f-1', 20), scoreOf('f-2', 90)] });
 
-  expect(done.status).toBe('done');
+  expect(done.status, JSON.stringify(done)).toBe('done');
   expect(done.outputs?.filed?.path).toMatch(/^bur\/findings\//u);
   expect(done.outputs?.checkSummary).toMatch(/^system-records, /u);
   const text = recordOf(done);
@@ -967,7 +977,7 @@ test('[p20] a stress review files a research record whose points carry their con
   await reply('find', { run: 2, candidates: [] });
   const done = await reply('score', { scores: [scoreOf('f-1', 70)] });
 
-  expect(done.status).toBe('done');
+  expect(done.status, JSON.stringify(done)).toBe('done');
   expect(done.outputs?.filed?.path).toMatch(/^nav\/research\//u);
   expect(recordOf(done)).toContain('## Subject\n\n> Sell tea');
   expect(recordOf(done)).toContain('- Option a: Say it. Clear. (recommended, confidence 80%)');

@@ -41,6 +41,7 @@ export function createJournaledReview({
   checkoutRegistry,
   checkoutFiles,
   recordsCatalog,
+  remoteRecords,
   reviewTemplates,
   reviewJournal,
   reviewSource,
@@ -143,6 +144,7 @@ export function createJournaledReview({
         reviewJournal,
         recordsCatalog,
         checkoutFiles,
+        ...(request.destination === 'publication' ? { remoteRecords } : {}),
         release: (root: string, ref: string, snapshotCommit: string) => {
           reviewSource.release(root, ref, snapshotCommit);
         },
