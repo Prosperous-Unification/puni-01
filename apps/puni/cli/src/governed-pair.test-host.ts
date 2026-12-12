@@ -260,9 +260,17 @@ export function openPair(
       {
         recordsCheck: DiBag.providerWithLifetime({
           provider: () => ({
-            judge: (cwd: string, root: string): readonly PuniRuleFinding[] => {
+            judge: (
+              cwd: string,
+              root: string,
+              range?: { base: string; head: string },
+            ): readonly PuniRuleFinding[] => {
               beforeCheck?.(root);
-              return real.check === true ? base.resolve('recordsCheck').judge(cwd, root) : findings;
+              return real.check === true
+                ? base.resolve('recordsCheck').judge(cwd, root, range)
+                : range === undefined
+                  ? findings
+                  : [];
             },
           }),
           lifetime,

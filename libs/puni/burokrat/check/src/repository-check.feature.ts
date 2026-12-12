@@ -170,6 +170,30 @@ function judgeOrDefect(run: () => PuniRuleFinding[]): PuniRuleFinding[] {
   }
 }
 
+function judgeCommits(
+  services: CheckServices,
+  registry: PuniRepositoryRegistry,
+  commits: readonly PuniCommitCheckout[],
+  rules: readonly PuniRepositoryRule[],
+  changes: readonly PuniRepositoryRule[],
+  { base, merged }: { readonly base: string; readonly merged: boolean },
+): PuniRuleFinding[] {
+  return commits.flatMap((commit) => {
+    const { shortHash, files } = commit;
+    const reading = { ...readWhole(services, files, registry), commit };
+    const changed = changes
+      .flatMap((rule) => findingsOfRule(rule, reading))
+      .map((finding) => ({ ...finding, path: `${shortHash}:${finding.path}` }));
+    const added = [files, commit.message]
+      .flatMap((view) => {
+        const addedReading = readWhole(services, view, registry);
+        return rules.flatMap((rule) => findingsOfRule(rule, addedReading));
+      })
+      .map((finding) => locateInCommit(finding, shortHash, base, merged));
+    return [...changed, ...added];
+  });
+}
+
 function selectProjectRules(
   rules: readonly PuniLeveledRule[],
   scope: PuniCheckScope,
@@ -245,22 +269,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
           const commits = checkoutFiles.openCommits(root, mode.base, mode.head);
           const count = `${String(commits.length)} ${commits.length === 1 ? 'commit' : 'commits'}`;
           summary = `${type}, commits ${mode.base}..${mode.head}, ${count}, ${countRules([...rules, ...changes])}`;
-          const judgeChange = (commit: PuniCommitCheckout) => {
-            const { shortHash, files } = commit;
-            const reading = { ...readWhole(services, files, registry), commit };
-            return changes
-              .flatMap((rule) => findingsOfRule(rule, reading))
-              .map((finding) => ({ ...finding, path: `${shortHash}:${finding.path}` }));
-          };
-          return commits.flatMap((commit) => [
-            ...judgeChange(commit),
-            ...[commit.files, commit.message]
-              .flatMap((view) => {
-                const reading = readWhole(services, view, registry);
-                return rules.flatMap((rule) => findingsOfRule(rule, reading));
-              })
-              .map((finding) => locateInCommit(finding, commit.shortHash, mode.base, mode.merged)),
-          ]);
+          return judgeCommits(services, registry, commits, rules, changes, mode);
         }
         const files =
           mode.kind === 'staged' ? checkoutFiles.openStaged(root) : checkoutFiles.open(root, type);
@@ -321,13 +330,27 @@ export function createRecordsCheck(services: CheckServices): PuniRecordsCheck {
   const { checkoutRegistry, checkoutFiles, programSource, checkRules } = services;
   const latest = latestRulesVersionOf(listEveryRule(checkRules));
   return {
-    judge(cwd, root) {
+    judge(cwd, root, range) {
       const { registry } = checkoutRegistry.locate(cwd);
       requirePinReached(registry, latest, programSource.version);
+      const active = (rule: PuniRepositoryRule) => appliesAt(rule, registry.rulesVersion);
+      if (range !== undefined) {
+        const commits = checkoutFiles.openCommits(root, range.base, range.head);
+        return sortedFindings(
+          judgeCommits(
+            services,
+            registry,
+            commits,
+            checkRules.perFile['system-records'].filter(active),
+            checkRules.changes['system-records'].filter(active),
+            { base: range.base, merged: false },
+          ),
+        );
+      }
       const reading = readWhole(services, checkoutFiles.open(root, 'system-records'), registry);
       return sortedFindings(
         checkRules.sets['system-records']
-          .filter(({ rule }) => appliesAt(rule, registry.rulesVersion))
+          .filter(({ rule }) => active(rule))
           .flatMap(({ rule }) => findingsOfRule(rule, reading)),
       );
     },

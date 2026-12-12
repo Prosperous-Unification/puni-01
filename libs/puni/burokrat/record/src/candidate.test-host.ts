@@ -1,6 +1,7 @@
 import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import type { PuniRecordsCheck } from '@puni-monorepo/shared-records';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import {
@@ -169,10 +170,10 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
     .withInstalledModules([nodeHostModule, checkoutModule, recordsModule, burokratRecordModule])
     .withServices({
       recordsCheck: () => ({
-        judge: (_cwd: string, checked: string): readonly PuniRuleFinding[] => {
+        judge: ((_cwd, checked, range) => {
           plain(checked, 'rev-parse', 'HEAD');
-          return findings;
-        },
+          return range === undefined ? findings : [];
+        }) satisfies PuniRecordsCheck['judge'],
       }),
     })
     .buildContainer();
