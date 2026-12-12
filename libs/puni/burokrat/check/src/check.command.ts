@@ -25,7 +25,7 @@ export const checkParser = object({
   }),
   commits: optional(
     option('--commits', string({ metavar: 'BASE..HEAD' }), {
-      description: message`Judge what each commit of the range adds, and its message, for secrets and, in the records, review format.`,
+      description: message`Judge each commit of the range for secrets and, in the records repository, review format and the lifecycle of filed records. In the state repository check changes against the documentation they leave behind.`,
     }),
   ),
   merged: option('--merged', {

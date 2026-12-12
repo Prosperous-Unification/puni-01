@@ -1,5 +1,10 @@
 import { judgeSettingsLayout } from './rules/records-layout.rule';
-import { judgeIdeaRecords, requireAgentsKinds, requireIdeaData } from './rules/ideas.rule';
+import {
+  judgeAgentsKinds,
+  judgeIdeaRecords,
+  requireAgentsKinds,
+  requireIdeaData,
+} from './rules/ideas.rule';
 import { requireBuildReports } from './rules/builds.rule';
 import { requireChangedDocs } from './rules/changes.rule';
 import { judgeFiledPlans, judgeRecordPoints, judgeScoredFiledPlans } from './rules/plans.rule';
@@ -47,6 +52,7 @@ import {
   judgeReviewRecords,
   judgeSupersessionLists,
 } from './rules/records.rule';
+import { judgeRecordLifecycle } from './rules/records-lifecycle.rule';
 import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
 import {
   judgeDocLinks,
@@ -120,6 +126,7 @@ export const recordsRules: readonly PuniLeveledRule[] = [
   resolveAgentsLinks,
   judgeSettingsLayout,
   requireAgentsKinds,
+  judgeAgentsKinds,
   judgeRecordNames,
   judgeStatusFrontMatter,
   judgeRecordData,
@@ -158,9 +165,14 @@ const perFileRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryR
 
 const changeRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
   'system-state': [requireChangedDocs],
-  'system-records': [],
+  'system-records': [judgeRecordLifecycle],
 };
 
+/**
+ * `sets` and `crossProject` judge a checkout. `changes` judges each commit of a `--commits` range,
+ * for what no one checkout shows: documentation left behind, or a filed record rewritten or removed,
+ * a merge by what it does to the branch it lands on.
+ */
 export const checkRules: PuniCheckRules = {
   sets: ruleSets,
   crossProject: crossProjectRules,

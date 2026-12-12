@@ -54,13 +54,14 @@ export interface PuniNewCheckout {
   link(path: string, target: string): void;
 }
 
-/** The message is a view of its own, so that no path the commit adds can stand in for it. */
+/** The message has its own view. The integration view compares the commit with the branch it lands on. */
 export interface PuniCommitCheckout {
   readonly fullHash: string;
   readonly shortHash: string;
   readonly files: PuniCheckoutFiles;
   readonly message: PuniCheckoutFiles;
   readonly readChange: () => PuniCommitChange;
+  readonly readIntegration: (selects: (path: string) => boolean) => PuniIntegrationChange;
 }
 
 export interface PuniChangedFile {
@@ -71,9 +72,15 @@ export interface PuniChangedFile {
 }
 
 /** A merge changes only the files whose text differs from that of every parent, as where it resolves a conflict. */
-export interface PuniCommitChange {
+interface PuniCommitChange {
   readonly message: string;
   readonly files: readonly PuniChangedFile[];
+}
+
+export interface PuniIntegrationChange {
+  readonly isMerge: boolean;
+  readonly files: readonly Omit<PuniChangedFile, 'others'>[];
+  readResult(path: string): string | undefined;
 }
 
 export interface PuniCheckoutFilesResource {

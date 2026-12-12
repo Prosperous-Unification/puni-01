@@ -121,7 +121,7 @@ export const requireChangedDocs: PuniRepositoryRule = {
   remedy:
     'change its JSDoc or description, or the passage of a page that names it, in the same commit; or say `Docs: none - <reason>` on a line of the commit message',
   judge(reading): readonly PuniRuleBreach[] {
-    const { change } = reading;
+    const change = reading.commit?.readChange();
     if (change === undefined || exemption.test(change.message)) return [];
     const passages = changedPassages(change.files);
     return undocumentedIn(reading, change.files)

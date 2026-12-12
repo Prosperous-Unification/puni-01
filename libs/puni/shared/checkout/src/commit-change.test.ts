@@ -40,3 +40,72 @@ test('[p20] a path that is no regular file, or not there, is absent', () => {
   const read = changeOf((_root, at) => (at === parent ? { irregular: true } : { absent: true }));
   expect(read()).toEqual({ message: 'm', files: [{ path: 'a.ts' }] });
 });
+
+const side = 'c'.repeat(40);
+
+/** What a merge of `parents` does, through a git where only the commits `holding` hold the base. */
+function integrationOf(holding: readonly string[], overrides: Partial<PuniGit> = {}) {
+  const texts: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+    [parent]: { 'a.ts': 'one', 'b.ts': 'b' },
+    [side]: { 'a.ts': 'two', 'c.ts': 'c' },
+    [commit]: { 'a.ts': 'one', 'b.ts': 'b', 'd.ts': 'd' },
+  };
+  const textOf = (at: string, path: string) => texts[at]?.[path];
+  const git: PuniGit = {
+    ...createMemoryHost({}).services.git(),
+    listCommits: () => ({
+      commits: [{ fullHash: commit, shortHash: 'bbbbbbb', message: 'm', addedLines: [] }],
+    }),
+    listCommitPaths: () => ({ parents: [parent, side], paths: ['d.ts'] }),
+    containsCommit: (_root, tip) => ({ holds: holding.includes(tip) }),
+    listCommittedFiles: (_root, at) => ({ files: Object.keys(texts[at] ?? {}) }),
+    findCommittedBlob: (_root, at, path) => {
+      const blob = textOf(at, path);
+      return blob === undefined ? { absent: true } : { blob };
+    },
+    readCommittedText: (_root, at, path) => {
+      const text = textOf(at, path);
+      return text === undefined ? { absent: true } : { text };
+    },
+    ...overrides,
+  };
+  const files = createCheckoutFiles({
+    fileSystem: createMemoryHost({}).services.fileSystem(),
+    git,
+  });
+  const [first] = files.openCommits('/repo', 'base', 'head');
+  if (first === undefined) throw new Error('the range lists no commit');
+  return first.readIntegration((path) => path !== 'c.ts');
+}
+
+test.each([
+  ['the first parent where both hold the base', [parent, side]],
+  ['the first parent where neither does', []],
+])('[p20] a merge is compared with %s', (_which, holding) => {
+  const change = integrationOf(holding);
+  expect(change.files).toEqual([{ path: 'd.ts', before: undefined, after: 'd' }]);
+  expect([change.readResult('b.ts'), change.readResult('c.ts')]).toEqual(['b', undefined]);
+});
+
+test('[p20] a merge whose second parent alone holds the base is compared with it, in selected paths', () => {
+  expect(integrationOf([side]).files).toEqual([
+    { path: 'a.ts', before: 'two', after: 'one' },
+    { path: 'b.ts', before: undefined, after: 'b' },
+    { path: 'd.ts', before: undefined, after: 'd' },
+  ]);
+});
+
+test.each<[string, Partial<PuniGit>]>([
+  ['its paths', { listCommitPaths: () => ({ failure: 'bad object' }) }],
+  ['which parent holds the base', { containsCommit: () => ({ failure: 'bad object' }) }],
+  ['the files of a parent', { listCommittedFiles: () => ({ failure: 'bad object' }) }],
+  ['a blob', { findCommittedBlob: () => ({ failure: 'bad object' }) }],
+])('[p30] a merge git cannot tell %s of fails, naming the commit', (_what, overrides) => {
+  throws(
+    () => integrationOf([side], overrides),
+    (caught) =>
+      caught instanceof PuniCommitsUnlistable &&
+      caught.message.includes(commit) &&
+      caught.message.includes('bad object'),
+  );
+});

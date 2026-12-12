@@ -1,9 +1,10 @@
 import { join, posix } from 'node:path';
 import { compareBytes } from './byte-order';
+import { readChangedFiles, readIntegrationChange } from './commit-changes';
+import { normalise, refuse } from './checkout-path';
 import type {
   PuniCheckoutFiles,
   PuniCheckoutFilesResource,
-  PuniChangedFile,
   PuniCommitCheckout,
   PuniFileSystem,
   PuniGit,
@@ -13,7 +14,6 @@ import type {
   PuniNewCheckoutPlace,
 } from './contract';
 import {
-  PuniCheckoutPathRefused,
   PuniCheckoutRootRefused,
   PuniCheckoutUnlistable,
   PuniCommitsUnlistable,
@@ -22,24 +22,12 @@ import {
   PuniStagedTextUnreadable,
 } from './failures';
 import { type PuniCheckScope, findOwner, ownsPath, type PuniRepositoryProject } from './ownership';
-import { commitMessagePath, leavesRoot } from './paths';
+import { commitMessagePath } from './paths';
 import { recordDirectories, recordPlaces } from './record-directories';
 import type { PuniRepositoryType } from './registry';
 import { seedFiles } from './seed-files';
 import { readOrRefuse } from './unreadable';
 import { errnoOf } from '@puni-monorepo/shared-failures';
-
-function refuse(path: string, reason: string): never {
-  throw new PuniCheckoutPathRefused({ details: { path, reason } });
-}
-
-function normalise(path: string): string {
-  const normal = posix.normalize(path);
-  if (posix.isAbsolute(normal) || leavesRoot(normal)) {
-    refuse(path, 'is not a path inside the checkout');
-  }
-  return normal;
-}
 
 const pinnedFiles: readonly string[] = ['puni.json', 'AGENTS.md', 'README.md'];
 
@@ -211,32 +199,6 @@ function openStaged(root: string, fileSystem: PuniFileSystem, git: PuniGit): Pun
   };
 }
 
-function readChangedFiles(
-  root: string,
-  fullHash: string,
-  git: PuniGit,
-): readonly PuniChangedFile[] {
-  const refuseCommit = (reason: string): never => {
-    throw new PuniCommitsUnlistable({
-      details: { rule: 'repository.git', path: '.', range: fullHash, reason },
-    });
-  };
-  const listed = git.listCommitPaths(root, fullHash);
-  if ('failure' in listed) return refuseCommit(listed.failure);
-  const { parents, paths } = listed;
-  const textAt = (commit: string, path: string): string | undefined => {
-    const read = git.readCommittedText(root, commit, path);
-    if ('failure' in read) return refuseCommit(`cannot read ${path} at ${commit}: ${read.failure}`);
-    return 'text' in read ? read.text : undefined;
-  };
-  return paths.flatMap((path) => {
-    const after = textAt(fullHash, path);
-    const [before, ...others] = parents.map((parent) => textAt(parent, path));
-    if (others.length > 0 && [before, ...others].includes(after)) return [];
-    return [{ path, before, after, ...(others.length > 0 ? { others } : {}) }];
-  });
-}
-
 function openCommits(
   root: string,
   base: string,
@@ -290,6 +252,7 @@ function openCommits(
       files: view(shortHash, addedLinesByPath),
       message: view(shortHash, new Map([[commitMessagePath, message.split('\n')]])),
       readChange: () => ({ message, files: readChangedFiles(root, fullHash, git) }),
+      readIntegration: (selects) => readIntegrationChange(root, fullHash, base, selects, git),
     };
   });
 }
