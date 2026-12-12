@@ -261,7 +261,9 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
     directory,
   }: Pick<PuniScratch, 'source' | 'directory'>): Promise<void> => {
     try {
-      await inTurn(() => git(source.root, ['worktree', 'remove', '--force', directory]));
+      await inTurn(() =>
+        gitText(source.root, ['worktree', 'remove', '--force', '--force', directory]),
+      );
     } finally {
       rmSync(dirname(directory), { recursive: true, force: true });
     }

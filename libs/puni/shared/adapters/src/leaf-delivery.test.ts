@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createGitLeafBuilds, type PuniGitLeafBuildOptions } from './git-leaf-builds.repository';
+import { createRunSandboxes } from './run-sandboxes.repository';
+
+const identity = {
+  GIT_AUTHOR_NAME: 'fixture',
+  GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+  GIT_COMMITTER_NAME: 'fixture',
+  GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+};
+
+const directories: string[] = [];
+
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+// Runs git in `directory`, answering its trimmed output; throws, naming the command, if it fails.
+function git(directory: string, args: readonly string[]): string {
+  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+    env: { ...process.env, ...identity },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
+  return run.stdout.toString().trim();
+}
+
+function commit(root: string, path: string, content: string, message = 'step'): string {
+  writeFileSync(join(root, path), content);
+  git(root, ['add', '.']);
+  git(root, ['commit', '-q', '-m', message]);
+  return git(root, ['rev-parse', 'HEAD']);
+}
+
+// A clone of a bare origin whose main holds one commit, answering both and that commit.
+function cloned() {
+  const origin = mkdtempSync(join(tmpdir(), 'puni-leaf-origin-'));
+  const root = mkdtempSync(join(tmpdir(), 'puni-leaf-root-'));
+  directories.push(origin, root);
+  git(origin, ['init', '-q', '--bare', '-b', 'main']);
+  git(root, ['init', '-q', '-b', 'main']);
+  git(root, ['remote', 'add', 'origin', origin]);
+  const base = commit(root, 'README.md', 'base\n');
+  git(root, ['push', '-q', 'origin', 'main']);
+  return { origin, root, base };
+}
+
+const refused = () => Promise.reject(new Error('this test needs no more'));
+
+function leafBuilds(root: string, overrides: Partial<PuniGitLeafBuildOptions>) {
+  return createGitLeafBuilds({
+    root,
+    remote: 'origin',
+    branch: 'main',
+    runId: `leaf-delivery-${String(process.hrtime.bigint())}`,
+    key: 'digest',
+    sandboxes: createRunSandboxes(),
+    agent: refused,
+    mayMerge: true,
+    openPullRequest: refused,
+    pullRequestEnd: refused,
+    pullRequestChecks: refused,
+    mergePullRequest: refused,
+    gateCommand: ['true'],
+    checksPollMs: 1,
+    ...overrides,
+  });
+}
+
+const leaf = { number: '1' };
+
+describe('[p20] the delivery of a leaf', () => {
+  test('a retry after failed CI reuses the pull request it opened', async () => {
+    const { root, base } = cloned();
+    git(root, ['checkout', '-q', '-b', 'work']);
+    const made = commit(root, 'sum.ts', 'export {};\n');
+    const opened: string[] = [];
+    let checked = 0;
+    const { deliveries } = leafBuilds(root, {
+      openPullRequest: (_directory, head) => {
+        if (opened.includes(head)) return Promise.reject(new Error('pull request already exists'));
+        opened.push(head);
+        return Promise.resolve(`https://forge.invalid/pull/${String(opened.length)}`);
+      },
+      pullRequestChecks: () => {
+        checked += 1;
+        return Promise.resolve(checked === 1 ? { failure: 'ci red' } : { passed: true });
+      },
+      mergePullRequest: () => Promise.resolve({ merged: 'f'.repeat(40) }),
+    });
+    const candidate = {
+      base,
+      commit: made,
+      commits: [made],
+      paths: ['sum.ts'],
+      pushes: [],
+      docsNone: [],
+      points: [],
+    };
+    const recheck = () => Promise.resolve(undefined);
+    expect(await deliveries.deliver(leaf, candidate, recheck)).toEqual({
+      failure: 'CI failed on https://forge.invalid/pull/1: ci red',
+    });
+    expect(await deliveries.deliver(leaf, candidate, recheck)).toEqual({
+      delivered: 'f'.repeat(40),
+    });
+    expect(opened).toEqual(['puni/leaves/digest/1']);
+  }, 30_000);
+
+  test('a build that may merge finds a leaf the owner squash-merged', async () => {
+    const { root } = cloned();
+    const squashed = commit(root, 'sum.ts', 'export {};\n', 'Leaf 1 (#7)');
+    git(root, ['push', '-q', 'origin', 'main']);
+    const { deliveries } = leafBuilds(root, {
+      pullRequestEnd: () => Promise.resolve({ merged: squashed }),
+    });
+    expect(await deliveries.find(leaf)).toBe(squashed);
+  }, 30_000);
+
+  test('a gate fails loudly rather than leave its worktree registered', async () => {
+    const { root, base } = cloned();
+    const { checks } = leafBuilds(root, { gateCommand: ['git', 'worktree', 'lock', '.'] });
+    const candidate = {
+      base,
+      commit: base,
+      commits: [base],
+      paths: [],
+      pushes: [],
+      docsNone: [],
+      points: [],
+    };
+    expect(await checks.gate(candidate)).toBeUndefined();
+    expect(git(root, ['worktree', 'list', '--porcelain'])).not.toContain('\nlocked');
+  }, 30_000);
+});

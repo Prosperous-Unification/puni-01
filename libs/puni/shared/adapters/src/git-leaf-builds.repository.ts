@@ -181,8 +181,12 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       await prepareDependencies(root, directory, ambientEnvironment());
       return await work(directory);
     } finally {
-      await inTurn(() => git(root, ['worktree', 'remove', '--force', directory]));
-      rmSync(join(directory, '..'), { recursive: true, force: true });
+      // Twice forced, so a worktree the command locked goes too; a refusal fails the gate loudly.
+      try {
+        await inTurn(() => gitText(root, ['worktree', 'remove', '--force', '--force', directory]));
+      } finally {
+        rmSync(join(directory, '..'), { recursive: true, force: true });
+      }
     }
   };
   const mark = (leaf: PuniGitLeaf) => `Puni-Leaf: ${key} ${leaf.number}`;
@@ -303,6 +307,8 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     }
   };
 
+  // One pull request per leaf for the whole run: a retry after failed CI pushes to the one it opened.
+  const openedFor = new Map<string, string>();
   const deliverOnce = async (
     leaf: PuniGitLeaf,
     candidate: PuniLeafCandidate,
@@ -327,7 +333,6 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
     }
     const head = leafBranch(leaf);
-    let opened: string | undefined;
     for (let tried = 0; tried < triesToPush; tried += 1) {
       const tip = await fetchBase(directory);
       await gitText(directory, ['reset', '--quiet', '--hard', tip]);
@@ -366,7 +371,10 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
         );
         return { owner: `${remote} refused ${head}: ${said}` };
       }
-      opened ??= await options.openPullRequest(directory, head, `Leaf ${leaf.number}`);
+      const opened =
+        openedFor.get(head) ??
+        (await options.openPullRequest(directory, head, `Leaf ${leaf.number}`));
+      openedFor.set(head, opened);
       const checked = await checksOf(directory, head);
       if (checked === undefined) {
         return {
@@ -415,7 +423,6 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       const listed = await git(root, ['ls-remote', remote, `refs/heads/${leafBranch(leaf)}`]);
       const head = listed.stdout.split('\t')[0] ?? '';
       if (head !== '' && (await onBase(head))) return head;
-      if (options.mayMerge) return undefined;
       const ended = await options.pullRequestEnd(root, leafBranch(leaf));
       if (ended === undefined) return undefined;
       if ('closed' in ended) return { owner: ended.closed };

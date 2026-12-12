@@ -708,4 +708,13 @@ describe('[p20] the bug-proofs line of a proving code review', () => {
     );
     expect(judgeReviewBody('finding', body)).toBeUndefined();
   });
+
+  test('a tenths record reads back a score its formatter wrote in exponent form', () => {
+    const unmarked = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 55 }] });
+    const legacy = unmarked
+      .replace('- Impact: 80%', '- Impact: 8')
+      .replace('- Confidence: 55%', `- Confidence: ${String(1e-7)}`);
+    expect(legacy).toContain('- Confidence: 1e-7');
+    expect(judgeReviewBody('finding', legacy)).toBeUndefined();
+  });
 });
