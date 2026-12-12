@@ -64,8 +64,8 @@ const checkCommits = (base: string, head: string, merged = false) =>
 
 /**
  * Why a session confined as the adapters' tests confine one fails on this host, or undefined when it
- * writes in a scratch directory under /tmp and reads an input under /tmp past the private /tmp;
- * `confinedCommand` is the adapters', which only the bubblewrap task loads.
+ * writes in a scratch directory under /tmp, reads an input under /tmp past the private /tmp and
+ * starts a nested sandbox; `confinedCommand` is the adapters', which only the bubblewrap task loads.
  */
 function confinementFailure(
   confinedCommand: (
@@ -84,10 +84,12 @@ function confinementFailure(
   const inputs = mkdtempSync('/tmp/puni-ci-input-');
   try {
     const input = join(inputs, 'input.json');
+    // Codex runs its tool commands in a sandbox of its own, nested in the confined session.
+    const nested = `'${bwrap}' --ro-bind / / --dev /dev --proc /proc -- true`;
     writeFileSync(input, 'read');
     const probe = Bun.spawnSync(
       [
-        ...confinedCommand(bwrap, ['sh', '-c', `cat '${input}' > probe`], {
+        ...confinedCommand(bwrap, ['sh', '-c', `cat '${input}' > probe && ${nested}`], {
           writable: scratch,
           kept: [],
           readable: [input],
@@ -145,8 +147,8 @@ async function dispatch() {
       run(['bun', 'run', script]);
       break;
     }
-    // The adapters' tests start a real bwrap; a runner whose AppArmor refuses unprivileged user
-    // namespaces is opened to them only when the probe shows it must be.
+    // The adapters' tests start a real bwrap, and one nested in it; a runner whose AppArmor refuses
+    // unprivileged user namespaces is opened to them only when the probe shows it must be.
     case 'bubblewrap': {
       run(['sudo', 'apt-get', 'update']);
       run(['sudo', 'apt-get', 'install', '-y', 'bubblewrap']);
