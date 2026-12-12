@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
+  chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -51,8 +53,14 @@ function directoryOutsideTemporary(): string {
 
 const path = process.env['PATH'] ?? '';
 
-function confinedRound(directory: string): Pick<PuniAdapterRoundRequest, 'confine' | 'workspace'> {
-  return { confine: 'toWorkspace', workspace: { kind: 'worktree', directory, environment: {} } };
+function confinedRound(
+  directory: string,
+): Pick<PuniAdapterRoundRequest, 'confine' | 'workspace' | 'task'> {
+  return {
+    confine: 'toWorkspace',
+    workspace: { kind: 'worktree', directory, environment: {} },
+    task: 'find-code',
+  };
 }
 
 /** Runs `script` with `sh` confined to `scratch` and `kept`, reading `readable` besides. */
@@ -161,6 +169,32 @@ describe('[p20] bubblewrap confinement', () => {
       'bwrap --ro-bind / / --dev /dev --proc /proc -- true',
     );
     expect(ran).toEqual({ code: 0, stderr: '' });
+  });
+
+  test('a host whose bwrap refuses a sandbox inside a confined one blocks an agent that nests one, naming the fix', async () => {
+    const { agentLaunch, nestedSandboxProblem } = await bubblewrapModule();
+    expect(nestedSandboxProblem(Bun.which('bwrap') ?? 'bwrap')).toBeUndefined();
+    const scratch = directoryUnder('/tmp', 'puni-scratch-');
+    const bin = join(scratch, 'bin');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'bwrap'),
+      "#!/bin/sh\necho 'No permissions to create a new namespace' >&2\nexit 1\n",
+    );
+    chmodSync(join(bin, 'bwrap'), 0o755);
+    writeFileSync(join(bin, 'agent'), '#!/bin/sh\n');
+    chmodSync(join(bin, 'agent'), 0o755);
+    const mounts = { kept: [], readable: [] };
+    const blocked = agentLaunch(confinedRound(scratch), 'agent', mounts, bin, 'own');
+    expect(blocked).toMatchObject({ blocked: { kind: 'profile' } });
+    const problem =
+      'blocked' in blocked && blocked.blocked.kind === 'profile' ? blocked.blocked.problem : '';
+    expect(problem).toContain(
+      'agent cannot run confined: a sandbox cannot start inside a confined round',
+    );
+    expect(problem).toContain('No permissions to create a new namespace');
+    expect(problem).toContain('apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict');
+    expect(agentLaunch(confinedRound(scratch), 'agent', mounts, bin)).toHaveProperty('argvOf');
   });
 
   test('a host without bwrap refuses a confined session naming bwrap', async () => {

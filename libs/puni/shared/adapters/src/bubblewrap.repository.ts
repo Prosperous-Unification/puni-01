@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { PuniAdapterRoundRequest, PuniRoundImpediment } from '@puni-monorepo/shared-ports';
 
 // What a confined command may write, where its agent keeps sessions it resumes, and what else it reads
@@ -37,22 +40,63 @@ export function confinedCommand(
   ];
 }
 
+const bwrapProfile = '/etc/apparmor.d/bwrap-userns-restrict';
+
+const nestingProblems = new Map<string, string | undefined>();
+
+// Why a sandbox cannot start inside a session confined by `bwrap` on this host, or undefined when
+// it can; tried once for each `bwrap` a process uses.
+export function nestedSandboxProblem(bwrap: string): string | undefined {
+  if (nestingProblems.has(bwrap)) return nestingProblems.get(bwrap);
+  const writable = mkdtempSync(join(tmpdir(), 'puni-nesting-'));
+  try {
+    const inner = [bwrap, '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', 'true'];
+    const tried = Bun.spawnSync(
+      [...confinedCommand(bwrap, inner, { writable, kept: [], readable: [] })],
+      {
+        stdout: 'ignore',
+        stderr: 'pipe',
+      },
+    );
+    const problem =
+      tried.exitCode === 0
+        ? undefined
+        : `a sandbox cannot start inside a confined round on this host (${tried.stderr.toString().trim()}). On Ubuntu, AppArmor's bwrap-userns-restrict profile refuses it; as root, run: apparmor_parser -R ${bwrapProfile}`;
+    nestingProblems.set(bwrap, problem);
+    return problem;
+  } finally {
+    rmSync(writable, { recursive: true, force: true });
+  }
+}
+
 // How an adapter starts its agent's command for one round.
 export interface PuniAgentLaunch {
   argvOf(args: readonly string[]): readonly string[];
 }
 
-/** Starts `command` as it is, or, for a round with `confine`, under bubblewrap writable only in the round's workspace and `kept`, and reading `readable` besides (see {@link confinedCommand}); `bwrap` and `command` are looked up on `path` first, and either missing blocks the round naming it. */
+/** Starts `command` as it is, or, for a round with `confine`, under bubblewrap writable only in the round's workspace and `kept`, and reading `readable` besides (see {@link confinedCommand}); `bwrap` and `command` are looked up on `path` first, and either missing blocks the round naming it, as does a host refusing the sandbox of an agent whose `agentSandbox` is `own`. */
 export function agentLaunch(
-  round: Pick<PuniAdapterRoundRequest, 'confine' | 'workspace'>,
+  round: Pick<PuniAdapterRoundRequest, 'confine' | 'workspace' | 'task'>,
   command: string,
   { kept, readable }: Omit<PuniConfinedMounts, 'writable'>,
   path: string | undefined,
+  /** `own` when the agent runs its commands in a sandbox of its own, which must start inside this one. */
+  agentSandbox: 'own' | 'none' = 'none',
 ): PuniAgentLaunch | { readonly blocked: PuniRoundImpediment } {
   if (round.confine === undefined) return { argvOf: (args) => [command, ...args] };
   const writable = round.workspace.directory;
   const bwrap = Bun.which('bwrap', { PATH: path ?? '' });
   if (bwrap === null) return { blocked: { kind: 'agentCommand', command: 'bwrap' } };
+  const nesting = agentSandbox === 'own' ? nestedSandboxProblem(bwrap) : undefined;
+  if (nesting !== undefined) {
+    return {
+      blocked: {
+        kind: 'profile',
+        task: round.task,
+        problem: `${command} cannot run confined: ${nesting}`,
+      },
+    };
+  }
   const found = Bun.which(command, { PATH: path ?? '', cwd: writable });
   if (found === null) return { blocked: { kind: 'agentCommand', command } };
   return {

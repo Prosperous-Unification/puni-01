@@ -321,6 +321,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         commandOf(profile),
         { ...mounts, readable },
         environment['PATH'],
+        'own',
       );
       const { tools } = profile.permissions;
       // Codex reads the AGENTS.md of its working directory itself, so the prompt leaves it out.
