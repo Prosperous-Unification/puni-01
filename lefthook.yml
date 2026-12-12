@@ -6,3 +6,11 @@ post-commit:
   commands:
     commit-checks:
       run: bun scripts/workspace.ts last-commit
+post-checkout:
+  commands:
+    records-hook:
+      run: bun scripts/workspace.ts records-hook-ensure
+post-merge:
+  commands:
+    records-hook:
+      run: bun scripts/workspace.ts records-hook-ensure

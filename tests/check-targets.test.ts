@@ -618,7 +618,8 @@ test('[p20] lefthook, which runs the pre-commit hook, stays a devDependency', ()
 /**
  * The pre-commit hook blocks only the one breach that cannot be undone once pushed: a staged
  * secret. The post-commit hook blocks nothing; it runs the commit checks CI runs on a pull
- * request on the commit just made, so its findings show where the commit was made.
+ * request on the commit just made, so its findings show where the commit was made. After a
+ * checkout or merge, a hook keeps the records clone's own pre-commit hook installed, blocking nothing.
  */
 test('[p10] the pre-commit hook runs only the staged secrets check; post-commit judges the commit', () => {
   const hooks = Bun.YAML.parse(readFileSync(join(root, 'lefthook.yml'), 'utf8'));
@@ -630,6 +631,12 @@ test('[p10] the pre-commit hook runs only the staged secrets check; post-commit 
     },
     'post-commit': {
       commands: { 'commit-checks': { run: 'bun scripts/workspace.ts last-commit' } },
+    },
+    'post-checkout': {
+      commands: { 'records-hook': { run: 'bun scripts/workspace.ts records-hook-ensure' } },
+    },
+    'post-merge': {
+      commands: { 'records-hook': { run: 'bun scripts/workspace.ts records-hook-ensure' } },
     },
   });
 });
