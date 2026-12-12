@@ -66,7 +66,7 @@ echo '{"type":"turn.started"}'
 if [ -f '${root}/stubborn' ]; then trap '' TERM; sleep 30; fi
 if [ -f '${root}/fail' ]; then echo "{\\"type\\":\\"turn.failed\\",\\"error\\":{\\"message\\":\\"$(cat '${root}/fail')\\"}}"; exit 1; fi
 if [ -f '${root}/write' ]; then cp '${root}/write' tea.txt; fi
-if [ -n "$CODEX_HOME" ]; then echo saved > "$CODEX_HOME/session.jsonl"; { echo changed >> "$CODEX_HOME/config.toml"; } 2>/dev/null || touch '${root}/config-refused'; fi
+if [ -n "$CODEX_HOME" ]; then echo saved > "$CODEX_HOME/session.jsonl"; { echo changed >> "$CODEX_HOME/config.toml"; } 2>/dev/null || touch '${root}/config-refused'; { echo '{}' > "$CODEX_HOME/hooks.json"; } 2>/dev/null || touch '${root}/hooks-refused'; fi
 echo '{"type":"item.completed","item":{"type":"command_execution"}}'
 echo "{\\"type\\":\\"item.completed\\",\\"item\\":{\\"type\\":\\"agent_message\\",\\"text\\":$(cat '${root}/message')}}"
 echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
@@ -421,6 +421,9 @@ describe('[p20] the Codex CLI agent', () => {
     expect(readFileSync(join(home, 'session.jsonl'), 'utf8')).toBe('saved\n');
     expect(readFileSync(join(home, 'config.toml'), 'utf8')).toBe('model = "kept"\n');
     expect(existsSync(join(scratch, 'config-refused'))).toBe(true);
+    // A home without hooks still keeps a confined session from creating them.
+    expect(readFileSync(join(home, 'hooks.json'), 'utf8')).toBe('');
+    expect(existsSync(join(scratch, 'hooks-refused'))).toBe(true);
   });
 
   test('keeps the thread Codex names, holds the reply to a strict schema, and relaxes it back', async () => {
