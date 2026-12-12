@@ -28,8 +28,8 @@ function pair(): { readonly state: string; readonly records: string } {
   return { state, records };
 }
 
-const install = (cwd: string) =>
-  Bun.spawnSync(['bun', script, 'records-hook'], { cwd, stdout: 'pipe', stderr: 'pipe' });
+const install = (cwd: string, task = 'records-hook') =>
+  Bun.spawnSync(['bun', script, task], { cwd, stdout: 'pipe', stderr: 'pipe' });
 
 describe('[p30] bun run records:hook', () => {
   test("writes the records clone's pre-commit hook, which judges the staged records from the state repository", () => {
@@ -53,5 +53,17 @@ describe('[p30] bun run records:hook', () => {
       `${hook}: a pre-commit hook puni did not write is there`,
     );
     expect(readFileSync(hook, 'utf8')).toBe('#!/bin/sh\nexit 0\n');
+  });
+
+  test('the ensuring form installs it, and a clone without its records beside it goes on, naming why', () => {
+    const { state, records } = pair();
+    expect(install(state, 'records-hook-ensure').exitCode).toBe(0);
+    expect(readFileSync(join(records, '.git', 'hooks', 'pre-commit'), 'utf8')).toContain(
+      '--staged',
+    );
+    rmSync(records, { recursive: true });
+    const run = install(state, 'records-hook-ensure');
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr.toString()).toContain(`records:hook: not installed: ${records}: clone`);
   });
 });
