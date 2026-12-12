@@ -743,26 +743,32 @@ describe('[p10] the apply service', () => {
     };
     return { ran, play };
   };
-  const released: PuniOpsNode = {
+  const managed: PuniOpsNode = {
     name: 'm1bast1',
     ssh: 'alias',
     roles: [],
     type: 'bast',
-    released: true,
+    puniManagedFrom: '2026-12-01T00:00:00Z',
   };
   const reachedTree = 'is not a directory; converge and the test VMs run from';
 
+  test('refuses a real node whose puniManagedFrom is still to come', async () => {
+    const { ran, play } = controllerOf({ ...managed, puniManagedFrom: '2999-01-01T00:00:00Z' });
+    expect(await play()).toContain('m1bast1 is a real node puni does not manage yet');
+    expect(ran).toEqual(['ssh -G alias']);
+  });
+
   test.each(['bast', 'plat', 'agent', 'agentproxy'] as const)(
-    'refuses an unreleased real %s node before it runs anything but ssh -G',
+    'refuses an unmanaged real %s node before it runs anything but ssh -G',
     async (type) => {
       const { ran, play } = controllerOf({ name: `m1${type}1`, ssh: 'alias', roles: [], type });
-      expect(await play()).toContain(`m1${type}1 is a real node whose live apply is not released`);
+      expect(await play()).toContain(`m1${type}1 is a real node puni does not manage yet`);
       expect(ran).toEqual(['ssh -G alias']);
     },
   );
 
   test('refuses an agentproxy node to a caller that is not a person, before it runs anything but ssh -G', async () => {
-    const { ran, play } = controllerOf({ ...released, name: 'm1agentproxy1', type: 'agentproxy' });
+    const { ran, play } = controllerOf({ ...managed, name: 'm1agentproxy1', type: 'agentproxy' });
     expect(await play({ actor: 'agent' })).toContain(
       'm1agentproxy1 is an agentproxy node, which only the owner applies, and the caller is not a person (agent)',
     );
@@ -805,7 +811,7 @@ describe('[p10] the apply service', () => {
     ],
     ['an unknown mode', { mode: 'aply' }, 'the play mode aply is none of preview, apply, verify'],
   ])('refuses a call with %s before it runs anything', async (_, change, said) => {
-    const { ran, play } = controllerOf(released);
+    const { ran, play } = controllerOf(managed);
     expect(await play(change)).toContain(said);
     expect(ran).toEqual([]);
   });
@@ -828,7 +834,7 @@ describe('[p10] the apply service', () => {
       'm1bast1 is a real node, so a person approves its preview by its digest; an approval given in advance (--yes) is refused',
     ],
   ])('refuses an approval of %s', async (_, change, said) => {
-    expect(await controllerOf(released).play(change)).toContain(said);
+    expect(await controllerOf(managed).play(change)).toContain(said);
   });
 
   test.each<
@@ -857,19 +863,19 @@ describe('[p10] the apply service', () => {
     [
       'whose clone is behind its upstream',
       { behind: '1' },
-      'dash/ops/nodes.json in /w/demo-records is behind its upstream branch, which may withdraw a release; pull first',
+      'dash/ops/nodes.json in /w/demo-records is behind its upstream branch, which may withdraw a puniManagedFrom; pull first',
     ],
     [
       'whose upstream cannot be fetched',
       { fetch: 'no route' },
-      'git fetch in /w/demo-records failed, so whether a release was withdrawn upstream is unknown: no route',
+      'git fetch in /w/demo-records failed, so whether puniManagedFrom was withdrawn upstream is unknown: no route',
     ],
-  ])('refuses a release %s', async (_, git, said) => {
-    expect(await controllerOf(released, git).play()).toContain(said);
+  ])('refuses a puniManagedFrom %s', async (_, git, said) => {
+    expect(await controllerOf(managed, git).play()).toContain(said);
   });
 
-  test('refuses a released real node with no passing test of its type, before its release is read', async () => {
-    const { ran, play } = controllerOf(released, {}, false);
+  test('refuses a managed real node with no passing test of its type, before whether puni manages it is read', async () => {
+    const { ran, play } = controllerOf(managed, {}, false);
     expect(await play()).toContain(
       'm1bast1 is a real node, applied only once a full test of its type has passed',
     );
@@ -884,8 +890,8 @@ describe('[p10] the apply service', () => {
     ]);
   });
 
-  test('lets a released node with its approval past, on to reading the playbooks', async () => {
-    const { ran, play } = controllerOf(released);
+  test('lets a managed node with its approval past, on to reading the playbooks', async () => {
+    const { ran, play } = controllerOf(managed);
     expect(await play()).toContain(reachedTree);
     expect(ran).toEqual([
       'ssh -G alias',
@@ -897,8 +903,8 @@ describe('[p10] the apply service', () => {
     ]);
   });
 
-  test('a preview needs no approval, and an agent may preview an unreleased node', async () => {
-    const { play } = controllerOf({ ...released, released: undefined });
+  test('a preview needs no approval, and an agent may preview an unmanaged node', async () => {
+    const { play } = controllerOf({ ...managed, puniManagedFrom: undefined });
     expect(
       await play({ mode: 'preview', actor: 'agent', approval: undefined, task: undefined }),
     ).toContain(reachedTree);
@@ -1042,7 +1048,7 @@ describe('[p20] the test VMs', () => {
     assert.throws(() => list({ [`${directory}/nodes.json/x`]: '' }), /nodes\.json cannot be read/u);
   });
 
-  test('a release is read where it is given, and absent reads as not released', () => {
+  test('puniManagedFrom is read where it is given, and absent reads as not managed', () => {
     const vm: PuniOpsNode = {
       name: 't1bast1',
       ssh: 't1bast1',
@@ -1050,10 +1056,14 @@ describe('[p20] the test VMs', () => {
       type: 'bast',
       test: true,
     };
-    const released: PuniOpsNode = { ...vm, released: true, proxyRootReleased: true };
-    expect(find(JSON.stringify({ nodes: [released] }), 't1bast1')).toEqual(released);
+    const managed: PuniOpsNode = {
+      ...vm,
+      puniManagedFrom: '2026-12-01T00:00:00Z',
+      proxyRootReleased: true,
+    };
+    expect(find(JSON.stringify({ nodes: [managed] }), 't1bast1')).toEqual(managed);
     const absent = find(JSON.stringify({ nodes: [vm] }), 't1bast1');
-    expect([absent.released, absent.proxyRootReleased]).toEqual([undefined, undefined]);
+    expect([absent.puniManagedFrom, absent.proxyRootReleased]).toEqual([undefined, undefined]);
   });
 
   test.each([

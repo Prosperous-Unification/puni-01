@@ -28,7 +28,8 @@ import {
 
 type Refuse = (problem: string, cause?: unknown) => never;
 
-const nodeKeys = ['name', 'ssh', 'roles', 'type', 'test', 'released', 'proxyRootReleased'];
+const nodeKeys = ['name', 'ssh', 'roles', 'type', 'test', 'puniManagedFrom', 'proxyRootReleased'];
+const utcTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 
 function readString(
   value: unknown,
@@ -92,7 +93,7 @@ function readType(
 // A fact is true or absent: absent is the safe reading, so false is never written.
 function readFlag(
   record: Readonly<Record<string, unknown>>,
-  key: 'test' | 'released' | 'proxyRootReleased',
+  key: 'test' | 'proxyRootReleased',
   where: string,
   refuse: Refuse,
 ): boolean {
@@ -102,6 +103,20 @@ function readFlag(
     refuse(`${where}.${key} is ${describeValue(value)}; expected true, or no ${key} key`);
   }
   return true;
+}
+
+function readTimestamp(value: unknown, where: string, refuse: Refuse): string | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== 'string' ||
+    !utcTimestampPattern.test(value) ||
+    new Date(value).toISOString() !== value.replace('Z', '.000Z')
+  ) {
+    return refuse(
+      `${where} is ${describeValue(value)}; expected a UTC time as YYYY-MM-DDTHH:MM:SSZ, such as 2026-12-13T09:00:00Z`,
+    );
+  }
+  return value;
 }
 
 function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
@@ -115,10 +130,11 @@ function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
     refuse,
   );
   const type = readType(value['type'], name, `${where}.type`, refuse);
+  const managedFrom = readTimestamp(value['puniManagedFrom'], `${where}.puniManagedFrom`, refuse);
   return {
     ...(type === undefined ? {} : { type }),
     ...(readFlag(value, 'test', where, refuse) ? { test: true } : {}),
-    ...(readFlag(value, 'released', where, refuse) ? { released: true } : {}),
+    ...(managedFrom === undefined ? {} : { puniManagedFrom: managedFrom }),
     ...(readFlag(value, 'proxyRootReleased', where, refuse) ? { proxyRootReleased: true } : {}),
     name,
     ssh: readString(

@@ -24,7 +24,7 @@ const pinWith = (keygen: Ran, node: Partial<PuniConvergeNode> = {}) => {
   });
   const pinned = pins.machineOf(
     {
-      ...{ name: 'm1bast1', type: 'bast', isTestMachine: false, released: true },
+      ...{ name: 'm1bast1', type: 'bast', isTestMachine: false, puniManaged: true },
       ...{ ssh: 'm1bast1', address: '192.0.2.4' },
       ...node,
     },

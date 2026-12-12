@@ -58,13 +58,13 @@ const nodeParser = map(
   optional(
     or(
       command('list', opsNodeListParser, {
-        brief: message`List the nodes of an inventory: each one's name, type and release.`,
+        brief: message`List the nodes of an inventory: each one's name, type and since when puni manages it.`,
       }),
       command('ssh', opsSshParser, {
         brief: message`Open a shell on a node, or run a command there.`,
       }),
       command('converge', opsConvergeParser, {
-        brief: message`Preview a node's playbook, or apply it once it is released.`,
+        brief: message`Preview a node's playbook, or apply it once puni manages the node.`,
       }),
       command('verify', opsVerifyParser, {
         brief: message`Decide, read-only, whether a node is configured just right.`,

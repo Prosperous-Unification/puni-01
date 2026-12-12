@@ -32,7 +32,7 @@ const testNode: PuniConvergeNode = {
   name: 't1bast1',
   type: 'bast',
   isTestMachine: true,
-  released: false,
+  puniManaged: false,
   ssh: 't1bast1',
   address: '127.0.0.1',
 };
@@ -42,12 +42,12 @@ const machine: PuniAppliedMachine = {
   ...{ knownHosts: ['ssh-ed25519 AAAA'], hostKey: 'k1' },
 };
 
-/** A real node the inventory releases, or not. */
-const realNode = (type: string, released: boolean): PuniConvergeNode => ({
+/** A real node puni manages, or not. */
+const realNode = (type: string, managed: boolean): PuniConvergeNode => ({
   name: `m1${type}1`,
   type,
   isTestMachine: false,
-  released,
+  puniManaged: managed,
   ssh: `m1${type}1`,
   address: '192.0.2.1',
 });
@@ -285,9 +285,9 @@ describe('[p20] converge', () => {
 
   test.each<[string, PuniConvergeNode, string]>([
     [
-      'a real node whose live apply is not released',
+      'a real node puni does not manage yet',
       realNode('bast', false),
-      'm1bast1 is a real node whose live apply is not released',
+      'm1bast1 is a real node puni does not manage yet',
     ],
     [
       'a test node whose alias does not point straight at a loopback address',
@@ -311,9 +311,9 @@ describe('[p20] converge', () => {
 
   test.each<[string, PuniConvergeNode, string]>([
     [
-      'a real node whose release is withdrawn',
+      'a real node whose puniManagedFrom is withdrawn',
       realNode('plat', false),
-      'm1plat1 is a real node whose live apply is not released',
+      'm1plat1 is a real node puni does not manage yet',
     ],
     [
       'a test node whose alias no longer points straight at a loopback address',
@@ -324,7 +324,7 @@ describe('[p20] converge', () => {
     'refuses at apply %s after its run started, and again when resumed',
     async (_, node, reason) => {
       const { puni, host } = fakeHost();
-      host.node = { ...node, released: true, addressRefusal: undefined };
+      host.node = { ...node, puniManaged: true, addressRefusal: undefined };
       const run = openEngine(node.name);
       await run.start(puni);
       host.node = node;
@@ -340,7 +340,7 @@ describe('[p20] converge', () => {
   );
 
   test.each(['bast', 'plat', 'agent', 'agentproxy'])(
-    'a released real %s node is applied to the machine its preview reached',
+    'a managed real %s node is applied to the machine its preview reached',
     async (type) => {
       const { puni, host } = fakeHost();
       host.node = realNode(type, true);
@@ -416,7 +416,7 @@ describe('[p20] converge', () => {
       'm1bast1 is not a test machine in the preview and now, so a person approves it',
     ],
     [
-      'a test VM that is a released real node by now',
+      'a test VM that is a managed real node by now',
       testNode,
       { ...realNode('bast', true), name: 't1bast1' },
       't1bast1 is not a test machine in the preview and now, so a person approves it',
@@ -455,12 +455,12 @@ describe('[p20] converge', () => {
       'm1agentproxy1 is an agentproxy node, which only the owner applies, and the caller is not a person (agent)',
     ],
     [
-      'after its release is withdrawn',
+      'after its puniManagedFrom is withdrawn',
       (host) => {
         host.node = realNode('agentproxy', false);
       },
       'person',
-      'm1agentproxy1 is a real node whose live apply is not released',
+      'm1agentproxy1 is a real node puni does not manage yet',
     ],
   ])('a verify resumed %s is refused, and verifies nothing', async (_, change, actor, reason) => {
     const { puni, host } = fakeHost({

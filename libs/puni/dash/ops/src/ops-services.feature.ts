@@ -299,7 +299,7 @@ export function createOpsServices({
       nodes: nodes.map((node) => ({
         name: node.name,
         ...(node.type === undefined ? {} : { type: node.type }),
-        released: node.released === true,
+        ...(node.puniManagedFrom === undefined ? {} : { puniManagedFrom: node.puniManagedFrom }),
       })),
     };
   };

@@ -67,9 +67,9 @@ export interface PuniConvergePlayTools {
 /**
  * A play of one node. Apply and verify run only as those tasks of the converge run whose
  * approval they carry, with the approved vars, against the approved machine and host keys; the
- * release, the stamp of a passing `puni dash ops vm test` a real node's apply needs, and whether the
- * node is the kind of machine the preview reached, are decided again just before each container
- * starts, and an apply first previews and stops unless the digest is the
+ * node's puniManagedFrom, the stamp of a passing `puni dash ops vm test` a real node's apply
+ * needs, and whether the node is the kind of machine the preview reached, are decided again just
+ * before each container starts, and an apply first previews and stops unless the digest is the
  * approved one.
  */
 export function createConvergePlay(
@@ -167,7 +167,7 @@ export function createConvergePlay(
         ...{ directory, ansible, image, read, machine, files, mounts, connection, socket },
         ...{ confirmKeys, vars, commit: request.commit, telemetry: request.telemetry },
         signal: request.signal,
-        // The release and approval are decided again right before each container, and before a
+        // Whether puni manages the node and the approval are decided again right before each container, and before a
         // change is kept.
         decideAgain: () => {
           if (approval !== undefined) decide();

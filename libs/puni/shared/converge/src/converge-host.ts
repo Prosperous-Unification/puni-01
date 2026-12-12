@@ -11,7 +11,8 @@ export interface PuniConvergeNode {
   readonly name: string;
   readonly type: string;
   readonly isTestMachine: boolean;
-  readonly released: boolean;
+  // Whether the inventory's puniManagedFrom has come: only then may a live apply change it.
+  readonly puniManaged: boolean;
   readonly ssh: string;
   readonly address: string;
   readonly addressRefusal?: string | undefined;

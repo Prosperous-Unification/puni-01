@@ -56,10 +56,6 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 
 [Checkout and branch managed by Dash](../../libs/puni/dash/resources/src/contract.ts#PuniResourceWorktree).
 
-### Live Apply Release
-
-[Owner’s recorded permission to apply to a real node](../../libs/puni/shared/converge/src/apply-rules.ts#refusalToApply).
-
 ### Node Inventory
 
 [Catalog of named real nodes or test VMs](../../libs/puni/dash/ops/src/contract.ts#PuniNodeInventoryResource).
@@ -75,6 +71,10 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 ### Profile Hint
 
 [Task label used to select an agent profile](../../libs/puni/shared/workflow/src/agent-profiles.ts#profileNameFor).
+
+### Puni Managed From
+
+[Owner’s recorded time from which puni may apply to a real node](../../libs/puni/shared/converge/src/apply-rules.ts#refusalToApply).
 
 ### Record Name
 

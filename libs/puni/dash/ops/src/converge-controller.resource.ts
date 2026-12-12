@@ -161,7 +161,7 @@ export function createConvergeController({
 
   const { machineOf } = createMachinePins({ processRunner, fileSystem, testVms, sshSettings });
 
-  // A release is read only from what the records' branch holds, committed, pushed and not behind.
+  // puniManagedFrom is read only from what the records' branch holds, committed, pushed and not behind.
   const releaseCommitted = (target: PuniConvergeTarget) => {
     const { root } = checkoutRegistry.resolve(
       checkoutRegistry.locate(target.cwd),
@@ -171,12 +171,12 @@ export function createConvergeController({
     const fetched = processRunner.run(['git', '-C', root, 'fetch', '--quiet'], { cwd: '/' });
     if (fetched.kind !== 'exited' || fetched.exitCode !== 0) {
       refuse(
-        `git fetch in ${root} failed, so whether a release was withdrawn upstream is unknown: ${fetched.kind === 'exited' ? corj.scrubText(fetched.stderr.trim()) : fetched.reason}`,
+        `git fetch in ${root} failed, so whether puniManagedFrom was withdrawn upstream is unknown: ${fetched.kind === 'exited' ? corj.scrubText(fetched.stderr.trim()) : fetched.reason}`,
       );
     }
     if (run(['git', '-C', root, 'status', '--porcelain', '--', nodeInventoryPath]).trim() !== '') {
       refuse(
-        `${where} has changes that are not committed; a release counts once committed and pushed`,
+        `${where} has changes that are not committed; puniManagedFrom counts once committed and pushed`,
       );
     }
     const ahead = processRunner.run(
@@ -190,7 +190,7 @@ export function createConvergeController({
     }
     if (ahead.kind === 'exited' && ahead.stdout.trim() !== '0') {
       refuse(
-        `${where} has commits that are not pushed; a release counts once committed and pushed`,
+        `${where} has commits that are not pushed; puniManagedFrom counts once committed and pushed`,
       );
     }
     const behind = run([
@@ -198,7 +198,9 @@ export function createConvergeController({
       ...['--', nodeInventoryPath],
     ]);
     if (behind.trim() !== '0') {
-      refuse(`${where} is behind its upstream branch, which may withdraw a release; pull first`);
+      refuse(
+        `${where} is behind its upstream branch, which may withdraw a puniManagedFrom; pull first`,
+      );
     }
   };
 
@@ -221,7 +223,9 @@ export function createConvergeController({
       name: found.name,
       type: found.type,
       isTestMachine,
-      released: found.released === true,
+      puniManaged:
+        found.puniManagedFrom !== undefined &&
+        Date.parse(found.puniManagedFrom) <= clock.now().getTime(),
       ssh: found.ssh,
       address: hostnameOf(settings) ?? '',
       ...(read !== undefined && 'refused' in read ? { addressRefusal: read.refused } : {}),
