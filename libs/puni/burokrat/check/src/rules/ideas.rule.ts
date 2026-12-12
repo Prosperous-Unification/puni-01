@@ -1,7 +1,8 @@
 import { posix } from 'node:path';
-import { parseFrontMatter } from '@puni-monorepo/shared-checkout';
+import { parseFrontMatter, planningSettingsDirectory } from '@puni-monorepo/shared-checkout';
 import {
   ideaDataRulesVersion,
+  groupDirectories,
   ideaRulesVersion,
   readRecordData,
   recordDataSchemas,
@@ -28,6 +29,8 @@ export const judgeIdeaRecords: PuniRepositoryRule = {
     }),
 };
 
+const kindsByCatalogRulesVersion = 20;
+
 /**
  * The records AGENTS.md names every kind directory a rules version after the first brought, so an
  * agent reading where records go finds it; `puni burokrat repo upgrade` names `ideas/` itself.
@@ -35,6 +38,7 @@ export const judgeIdeaRecords: PuniRepositoryRule = {
 export const requireAgentsKinds: PuniRepositoryRule = {
   id: 'records.agents-kinds',
   since: ideaRulesVersion,
+  until: kindsByCatalogRulesVersion,
   remedy:
     'name the directory in the nav/ or bur/ line of the AGENTS.md layout, as puni burokrat repo init writes it',
   judge: ({ files, registry }) => {
@@ -48,6 +52,27 @@ export const requireAgentsKinds: PuniRepositoryRule = {
         path: 'AGENTS.md',
         message: `does not name ${name}, a kind directory of records`,
       }));
+  },
+};
+
+/** AGENTS.md may name no kind: `records.layout` names them all to whoever files elsewhere. */
+export const judgeAgentsKinds: PuniRepositoryRule = {
+  id: 'records.agents-kinds',
+  since: kindsByCatalogRulesVersion,
+  remedy: 'name a directory records are filed in, or none',
+  judge: ({ files, registry }) => {
+    if (!files.exists('AGENTS.md')) return [];
+    const [settingsGroup, settings = ''] = planningSettingsDirectory.split('/');
+    const groups = groupDirectories(registry.rulesVersion);
+    const named = files.readText('AGENTS.md').matchAll(/(?<![\w./-])(nav|bur)\/([\w-]+)/gu);
+    return [...new Map([...named].map((match) => [match[0], match])).values()].flatMap(
+      ([path, group = '', name = '']) => {
+        const held = [...(groups.get(group) ?? []), ...(group === settingsGroup ? [settings] : [])];
+        if (held.includes(name)) return [];
+        const message = `names ${path}, where no record goes; ${group}/ holds only the directories ${held.join(', ')}`;
+        return [{ path: 'AGENTS.md', message }];
+      },
+    );
   },
 };
 

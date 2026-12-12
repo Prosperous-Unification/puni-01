@@ -245,9 +245,9 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
           const commits = checkoutFiles.openCommits(root, mode.base, mode.head);
           const count = `${String(commits.length)} ${commits.length === 1 ? 'commit' : 'commits'}`;
           summary = `${type}, commits ${mode.base}..${mode.head}, ${count}, ${countRules([...rules, ...changes])}`;
-          const judgeChange = ({ shortHash, files, readChange }: PuniCommitCheckout) => {
-            if (changes.length === 0) return [];
-            const reading = { ...readWhole(services, files, registry), change: readChange() };
+          const judgeChange = (commit: PuniCommitCheckout) => {
+            const { shortHash, files } = commit;
+            const reading = { ...readWhole(services, files, registry), commit };
             return changes
               .flatMap((rule) => findingsOfRule(rule, reading))
               .map((finding) => ({ ...finding, path: `${shortHash}:${finding.path}` }));

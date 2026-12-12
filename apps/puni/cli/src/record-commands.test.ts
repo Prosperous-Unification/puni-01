@@ -224,7 +224,7 @@ describe('[p20] navigator plan add --supersedes in process, demo beside demo-rec
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
       stdout:
-        'ok: system-records, 19 rules, no findings.\nnewer: puni.json pins rules version 14; later rules versions add or change: records.idea-due, records.plan, records.points; run puni burokrat repo upgrade\n',
+        'ok: system-records, 19 rules, no findings.\nnewer: puni.json pins rules version 14; later rules versions add or change: records.agents-kinds, records.idea-due, records.plan, records.points; run puni burokrat repo upgrade\n',
       stderr: '',
     });
     const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];

@@ -2,7 +2,7 @@ import type { PuniCommandBrief } from '@puni-monorepo/shared-command';
 import {
   type PuniCheckoutFiles,
   type PuniCheckScope,
-  type PuniCommitChange,
+  type PuniCommitCheckout,
   findOwner,
   type PuniRepositoryProject,
   type PuniProjectSource,
@@ -24,6 +24,7 @@ export type PuniReferenceReach =
   | { readonly kind: 'within-project'; readonly projects: readonly PuniRepositoryProject[] }
   | { readonly kind: 'cross-project'; readonly projects: readonly PuniRepositoryProject[] };
 
+/** Commit checks receive the history view alongside the files visible to a rule. */
 export interface PuniRuleReading {
   readonly files: PuniCheckoutFiles;
   readonly registry: PuniRepositoryRegistry;
@@ -36,7 +37,7 @@ export interface PuniRuleReading {
   /** Reads a module without running it; absent where workflows are not judged, as in a staged or commit view. */
   readonly workflowDeclarations?: { read(text: string): unknown } | undefined;
   /** Absent where no commit is judged. */
-  readonly change?: PuniCommitChange | undefined;
+  readonly commit?: Pick<PuniCommitCheckout, 'readChange' | 'readIntegration'> | undefined;
 }
 
 /** `remedy` replaces the rule's own for this breach alone. */

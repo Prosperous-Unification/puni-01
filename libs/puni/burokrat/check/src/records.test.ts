@@ -1,5 +1,10 @@
 import { judgeSettingsLayout } from './rules/records-layout.rule';
-import { judgeIdeaRecords, requireAgentsKinds, requireIdeaData } from './rules/ideas.rule';
+import {
+  judgeAgentsKinds,
+  judgeIdeaRecords,
+  requireAgentsKinds,
+  requireIdeaData,
+} from './rules/ideas.rule';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
@@ -167,6 +172,35 @@ describe('[p20] records.idea', () => {
     pinFixtureRulesVersion(stateRoot(), ideaRulesVersion - 1);
     writeRepositoryFile(root, 'AGENTS.md', '# records\n');
     expect(judge(requireAgentsKinds)).toEqual([]);
+  });
+
+  test('from the rules version the catalog tells the kinds, AGENTS.md may name none, only no other', async () => {
+    const check = () => host.runCheck({ repo: 'system-records' }, stateRoot());
+    const minimal = '---\npuni-doc-type: agents\n---\n\n# records\n';
+    removeFlatRecords();
+    writeRepositoryFile(root, 'AGENTS.md', minimal);
+    pinFixtureRulesVersion(stateRoot(), judgeAgentsKinds.since - 1);
+    expect((await check()).stdout).toContain(
+      'records.agents-kinds AGENTS.md: does not name `ideas/`, a kind directory of records;',
+    );
+    pinFixtureRulesVersion(stateRoot(), latestRulesVersion);
+    expect((await check()).stdout).toContain('no findings.');
+    const names =
+      'nav/ideas/, nav/settings/<workflow>/ and ../x/nav/y are fine; nav/notes is not.\n';
+    writeRepositoryFile(root, 'AGENTS.md', `${minimal}\n${names}`);
+    expect(judge(judgeAgentsKinds)).toEqual([
+      {
+        rule: 'records.agents-kinds',
+        path: 'AGENTS.md',
+        message:
+          'names nav/notes, where no record goes; nav/ holds only the directories plans, research, ideas, settings',
+      },
+    ]);
+    writeRepositoryFile(root, 'AGENTS.md', minimal);
+    writeRepositoryFile(root, 'nav/notes/a.md', 'x\n');
+    expect((await check()).stdout).toContain(
+      'nav/ holds only the directories plans, research, ideas, settings;',
+    );
   });
 
   test('an idea that does not say why not now or when it is a go is a finding for each', () => {
@@ -724,6 +758,12 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
     requireAgentsKinds,
     () => {
       pinFixtureRulesVersion(stateRoot(), ideaRulesVersion);
+    },
+  ],
+  [
+    judgeAgentsKinds,
+    () => {
+      writeRepositoryFile(root, 'AGENTS.md', 'Notes go to `nav/notes/`.\n');
     },
   ],
   [
