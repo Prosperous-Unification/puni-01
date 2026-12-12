@@ -76,7 +76,7 @@ export const performPoints = {
   // Confined by the `prove` hint, as its rounds may run the tests they write.
   findCode: {
     profileHint: 'prove',
-    instructions: stepText(findStep, ['provesBugs', 'filePaths']),
+    instructions: stepText(findStep, ['provesBugs', 'proofForm', 'filePaths']),
   },
   merge: { profileHint: 'propose', instructions: stepText(mergeStep) },
   score: { profileHint: 'score', instructions: stepText(scoreStep, ['readOnly', 'filePaths']) },
