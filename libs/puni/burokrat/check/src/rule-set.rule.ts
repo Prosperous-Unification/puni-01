@@ -151,9 +151,9 @@ export const crossProjectRules: readonly PuniRepositoryRule[] = [
   judgeEntryKinds,
 ];
 
-const secretRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
+const perFileRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
   'system-state': [forbidPlaintextSecrets, forbidStateAddresses],
-  'system-records': [forbidPlaintextSecrets, forbidRecordsAddresses],
+  'system-records': [forbidPlaintextSecrets, forbidRecordsAddresses, judgeReviewRecords],
 };
 
 const changeRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
@@ -164,7 +164,7 @@ const changeRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRu
 export const checkRules: PuniCheckRules = {
   sets: ruleSets,
   crossProject: crossProjectRules,
-  secrets: secretRules,
+  perFile: perFileRules,
   changes: changeRules,
   agentsRulesDigests,
 };

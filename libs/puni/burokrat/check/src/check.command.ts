@@ -21,11 +21,11 @@ export const checkParser = object({
     description: message`Judge only links and paths that leave their project (system-state only).`,
   }),
   staged: option('--staged', {
-    description: message`Judge only the staged files, as the index holds them, for secrets.`,
+    description: message`Judge only the staged files, as the index holds them, for secrets and, in the records, review format.`,
   }),
   commits: optional(
     option('--commits', string({ metavar: 'BASE..HEAD' }), {
-      description: message`Judge what each commit of the range adds, and its message, for secrets.`,
+      description: message`Judge what each commit of the range adds, and its message, for secrets and, in the records, review format.`,
     }),
   ),
   merged: option('--merged', {

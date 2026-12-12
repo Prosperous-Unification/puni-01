@@ -100,9 +100,9 @@ const base: PuniCheckRules = {
     'system-records': capLeveled(fixture.sets['system-records']),
   },
   crossProject: capRules(fixture.crossProject),
-  secrets: {
-    'system-state': capRules(fixture.secrets['system-state']),
-    'system-records': capRules(fixture.secrets['system-records']),
+  perFile: {
+    'system-state': capRules(fixture.perFile['system-state']),
+    'system-records': capRules(fixture.perFile['system-records']),
   },
   changes: { 'system-state': [], 'system-records': [] },
 };
@@ -127,9 +127,9 @@ const laterRules: PuniCheckRules = {
     ],
   },
   crossProject: [...base.crossProject, finds('demo.cross', 'later.md', 2)],
-  secrets: {
-    'system-state': [...base.secrets['system-state'], shows('demo.staged', 'later.md', 2)],
-    'system-records': [...base.secrets['system-records'], shows('demo.secret', 'AGENTS.md', 2)],
+  perFile: {
+    'system-state': [...base.perFile['system-state'], shows('demo.staged', 'later.md', 2)],
+    'system-records': [...base.perFile['system-records'], shows('demo.secret', 'AGENTS.md', 2)],
   },
 };
 
@@ -223,8 +223,8 @@ const modes: readonly (readonly [string, PuniCheckInput, string, string])[] = [
   [
     '--repo system-records --staged',
     { repo: 'system-records', staged: true },
-    `ok: system-records, staged files, 2 rules, no findings.\n${newer('demo.secret')}`,
-    'demo.secret AGENTS.md: exists; fix: remove AGENTS.md\nfail: system-records, staged files, 3 rules, 1 finding.\n',
+    `ok: system-records, staged files, 3 rules, no findings.\n${newer('demo.secret')}`,
+    'demo.secret AGENTS.md: exists; fix: remove AGENTS.md\nfail: system-records, staged files, 4 rules, 1 finding.\n',
   ],
   [
     '--repo system-records',
@@ -374,7 +374,7 @@ describe('[p10] the production rules', () => {
     const lists: readonly (readonly PuniRepositoryRule[])[] = [
       ...Object.values(checkRules.sets).map((set) => set.map(({ rule }) => rule)),
       checkRules.crossProject,
-      ...Object.values(checkRules.secrets),
+      ...Object.values(checkRules.perFile),
     ];
     for (const rules of lists) {
       for (let at = 1; at < latestRulesVersion; at += 1) {
@@ -391,7 +391,7 @@ describe('[p10] the production rules', () => {
     const lists: readonly (readonly PuniRepositoryRule[])[] = [
       ...Object.values(checkRules.sets).map((set) => set.map(({ rule }) => rule)),
       checkRules.crossProject,
-      ...Object.values(checkRules.secrets),
+      ...Object.values(checkRules.perFile),
     ];
     for (const rules of lists) {
       for (let at = 1; at <= latestRulesVersion; at += 1) {

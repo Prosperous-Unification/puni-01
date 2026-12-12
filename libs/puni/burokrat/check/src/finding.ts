@@ -74,7 +74,8 @@ export interface PuniLeveledRule {
 export interface PuniCheckRules {
   readonly sets: Readonly<Record<PuniRepositoryType, readonly PuniLeveledRule[]>>;
   readonly crossProject: readonly PuniRepositoryRule[];
-  readonly secrets: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>>;
+  /** Rules that judge each file alone, so they run on the staged files and on each commit's: secrets, and a review record's format. */
+  readonly perFile: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>>;
   readonly changes: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>>;
   readonly agentsRulesDigests: Readonly<Record<number, string>>;
 }
@@ -83,7 +84,7 @@ export function listEveryRule(rules: PuniCheckRules): PuniRepositoryRule[] {
   return [
     ...Object.values(rules.sets).flatMap((set) => set.map(({ rule }) => rule)),
     ...rules.crossProject,
-    ...Object.values(rules.secrets).flat(),
+    ...Object.values(rules.perFile).flat(),
     ...Object.values(rules.changes).flat(),
   ];
 }

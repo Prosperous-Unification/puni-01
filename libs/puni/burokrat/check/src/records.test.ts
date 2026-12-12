@@ -567,6 +567,42 @@ describe('[p10] the check command on a records repository', () => {
     return { code: run.code, printed: run.stdout };
   }
 
+  test('--staged refuses a staged review record whose score is not in the form the template writes, before it is committed', async () => {
+    const path = 'bur/findings/2031-04-07-a-review.md';
+    const body = formatReviewBody({
+      subject: 'Review an example',
+      instruction: 'Use the supplied criteria.',
+      criteria: [{ id: 'reliability', goal: 'Reproduce the outcome.' }],
+      runs: [1],
+      maxRuns: 1,
+      stop: 'run-limit',
+      findings: [
+        {
+          id: 'f-1',
+          title: 'The state is missing',
+          criteria: ['reliability'],
+          evidence: ['a.ts:1'],
+          improvement: 'Name the state.',
+          impact: 80,
+          confidence: 55,
+          rationale: 'It cannot be reproduced.',
+        },
+      ],
+    });
+    writeRecord(root, path, describeRecord(path), body.replace('- Impact: 80%', '- Impact: 80'));
+    runGit(root, ['add', path]);
+    const staged = await runIn(join(stateRoot(), 'apps'), { repo: 'system-records', staged: true });
+    expect(staged.code).toBe(1);
+    expect(staged.printed).toStartWith(
+      `records.review ${path}: the impact of f-1, \`80\`, must be written as the review template writes it: 80%`,
+    );
+    writeRecord(root, path, describeRecord(path), body);
+    runGit(root, ['add', path]);
+    expect(
+      (await runIn(join(stateRoot(), 'apps'), { repo: 'system-records', staged: true })).code,
+    ).toBe(0);
+  });
+
   test('--repo system-records from the system-state repository applies the records rule set', async () => {
     expect(await runIn(join(stateRoot(), 'apps'))).toEqual({
       code: 0,

@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 
 function run(args: string[], cwd?: string): number {
   const child = Bun.spawnSync(args, {
@@ -20,6 +21,23 @@ function capture(args: string[]): string {
  * What a failing gate part prints last: the gate's remedies live in the output an agent reads at the
  * moment it fails, not in a page it must find.
  */
+// The records repository's remote in a puni.json registry, which every state repository names.
+function recordsRemoteOf(registry: unknown): string {
+  const repos =
+    typeof registry === 'object' && registry !== null && 'all-repos' in registry
+      ? registry['all-repos']
+      : undefined;
+  const found = Array.isArray(repos)
+    ? (repos as readonly { type?: unknown; remote?: { url?: unknown } }[]).find(
+        (repo) => repo.type === 'system-records',
+      )
+    : undefined;
+  const url = found?.remote?.url;
+  if (typeof url !== 'string')
+    throw new Error('puni.json: name the system-records remote in all-repos');
+  return url;
+}
+
 function gateFailed(part: string): string {
   return [
     `gate: ${part} failed.`,
@@ -148,6 +166,44 @@ async function dispatch(): Promise<number> {
         '--timeout=20000',
         'libs/puni/shared/testing/src/run-stores-contract.test.ts',
       ]);
+    case 'records-hook': {
+      // The records repository has no hooks of its own: this writes its pre-commit hook, which
+      // refuses a staged record the per-file records rules refuse, such as a hand-edited score.
+      const state = dirname(
+        capture(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']),
+      );
+      const registry: unknown = JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'));
+      const remote = recordsRemoteOf(registry);
+      const records = join(dirname(state), basename(remote).replace(/\.git$/u, ''));
+      if (!existsSync(join(records, '.git'))) {
+        throw new Error(`${records}: clone ${remote} there, beside ${state}, then rerun`);
+      }
+      const hooks = capture([
+        'git',
+        '-C',
+        records,
+        'rev-parse',
+        '--path-format=absolute',
+        '--git-path',
+        'hooks',
+      ]);
+      const hook = join(hooks, 'pre-commit');
+      const script = [
+        '#!/bin/sh',
+        `# Written by bun run records:hook in ${state}.`,
+        `cd '${state}' && exec bun apps/puni/cli/src/entrypoint.ts burokrat check --repo system-records --staged`,
+        '',
+      ].join('\n');
+      if (existsSync(hook) && !readFileSync(hook, 'utf8').includes('bun run records:hook')) {
+        throw new Error(
+          `${hook}: a pre-commit hook puni did not write is there; merge its commands into it by hand`,
+        );
+      }
+      writeFileSync(hook, script);
+      chmodSync(hook, 0o755);
+      console.log(`records:hook: ${hook} refuses a staged record the records rules refuse`);
+      return 0;
+    }
     case 'records-versions': {
       const path = 'libs/puni/shared/records/src/filed-versions.json';
       const child = Bun.spawnSync(['bun', 'run', 'puni', 'burokrat', 'record', 'versions'], {

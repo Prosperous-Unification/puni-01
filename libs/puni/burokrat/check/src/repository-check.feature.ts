@@ -217,7 +217,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
         return {
           scope: repositoryScope,
           references: { kind: 'all' },
-          rules: checkRules.secrets[type],
+          rules: checkRules.perFile[type],
           label: 'staged files, ',
         };
     }
@@ -240,7 +240,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
           return all.filter((rule) => appliesAt(rule, pin));
         };
         if (mode.kind === 'commits') {
-          const rules = pinned(checkRules.secrets[type]);
+          const rules = pinned(checkRules.perFile[type]);
           const changes = pinned(checkRules.changes[type]);
           const commits = checkoutFiles.openCommits(root, mode.base, mode.head);
           const count = `${String(commits.length)} ${commits.length === 1 ? 'commit' : 'commits'}`;

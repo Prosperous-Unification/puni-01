@@ -30,6 +30,7 @@
     "gate:test:postgres": "bun scripts/workspace.ts test-postgres",
     "gate:smoke": "nx affected -t test --configuration=smoke --excludeTaskDependencies --args=\"--test-name-pattern='\\[smoke\\] ' --pass-with-no-tests\"",
     "fix": "bun fmt",
+    "records:hook": "bun scripts/workspace.ts records-hook",
     "records:versions": "bun scripts/workspace.ts records-versions",
     "bun:check": "bun scripts/workspace.ts bun-check",
     "bun:pin": "bun scripts/workspace.ts bun-pin",
