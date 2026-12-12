@@ -9,9 +9,11 @@ export interface PuniSkillsInstallRequest {
   readonly platform?: (typeof skillsPlatforms)[number] | undefined;
 }
 
+/** Newly installed paths and earlier shipped copies upgraded in their existing locations. */
 export interface PuniSkillsInstalled {
   readonly kind: 'installed';
   readonly created: readonly string[];
+  readonly updated: readonly string[];
   /** Paths to retired skills found during installation and left for the owner to inspect. */
   readonly legacy: readonly string[];
 }
@@ -24,7 +26,7 @@ export type PuniSkillsInstaller = (
 ) => PuniSkillsInstallOutcome;
 
 export interface PuniSkillFilesResource {
-  /** Finds every conflict before creating missing files; never replaces an existing file. */
+  /** Checks all selected destinations before installing or updating a shipped router. */
   install(root: string, platform: PuniSkillsInstallRequest['platform']): PuniSkillsInstallOutcome;
 }
 

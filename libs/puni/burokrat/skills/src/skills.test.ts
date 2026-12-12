@@ -24,6 +24,11 @@ const root = '/work/demo';
 const router = '.agents/skills/puni/SKILL.md';
 const claudeRouter = '.claude/skills/puni/SKILL.md';
 const legacy = '.agents/skills/puni-plan';
+const shippedRouterFixture = Bun.file(new URL('./fixtures/shipped-router.txt', import.meta.url));
+// The build runs changed test files against the old source before it applies the fixture.
+const shippedRouter = (await shippedRouterFixture.exists())
+  ? await shippedRouterFixture.text()
+  : routerSkill;
 
 function open(tree: PuniMemoryTree = {}) {
   const host = createMemoryHost({
@@ -75,6 +80,32 @@ describe('[p20] skills install', () => {
       });
       expect(repo.get(file)).toBe('local edit');
     }
+  });
+
+  test('updates a shipped router, creates its missing peer and leaves both current on retry', async () => {
+    const repo = open({ [`${root}/${router}`]: shippedRouter });
+    expect(await repo.run()).toEqual({
+      code: 0,
+      stdout: `installed: ${claudeRouter}\nupdated: ${router}\n`,
+      stderr: '',
+    });
+    expect(repo.get(router)).toBe(routerSkill);
+    expect(repo.get(claudeRouter)).toBe(routerSkill);
+    expect((await repo.run()).stdout).toBe('PUNI skills are current.\n');
+  });
+
+  test('an edit to a shipped copy preserves both destinations and explains how to keep the edit', async () => {
+    const edited = shippedRouter.trimEnd();
+    const repo = open({
+      [`${root}/${router}`]: shippedRouter,
+      [`${root}/${claudeRouter}`]: edited,
+    });
+    const run = await repo.run();
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain(claudeRouter);
+    expect(run.stderr).toContain('Move it aside, rerun puni burokrat skills install');
+    expect(repo.get(claudeRouter)).toBe(edited);
+    expect(repo.get(router)).toBe(shippedRouter);
   });
 
   test.each(['codex', 'gemini', 'copilot', 'cursor'] as const)(
@@ -140,6 +171,58 @@ describe('[p20] skills install', () => {
     expect((await records.run()).stderr).toContain('system-state');
     expect(records.get(router)).toBeUndefined();
     expect((await open().run(undefined, '/outside')).stderr).toContain('puni.json');
+  });
+});
+
+describe('[p20] the installed router through delivery', () => {
+  async function installedInstructions() {
+    const repo = open();
+    expect((await repo.run('codex')).code).toBe(0);
+    const contents = repo.get(router);
+    if (typeof contents !== 'string') throw new Error(`Missing installed router at ${router}`);
+    return contents.replace(/\s+/gu, ' ');
+  }
+
+  test('routes a plain plan through publication and requires tested, merged, published builds', async () => {
+    const instructions = await installedInstructions();
+    for (const phrase of [
+      '"create a plan for ..." runs `plan`',
+      "Report the published plan's records-relative path",
+      "Each leaf's tests pass",
+      'Every delivery PR is merged',
+      'the whole gate passes on the reviewed target revision',
+      "build report and completed plan are committed on the records remote's default branch",
+    ])
+      expect(instructions).toContain(phrase);
+  });
+
+  test('keeps state and journals in ignored records storage and honors explicit read-only routes', async () => {
+    const instructions = await installedInstructions();
+    for (const phrase of [
+      'dash/runs/<UTC date>-<workflow>-<UUID>/state.sqlite',
+      'journal=<absolute run directory>/leaves',
+      'journal=<absolute run directory>/review.json',
+      'Retry publication in the same run',
+      'publish the checked review or stress record and report its path',
+      'feedback-only request, set `save=off`',
+      'use `puni dash ops node converge NODE` and return the preview',
+      "Report the verified apply's receipt path after publication",
+    ])
+      expect(instructions).toContain(phrase);
+  });
+
+  test('finishes an older journal with its originating CLI and publishes the checked result once', async () => {
+    const instructions = await installedInstructions();
+    for (const phrase of [
+      'source revision that created the run',
+      'Confirm the earlier CLI accepts the definition with `puni workflow status --state STATE`',
+      'same absolute state path',
+      'Require the successful converge check before filing an apply receipt',
+      "Check the records remote for that run's record first",
+      'File, check and publish the existing result',
+      'Never start a fresh review or replay an apply',
+    ])
+      expect(instructions).toContain(phrase);
   });
 });
 
