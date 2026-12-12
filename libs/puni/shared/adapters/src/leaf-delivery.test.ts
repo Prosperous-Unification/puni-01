@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,16 @@ const identity = {
 };
 
 const directories: string[] = [];
+
+// The delivery's own merge commit takes its author from the environment, which CI leaves bare.
+const ambient = Object.fromEntries(Object.keys(identity).map((name) => [name, process.env[name]]));
+beforeAll(() => Object.assign(process.env, identity));
+afterAll(() => {
+  for (const [name, value] of Object.entries(ambient)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+});
 
 afterEach(() => {
   for (const directory of directories.splice(0))
