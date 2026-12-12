@@ -35,7 +35,8 @@ function scoreOf(text: string, scale: PuniReviewScale, id: string, field: string
       details: { reason: `the ${field} of ${id}, \`${text}\`, ${form}` },
     });
   };
-  const bare = /^\d+(?:\.\d+)?$/u.test(text);
+  // Bare as String writes a number, an exponent included: a tiny tenths confidence is `1e-7`.
+  const bare = /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/u.test(text);
   if (scale === 'percent') {
     if (/^\d+%$/u.test(text)) return Number(text.slice(0, -1));
     const percent = bare
