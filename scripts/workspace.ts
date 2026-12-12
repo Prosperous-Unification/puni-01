@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 function run(args: string[], cwd?: string): number {
@@ -17,13 +17,38 @@ function capture(args: string[]): string {
   return child.stdout.toString().trim();
 }
 
-/**
- * What a failing gate part prints last: the gate's remedies live in the output an agent reads at the
- * moment it fails, not in a page it must find.
- */
-// Writes the records clone's pre-commit hook, which refuses a staged record the per-file records
-// rules refuse, such as a hand-edited score; skipped, naming why, with no records clone beside the
-// state repository or a pre-commit hook puni did not write.
+// The records clone's hooks: pre-commit refuses a staged record the per-file records rules refuse,
+// such as a hand-edited score. reference-transaction, which `--no-verify` does not skip, refuses to
+// move a branch onto local commits those rules refuse; commits already on origin were judged by the
+// records CI, so a pull or fetch is never held up by them.
+function recordsHooksOf(state: string): Readonly<Record<string, string>> {
+  const check = `cd '${state}' && exec bun apps/puni/cli/src/entrypoint.ts burokrat check --repo system-records`;
+  const head = ['#!/bin/sh', `# Written by bun run records:hook in ${state}.`];
+  return {
+    'pre-commit': [...head, `${check} --staged`, ''].join('\n'),
+    'reference-transaction': [
+      ...head,
+      '[ "$1" = prepared ] || exit 0',
+      'zero=$(git hash-object --stdin </dev/null | tr 0-9a-f 0)',
+      'while read -r old new ref; do',
+      '  case "$ref" in refs/heads/*) ;; *) continue ;; esac',
+      '  [ "$new" = "$zero" ] && continue',
+      '  upstream="refs/remotes/origin/${ref#refs/heads/}"',
+      '  git rev-parse -q --verify "$upstream" >/dev/null || upstream=refs/remotes/origin/main',
+      '  git merge-base --is-ancestor "$new" "$upstream" 2>/dev/null && continue',
+      '  if [ "$old" = "$zero" ]; then',
+      '    old=$(git merge-base "$new" "$upstream" 2>/dev/null) || continue',
+      '  fi',
+      '  git merge-base --is-ancestor "$new" "$old" && continue',
+      `  (${check} --commits "$old..$new") || exit 1`,
+      'done',
+      '',
+    ].join('\n'),
+  };
+}
+
+// Writes the records clone's hooks; skipped, naming why, with no records clone beside the state
+// repository or a hook of that name puni did not write.
 function installRecordsHook(): { readonly installed: string } | { readonly skipped: string } {
   const state = dirname(
     capture(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']),
@@ -43,21 +68,22 @@ function installRecordsHook(): { readonly installed: string } | { readonly skipp
     '--git-path',
     'hooks',
   ]);
-  const hook = join(hooks, 'pre-commit');
-  const script = [
-    '#!/bin/sh',
-    `# Written by bun run records:hook in ${state}.`,
-    `cd '${state}' && exec bun apps/puni/cli/src/entrypoint.ts burokrat check --repo system-records --staged`,
-    '',
-  ].join('\n');
-  if (existsSync(hook) && !readFileSync(hook, 'utf8').includes('bun run records:hook')) {
-    return {
-      skipped: `${hook}: a pre-commit hook puni did not write is there; merge its commands into it by hand`,
-    };
+  const scripts = Object.entries(recordsHooksOf(state));
+  for (const [name] of scripts) {
+    const hook = join(hooks, name);
+    if (existsSync(hook) && !readFileSync(hook, 'utf8').includes('bun run records:hook')) {
+      return {
+        skipped: `${hook}: a ${name} hook puni did not write is there; merge its commands into it by hand`,
+      };
+    }
   }
-  if (!existsSync(hook) || readFileSync(hook, 'utf8') !== script) writeFileSync(hook, script);
-  chmodSync(hook, 0o755);
-  return { installed: hook };
+  mkdirSync(hooks, { recursive: true });
+  for (const [name, script] of scripts) {
+    const hook = join(hooks, name);
+    if (!existsSync(hook) || readFileSync(hook, 'utf8') !== script) writeFileSync(hook, script);
+    chmodSync(hook, 0o755);
+  }
+  return { installed: hooks };
 }
 
 // The records repository's remote in a puni.json registry, which every state repository names.
@@ -77,6 +103,10 @@ function recordsRemoteOf(registry: unknown): string {
   return url;
 }
 
+/**
+ * What a failing gate part prints last: the gate's remedies live in the output an agent reads at the
+ * moment it fails, not in a page it must find.
+ */
 function gateFailed(part: string): string {
   return [
     `gate: ${part} failed.`,
@@ -209,7 +239,7 @@ async function dispatch(): Promise<number> {
       const done = installRecordsHook();
       if ('skipped' in done) throw new Error(done.skipped);
       console.log(
-        `records:hook: ${done.installed} refuses a staged record the records rules refuse`,
+        `records:hook: the hooks in ${done.installed} refuse a record the records rules refuse, --no-verify or not`,
       );
       return 0;
     }

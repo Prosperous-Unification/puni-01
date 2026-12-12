@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -53,6 +61,40 @@ describe('[p30] bun run records:hook', () => {
       `${hook}: a pre-commit hook puni did not write is there`,
     );
     expect(readFileSync(hook, 'utf8')).toBe('#!/bin/sh\nexit 0\n');
+  });
+
+  test('a commit made with --no-verify is refused when the records rules refuse it, and the branch stays', () => {
+    const { state, records } = pair();
+    // The state's puni stands in for the records rules: it refuses every commit range it is given.
+    const entry = join(state, 'apps', 'puni', 'cli', 'src');
+    mkdirSync(entry, { recursive: true });
+    writeFileSync(
+      join(entry, 'entrypoint.ts'),
+      "const args = process.argv.slice(2);\nif (args.includes('--commits')) { console.error(`refused ${args.join(' ')}`); process.exit(1); }\n",
+    );
+    expect(install(state).exitCode).toBe(0);
+    const identity = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'fixture',
+      GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+      GIT_COMMITTER_NAME: 'fixture',
+      GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+    };
+    const commit = (message: string) =>
+      Bun.spawnSync(
+        ['git', '-C', records, 'commit', '-q', '--no-verify', '--allow-empty', '-m', message],
+        { env: identity, stdout: 'pipe', stderr: 'pipe' },
+      );
+    const head = () =>
+      Bun.spawnSync(['git', '-C', records, 'rev-parse', 'HEAD']).stdout.toString().trim();
+    expect(commit('first').exitCode).toBe(0);
+    const first = head();
+    const refused = commit('hand-edited');
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.stderr.toString()).toContain(
+      `refused burokrat check --repo system-records --commits ${first}..`,
+    );
+    expect(head()).toBe(first);
   });
 
   test('the ensuring form installs it, and a clone without its records beside it goes on, naming why', () => {
