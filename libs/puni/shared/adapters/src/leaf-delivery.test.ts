@@ -19,7 +19,7 @@ const ambient = Object.fromEntries(Object.keys(identity).map((name) => [name, pr
 beforeAll(() => Object.assign(process.env, identity));
 afterAll(() => {
   for (const [name, value] of Object.entries(ambient)) {
-    if (value === undefined) delete process.env[name];
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
     else process.env[name] = value;
   }
 });
