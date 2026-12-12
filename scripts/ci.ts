@@ -1,4 +1,11 @@
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 function required(name: string): string {
@@ -67,6 +74,8 @@ const checkCommits = (base: string, head: string, merged = false) =>
  * writes in a scratch directory under /tmp, reads an input under /tmp past the private /tmp and
  * starts a nested sandbox; `confinedCommand` is the adapters', which only the bubblewrap task loads.
  */
+const bwrapProfile = '/etc/apparmor.d/bwrap-userns-restrict';
+
 function confinementFailure(
   confinedCommand: (
     bwrap: string,
@@ -157,6 +166,10 @@ async function dispatch() {
         await import('@puni-monorepo/shared-adapters');
       if (confinementFailure(confinedCommand) === undefined) break;
       run(['sudo', 'sysctl', '-w', 'kernel.apparmor_restrict_unprivileged_userns=0']);
+      // Ubuntu's profile for bwrap confines its children so that none opens a namespace of its own.
+      if (confinementFailure(confinedCommand) !== undefined && existsSync(bwrapProfile)) {
+        run(['sudo', 'apparmor_parser', '-R', bwrapProfile]);
+      }
       const failure = confinementFailure(confinedCommand);
       if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
       break;
