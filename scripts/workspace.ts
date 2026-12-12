@@ -21,6 +21,45 @@ function capture(args: string[]): string {
  * What a failing gate part prints last: the gate's remedies live in the output an agent reads at the
  * moment it fails, not in a page it must find.
  */
+// Writes the records clone's pre-commit hook, which refuses a staged record the per-file records
+// rules refuse, such as a hand-edited score; skipped, naming why, with no records clone beside the
+// state repository or a pre-commit hook puni did not write.
+function installRecordsHook(): { readonly installed: string } | { readonly skipped: string } {
+  const state = dirname(
+    capture(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']),
+  );
+  const registry: unknown = JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'));
+  const remote = recordsRemoteOf(registry);
+  const records = join(dirname(state), basename(remote).replace(/\.git$/u, ''));
+  if (!existsSync(join(records, '.git'))) {
+    return { skipped: `${records}: clone ${remote} there, beside ${state}, then rerun` };
+  }
+  const hooks = capture([
+    'git',
+    '-C',
+    records,
+    'rev-parse',
+    '--path-format=absolute',
+    '--git-path',
+    'hooks',
+  ]);
+  const hook = join(hooks, 'pre-commit');
+  const script = [
+    '#!/bin/sh',
+    `# Written by bun run records:hook in ${state}.`,
+    `cd '${state}' && exec bun apps/puni/cli/src/entrypoint.ts burokrat check --repo system-records --staged`,
+    '',
+  ].join('\n');
+  if (existsSync(hook) && !readFileSync(hook, 'utf8').includes('bun run records:hook')) {
+    return {
+      skipped: `${hook}: a pre-commit hook puni did not write is there; merge its commands into it by hand`,
+    };
+  }
+  if (!existsSync(hook) || readFileSync(hook, 'utf8') !== script) writeFileSync(hook, script);
+  chmodSync(hook, 0o755);
+  return { installed: hook };
+}
+
 // The records repository's remote in a puni.json registry, which every state repository names.
 function recordsRemoteOf(registry: unknown): string {
   const repos =
@@ -167,41 +206,17 @@ async function dispatch(): Promise<number> {
         'libs/puni/shared/testing/src/run-stores-contract.test.ts',
       ]);
     case 'records-hook': {
-      // The records repository has no hooks of its own: this writes its pre-commit hook, which
-      // refuses a staged record the per-file records rules refuse, such as a hand-edited score.
-      const state = dirname(
-        capture(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']),
+      const done = installRecordsHook();
+      if ('skipped' in done) throw new Error(done.skipped);
+      console.log(
+        `records:hook: ${done.installed} refuses a staged record the records rules refuse`,
       );
-      const registry: unknown = JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'));
-      const remote = recordsRemoteOf(registry);
-      const records = join(dirname(state), basename(remote).replace(/\.git$/u, ''));
-      if (!existsSync(join(records, '.git'))) {
-        throw new Error(`${records}: clone ${remote} there, beside ${state}, then rerun`);
-      }
-      const hooks = capture([
-        'git',
-        '-C',
-        records,
-        'rev-parse',
-        '--path-format=absolute',
-        '--git-path',
-        'hooks',
-      ]);
-      const hook = join(hooks, 'pre-commit');
-      const script = [
-        '#!/bin/sh',
-        `# Written by bun run records:hook in ${state}.`,
-        `cd '${state}' && exec bun apps/puni/cli/src/entrypoint.ts burokrat check --repo system-records --staged`,
-        '',
-      ].join('\n');
-      if (existsSync(hook) && !readFileSync(hook, 'utf8').includes('bun run records:hook')) {
-        throw new Error(
-          `${hook}: a pre-commit hook puni did not write is there; merge its commands into it by hand`,
-        );
-      }
-      writeFileSync(hook, script);
-      chmodSync(hook, 0o755);
-      console.log(`records:hook: ${hook} refuses a staged record the records rules refuse`);
+      return 0;
+    }
+    case 'records-hook-ensure': {
+      // Run by lefthook after a checkout or merge: a clone without its records beside it is expected.
+      const done = installRecordsHook();
+      if ('skipped' in done) console.error(`records:hook: not installed: ${done.skipped}`);
       return 0;
     }
     case 'records-versions': {
