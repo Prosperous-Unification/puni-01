@@ -322,8 +322,13 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
             read.review.template?.id === template.id &&
             read.review.template.version === template.version,
         )
-        .sort((a, b) => a.path.localeCompare(b.path));
-      // A review filed before reviews proved their bugs may sort after its proving rerun, and must not mask it.
+        // Filing order: a rerun filed the same day takes a suffixed name, which may sort before the first.
+        .sort(
+          (a, b) =>
+            (a.read.createdAt ?? '').localeCompare(b.read.createdAt ?? '') ||
+            a.path.localeCompare(b.path),
+        );
+      // A review filed before reviews proved their bugs may be filed after its proving rerun, and must not mask it.
       const last =
         filed.findLast(({ read }) => read.review.bugProofs !== undefined) ?? filed.at(-1);
       if (last === undefined) {

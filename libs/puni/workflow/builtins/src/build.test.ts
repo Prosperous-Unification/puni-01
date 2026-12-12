@@ -439,7 +439,7 @@ describe('[p20] build', () => {
 });
 
 /** A final review of `abcdef1` by the plan's template that a review run filed: `proving` with the bug-proofs line, `legacy` as reviews were filed before. */
-function finalReviewText(kind: 'proving' | 'legacy'): string {
+function finalReviewText(kind: 'proving' | 'legacy', createdAt?: string): string {
   const review = {
     ...{ subject: 'abcdef1', instruction: 'Review it.', runs: [0], maxRuns: 1 },
     criteria: [{ id: 'clear', goal: 'Clear code.' }],
@@ -452,7 +452,8 @@ function finalReviewText(kind: 'proving' | 'legacy'): string {
     kind === 'legacy'
       ? formatReviewBody(review)
       : `${formatReviewBody(review, { points: [], mark: 'bug-proofs', commit: 'abcdef1' })}\n\n${formatRecordPoints([])}`;
-  return `---\ncommit: abcdef1\n---\n\n${body}`;
+  const created = createdAt === undefined ? '' : `created-at: ${createdAt}\n`;
+  return `---\ncommit: abcdef1\n${created}---\n\n${body}`;
 }
 
 /** What the build host's review answers when the base is at `abcdef1` and the records hold `filed`, by path. */
@@ -484,6 +485,16 @@ describe('[p20] the final review an active build selects', () => {
       [legacy]: finalReviewText('legacy'),
     });
     expect(review).toEqual({ revision: 'abcdef1', record: proving, problem: undefined });
+  });
+
+  test('a proving rerun filed the same day under a suffixed name that sorts first is the one judged', async () => {
+    const first = 'bur/2031-04-08-final-review.md';
+    const rerun = 'bur/2031-04-08-final-review-0d2fcd00.md';
+    const review = await hostReviewOf({
+      [first]: finalReviewText('proving', '2031-04-08T09:00:00Z'),
+      [rerun]: finalReviewText('proving', '2031-04-08T11:00:00Z'),
+    });
+    expect(review).toEqual({ revision: 'abcdef1', record: rerun, problem: undefined });
   });
 
   test('with only legacy final reviews filed the build refuses the last as not a proving review and names the run to start', async () => {

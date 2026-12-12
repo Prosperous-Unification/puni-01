@@ -41,6 +41,7 @@ const plan: Built = {
 
 /** A final review of `abcdef1` by the plan's template, filed by a review run, with no findings. */
 const unmarked: PuniFiledReviewRecord = {
+  createdAt: undefined,
   commit: 'abcdef1',
   review: {
     ...{ subject: 'abcdef1', instruction: 'Review it.', runs: [0], maxRuns: 1 },
