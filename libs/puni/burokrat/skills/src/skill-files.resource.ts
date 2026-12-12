@@ -4,6 +4,17 @@ import router from './bundled/puni/SKILL.md' with { type: 'text' };
 import type { PuniCallStop } from '@puni-monorepo/shared-service';
 import type { PuniSkillFilesResource, PuniSkillsInstallRequest } from './contract';
 import { errnoOf } from '@puni-monorepo/shared-failures';
+import { sha256 } from '@puni-monorepo/shared-workflow';
+
+/** SHA-256 of each earlier router shipped on the default branch, including its final newline. */
+const shippedRouterDigests = new Set([
+  '2d262d9abc499d29e92c9f0bef4e1ca8686a7dc23b0fdc87a19502faab532537',
+  'e2e9f629f5087e6350811fb07151e8949fd4b5dc333c359fc782648e7b18bc30',
+  'd1e7c76aa205b2733d0f287b72e140417dae9620619251b1d152ba9d232e3c98',
+  'a49214a7825a34858f63bc41d6bea63674dd31ed7f243bd99be3e6c4ac222776',
+  '075772ca4df95504f7f78f64575db4d7563c012b6f6ba4253acb234f76533d6d',
+  'c90662e13c3dc68730b3d0e90af9298be3680217cdc2e34ddbb83a6d71124e55',
+]);
 
 const retiredSkills = ['puni-plan', 'puni-build', 'puni-review', 'puni-converge', 'puni-workflow'];
 
@@ -21,7 +32,7 @@ function destination(
   fileSystem: PuniFileSystem,
   root: string,
   file: SkillFile,
-): 'missing' | 'current' | { readonly conflict: string } {
+): 'missing' | 'current' | 'shipped' | { readonly conflict: string } {
   let directory = posix.dirname(file.path);
   const parents: string[] = [];
   while (directory !== '.') {
@@ -38,9 +49,12 @@ function destination(
   const kind = fileSystem.stat(target, 'no-follow');
   if (kind === 'absent') return 'missing';
   if (kind !== 'file') return { conflict: `${file.path} is a ${kind}, expected a file` };
-  return fileSystem.readText(target) === file.text
-    ? 'current'
-    : { conflict: `${file.path} differs from the bundled skill; move it aside to install` };
+  const installed = fileSystem.readText(target);
+  if (installed === file.text) return 'current';
+  if (shippedRouterDigests.has(sha256(installed))) return 'shipped';
+  return {
+    conflict: `${file.path} contains local changes. Move it aside, rerun puni burokrat skills install, then compare your saved copy with the installed router.`,
+  };
 }
 
 export function createSkillFiles({
@@ -49,24 +63,26 @@ export function createSkillFiles({
   return {
     install(root, platform) {
       const directories = skillDirectories(platform);
-      const missing: SkillFile[] = [];
+      const pending: SkillFile[] = [];
       for (const directory of directories) {
         const file = { path: `${directory}/puni/SKILL.md`, text: router };
         const status = destination(fileSystem, root, file);
         if (typeof status !== 'string') return { kind: 'defective', reason: status.conflict };
-        if (status === 'missing') missing.push(file);
+        if (status !== 'current') pending.push(file);
       }
 
       const created: string[] = [];
-      for (const file of missing) {
-        const outcome = writeMissing(fileSystem, root, file);
-        if (outcome === 'written') created.push(file.path);
+      const updated: string[] = [];
+      for (const file of pending) {
+        const outcome = installRouter(fileSystem, root, file);
+        if (outcome === 'created') created.push(file.path);
+        else if (outcome === 'updated') updated.push(file.path);
         else if (outcome !== 'current') return outcome;
       }
       const legacy = directories
         .flatMap((directory) => retiredSkills.map((name) => `${directory}/${name}`))
         .filter((path) => fileSystem.stat(join(root, path), 'no-follow') !== 'absent');
-      return { kind: 'installed', created, legacy };
+      return { kind: 'installed', created, updated, legacy };
     },
   };
 }
@@ -75,21 +91,25 @@ export interface PuniSkillFilesRequirements {
   readonly fileSystem: PuniFileSystem;
 }
 
-/** An overlapping install may publish identical contents first, but never replaces a file. */
-function writeMissing(
+/** Recheck each file after preflight so an intervening edit is seen before installation. */
+function installRouter(
   fileSystem: PuniFileSystem,
   root: string,
   file: SkillFile,
-): 'current' | 'written' | Extract<PuniCallStop, { kind: 'defective' }> {
+): 'current' | 'created' | 'updated' | Extract<PuniCallStop, { kind: 'defective' }> {
   const target = join(root, file.path);
   const status = destination(fileSystem, root, file);
   if (status === 'current') return status;
   if (typeof status !== 'string') return { kind: 'defective', reason: status.conflict };
+  if (status === 'shipped') {
+    fileSystem.write(target, file.text);
+    return 'updated';
+  }
 
   fileSystem.makeDirectory(join(root, posix.dirname(file.path)));
   try {
     fileSystem.writeNew(target, file.text);
-    return 'written';
+    return 'created';
   } catch (caught) {
     if (errnoOf(caught) !== 'EEXIST') throw caught;
     const concurrent = destination(fileSystem, root, file);
