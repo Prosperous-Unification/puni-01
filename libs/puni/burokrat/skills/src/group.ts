@@ -1,19 +1,30 @@
-import { command, map, message, optional } from '@optique/core';
+import { command, map, message, optional, or } from '@optique/core';
 import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
 import type { PuniSkillsCommandBindings } from './contract';
-import { skillsInstallCommandBinding, skillsInstallParser } from './install-skills.command';
+import {
+  skillsInstallCommandBinding,
+  skillsInstallParser,
+  skillsRouteCommandBinding,
+  skillsRouteParser,
+} from './install-skills.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['skills'] };
 
 export const skillsParser = map(
   optional(
-    command('install', skillsInstallParser, {
-      brief: message`Install the PUNI skills in this checkout.`,
-    }),
+    or(
+      command('install', skillsInstallParser, {
+        brief: message`Install the PUNI skills and their prompt hooks for this checkout.`,
+      }),
+      command('route', skillsRouteParser, {
+        brief: message`Print what a harness's prompt hook tells a session: load the puni skill first.`,
+      }),
+    ),
   ),
   (parsed) => parsed ?? helpRequest,
 );
 
 export const skillsCommandBindings: PuniSkillsCommandBindings = {
   'burokrat skills install': skillsInstallCommandBinding,
+  'burokrat skills route': skillsRouteCommandBinding,
 };

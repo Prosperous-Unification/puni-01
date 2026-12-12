@@ -46,3 +46,6 @@ export function codexConfinedMounts(home: string): Omit<PuniConfinedMounts, 'wri
   const readable = [...present, ...executables];
   return { kept: [home], readable: readable.map((name) => join(home, name)) };
 }
+
+/** No hooks: the operator's stay out of a round, as `--setting-sources ''` keeps them out of Claude's. */
+export const codexRoundFlags = ['--json', '--skip-git-repo-check', '--disable', 'hooks'] as const;

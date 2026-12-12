@@ -93,7 +93,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
         templates: bind('burokrat assess templates'),
         outcomes: bind('burokrat assess outcomes'),
       },
-      skills: { install: bind('burokrat skills install') },
+      skills: { install: bind('burokrat skills install'), route: bind('burokrat skills route') },
       review: {
         start: bind('burokrat review start'),
         next: bind('burokrat review next'),

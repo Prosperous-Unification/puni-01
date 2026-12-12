@@ -164,7 +164,7 @@ describe('readInvocation', () => {
     ['b adr', ['add']],
     ['b assess', ['outcomes', 'templates']],
     ['b review', ['start', 'next', 'submit', 'file']],
-    ['b skills', ['install']],
+    ['b skills', ['install', 'route']],
     [
       'd',
       ['ops', 'run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'],
@@ -443,7 +443,11 @@ describe('[p20] listCommands', () => {
       { path: 'puni burokrat skills', brief: "Manage PUNI's repository skills." },
       {
         path: 'puni burokrat skills install',
-        brief: 'Install the PUNI skills in this checkout.',
+        brief: 'Install the PUNI skills and their prompt hooks for this checkout.',
+      },
+      {
+        path: 'puni burokrat skills route',
+        brief: "Print what a harness's prompt hook tells a session: load the puni skill first.",
       },
       {
         path: 'puni burokrat review',

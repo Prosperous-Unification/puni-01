@@ -25,3 +25,13 @@ export const skillsInstallCommandBinding: PuniSkillsCommandBindings['burokrat sk
     return puniExitCodes.done.code;
   },
 };
+
+export const skillsRouteParser = object({ kind: constant('burokrat skills route') });
+
+export const skillsRouteCommandBinding: PuniSkillsCommandBindings['burokrat skills route'] = {
+  input: () => ({}),
+  print({ directive }, io) {
+    if (directive !== undefined) io.stdout(`${directive}\n`);
+    return puniExitCodes.done.code;
+  },
+};

@@ -24,7 +24,7 @@ import {
 } from './agent-processes.repository';
 import { codexTelemetryOptions } from './agent-telemetry.repository';
 import { agentLaunch } from './bubblewrap.repository';
-import { codexConfinedMounts, codexHomeOf } from './codex-home.repository';
+import { codexConfinedMounts, codexHomeOf, codexRoundFlags } from './codex-home.repository';
 import { PuniProfileUnusable } from './failures';
 import { commitNote, commitRound, isCommittedByPuni } from './codex-commit.repository';
 import { runAwaited } from './bun-process-runner.repository';
@@ -326,8 +326,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
       const { tools } = profile.permissions;
       // Codex reads the AGENTS.md of its working directory itself, so the prompt leaves it out.
       const options = [
-        '--json',
-        '--skip-git-repo-check',
+        ...codexRoundFlags,
         '--output-schema',
         schemaFile,
         '-m',
