@@ -1,4 +1,11 @@
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 function required(name: string): string {
@@ -64,9 +71,11 @@ const checkCommits = (base: string, head: string, merged = false) =>
 
 /**
  * Why a session confined as the adapters' tests confine one fails on this host, or undefined when it
- * writes in a scratch directory under /tmp and reads an input under /tmp past the private /tmp;
- * `confinedCommand` is the adapters', which only the bubblewrap task loads.
+ * writes in a scratch directory under /tmp, reads an input under /tmp past the private /tmp and
+ * starts a nested sandbox; `confinedCommand` is the adapters', which only the bubblewrap task loads.
  */
+const bwrapProfile = '/etc/apparmor.d/bwrap-userns-restrict';
+
 function confinementFailure(
   confinedCommand: (
     bwrap: string,
@@ -84,10 +93,12 @@ function confinementFailure(
   const inputs = mkdtempSync('/tmp/puni-ci-input-');
   try {
     const input = join(inputs, 'input.json');
+    // Codex runs its tool commands in a sandbox of its own, nested in the confined session.
+    const nested = `'${bwrap}' --ro-bind / / --dev /dev --proc /proc -- true`;
     writeFileSync(input, 'read');
     const probe = Bun.spawnSync(
       [
-        ...confinedCommand(bwrap, ['sh', '-c', `cat '${input}' > probe`], {
+        ...confinedCommand(bwrap, ['sh', '-c', `cat '${input}' > probe && ${nested}`], {
           writable: scratch,
           kept: [],
           readable: [input],
@@ -145,8 +156,8 @@ async function dispatch() {
       run(['bun', 'run', script]);
       break;
     }
-    // The adapters' tests start a real bwrap; a runner whose AppArmor refuses unprivileged user
-    // namespaces is opened to them only when the probe shows it must be.
+    // The adapters' tests start a real bwrap, and one nested in it; a runner whose AppArmor refuses
+    // unprivileged user namespaces is opened to them only when the probe shows it must be.
     case 'bubblewrap': {
       run(['sudo', 'apt-get', 'update']);
       run(['sudo', 'apt-get', 'install', '-y', 'bubblewrap']);
@@ -155,6 +166,10 @@ async function dispatch() {
         await import('@puni-monorepo/shared-adapters');
       if (confinementFailure(confinedCommand) === undefined) break;
       run(['sudo', 'sysctl', '-w', 'kernel.apparmor_restrict_unprivileged_userns=0']);
+      // Ubuntu's profile for bwrap confines its children so that none opens a namespace of its own.
+      if (confinementFailure(confinedCommand) !== undefined && existsSync(bwrapProfile)) {
+        run(['sudo', 'apparmor_parser', '-R', bwrapProfile]);
+      }
       const failure = confinementFailure(confinedCommand);
       if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
       break;
