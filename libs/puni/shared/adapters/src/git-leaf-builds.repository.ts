@@ -103,8 +103,12 @@ function selectorOf(name: string): PuniTestSelector {
   return { kind: 'case', file: name.slice(0, split), title: name.slice(split + 3) };
 }
 
-const testRunOf = (outcome: PuniTestOutcome): PuniTestRun =>
-  outcome.kind === 'failed' ? { kind: 'failed' } : outcome;
+// A case selector's run fails only if its named case did: a sibling its title also selected may fail alone.
+function testRunOf(outcome: PuniTestOutcome, selector: PuniTestSelector): PuniTestRun {
+  if (outcome.kind !== 'failed') return outcome;
+  const failedItself = selector.kind === 'file' || outcome.cases.some(({ named }) => named);
+  return failedItself ? { kind: 'failed' } : { kind: 'passed' };
+}
 
 async function committedText(root: string, commit: string, path: string): Promise<string> {
   const run = await runAwaited(['git', '-C', root, 'cat-file', 'blob', `${commit}:${path}`], {
@@ -165,9 +169,14 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     work: (directory: string) => Promise<Value>,
   ): Promise<Value> => {
     const directory = join(mkdtempSync(join(tmpdir(), 'puni-leaf-check-')), 'checkout');
-    await inTurn(() =>
-      gitText(root, ['worktree', 'add', '--quiet', '--detach', directory, commit]),
-    );
+    try {
+      await inTurn(() =>
+        gitText(root, ['worktree', 'add', '--quiet', '--detach', directory, commit]),
+      );
+    } catch (cause) {
+      rmSync(join(directory, '..'), { recursive: true, force: true });
+      throw cause;
+    }
     try {
       await prepareDependencies(root, directory, ambientEnvironment());
       return await work(directory);
@@ -271,9 +280,8 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
         }
       }
       const commit = side === 'with' ? candidate.commit : candidate.base;
-      return testRunOf(
-        await testRuns.run({ source: { root, commit }, selector: selectorOf(name), files }),
-      );
+      const selector = selectorOf(name);
+      return testRunOf(await testRuns.run({ source: { root, commit }, selector, files }), selector);
     },
     gate(candidate: PuniLeafCandidate): Promise<string | undefined> {
       return inWorktree(candidate.commit, async (directory) => {
