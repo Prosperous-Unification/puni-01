@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readDocType } from '@puni-monorepo/shared-checkout';
@@ -22,11 +22,22 @@ afterAll(async () => {
   await puni.close();
 });
 
+let codexHome: string;
+const savedCodexHome = process.env['CODEX_HOME'];
+
+// Installing for Codex writes the hook into the user's Codex home: keep the real one untouched.
 beforeEach(() => {
   root = makeStateRepository(scratchDirectories);
+  codexHome = scratchDirectories.createDirectory('puni-codex-home-');
+  process.env['CODEX_HOME'] = codexHome;
 });
 
-test('[p20] installs only the puni router in both project discovery directories', async () => {
+afterEach(() => {
+  if (savedCodexHome === undefined) Reflect.deleteProperty(process.env, 'CODEX_HOME');
+  else process.env['CODEX_HOME'] = savedCodexHome;
+});
+
+test('[p20] installs only the puni router in both project discovery directories, and its prompt hooks', async () => {
   const installed = await puni.run(['burokrat', 'skills', 'install'], root);
   expect([installed.code, installed.stderr]).toEqual([0, '']);
   const portable = '.agents/skills';
@@ -38,7 +49,16 @@ test('[p20] installs only the puni router in both project discovery directories'
   expect(readFileSync(join(root, claude, path), 'utf8')).toBe(text);
   expect(readdirSync(join(root, portable))).toEqual(['puni']);
   expect(readdirSync(join(root, claude))).toEqual(['puni']);
-  expect(installed.stdout).toBe(`installed: ${portable}/${path}\ninstalled: ${claude}/${path}\n`);
+  expect(installed.stdout).toBe(
+    [
+      `installed: ${portable}/${path}`,
+      `installed: ${claude}/${path}`,
+      'installed: .claude/settings.json',
+      `installed: ${codexHome}/hooks.json`,
+      `installed: ${codexHome}/config.toml`,
+      '',
+    ].join('\n'),
+  );
   expect(await puni.run(['burokrat', 'skills', 'install'], root)).toEqual({
     code: 0,
     stdout: 'PUNI skills are current.\n',
