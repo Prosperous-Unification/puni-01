@@ -688,6 +688,7 @@ describe('[p10] the apply service', () => {
     };
     const ambientEnvironment = { variables: () => ({ SSH_AUTH_SOCK: '/run/agent.sock' }) };
     const controller = createConvergeController({
+      ids: host.services.ids(),
       processRunner,
       fileSystem,
       hostConfiguration: { read: () => Promise.resolve(undefined) },
@@ -936,6 +937,7 @@ describe('[p10] the converge log', () => {
     const ambientEnvironment = { variables: () => ({}) };
     const node: PuniOpsNode = { name: 't1bast1', ssh: 'alias', roles: [], type: 'bast' };
     const controller = createConvergeController({
+      ids: host.services.ids(),
       processRunner,
       fileSystem,
       hostConfiguration: { read: () => Promise.resolve(undefined) },
@@ -976,6 +978,7 @@ describe('[p30] the collector', () => {
     const processRunner = host.services.processRunner();
     const ambientEnvironment = { variables: () => ({}) };
     return createConvergeController({
+      ids: host.services.ids(),
       processRunner,
       fileSystem,
       hostConfiguration: { read: () => Promise.resolve(file) },

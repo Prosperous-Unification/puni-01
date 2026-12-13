@@ -21,8 +21,10 @@ import type {
   PuniConvergeNode,
 } from '@puni-monorepo/shared-converge';
 import { convergeWorkflow, type PuniConvergeSdk } from './converge';
+import type { PuniConvergenceReceipt } from './converge-receipt';
 
 const track = closeAfterEach();
+const receiptPath = 'bur/assessments/040-completed/2031-01-01-verified-node-convergence.md';
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -82,6 +84,7 @@ function fakeHost(
     collector?: string;
     failSends?: string[];
     noMachine?: boolean;
+    refuseFirstReceipt?: boolean;
   } = {},
 ) {
   const host = {
@@ -90,12 +93,70 @@ function fakeHost(
     plays: [] as string[],
     approvals: [] as (PuniConvergeApproval | undefined)[],
     spans: [] as SentSpan[],
+    receipts: [] as PuniConvergenceReceipt[],
+    pushes: 0,
   };
   const previews = [...(shape.previews ?? ['d1'])];
   const applies = [...(shape.applies ?? [{ changed: ['write the config'] }, { changed: [] }])];
   const next = <Value>(list: Value[]): Value => (list.length > 1 ? list.shift() : list[0]) as Value;
   let tick = 0;
   const puni: PuniConvergeSdk = {
+    fileSystem: {
+      readText: (path) => {
+        throw new Error(`the test host holds no saved converge answer at ${path}`);
+      },
+    },
+    receipt: {
+      save: (record) => {
+        host.receipts.push(record);
+        return Promise.resolve({
+          filed: { path: receiptPath },
+          recordText: JSON.stringify(record),
+          repository: {
+            root: '/records',
+            remote: 'origin',
+            destination: 'records',
+            branch: 'main',
+          },
+        });
+      },
+      check: () =>
+        Promise.resolve({
+          candidate: {
+            outcome: 'filed',
+            conflicts: [],
+            predecessors: [],
+            inputs: [],
+            base: 'old',
+            commit: 'new',
+            run: 'converge',
+            repository: {
+              root: '/records',
+              remote: 'origin',
+              destination: 'records',
+              branch: 'main',
+            },
+            record: { path: receiptPath, digest: 'receipt' },
+          },
+          checkSummary: 'checked',
+          alsoFound: [],
+        }),
+      publish: () => {
+        host.pushes += 1;
+        if (shape.refuseFirstReceipt === true && host.pushes === 1)
+          return Promise.reject(new Error('receipt push refused'));
+        return Promise.resolve({
+          published: {
+            kind: 'published',
+            branch: 'main',
+            commit: 'new',
+            checkout: 'kept',
+            notes: [],
+          },
+          recordText: undefined,
+        });
+      },
+    },
     converge: {
       collector: () =>
         shape.collector === undefined
@@ -509,6 +570,33 @@ describe('[p20] converge', () => {
     );
     const resumed = await run.next(puni);
     expect(resumed).toMatchObject({ status: 'failed', task: 'check' });
+    expect(appliesOf(host.plays)).toHaveLength(2);
+    expect(host.receipts).toEqual([]);
+    expect(host.pushes).toBe(0);
+  });
+
+  test('resumes a rejected receipt push without repeating a verified apply', async () => {
+    const { puni, host } = fakeHost({ refuseFirstReceipt: true });
+    const run = openEngine();
+    await run.start(puni);
+    expect(await run.approve(puni, 'd1')).toMatchObject({ status: 'failed', task: 'publish' });
+    expect(host.receipts).toHaveLength(1);
+    expect(host.receipts[0]).toMatchObject({
+      schema: 'puni.convergence/1',
+      node: 't1bast1',
+      inventory: 'test-vms',
+      revision: 'c1',
+      changedTasks: 1,
+      verificationChangedTasks: 0,
+    });
+    expect(JSON.stringify(host.receipts)).not.toContain(machine.address);
+    expect(JSON.stringify(host.receipts)).not.toContain('write the config');
+    expect(await run.next(puni)).toMatchObject({
+      status: 'done',
+      outputs: { filed: { path: receiptPath }, published: { commit: 'new' } },
+    });
+    expect(host.receipts).toHaveLength(1);
+    expect(host.pushes).toBe(2);
     expect(appliesOf(host.plays)).toHaveLength(2);
   });
 

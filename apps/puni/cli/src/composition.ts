@@ -48,6 +48,7 @@ import {
   buildWorkflow,
   convergeWorkflow,
   createBuildHost,
+  createConvergeReceipt,
   planWorkflow,
   reviewWorkflow,
 } from '@puni-monorepo/workflow-builtins';
@@ -255,6 +256,13 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
   if (catalog === undefined) {
     const graphEngine = container.resolve('graphWorkflowEngine');
     const puni = createPuniSdk(puniHostOf(container));
+    const convergeReceipt = createConvergeReceipt({
+      ...puni,
+      git: container.resolve('git'),
+      checkoutRegistry: container.resolve('checkoutRegistry'),
+      recordsCatalog: container.resolve('recordsCatalog'),
+      remoteRecords: container.resolve('remoteRecords'),
+    });
     const shipped = [
       catalogGraphWorkflow(graphEngine, planWorkflow, {
         ...puni,
@@ -285,6 +293,8 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
       }),
       catalogGraphWorkflow(graphEngine, convergeWorkflow, {
         converge: container.resolve('dashOpsConvergeHost'),
+        receipt: convergeReceipt,
+        fileSystem: container.resolve('fileSystem'),
       }),
     ];
     catalog = {

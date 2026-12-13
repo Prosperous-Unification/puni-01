@@ -1,4 +1,3 @@
-import { isAbsolute, resolve } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   type PuniAppliedMachine,
@@ -28,14 +27,27 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import { lastValueChannel } from './closing';
-import { PuniWorkflowInputInvalid, PuniConvergeFailed, PuniRunStateMissing } from './failures';
+import {
+  convergeReceiptTasks,
+  type PuniConvergeReceiptHost,
+  verifiedReceiptOf,
+} from './converge-receipt';
+import { publicationChannels } from './record-publication';
+import { PuniConvergeFailed, PuniRunStateMissing } from './failures';
+import { convergeTargetOf } from './converge-target';
+import { readLegacyReceipt } from './converge-legacy-receipt';
 
+/** The receipt host publishes only after playbook verification succeeds. */
 export interface PuniConvergeSdk {
   readonly converge: PuniConvergeHost;
+  readonly receipt: PuniConvergeReceiptHost;
+  readonly fileSystem: Parameters<typeof readLegacyReceipt>[0];
 }
 
 const ConvergeState = Annotation.Root({
   ...puniChannels,
+  ...publicationChannels,
+  filed: lastValueChannel<{ readonly path: string }>(),
   commit: lastValueChannel<string>(),
   previewed: lastValueChannel<{
     readonly changed: readonly string[];
@@ -63,32 +75,6 @@ const ConvergeState = Annotation.Root({
 });
 type Shape = typeof ConvergeState.State;
 type Update = typeof ConvergeState.Update;
-
-function convergeTargetOf(
-  inputs: Readonly<Record<string, string>>,
-  env: PuniServiceCallEnv,
-): PuniConvergeTarget {
-  const node = (inputs['node'] ?? '').trim();
-  if (node === '')
-    throw new PuniWorkflowInputInvalid({ details: { reason: 'the input node is missing' } });
-  const inventory = inputs['inventory'] ?? 'records';
-  if (inventory !== 'records' && inventory !== 'test-vms') {
-    throw new PuniWorkflowInputInvalid({
-      details: {
-        reason: `the input inventory is ${inventory}, which is neither records nor test-vms`,
-      },
-    });
-  }
-  const cwd = env.workspace.root;
-  const given = inputs['vars'];
-  const vars =
-    given === undefined || given === ''
-      ? undefined
-      : isAbsolute(given)
-        ? given
-        : resolve(cwd, given);
-  return { node, inventory, cwd, ...(vars === undefined ? {} : { vars }) };
-}
 
 function runOf(env: PuniServiceCallEnv): { readonly runId: string; readonly executionKey: string } {
   const runId = env.run?.runId;
@@ -213,11 +199,11 @@ async function pinned(
 
 const approveReply = type({ '+': 'reject', digest: 'string', 'given?': 'boolean' });
 
-/** Unchanged by bug proofs, as a run already proves its claim: verify applies again, and check fails the run if that changed anything. */
+/** Checks verification before preparing the receipt. Later publication retries never reach apply. */
 export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
   name: 'converge',
   description:
-    "Bring a node to what its type's playbook says: check, preview, a person's approval, apply, then apply a test machine again, or preview a real node, to see nothing changes. A real node is applied only from the time the owner set in its puniManagedFrom, and an agentproxy node only by the owner.",
+    'Apply an approved playbook, verify the node and publish its receipt. A real node is applied only from the time the owner set in its puniManagedFrom, and an agentproxy node only by the owner.',
   inputs: {
     node: { description: 'The node, by its name in its inventory.' },
     inventory: {
@@ -225,13 +211,24 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
         "Which inventory names the node: records (the records repository's, the default) or test-vms (the one `puni dash ops vm up` writes).",
       optional: true,
     },
+    answer: {
+      description:
+        'The earlier CLI’s completed converge JSON. Supply its node and inventory to publish its receipt without replaying the apply.',
+      optional: true,
+    },
     vars: {
       description: 'A JSON file of extra Ansible variables for the playbook.',
       optional: true,
     },
   },
-  build: (puni) =>
-    new StateGraph(ConvergeState)
+  build: (puni) => {
+    const receipt = convergeReceiptTasks<Shape>(puni.receipt, (state, env) => {
+      const answer = state.puniInputs['answer'];
+      return answer === undefined
+        ? verifiedReceiptOf(runOf(env).runId, convergeTargetOf(state.puniInputs, env), state)
+        : readLegacyReceipt(puni.fileSystem, env.workspace.root, answer, state.puniInputs);
+    });
+    return new StateGraph(ConvergeState)
       .addNode(
         ...createTask<Shape, Update>('prepare', {
           run: async (state, env, signal) =>
@@ -393,10 +390,25 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
             }),
         }),
       )
-      .addEdge(START, 'prepare')
+      .addConditionalEdges(
+        START,
+        ({ puniInputs }) => (puniInputs['answer'] === undefined ? 'prepare' : 'receipt'),
+        ['prepare', 'receipt'],
+      )
       .addEdge('prepare', 'preview')
       .addEdge('preview', 'approve')
       .addEdge('apply', 'verify')
       .addEdge('verify', 'check')
-      .addEdge('check', END),
+      .addNode(...receipt.save)
+      .addNode(...receipt.check)
+      .addNode(...receipt.publish)
+      .addEdge('check', 'receipt')
+      .addEdge('receipt', 'receipt-check')
+      .addEdge('receipt-check', 'publish')
+      .addConditionalEdges(
+        'publish',
+        ({ published }) => (published === undefined ? 'receipt-check' : END),
+        ['receipt-check', END],
+      );
+  },
 };

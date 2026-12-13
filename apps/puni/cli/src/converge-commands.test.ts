@@ -1,5 +1,13 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -223,7 +231,8 @@ beforeEach(() => {
   writeRepositoryFile(root, 'infra/ansible/playbooks/agentproxy.yml', '- hosts: agentproxy\n');
   commit();
   const records = join(dirname(root), 'demo-records');
-  writeRepositoryFile(records, 'AGENTS.md', '# records\n');
+  writeRepositoryFile(records, 'AGENTS.md', '---\npuni-doc-type: agents\n---\n# demo-records\n');
+  writeRepositoryFile(records, '.gitignore', 'dash/runs/\n');
   writeRepositoryFile(
     records,
     'dash/ops/nodes.json',
@@ -505,8 +514,18 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     const run = await applyVm();
     expect([run.code, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toMatch(
-      /^run state: .*\/puni\/converge-runs\/t1bast1-[0-9TZ-]+\.sqlite\nt1bast1: applied, and a second apply changed nothing\n$/u,
+      /^run state: .*\/demo-records\/dash\/runs\/[0-9-]+-converge-[a-f0-9-]+\/state\.sqlite\nt1bast1: applied, and a second apply changed nothing\npublished receipt: bur\/assessments\/.*\.md\n$/u,
     );
+    const state = /^run state: (.+)$/mu.exec(run.stdout)?.[1] ?? '';
+    expect(statSync(dirname(state)).mode & 0o777).toBe(0o700);
+    const receipt = /^published receipt: (.+)$/mu.exec(run.stdout)?.[1] ?? '';
+    const origin = join(dirname(root), 'records-origin.git');
+    const remote = Bun.spawnSync(['git', '--git-dir', origin, 'show', `HEAD:${receipt}`]);
+    expect(remote.exitCode).toBe(0);
+    const record = remote.stdout.toString();
+    expect(record).toContain('"schema": "puni.convergence/1"');
+    expect(record).toContain('"verificationChangedTasks": 0');
+    expect(record).not.toContain('127.0.0.1');
     const steps = ['prepare', 'preview', 'approve', 'apply', 'verify', 'check'];
     const own = received.filter(({ service }) => service === 'puni-converge');
     const engine = received.filter(({ service }) => service === 'puni');
@@ -574,6 +593,80 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
     expect(log).not.toContain('/home/controller/.ssh');
     expect(log.match(/--env TRACEPARENT=00-[0-9a-f]{32}-[0-9a-f]{16}-01/gu)).toHaveLength(4);
+  });
+
+  test('publishes a verified earlier result once without running a playbook', async () => {
+    const commit = Bun.spawnSync(['git', '-C', root, 'rev-parse', 'HEAD']).stdout.toString().trim();
+    const digest = 'a'.repeat(64);
+    const answerPath = join(fake, 'earlier.json');
+    const runId = '00000000-0000-4000-8000-000000000002';
+    const outputs = {
+      commit,
+      previewedAt: '2026-12-12T12:00:00Z',
+      previewed: { digest },
+      approved: digest,
+      applied: { changed: ['raw task output'], target: { address: '192.0.2.2' } },
+      verified: { changed: [], recapChanged: 0 },
+    };
+    const publish = (state: string) =>
+      puni.run(
+        [
+          'workflow',
+          'run',
+          'converge',
+          '--state',
+          join(fake, state),
+          '--input',
+          `answer=${answerPath}`,
+          '--input',
+          'node=t1bast1',
+          '--input',
+          'inventory=test-vms',
+        ],
+        root,
+      );
+    writeFileSync(
+      answerPath,
+      JSON.stringify({
+        status: 'done',
+        runId,
+        outputs: { ...outputs, verified: { changed: ['still changed'], recapChanged: 1 } },
+      }),
+    );
+    expect((await publish('unverified.sqlite')).code).toBe(1);
+    writeFileSync(answerPath, JSON.stringify({ status: 'done', runId, outputs }));
+    const first = await publish('recovery.sqlite');
+    expect(first.code).toBe(0);
+    const receipt = (JSON.parse(first.stdout) as { outputs: { filed: { path: string } } }).outputs
+      .filed.path;
+    const second = await publish('again.sqlite');
+    expect(second.code).toBe(0);
+    expect(JSON.parse(second.stdout)).toMatchObject({ outputs: { filed: { path: receipt } } });
+    expect(runs()).toEqual([]);
+    const origin = join(dirname(root), 'records-origin.git');
+    const record = Bun.spawnSync([
+      'git',
+      '--git-dir',
+      origin,
+      'show',
+      `HEAD:${receipt}`,
+    ]).stdout.toString();
+    expect(record).toContain(runId);
+    expect(record).toContain(commit);
+    expect(record).not.toContain('192.0.2.2');
+    expect(record).not.toContain('raw task output');
+    const files = Bun.spawnSync([
+      'git',
+      '--git-dir',
+      origin,
+      'ls-tree',
+      '-r',
+      '--name-only',
+      'HEAD',
+    ]).stdout.toString();
+    expect(files.split('\n').filter((path) => path.startsWith('bur/assessments/'))).toEqual([
+      receipt,
+    ]);
   });
 
   test('fails the apply when its change to SSH or the firewall is not confirmed, saying why', async () => {
