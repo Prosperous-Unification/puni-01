@@ -199,7 +199,7 @@ describe('[p20] records.idea', () => {
     writeRepositoryFile(root, 'AGENTS.md', minimal);
     writeRepositoryFile(root, 'nav/notes/a.md', 'x\n');
     expect((await check()).stdout).toContain(
-      'nav/ holds only the directories plans, research, ideas, settings;',
+      'nav/ holds only the directories plans, research, ideas, settings; fix: move, rename or remove the entry to match the reported layout; puni burokrat record status moves a filed record between statuses',
     );
   });
 
