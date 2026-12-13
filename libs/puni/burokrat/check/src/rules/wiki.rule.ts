@@ -1,4 +1,5 @@
 import {
+  type PuniDocTypeName,
   countWords,
   glossaryDocRulesVersion,
   readMarkdown,
@@ -35,10 +36,10 @@ function judgeSymbols(
   reading: PuniRuleReading,
   listNames: (path: string) => readonly string[],
 ): PuniRuleBreach[] {
-  const { files, references, sources } = reading;
+  const { files, references, registry, sources } = reading;
   if (references.kind === 'within-project') return [];
   const visible = files.listVisible(repositoryScope);
-  const isDoc = (path: string): boolean => isTypedDocumentation(files, path);
+  const isDoc = (path: string): boolean => isTypedDocumentation(files, path, registry.rulesVersion);
   const words = new Set<string>();
   for (const path of visible) {
     const isSource =
@@ -68,13 +69,13 @@ export const judgeTypedDocSymbols: PuniRepositoryRule = {
 };
 
 function judgePageWords(
-  { files, scope }: PuniRuleReading,
-  isPage: (path: string) => boolean,
+  { files, registry, scope }: PuniRuleReading,
+  type: PuniDocTypeName,
   budget: number,
 ): PuniRuleBreach[] {
   return files
     .listVisible(scope)
-    .filter(isPage)
+    .filter((path) => readDeclaredType(files, path, registry.rulesVersion) === type)
     .flatMap((path) => {
       const words = countWords(files.readText(path));
       return words <= budget
@@ -90,22 +91,12 @@ export const limitTypedPageWords: PuniRepositoryRule = {
   id: 'docs.words',
   since: 4,
   remedy: pageWordsRemedy,
-  judge: (reading) =>
-    judgePageWords(
-      reading,
-      (path) => readDeclaredType(reading.files, path) === 'wiki-page',
-      pageWordBudget,
-    ),
+  judge: (reading) => judgePageWords(reading, 'wiki-page', pageWordBudget),
 };
 
 export const limitGlossaryWords: PuniRepositoryRule = {
   id: 'glossary.words',
   since: glossaryDocRulesVersion,
   remedy: `shorten definitions and link to their sources until the glossary holds at most ${String(glossaryWordBudget)} words`,
-  judge: (reading) =>
-    judgePageWords(
-      reading,
-      (path) => readDeclaredType(reading.files, path) === 'wiki-glossary',
-      glossaryWordBudget,
-    ),
+  judge: (reading) => judgePageWords(reading, 'wiki-glossary', glossaryWordBudget),
 };

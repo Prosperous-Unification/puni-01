@@ -29,7 +29,10 @@ export const forbidTypedDates: PuniRepositoryRule = {
   id: 'history.date',
   since: 4,
   remedy: datesRemedy,
-  judge: (reading) => findDates(reading, (path) => isTypedDocumentation(reading.files, path)),
+  judge: (reading) =>
+    findDates(reading, (path) =>
+      isTypedDocumentation(reading.files, path, reading.registry.rulesVersion),
+    ),
 };
 
 /** Judges visible files, tracked or not, so staging a file never changes the result. */

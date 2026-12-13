@@ -24,7 +24,9 @@ export const wikiGlossaryParser = object({
       description: message`Limit a listing or search to this section.`,
     }),
   ),
-  json: option('--json', { description: message`Print the matching entries as JSON.` }),
+  json: option('--json', {
+    description: message`Print the matching entries as JSON; for a TERM, its entry and which of its names matched.`,
+  }),
   term: optional(
     argument(string({ metavar: 'TERM' }), {
       description: message`The term, alias or rejected wording to look up, in any case; every term when left out.`,

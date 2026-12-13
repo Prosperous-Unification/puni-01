@@ -16,8 +16,12 @@ export interface PuniGlossaryEntry {
   /** As written, links relative to the glossary; no blank line opens or closes it. */
   readonly definition: readonly string[];
   readonly aliases: readonly string[];
+  /** Where a defect of the aliases is reported: the heading's line when the entry lists none. */
+  readonly aliasesLine: number;
   /** Wording that only ever means this term: wiki prose writing it is a finding of `glossary.wording`. */
   readonly rejected: readonly string[];
+  /** Where a defect of the rejected wording is reported: the heading's line when the entry lists none. */
+  readonly rejectedLine: number;
 }
 
 interface PuniGlossaryDefect {
@@ -26,6 +30,8 @@ interface PuniGlossaryDefect {
 }
 
 export interface PuniGlossary {
+  /** Only a `wiki-glossary` has sections; every entry of a `wiki-page` has a null one. */
+  readonly hasSections: boolean;
   readonly entries: readonly PuniGlossaryEntry[];
   readonly defects: readonly PuniGlossaryDefect[];
   /** The lines holding an entry's aliases or rejected wording: lists of names, not prose. */
@@ -52,13 +58,18 @@ const plainTerm = /^[\p{L}\p{N}](?:[\p{L}\p{N} '’-]*[\p{L}\p{N}])?$/u;
 
 type PuniFieldLabel = 'Aliases' | 'Rejected';
 
+interface PuniEntryField {
+  readonly names: readonly string[];
+  readonly line: number;
+}
+
 interface PuniEntryDraft {
   readonly section: PuniGlossarySection | null;
   readonly term: string;
   readonly anchor: string;
   readonly line: number;
   readonly body: PuniMarkdownLine[];
-  readonly fields: Map<PuniFieldLabel, readonly string[]>;
+  readonly fields: Map<PuniFieldLabel, PuniEntryField>;
 }
 
 function firstBodyLine(lines: readonly string[]): number {
@@ -75,7 +86,7 @@ function withoutBlankEnds(lines: readonly string[]): string[] {
 }
 
 /** A wiki-page uses H2 for terms. A wiki-glossary uses H2 for sections and H3 for terms. */
-export function readGlossary(text: string, rulesVersion = Infinity): PuniGlossary {
+export function readGlossary(text: string, rulesVersion: number): PuniGlossary {
   const markdownText = text.replaceAll('\r\n', '\n');
   const declared = readDocType(markdownText, rulesVersion);
   const isSectioned = declared.kind === 'declared' && declared.type === 'wiki-glossary';
@@ -174,10 +185,7 @@ export function readGlossary(text: string, rulesVersion = Infinity): PuniGlossar
     if (names.some((name) => termKeyOf(name) === '')) {
       report(line, `lists an empty name among the ${label} of ${current.term}`);
     }
-    current.fields.set(
-      label,
-      names.filter((name) => termKeyOf(name) !== ''),
-    );
+    current.fields.set(label, { names: names.filter((name) => termKeyOf(name) !== ''), line });
   }
   if (isSectioned) {
     for (const key of glossarySections) {
@@ -192,18 +200,28 @@ export function readGlossary(text: string, rulesVersion = Infinity): PuniGlossar
     if (!body.some((piece) => definitionLines.has(piece.line))) {
       report(line, `defines ${term} with no text`);
     }
+    const unlisted: PuniEntryField = { names: [], line };
+    const aliases = fields.get('Aliases') ?? unlisted;
+    const rejected = fields.get('Rejected') ?? unlisted;
     return {
       section,
       term,
       anchor,
       line,
       definition: withoutBlankEnds(body.map(({ text: written }) => written)),
-      aliases: fields.get('Aliases') ?? [],
-      rejected: fields.get('Rejected') ?? [],
+      aliases: aliases.names,
+      aliasesLine: aliases.line,
+      rejected: rejected.names,
+      rejectedLine: rejected.line,
     };
   });
   defects.push(...nameDefectsOf(entries));
-  return { entries, defects: defects.sort((left, right) => left.line - right.line), fieldLines };
+  return {
+    hasSections: isSectioned,
+    entries,
+    defects: defects.sort((left, right) => left.line - right.line),
+    fieldLines,
+  };
 }
 
 interface PuniNameHolder {
@@ -240,10 +258,10 @@ function nameDefectsOf(entries: readonly PuniGlossaryEntry[]): PuniGlossaryDefec
       if (holder === undefined) {
         held.set(key, { entry, role: 'alias' });
       } else if (holder.entry === entry) {
-        report(entry.line, `gives ${entry.term} the alias ${alias}, which it already names`);
+        report(entry.aliasesLine, `gives ${entry.term} the alias ${alias}, which it already names`);
       } else {
         report(
-          entry.line,
+          entry.aliasesLine,
           `gives ${entry.term} the alias ${alias}, which ${holderDescription(holder)} already names`,
         );
       }
@@ -257,12 +275,12 @@ function nameDefectsOf(entries: readonly PuniGlossaryEntry[]): PuniGlossaryDefec
       const rival = rejectedBy.get(key);
       if (holder !== undefined) {
         report(
-          entry.line,
+          entry.rejectedLine,
           `rejects ${wording} for ${entry.term}, but ${holderDescription(holder)} names it`,
         );
       } else if (rival !== undefined) {
         report(
-          entry.line,
+          entry.rejectedLine,
           `rejects ${wording} for ${entry.term}, which ${rival.term} at line ${String(rival.line)} rejects as well`,
         );
       } else {

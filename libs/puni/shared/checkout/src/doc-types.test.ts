@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { declareDocType, docTypeNames, listPlacedTypes, readDocType } from './index';
+import {
+  declareDocType,
+  docTypeNames,
+  glossaryDocRulesVersion,
+  listPlacedTypes,
+  readDocType,
+} from './index';
 
 describe('[p20] readDocType', () => {
   test.each([
@@ -11,8 +17,29 @@ describe('[p20] readDocType', () => {
     ['# A\n\npuni-doc-type: agents\n', { kind: 'undeclared' }],
     ['---\npuni-doc-type: agents\n', { kind: 'undeclared' }],
   ] as const)('%j declares %j', (text, declaration) => {
-    expect(readDocType(text)).toEqual(declaration);
+    expect(readDocType(text, glossaryDocRulesVersion)).toEqual(declaration);
   });
+
+  test('a type newer than the pin is unknown', () => {
+    const text = '---\npuni-doc-type: wiki-glossary\n---\n';
+    expect(readDocType(text, glossaryDocRulesVersion)).toEqual({
+      kind: 'declared',
+      type: 'wiki-glossary',
+    });
+    expect(readDocType(text, glossaryDocRulesVersion - 1)).toEqual({
+      kind: 'unknown',
+      value: 'wiki-glossary',
+    });
+  });
+});
+
+test('[p20] no reader of types assumes the latest pin for a caller that leaves it out', () => {
+  // `length` counts the parameters before the first with a default.
+  const requiredParameters = {
+    readDocType: readDocType.length,
+    listPlacedTypes: listPlacedTypes.length,
+  };
+  expect(requiredParameters).toEqual({ readDocType: 2, listPlacedTypes: 3 });
 });
 
 describe('[p20] declareDocType', () => {
@@ -51,7 +78,14 @@ describe('[p20] where each type lives', () => {
     ['nav/plans/2031-04-05-a.md', 'system-records', ['record']],
     ['nav/plans/deep/a.md', 'system-records', ['product']],
   ] as const)('%s of a %s repository: %j', (path, repository, types) => {
-    expect(listPlacedTypes(path, repository)).toEqual([...types]);
+    expect(listPlacedTypes(path, repository, glossaryDocRulesVersion)).toEqual([...types]);
+  });
+
+  test('a pin older than the glossary kind places only a wiki page at its path', () => {
+    const path = 'wiki/concepts/glossary.md';
+    expect(listPlacedTypes(path, 'system-state', glossaryDocRulesVersion - 1)).toEqual([
+      'wiki-page',
+    ]);
   });
 
   test('the types are the closed set, in order', () => {

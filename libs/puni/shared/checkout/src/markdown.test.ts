@@ -47,6 +47,33 @@ describe('[p20] readMarkdown', () => {
     ]);
   });
 
+  test('places each written destination where its text stands, and none from code, comments or references', () => {
+    const text = [
+      'Both [![`g`](x.png)](y.md) and `[a](code.ts)` then [b](<a b.ts> "B") <!-- [c](comment.ts) -->.',
+      'Wrapped [d](',
+      '  ../src/a(1).ts#p), \\[e](escaped.ts) and [f][ref].',
+      '',
+      '- Listed',
+      '',
+      '  [ref]: <refs.ts#f> "Title"',
+      '',
+      '```md',
+      '[g]: fenced.ts',
+      '```',
+      '',
+      'Prose',
+      '[h]: in-prose.ts',
+    ].join('\n');
+    const { destinations } = readMarkdown(text, skipBoth);
+    expect(
+      destinations.map(({ destination, line }) => `${String(line)} ${destination}`).sort(),
+    ).toEqual(['1 a b.ts', '1 x.png', '1 y.md', '3 ../src/a(1).ts#p', '7 refs.ts#f']);
+    const lines = text.split('\n');
+    for (const { destination, line, column } of destinations) {
+      expect(lines[line - 1]?.slice(column, column + destination.length)).toBe(destination);
+    }
+  });
+
   test('reads no code span or link a backslash escapes', () => {
     const read = readMarkdown('Not \\`code\\` nor \\[a](b.ts#c), but `kept`.', skipBoth);
     expect([read.spans.map(({ code }) => code), read.links]).toEqual([['kept'], []]);

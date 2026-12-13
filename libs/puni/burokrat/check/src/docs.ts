@@ -11,14 +11,19 @@ import {
 export function readDeclaredType(
   files: PuniCheckoutFiles,
   path: string,
+  rulesVersion: number,
 ): PuniDocTypeName | undefined {
   if (!isMarkdown(path)) return undefined;
-  const declared = readDocType(files.readText(path));
+  const declared = readDocType(files.readText(path), rulesVersion);
   return declared.kind === 'declared' ? declared.type : undefined;
 }
 
-export function isTypedDocumentation(files: PuniCheckoutFiles, path: string): boolean {
-  const type = readDeclaredType(files, path);
+export function isTypedDocumentation(
+  files: PuniCheckoutFiles,
+  path: string,
+  rulesVersion: number,
+): boolean {
+  const type = readDeclaredType(files, path, rulesVersion);
   return type !== undefined && docTypes[type].judgedAs === 'documentation';
 }
 
