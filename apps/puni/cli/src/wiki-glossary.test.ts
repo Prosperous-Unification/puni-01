@@ -174,7 +174,11 @@ describe('[p20] the sectioned glossary through the CLI', () => {
     };
     expect(JSON.parse(search.stdout)).toEqual([entry]);
     const exact = await runIn(root, wiki('glossary', 'workflow execution', '--json'));
-    expect(JSON.parse(exact.stdout)).toEqual(entry);
+    expect(JSON.parse(exact.stdout)).toEqual({
+      ...entry,
+      match: 'alias',
+      matched: 'workflow execution',
+    });
     const list = await runIn(root, wiki('glossary', '--section', 'general'));
     expect(list.stdout).toContain(`[leaf](${glossaryPath}#leaf)`);
     expect(list.stdout).not.toContain('#workflow-run');
@@ -183,6 +187,89 @@ describe('[p20] the sectioned glossary through the CLI', () => {
       wiki('glossary', '--search', 'execution', '--section', 'general', '--json'),
     );
     expect(JSON.parse(excluded.stdout)).toEqual([]);
+  });
+
+  test('a bare listing groups the terms under their sections, and an empty search says so', async () => {
+    const root = repositoryWithGlossary(sectionedGlossary);
+    const footer = 'Print a term with `puni burokrat wiki glossary <term>`.\n';
+    expect(await runIn(root, wiki('glossary'))).toEqual({
+      code: 0,
+      stdout: `# Glossary\n\n## PUNI terms\n\n- [workflow run](${glossaryPath}#workflow-run), also workflow execution\n\n## General terms\n\n- [leaf](${glossaryPath}#leaf)\n\n${footer}`,
+      stderr: '',
+    });
+    expect(await runIn(root, wiki('glossary', '--search', 'zebra'))).toEqual({
+      code: 0,
+      stdout: `# Glossary\n\nNo matching terms.\n\n${footer}`,
+      stderr: '',
+    });
+  });
+
+  test.each([
+    ['Workflow-Run', 'term', 'workflow run'],
+    ['WORKFLOW EXECUTION', 'alias', 'workflow execution'],
+    ['workflow_instance', 'rejected', 'workflow instance'],
+  ])('a JSON lookup of %s says the %s it matched', async (name, match, matched) => {
+    const root = repositoryWithGlossary(sectionedGlossary);
+    const lookup = await runIn(root, wiki('glossary', name, '--json'));
+    expect(JSON.parse(lookup.stdout)).toMatchObject({ term: 'workflow run', match, matched });
+  });
+
+  test('inline and reference links print from the repository root in text and JSON, and code as written', async () => {
+    const written = [
+      'Held by [the app](../../apps/one/src/index.ts "App"), [a run](#workflow-run) and [its source][app].',
+      '',
+      '[app]: <../../apps/one/src/index.ts> "App"',
+      '[run]: #workflow-run',
+      '[site]: https://example.invalid/leaf',
+      '',
+      'Write `[the app](../../apps/one/src/index.ts)` for it.',
+      '',
+      '```md',
+      '[app]: ../../apps/one/src/index.ts',
+      '[the app](../../apps/one/src/index.ts)',
+      '```',
+    ];
+    const printed = [
+      `Held by [the app](apps/one/src/index.ts "App"), [a run](${glossaryPath}#workflow-run) and [its source][app].`,
+      '',
+      '[app]: <apps/one/src/index.ts> "App"',
+      `[run]: ${glossaryPath}#workflow-run`,
+      ...written.slice(4),
+    ];
+    const root = repositoryWithGlossary(
+      sectionedGlossary.replace('A plan item with its own deliverable.', written.join('\n')),
+    );
+    expect((await runIn(root, wiki('glossary', 'leaf'))).stdout).toBe(
+      `# leaf\n\n${printed.join('\n')}\n\n- Entry: ${glossaryPath}#leaf\n`,
+    );
+    const exact = await runIn(root, wiki('glossary', 'leaf', '--json'));
+    expect(JSON.parse(exact.stdout)).toMatchObject({ definition: printed });
+    const list = await runIn(root, wiki('glossary', '--section', 'general', '--json'));
+    expect(JSON.parse(list.stdout)).toMatchObject([{ definition: printed }]);
+  });
+
+  test('search finds a word of a definition written in a code block', async () => {
+    const root = repositoryWithGlossary(
+      sectionedGlossary.replace(
+        'A plan item with its own deliverable.',
+        '```text\nzebra machine\n```',
+      ),
+    );
+    const found = await runIn(root, wiki('glossary', '--search', 'zebra'));
+    expect(found.code).toBe(0);
+    expect(found.stdout).toContain(`[leaf](${glossaryPath}#leaf)`);
+    expect(found.stdout).not.toContain('#workflow-run');
+  });
+
+  test('a section filter on a glossary without sections is refused with its remedy', async () => {
+    const root = repositoryWithGlossary();
+    for (const filter of [[], ['--json'], ['--search', 'plan']]) {
+      expect(await runIn(root, wiki('glossary', '--section', 'puni', ...filter))).toEqual({
+        code: 2,
+        stdout: '',
+        stderr: `error: --section needs a glossary with sections, and ${glossaryPath} has none; fix: leave --section out, or make the page a wiki-glossary, which rules version 19 added\n`,
+      });
+    }
   });
 
   test('explains invalid combinations and blank searches', async () => {

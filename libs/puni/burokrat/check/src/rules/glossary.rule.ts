@@ -2,7 +2,6 @@ import {
   type PuniCheckoutFiles,
   type PuniGlossary,
   type PuniGlossaryEntry,
-  glossaryDocRulesVersion,
   glossaryPath,
   glossaryRemedy,
   isMarkdown,
@@ -105,11 +104,8 @@ export const judgeGlossaryWording: PuniRepositoryRule = {
       .listVisible(repositoryScope)
       .filter((path) => {
         if (!isMarkdown(path)) return false;
-        const type = readDeclaredType(files, path);
-        return (
-          type === 'wiki-page' ||
-          (registry.rulesVersion >= glossaryDocRulesVersion && type === 'wiki-glossary')
-        );
+        const type = readDeclaredType(files, path, registry.rulesVersion);
+        return type === 'wiki-page' || type === 'wiki-glossary';
       })
       .flatMap((path) =>
         pageBreachesOf(

@@ -102,8 +102,8 @@ describe('[p20] the glossary rules', () => {
     expect((await findingsOf('glossary.entries')).sort()).toEqual(
       [
         'glossary.entries wiki/concepts/glossary.md: line 7 defines Leaf with no text',
-        'glossary.entries wiki/concepts/glossary.md: line 11 gives Run the alias Plan-Leaf, which an alias of Leaf at line 7 already names',
-        'glossary.entries wiki/concepts/glossary.md: line 11 rejects leaf for Run, but Leaf at line 7 names it',
+        'glossary.entries wiki/concepts/glossary.md: line 15 gives Run the alias Plan-Leaf, which an alias of Leaf at line 7 already names',
+        'glossary.entries wiki/concepts/glossary.md: line 16 rejects leaf for Run, but Leaf at line 7 names it',
         'glossary.entries wiki/concepts/glossary.md: line 18 heads run, which Run at line 11 already names',
       ].sort(),
     );
@@ -223,6 +223,16 @@ describe('[p20] the typed glossary at the document kind pin', () => {
     ]);
     expect(await findingsOf('docs.words')).toHaveLength(1);
     expect(await findingsOf('glossary.words')).toEqual([]);
+  });
+
+  test('a pin older than the kind judges the page as no documentation', async () => {
+    const dated = header + body.replace('Machine.', 'Machine since 2031-04-05.');
+    writeRepositoryFile(root, path, dated);
+    expect(await findingsOf('history.date')).toHaveLength(1);
+    root = makeRepository(scratchDirectories, 18);
+    writeRepositoryFile(root, path, dated);
+    expect((await findingsOf('docs.type'))[0]).toContain('"wiki-glossary", which is no type');
+    expect(await findingsOf('history.date')).toEqual([]);
   });
 
   test('pin 18 retains its document kinds and legacy entry and wording checks', async () => {

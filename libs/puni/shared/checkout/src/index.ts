@@ -53,6 +53,7 @@ export { formatScalar, type PuniFrontMatter, parseFrontMatter } from './front-ma
 export {
   type PuniGlossary,
   type PuniGlossaryEntry,
+  type PuniGlossaryMatch,
   glossaryMatchOf,
   type PuniGlossarySection,
   glossarySections,

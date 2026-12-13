@@ -150,7 +150,10 @@ export const judgeTypedDocReferences: PuniRepositoryRule = {
   id: 'docs.references',
   since: 4,
   remedy: referencesRemedy,
-  judge: (reading) => judgeReferences(reading, (path) => isTypedDocumentation(reading.files, path)),
+  judge: (reading) =>
+    judgeReferences(reading, (path) =>
+      isTypedDocumentation(reading.files, path, reading.registry.rulesVersion),
+    ),
 };
 
 function indexExports(reading: PuniRuleReading): ReadonlyMap<string, string> {
@@ -173,12 +176,12 @@ const symbolPath = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 const plainWord = /^[a-z][a-z0-9]*$/u;
 
 function judgeSpans(reading: PuniRuleReading): PuniRuleBreach[] {
-  const { files, scope, references } = reading;
+  const { files, scope, references, registry } = reading;
   if (references.kind === 'within-project') return [];
   const declaring = indexExports(reading);
   return files
     .listVisible(scope)
-    .filter((path) => isTypedDocumentation(files, path))
+    .filter((path) => isTypedDocumentation(files, path, registry.rulesVersion))
     .flatMap((path) => {
       const markdown = readMarkdown(files.readText(path), skipHidden);
       const typed = markdown.links.map((link) => readTypedLink(reading, path, link));

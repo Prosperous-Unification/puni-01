@@ -91,21 +91,26 @@ function readFrontMatterLines(text: string): string[] | undefined {
 
 const keyLine = new RegExp(`^${docTypeKey}:(.*)$`, 'u');
 
-/** Reads the first `puni-doc-type:` line and recognizes kinds available at the supplied rules pin. */
-export function readDocType(text: string, rulesVersion = Infinity): PuniDocTypeDeclaration {
-  const lines = readFrontMatterLines(text) ?? [];
-  for (const line of lines) {
+/** Any value counts, a type or not; the first `puni-doc-type:` line wins. */
+function declaredValueOf(text: string): string | undefined {
+  for (const line of readFrontMatterLines(text) ?? []) {
     const value = keyLine.exec(line)?.[1]?.trim();
-    if (value === undefined) continue;
-    return isDocTypeName(value) && docTypeNamesAt(rulesVersion).includes(value)
-      ? { kind: 'declared', type: value }
-      : { kind: 'unknown', value };
+    if (value !== undefined) return value;
   }
-  return { kind: 'undeclared' };
+  return undefined;
+}
+
+/** A type the rules pin does not have yet is `unknown`. */
+export function readDocType(text: string, rulesVersion: number): PuniDocTypeDeclaration {
+  const value = declaredValueOf(text);
+  if (value === undefined) return { kind: 'undeclared' };
+  return isDocTypeName(value) && docTypeNamesAt(rulesVersion).includes(value)
+    ? { kind: 'declared', type: value }
+    : { kind: 'unknown', value };
 }
 
 export function declareDocType(text: string, type: PuniDocTypeName): string {
-  if (readDocType(text).kind !== 'undeclared') return text;
+  if (declaredValueOf(text) !== undefined) return text;
   const line = `${docTypeKey}: ${type}`;
   if (readFrontMatterLines(text) !== undefined) return text.replace(/^---/u, `---\n${line}`);
   return `---\n${line}\n---\n\n${text}`;
@@ -115,7 +120,7 @@ export function declareDocType(text: string, type: PuniDocTypeName): string {
 export function listPlacedTypes(
   path: string,
   repository: PuniRepositoryType,
-  rulesVersion = Infinity,
+  rulesVersion: number,
 ): PuniDocTypeName[] {
   return docTypeNamesAt(rulesVersion).filter((name) => docTypes[name].isPlaced(path, repository));
 }

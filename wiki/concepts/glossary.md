@@ -11,9 +11,12 @@ With no term the command lists entries in page order. Use `--section puni` or
 `--section general` to narrow a listing or search. For example,
 `puni burokrat wiki glossary --search "agent permissions" --section puni` finds entries
 containing both words across their term, aliases and definition. Add `--json` for
-the parsed entry or list.
+the parsed list, or for an entry and which of its names matched.
 
-Give each canonical term a level-three heading in its section. Link to the source that
+Give each canonical term a level-three heading in its section. PUNI terms are names PUNI
+coined, such as Work Item, and words it gave one meaning of its own, such as Leaf and
+Review. General terms are ordinary words used in their ordinary sense, such as Workflow,
+or in several senses the entry tells apart, such as Task. Link to the source that
 defines it. List lookup names on a `- Aliases:` line. Reserve `- Rejected:` for wording
 that always means this term. Burokrat checks one line of wiki prose at a time, outside
 code and double quotes. Review handles meaning in context.
@@ -21,6 +24,10 @@ code and double quotes. Review handles meaning in context.
 When a name or meaning changes, update its entry and all affected references together.
 
 ## PUNI terms
+
+### Acceptance
+
+[Approval or settings-backed waiver for a particular plan draft](../../libs/puni/shared/records/src/document-parts.ts#PuniStoredAcceptance).
 
 ### Agent Profile
 
@@ -34,9 +41,17 @@ When a name or meaning changes, update its entry and all affected references tog
 
 [Instructions and reply schema for a paused task](../../libs/puni/shared/workflow/src/contract.ts#PuniAgentTicket).
 
+### Assessment
+
+A record evaluating an outcome. A [build report](../../libs/puni/shared/records/src/record-data.ts#recordDataSchemas) is one form of assessment.
+
 ### Bug Proof
 
 [Replayable bug tests or why none can prove it](../../libs/puni/shared/points/src/proof.ts#PuniPointProof).
+
+### Build
+
+[Workflow that delivers an accepted plan](../../libs/puni/workflow/builtins/src/build.ts#buildWorkflow).
 
 ### Build Report
 
@@ -56,6 +71,25 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 
 [Checkout and branch managed by Dash](../../libs/puni/dash/resources/src/contract.ts#PuniResourceWorktree).
 
+### Disposition
+
+A [plan’s account of earlier work](../../libs/puni/shared/records/src/plan-form-2.ts#planForm2DraftSchema). It identifies what the work became, what was dropped or what was already done, and why.
+
+### Guard
+
+[Reverts a node’s change to SSH or its firewall unless it is confirmed](../../infra/ansible/roles/guard/files/puni-guard.bash).
+
+### Idea
+
+A [proposal filed for consideration](../../libs/puni/shared/records/src/idea-data.ts#PuniIdeaData), with a review schedule.
+
+### Leaf
+
+A plan work item that the build delivers as a unit, numbered as `010` or `020.3`. Its fields are those of
+[`PuniPlannedLeaf`](../../libs/puni/shared/plan/src/leaf-schedule.ts#PuniPlannedLeaf).
+
+- Aliases: plan leaf
+
 ### Node Inventory
 
 [Catalog of named real nodes or test VMs](../../libs/puni/dash/ops/src/contract.ts#PuniNodeInventoryResource).
@@ -64,9 +98,32 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 
 [Classification that selects a node’s playbook](../../libs/puni/dash/ops/src/nodes.ts#nodeTypes).
 
+### Partition
+
+[Slash-delimited grouping of projects in the wiki map](../../libs/puni/shared/checkout/src/render-map.ts#listPartitions).
+
+### Plan
+
+[Record of scope, design, decisions and planned work](../../libs/puni/shared/records/src/plan-form-2.ts#PuniPlanForm2).
+
+### Point
+
+A [bug, improvement, decision or question](../../libs/puni/shared/points/src/point.ts#PuniWorkflowPoint)
+that a plan or review can settle.
+
+- Aliases: decision point
+
 ### Point Relation
 
 [How one plan point bears on another](../../libs/puni/shared/points/src/relations.ts#PuniPointRelation).
+
+### Principle
+
+[Repository expectation backed by checks where possible](../../libs/puni/burokrat/check/src/principles.ts#principles).
+
+### Probe
+
+[Read-only observation that a verify case compares with its expectation](../../libs/puni/dash/ops/src/verify-cases.ts#PuniProbe).
 
 ### Profile Hint
 
@@ -75,6 +132,13 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 ### Puni Managed From
 
 [Owner’s recorded time from which puni may apply to a real node](../../libs/puni/shared/converge/src/apply-rules.ts#refusalToApply).
+
+### Record
+
+A Markdown file of the records repository, which holds the system's past and future while this
+repository holds what it is now. Each is of one kind, filed in the directory
+[`recordDirectories`](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories)
+gives that kind.
 
 ### Record Name
 
@@ -87,6 +151,14 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 ### Repository Pair
 
 [The governed state and records repositories in one registry](../../libs/puni/shared/checkout/src/registry.ts#PuniRepositoryRegistry).
+
+### Research
+
+A [record of what an investigation found](../../libs/puni/navigator/research/src/research-add.ts#researchAdd).
+
+### Review
+
+[Evaluation of a subject against criteria](../../libs/puni/workflow/builtins/src/review.ts#reviewWorkflow).
 
 ### Review Template
 
@@ -103,6 +175,10 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 [The `puni` skill that sends every request to the workflow or route that fits](../../libs/puni/burokrat/skills/src/skill-files.resource.ts#shippedRouterDigests).
 
 - Aliases: puni skill
+
+### Rule
+
+[Versioned condition evaluated by a repository check](../../libs/puni/burokrat/check/src/finding.ts#PuniRepositoryRule).
 
 ### Rules Version
 
@@ -152,86 +228,13 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 
 ## General terms
 
-### Acceptance
-
-[Approval or settings-backed waiver for a particular plan draft](../../libs/puni/shared/records/src/document-parts.ts#PuniStoredAcceptance).
-
-### Assessment
-
-A record evaluating an outcome. A [build report](../../libs/puni/shared/records/src/record-data.ts#recordDataSchemas) is one form of assessment.
-
-### Build
-
-[Workflow that delivers an accepted plan](../../libs/puni/workflow/builtins/src/build.ts#buildWorkflow).
-
-### Disposition
-
-A [plan’s account of earlier work](../../libs/puni/shared/records/src/plan-form-2.ts#planForm2DraftSchema). It identifies what the work became, what was dropped or what was already done, and why.
-
 ### Finding
 
-A [rule breach](../../libs/puni/shared/failures/src/defect.ts#PuniRuleFinding) or a [scored review point](../../libs/puni/shared/points/src/review-findings.ts#PuniReviewFinding).
+A [rule breach](../../libs/puni/shared/failures/src/defect.ts#PuniRuleFinding), a [scored review point](../../libs/puni/shared/points/src/review-findings.ts#PuniReviewFinding), or a [kind of record](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories) holding a whole review made without a [review template](#review-template).
 
 ### Gate
 
-[Checks required to accept a change](../../libs/puni/workflow/builtins/src/build-host.ts#gateCommand).
-
-### Guard
-
-[Reverts a protected apply unless it is confirmed](../../libs/puni/dash/ops/src/controller-run.ts#keptOrWhy).
-
-### Idea
-
-A [proposal filed for consideration](../../libs/puni/shared/records/src/idea-data.ts#PuniIdeaData), with a review schedule.
-
-### Leaf
-
-A plan work item that the build delivers as a unit, numbered as `010` or `020.3`. Its fields are those of
-[`PuniPlannedLeaf`](../../libs/puni/shared/plan/src/leaf-schedule.ts#PuniPlannedLeaf).
-
-- Aliases: plan leaf
-
-### Partition
-
-[Slash-delimited grouping of projects in the wiki map](../../libs/puni/shared/checkout/src/render-map.ts#listPartitions).
-
-### Plan
-
-[Record of scope, design, decisions and planned work](../../libs/puni/shared/records/src/plan-form-2.ts#PuniPlanForm2).
-
-### Point
-
-A [bug, improvement, decision or question](../../libs/puni/shared/points/src/point.ts#PuniWorkflowPoint)
-that a plan or review can settle.
-
-- Aliases: decision point
-
-### Principle
-
-[Repository expectation backed by checks where possible](../../libs/puni/burokrat/check/src/principles.ts#principles).
-
-### Probe
-
-[Read-only observation that a verify case compares with its expectation](../../libs/puni/dash/ops/src/verify-cases.ts#PuniProbe).
-
-### Record
-
-A Markdown file of the records repository, which holds the system's past and future while this
-repository holds what it is now. Each is of one kind, filed in the directory
-[`recordDirectories`](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories)
-gives that kind.
-
-### Research
-
-A [record of what an investigation found](../../libs/puni/navigator/research/src/research-add.ts#researchAdd).
-
-### Review
-
-[Evaluation of a subject against criteria](../../libs/puni/workflow/builtins/src/review.ts#reviewWorkflow).
-
-### Rule
-
-[Versioned condition evaluated by a repository check](../../libs/puni/burokrat/check/src/finding.ts#PuniRepositoryRule).
+[Checks required to accept a change](../../package.json), listed by the `gate` script and, for what the change reaches, `gate:affected`.
 
 ### Run
 

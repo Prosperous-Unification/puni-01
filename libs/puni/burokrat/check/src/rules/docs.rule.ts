@@ -36,8 +36,10 @@ function placeIn({ line }: PuniCodePiece): string {
   return line === undefined ? '' : `line ${String(line)} `;
 }
 
-function listDocumentationFiles({ files, scope }: PuniRuleReading): string[] {
-  return files.listVisible(scope).filter((path) => isTypedDocumentation(files, path));
+function listDocumentationFiles({ files, scope, registry }: PuniRuleReading): string[] {
+  return files
+    .listVisible(scope)
+    .filter((path) => isTypedDocumentation(files, path, registry.rulesVersion));
 }
 
 function readCode(text: string, shift: number | undefined) {
