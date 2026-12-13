@@ -62,7 +62,10 @@ function isCurrent(handler: unknown): boolean {
 }
 
 /** Codex keys trust by position: an earlier route hook is replaced in place, other hooks stay. */
-export function withRouteHook(document: unknown): PuniRoutedHooks | { readonly invalid: string } {
+export function withRouteHook(
+  document: unknown,
+  keys: 'by-position' | 'none' = 'none',
+): PuniRoutedHooks | { readonly invalid: string } {
   if (!isRecord(document)) return { invalid: 'it is not a JSON object' };
   const hooks: unknown = document['hooks'] ?? {};
   if (!isRecord(hooks)) return { invalid: '"hooks" is not an object' };
@@ -82,6 +85,12 @@ export function withRouteHook(document: unknown): PuniRoutedHooks | { readonly i
       group: groups.length,
       handler: 0,
       changed: true,
+    };
+  }
+  if (keys === 'by-position' && found.length > 1) {
+    const places = found.map(([at, each]) => `group ${String(at)} handler ${String(each)}`);
+    return {
+      invalid: `the route hook is listed ${String(found.length)} times (${places.join(', ')}); dropping copies would move the hooks Codex trusts by position, so delete all but one`,
     };
   }
   const [group, handler] = first;
