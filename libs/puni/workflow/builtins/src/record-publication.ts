@@ -46,17 +46,23 @@ export interface PuniRecordPublicationSdk {
   };
 }
 
-function valueOf<Value extends object>(outcome: PuniOrFailure<Value>): Value {
+export function publicationValue<Value extends object>(outcome: PuniOrFailure<Value>): Value {
   if ('failure' in outcome) blockTask(outcome.failure);
   return outcome;
 }
 
+export type PuniRecordsOriginGit = Pick<
+  PuniRecordPublicationSdk['git'],
+  'readRemoteDestinations' | 'fetchDefaultBranch'
+>;
+
+/** Pin the single records destination and resolve its default branch before preparing a push. */
 export function recordsRepository(
-  { git }: PuniRecordPublicationSdk,
+  { git }: { readonly git: PuniRecordsOriginGit },
   root: string,
 ): PuniRecordsRepository {
   const remote = 'origin';
-  const { fetch, push } = valueOf(git.readRemoteDestinations(root, remote));
+  const { fetch, push } = publicationValue(git.readRemoteDestinations(root, remote));
   const [destination] = fetch;
   if (
     destination === undefined ||
@@ -66,7 +72,7 @@ export function recordsRepository(
   ) {
     blockTask('the records origin must fetch from and push to the same single destination');
   }
-  const { branch } = valueOf(git.fetchDefaultBranch(root, remote));
+  const { branch } = publicationValue(git.fetchDefaultBranch(root, remote));
   return { root, remote, destination, branch };
 }
 
@@ -118,10 +124,10 @@ function prepareRecordCandidate(
   { path, text }: PuniSavedRecord,
 ): PuniRecordCandidate {
   return remoteRecords.read(repository.root, (files) => {
-    const base = valueOf(git.readFullHead(files.root)).text;
+    const base = publicationValue(git.readFullHead(files.root)).text;
     const commit =
       files.createFile(path, text) === 'created'
-        ? valueOf(git.commitPaths(files.root, [path], `File ${path}`)).commit
+        ? publicationValue(git.commitPaths(files.root, [path], `File ${path}`)).commit
         : base;
     requireSavedRecord(git, files.root, commit, { path, text });
     return {
@@ -145,7 +151,7 @@ function verifyPublishedRecord(
   { root, remote, branch }: PuniRecordsRepository,
   { path, text }: PuniSavedRecord,
 ): void {
-  const tip = valueOf(git.fetchDefaultBranch(root, remote));
+  const tip = publicationValue(git.fetchDefaultBranch(root, remote));
   if (tip.branch !== branch)
     blockTask(`the records default branch changed from ${branch} to ${tip.branch}`);
   requireSavedRecord(git, root, tip.commit, { path, text });

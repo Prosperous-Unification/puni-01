@@ -14,15 +14,12 @@ import {
 } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
-  isBuildReport,
   readFiledReview,
   PuniReviewRecordInvalid,
   judgePlanForm2,
-  readRecordBody,
-  readRecordData,
-  recordDataSchemas,
   type PuniPlanForm2,
   type PuniRecordsCatalog,
+  type PuniRemoteRecords,
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { isProfileHint } from '@puni-monorepo/shared-workflow';
@@ -32,20 +29,34 @@ import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies
 import type { PuniLeafBuildOptions } from './leaf-build-options';
 import { readJson } from './build-files';
 import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
+import {
+  buildRecordDataOf,
+  buildReportPublication,
+  type PuniBuildRecordsGit,
+} from './build-report-publication';
 import { createLeafJournal } from './leaf-journal';
 
+/** Completion uses the records remote as evidence even when a local publish attempt failed. */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly recordsCatalog: PuniRecordsCatalog;
+  readonly recordsGit: PuniBuildRecordsGit;
+  readonly remoteRecords: PuniRemoteRecords;
   readonly judgeBuildable: (
     document: Extract<PuniPlanForm2, { plan: unknown }>,
   ) => readonly string[];
   readonly git: {
+    /** Reads the commit that added the completed plan, even after later edits or commits. */
+    readRecordAddition<T>(
+      root: string,
+      path: string,
+      read: (checkout: string, commit: string) => T,
+    ): Promise<T | undefined>;
+    push(root: string): Promise<void>;
     baseBranch(root: string): Promise<string>;
     fetchTip(root: string, branch: string): Promise<string>;
     commit(root: string, paths: readonly string[], message: string): Promise<void>;
-    push(root: string): Promise<void>;
     runAt(
       root: string,
       revision: string,
@@ -114,9 +125,10 @@ if (install.exitCode !== 0) {
   ];
 }
 
-/** Each records move and filing is a commit of its own, pushed at once; a failed push stops the run. */
+/** The completed plan and its assessment must be present together on the records default branch. */
 export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
+  const { publishedReport, publishSavedReport } = buildReportPublication(needs);
   const readFile = <Schema extends type.Any>(
     path: string,
     schema: Schema,
@@ -133,11 +145,6 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       rules: found.registry.rulesVersion,
     };
   };
-  const dataOf = (env: PuniServiceCallEnv, path: string, kind: 'plan' | 'assessment'): unknown => {
-    const body = readRecordBody(recordsOf(env).files.readText(path));
-    const held = body === undefined ? undefined : readRecordData(kind, body, recordDataSchemas);
-    return held?.kind === 'document' ? held.document : undefined;
-  };
   const journalOf = (env: PuniServiceCallEnv, journal: string) =>
     resolve(env.workspace.root, journal);
 
@@ -150,7 +157,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const status = recordPlaceOf(file.path)?.status;
       if (status === undefined)
         throw new PuniPlanUnbuildable({ details: { reason: `${file.path} has no status` } });
-      const judged = judgePlanForm2(dataOf(env, file.path, 'plan'));
+      const judged = judgePlanForm2(buildRecordDataOf(files, file.path, 'plan'));
       if ('problem' in judged)
         throw new PuniPlanUnbuildable({
           details: { reason: `${file.path} holds no plan of form 2: ${judged.problem}` },
@@ -189,16 +196,9 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       await git.push(root);
       return moved.path;
     },
-    findReport(digest, env) {
-      const { files } = recordsOf(env);
-      const found = recordsCatalog
-        .list(files)
-        .filter(({ kind }) => kind === 'assessment')
-        .find(({ path }) => {
-          const held = dataOf(env, path, 'assessment');
-          return isBuildReport(held) && held.plan.digest === digest;
-        });
-      return Promise.resolve(found?.path);
+    async publishSavedReport(path, digest, env) {
+      const { root } = recordsOf(env);
+      return publishedReport(root, path, digest)?.path ?? publishSavedReport(root, path, digest);
     },
     async leaves(plan, digest, journal, env, rounds) {
       const directory = journalOf(env, journal);
@@ -352,6 +352,11 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     },
     async complete(path, report, env) {
       const { root, files, rules } = recordsOf(env);
+      const published = publishedReport(root, path, report.plan.digest);
+      if (published !== undefined) return published.path;
+      if (recordPlaceOf(path)?.status === '040-completed') {
+        return publishSavedReport(root, path, report.plan.digest);
+      }
       const title = `Build of ${recordPlaceOf(path)?.name.split('/').at(-1)?.replace(/\.md$/u, '') ?? path}`;
       const record = recordsCatalog.file(files, {
         kind: 'assessment',
@@ -374,8 +379,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         [record, moved.from, moved.path, report.review.record],
         `File ${record}, and complete ${moved.path}`,
       );
-      await git.push(root);
-      return record;
+      return publishSavedReport(root, moved.path, report.plan.digest);
     },
   };
 }
