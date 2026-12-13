@@ -213,7 +213,7 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
     },
     answer: {
       description:
-        'The earlier CLI’s completed converge JSON. Supply its node and inventory to publish its receipt without replaying the apply.',
+        'The earlier CLI’s completed converge JSON, including its UTC preview timestamp. Supply the original node and inventory to publish the verified receipt without replaying the apply.',
       optional: true,
     },
     vars: {

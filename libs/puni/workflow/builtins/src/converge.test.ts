@@ -342,6 +342,8 @@ describe('[p20] converge', () => {
       },
     });
     expect(appliesOf(host.plays)).toEqual([]);
+    expect(host.receipts).toEqual([]);
+    expect(host.pushes).toBe(0);
   });
 
   test.each<[string, PuniConvergeNode, string]>([
@@ -455,6 +457,8 @@ describe('[p20] converge', () => {
     expect(answer).toMatchObject({ status: 'failed', task: 'apply' });
     expect(JSON.stringify(answer)).toContain('the preview changed since it was approved');
     expect(appliesOf(host.plays)).toHaveLength(1);
+    expect(host.receipts).toEqual([]);
+    expect(host.pushes).toBe(0);
   });
 
   test('an approval given in advance is taken for a test VM, and carried to its plays', async () => {

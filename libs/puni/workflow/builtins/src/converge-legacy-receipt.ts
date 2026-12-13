@@ -8,7 +8,7 @@ const legacyAnswer = type({
   runId: /^[0-9a-f-]{36}$/u,
   outputs: {
     commit: /^[0-9a-f]{40}$/u,
-    previewedAt: 'string',
+    previewedAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u,
     previewed: { digest: /^[0-9a-f]{64}$/u },
     approved: /^[0-9a-f]{64}$/u,
     applied: { changed: 'string[]' },

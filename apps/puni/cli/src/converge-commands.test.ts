@@ -402,6 +402,13 @@ describe('[p10] the converge log', () => {
 describe('[p20] puni dash ops node converge, over the real composition with a fake docker', () => {
   test('previews a test VM: the tasks that would change, their digest, and where the output is', async () => {
     plays('t1bast1', []);
+    const origin = join(dirname(root), 'records-origin.git');
+    const recordsTip = () => {
+      const head = Bun.spawnSync(['git', '--git-dir', origin, 'rev-parse', 'HEAD']);
+      expect(head.exitCode).toBe(0);
+      return head.stdout.toString().trim();
+    };
+    const before = recordsTip();
     const run = await converge('t1bast1', '--test-vms');
     expect([run.code, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toMatch(
@@ -414,6 +421,8 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       `--env OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:${String(collector.port)}`,
     );
     expect(log).toContain('--check --diff playbooks/bast.yml');
+    expect(existsSync(join(recordsOf(), 'dash/runs'))).toBe(false);
+    expect(recordsTip()).toBe(before);
   });
 
   test('the same changes give the same digest; other content gives another', async () => {
@@ -518,6 +527,7 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     );
     const state = /^run state: (.+)$/mu.exec(run.stdout)?.[1] ?? '';
     expect(statSync(dirname(state)).mode & 0o777).toBe(0o700);
+    runGit(recordsOf(), ['check-ignore', '-q', '--', state]);
     const receipt = /^published receipt: (.+)$/mu.exec(run.stdout)?.[1] ?? '';
     const origin = join(dirname(root), 'records-origin.git');
     const remote = Bun.spawnSync(['git', '--git-dir', origin, 'show', `HEAD:${receipt}`]);
@@ -634,6 +644,15 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       }),
     );
     expect((await publish('unverified.sqlite')).code).toBe(1);
+    writeFileSync(
+      answerPath,
+      JSON.stringify({
+        status: 'done',
+        runId,
+        outputs: { ...outputs, previewedAt: 'Sat, 12 Dec 2026 12:00:00 GMT (private run note)' },
+      }),
+    );
+    expect((await publish('invalid-time.sqlite')).code).toBe(1);
     writeFileSync(answerPath, JSON.stringify({ status: 'done', runId, outputs }));
     const first = await publish('recovery.sqlite');
     expect(first.code).toBe(0);
@@ -854,6 +873,8 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       const state = join(fake, 'managed.sqlite');
       const started = await converge('m2bast1', '--apply', '--yes', '--state', state);
       expect([started.code, started.stderr]).toEqual([0, '']);
+      expect(started.stdout).toContain(`run state: ${state}\n`);
+      expect(existsSync(join(recordsOf(), 'dash/runs'))).toBe(false);
       expect(started.stdout).toContain(
         '--yes did not approve it: m2bast1 is a real node, so a person approves its preview by its digest\n',
       );
