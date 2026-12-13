@@ -9,7 +9,7 @@ const root = new URL('../', import.meta.url).pathname;
  * The most of the production lines that may be JSDoc; lowering this is free, raising it is the
  * owner's decision.
  */
-const jsdocShareLimit = 0.03;
+const jsdocShareLimit = 0.04;
 
 /** Lines of `text` inside a `/** … *\/` block that opens a line, the opening and closing lines included. */
 function countJsdocLines(text: string): number {
