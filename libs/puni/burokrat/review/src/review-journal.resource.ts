@@ -60,7 +60,9 @@ function readFiled(value: unknown): PuniFiledReview | undefined {
   if (!isRecord(value) || typeof value['path'] !== 'string') return undefined;
   const { findings } = value;
   if (!Array.isArray(findings)) return undefined;
-  return { path: value['path'], findings };
+  const { text } = value;
+  if (text !== undefined && typeof text !== 'string') return undefined;
+  return { path: value['path'], findings, ...(text === undefined ? {} : { text }) };
 }
 
 export function createReviewJournal({

@@ -1,4 +1,4 @@
-import type { PuniCheckoutFilesResource } from '@puni-monorepo/shared-checkout';
+import type { PuniCheckoutFiles, PuniCheckoutFilesResource } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import {
   formatRecord,
@@ -9,6 +9,7 @@ import {
   PuniRecordValueRefused,
   PuniReviewRecordInvalid,
   type PuniRecordsCatalog,
+  type PuniRemoteRecords,
   readFiledReview,
   readRecordFields,
   statusFieldsOf,
@@ -49,16 +50,19 @@ export function isClaimedRecord(text: string, claim: PuniReviewFilingClaim): boo
   return text === storedText(claim);
 }
 
+/** Prepare the publication bytes under a journaled filing claim so a retry keeps the same record. */
 export function fileReview(
   {
     reviewJournal,
     recordsCatalog,
     checkoutFiles,
+    remoteRecords,
     release,
   }: {
     readonly reviewJournal: PuniReviewJournalResource;
     readonly recordsCatalog: PuniRecordsCatalog;
     readonly checkoutFiles: PuniCheckoutFilesResource;
+    readonly remoteRecords?: PuniRemoteRecords;
     readonly release: PuniReviewSourceResource['release'];
   },
   path: string,
@@ -72,47 +76,56 @@ export function fileReview(
     const claim = resumed ?? claimFiling();
     if (resumed === undefined) reviewJournal.writeFilingClaim(path, claim);
     const { root, type } = claim.records;
-    const files = checkoutFiles.open(root, type);
-    if (files.describe('.') !== 'directory') {
-      throw new PuniReviewInputFailed({
-        details: {
-          reason: `the records checkout ${root} this review's filing claimed no longer opens; restore it and file again`,
-        },
-      });
-    }
-    let record: string;
-    try {
-      record = recordsCatalog.file(files, draftOf(claim));
-    } catch (cause) {
-      const taken = cause instanceof PuniRecordExists ? cause.details.path : undefined;
-      if (
-        resumed !== undefined &&
-        taken !== undefined &&
-        isClaimedRecord(files.readText(taken), claim)
-      ) {
-        record = taken;
-      } else if (
-        cause instanceof PuniRecordExists ||
-        cause instanceof PuniRecordValueRefused ||
-        cause instanceof PuniRecordTitleUnsluggable
-      ) {
-        reviewJournal.removeFilingClaim(path);
-        return refuseReview(
-          cause.message,
-          isRecordValuesRefusal(cause) ? 'record-values' : undefined,
-        );
-      } else {
-        throw cause;
+    const file = (files: PuniCheckoutFiles): PuniFiledReview => {
+      if (files.describe('.') !== 'directory') {
+        throw new PuniReviewInputFailed({
+          details: {
+            reason: `the records checkout ${root} this review's filing claimed no longer opens; restore it and file again`,
+          },
+        });
       }
-    }
-    const done = { path: record, findings: claim.findings };
+      let record: string;
+      try {
+        record = recordsCatalog.file(files, draftOf(claim));
+      } catch (cause) {
+        const taken = cause instanceof PuniRecordExists ? cause.details.path : undefined;
+        if (
+          resumed !== undefined &&
+          taken !== undefined &&
+          isClaimedRecord(files.readText(taken), claim)
+        ) {
+          record = taken;
+        } else if (
+          cause instanceof PuniRecordExists ||
+          cause instanceof PuniRecordValueRefused ||
+          cause instanceof PuniRecordTitleUnsluggable
+        ) {
+          reviewJournal.removeFilingClaim(path);
+          return refuseReview(
+            cause.message,
+            isRecordValuesRefusal(cause) ? 'record-values' : undefined,
+          );
+        } else {
+          throw cause;
+        }
+      }
+      return {
+        path: record,
+        findings: claim.findings,
+        ...(remoteRecords === undefined ? {} : { text: files.readText(record) }),
+      };
+    };
+    const done =
+      remoteRecords === undefined
+        ? file(checkoutFiles.open(root, type))
+        : remoteRecords.read(root, file);
     reviewJournal.writeFiledReview(path, done);
     if (input.snapshotRef !== undefined && input.snapshotCommit !== undefined) {
       try {
         release(input.root, input.snapshotRef, input.snapshotCommit);
       } catch (cause) {
         throw new PuniReviewInputFailed({
-          details: { reason: `${record} is filed, but ${describeCause(cause)}` },
+          details: { reason: `${done.path} is filed, but ${describeCause(cause)}` },
           cause,
         });
       }

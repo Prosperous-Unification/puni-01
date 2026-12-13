@@ -20,6 +20,7 @@ import {
   type PuniStressSdk,
   type PuniStressSubject,
   stressBody,
+  fileStressRecord,
   stressVerificationTasks,
 } from './stress';
 import { stressSubject } from './review-subject';
@@ -37,13 +38,14 @@ import {
   settleSettingsOf,
   waitsForOwner,
 } from './point-tasks';
+import { fileOrAsk, recordChannels, createRecordTask, recordValuesOf } from './record-task';
 import {
-  createCheckTask,
-  fileOrAsk,
-  recordChannels,
-  createRecordTask,
-  recordValuesOf,
-} from './record-task';
+  checkSavedRecord,
+  recordsRepository,
+  publishCheckedRecord,
+  publicationChannels,
+  type PuniRecordPublicationSdk,
+} from './record-publication';
 import { lastValueChannel, requireKept } from './closing';
 import {
   PuniWorkflowInputInvalid,
@@ -89,9 +91,10 @@ function readRuns(inputs: Readonly<Record<string, string>>): number | undefined 
   return boundedRuns(runs);
 }
 
-/** Each source a review gives `testRuns` has, as its root, the checkout root the review resolved; {@link testSourceOf} builds it. */
+/** Test runs use the reviewed checkout, while record publication uses the records default branch. */
 export type PuniReviewSdk = PuniFindingsSdk &
-  PuniStressSdk & {
+  PuniStressSdk &
+  PuniRecordPublicationSdk & {
     readonly testRuns: PuniTestRuns;
     readonly burokrat: {
       readonly review: {
@@ -117,7 +120,7 @@ const ReviewState = Annotation.Root({
   review: lastValueChannel<PuniReviewTask>(),
   report: lastValueChannel<string>(),
   filed: lastValueChannel<{ readonly path: string }>(),
-  checkSummary: lastValueChannel<string>(),
+  ...publicationChannels,
 });
 type Shape = typeof ReviewState.State;
 type Update = Partial<Shape>;
@@ -185,7 +188,7 @@ function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | 
 export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
   name: 'review',
   description:
-    'Review a subject against a template or criteria with fresh agents, and file or show the ranked points.',
+    'Review a subject against a template or criteria with fresh agents, and publish the checked record or show the ranked points.',
   inputs: {
     subject: {
       description:
@@ -214,7 +217,11 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       description: `The most discovery runs (default ${String(stressRuns)} for stress, else the review's own default); not with request, whose file holds it.`,
       optional: true,
     },
-    save: { description: 'on (the default) or off: whether the record is filed.', optional: true },
+    save: {
+      description:
+        'Publish the checked record to the records default branch with on (the default). Use off for feedback only. Retry a failed publication with workflow next on the same state.',
+      optional: true,
+    },
     title: { description: 'The title of the record.', optional: true },
     topics: { description: 'The comma-separated topics of the record.', optional: true },
     summary: { description: 'The one-line summary of the record.', optional: true },
@@ -301,40 +308,65 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
         ...createTask<Shape, Update>('file', {
           // A refused filing asks for the record's values again; ten refusals end the run.
           visits: 10,
-          run: (state, env) => {
+          run: async (state, env) => {
             const values = recordValuesOf(state);
-            if (!isStress(state.puniInputs)) {
-              return fileOrAsk(() =>
-                puni.burokrat.review.file({
-                  input: {
-                    state: state.puniInputs['journal'] ?? '',
-                    ...values,
-                    completed: {
-                      runs: state.added,
-                      findings: findingsOf(state.points),
-                      points: state.points,
+            const found = puni.checkoutRegistry.locate(env.workspace.root);
+            const repository = recordsRepository(
+              puni,
+              puni.checkoutRegistry.resolve(found, 'system-records').root,
+            );
+            const filing = await fileOrAsk<{ readonly path: string; readonly text?: string }>(
+              async () => {
+                if (!isStress(state.puniInputs)) {
+                  return puni.burokrat.review.file({
+                    input: {
+                      state: state.puniInputs['journal'] ?? '',
+                      ...values,
+                      destination: 'publication',
+                      completed: {
+                        runs: state.added,
+                        findings: findingsOf(state.points),
+                        points: state.points,
+                      },
                     },
-                  },
-                  env,
-                }),
-              );
-            }
-            const body = stressBody(
-              values.title,
-              requireKept(state.subject, 'research subject'),
-              requireKept(state.report, 'research report draft'),
-              state.points,
+                    env,
+                  });
+                }
+                const body = stressBody(
+                  values.title,
+                  requireKept(state.subject, 'research subject'),
+                  requireKept(state.report, 'research report draft'),
+                  state.points,
+                  requireKept(env.run, 'run').runId,
+                );
+                return fileStressRecord(puni, values, body, env);
+              },
             );
-            return fileOrAsk(() =>
-              puni.navigator.research.add({ input: { ...values, body }, env }),
-            );
+            if (filing.filed === undefined) return filing;
+            const { text, ...filed } = filing.filed;
+            return {
+              filed,
+              recordText: requireKept(text, 'filed record contents'),
+              repository,
+              unfiled: undefined,
+            };
           },
         }),
       )
       .addNode(...verification.verify)
       .addNode(...verification.verified)
       .addNode(...createRecordTask<Shape>())
-      .addNode(...createCheckTask<Shape>(puni))
+      .addNode(
+        ...createTask<Shape, Update>('check', {
+          run: (state, env) => checkSavedRecord(puni, state, env),
+        }),
+      )
+      .addNode(
+        ...createTask<Shape, Update>('publish', {
+          visits: 2,
+          run: (state, env) => publishCheckedRecord(puni, state, env),
+        }),
+      )
       .addEdge(START, 'start')
       .addConditionalEdges(
         'start',
@@ -360,6 +392,11 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
         'record',
         'check',
       ])
-      .addEdge('check', END);
+      .addEdge('check', 'publish')
+      .addConditionalEdges(
+        'publish',
+        ({ published }) => (published === undefined ? 'check' : END),
+        ['check', END],
+      );
   },
 };

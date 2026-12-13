@@ -15,6 +15,7 @@ DiBag.createBuilder()
   .withServices({
     checkoutRegistry: () => requirements.checkoutRegistry,
     checkoutFiles: () => requirements.checkoutFiles,
+    remoteRecords: () => requirements.remoteRecords,
     recordsCatalog: () => requirements.recordsCatalog,
     reviewTemplates: () => requirements.reviewTemplates,
     fileSystem: () => requirements.fileSystem,
