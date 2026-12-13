@@ -28,7 +28,7 @@ export interface PuniSkillsRouted {
   readonly directive: string | undefined;
 }
 
-export type PuniSkillsRouter = (cwd: string) => PuniSkillsRouted;
+export type PuniRouteDirectives = (cwd: string) => PuniSkillsRouted;
 
 type PuniSkillsInstallOutcome = PuniSkillsInstalled | PuniCallStop;
 
@@ -43,12 +43,16 @@ export interface PuniRouteHooksResource {
   /**
    * Claude Code's hook goes in the committed `.claude/settings.json`. Codex trusts a hook by file
    * path, so a checkout's own would need trust in every worktree: its hook and trust go in the
-   * user's Codex home. Checks every file before writing any.
+   * user's Codex home. Checks every file; writes only on `apply`.
    */
-  install(
+  plan(
     root: string,
     platform: PuniSkillsInstallRequest['platform'],
-  ): Pick<PuniSkillsInstalled, 'created' | 'updated'> | PuniSkillsDefect;
+  ): PuniPlannedHooks | PuniSkillsDefect;
+}
+
+interface PuniPlannedHooks {
+  apply(): Pick<PuniSkillsInstalled, 'created' | 'updated'>;
 }
 
 export interface PuniSkillFilesResource {

@@ -9,12 +9,15 @@ const routeHookCommand = `${routeCommand} || exit 1`;
 const routeTimeoutSeconds = 30;
 
 export function routeDirective(skillFiles: readonly string[]): string {
+  if (skillFiles.length === 0) {
+    return 'PUNI routes every request in this repository through its workflows, but its `puni` skill is not installed here. Before acting on a request that changes anything, say so and run `puni burokrat skills install`, then load the skill it installs.';
+  }
   return [
     'PUNI routes every request in this repository through its workflows.',
     'Before any other action this turn, load the `puni` skill unless this conversation already has:',
     'use the Skill tool where the harness has one, otherwise read the file in full:',
     ...skillFiles.map((file) => `- ${file}`),
-    'Then follow its routing protocol: run the workflow whose outcome fits the request, and act without one only where the skill says no workflow fits. Say which workflow you chose, or why none fits.',
+    'Then, for a new request, follow its routing protocol: run the workflow or route that fits, and act without one only where the skill allows it. Say which you chose, or why none fits. A reply within a running workflow, or a ticket of one, is no new request.',
   ].join('\n');
 }
 

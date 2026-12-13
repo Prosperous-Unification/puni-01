@@ -4,7 +4,7 @@ import type {
   PuniRouteHooksResource,
   PuniSkillFilesResource,
   PuniSkillsInstaller,
-  PuniSkillsRouter,
+  PuniRouteDirectives,
   PuniSkillsCommandSignatures,
   PuniSkillsRequirements,
 } from './contract';
@@ -26,10 +26,11 @@ export function createSkillsInstaller({
           reason: `skills install needs the system-state repository; ${repository.root}/puni.json declares this-repo-type ${repository.type}`,
         };
       }
+      const planned = routeHooks.plan(repository.root, platform);
+      if ('kind' in planned) return planned;
       const skills = skillFiles.install(repository.root, platform);
       if (skills.kind !== 'installed') return skills;
-      const hooks = routeHooks.install(repository.root, platform);
-      if ('kind' in hooks) return hooks;
+      const hooks = planned.apply();
       return {
         ...skills,
         created: [...skills.created, ...hooks.created],
@@ -45,13 +46,13 @@ export function createSkillsInstaller({
 
 export function createSkillsServices({
   skillsInstaller,
-  skillsRouter,
+  routeDirectives,
 }: {
   readonly skillsInstaller: PuniSkillsInstaller;
-  readonly skillsRouter: PuniSkillsRouter;
+  readonly routeDirectives: PuniRouteDirectives;
 }): PuniServiceTable<PuniSkillsCommandSignatures> {
   return {
-    'burokrat skills route': serviceOf('burokrat skills route', (root) => skillsRouter(root)),
+    'burokrat skills route': serviceOf('burokrat skills route', (root) => routeDirectives(root)),
     'burokrat skills install': serviceOf('burokrat skills install', (root, input) => {
       return unlessStopped(skillsInstaller(root, input.platform));
     }),

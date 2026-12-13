@@ -92,6 +92,18 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 
 [Versioned set of review criteria](../../libs/puni/shared/records/src/contract.ts#PuniReviewTemplate).
 
+### Route Hook
+
+[Prompt hook that tells each Claude Code or Codex session to load the router first](../../libs/puni/burokrat/skills/src/prompt-route.ts#routeCommand).
+
+- Aliases: prompt hook, prompt route hook
+
+### Router
+
+[The `puni` skill that sends every request to the workflow or route that fits](../../libs/puni/burokrat/skills/src/skill-files.resource.ts#shippedRouterDigests).
+
+- Aliases: puni skill
+
 ### Rules Version
 
 [Registry pin that determines which rules apply](../../libs/puni/burokrat/check/src/finding.ts#appliesAt).

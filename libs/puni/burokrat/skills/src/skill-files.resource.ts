@@ -16,6 +16,7 @@ const shippedRouterDigests = new Set([
   'c90662e13c3dc68730b3d0e90af9298be3680217cdc2e34ddbb83a6d71124e55',
   'e7cb30bc2b167aa9dbb4d43fb51922a17a2afb3ac110337df303eaa722065fd0',
   '17b82c69b01c28faa9645bed3ecf08c6f929645068e0a8cb95b984ab12e835c6',
+  'feff8ba0ee652248e92d40a842057c4b54117c1767acb3b0c026f8ee24867333',
 ]);
 
 const retiredSkills = ['puni-plan', 'puni-build', 'puni-review', 'puni-converge', 'puni-workflow'];
