@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -175,7 +176,27 @@ export function createBuildGit(): PuniBuildHostOperations {
       return git(root, ['rev-parse', 'FETCH_HEAD']);
     },
     async commit(root, paths, message) {
-      await git(root, ['add', '-A', '--', ...paths]);
+      const stagedDeletions = new Set(
+        (
+          await git(root, [
+            'diff',
+            '--cached',
+            '--no-renames',
+            '--diff-filter=D',
+            '--name-only',
+            '-z',
+            '--',
+            ...paths,
+          ])
+        ).split('\0'),
+      );
+      // A refused commit can already have staged the deletion. Git add no longer recognizes that path.
+      const toStage = paths.filter(
+        (path) =>
+          !stagedDeletions.has(path) ||
+          lstatSync(join(root, path), { throwIfNoEntry: false }) !== undefined,
+      );
+      if (toStage.length > 0) await git(root, ['add', '-A', '--', ...toStage]);
       await git(root, ['commit', '--quiet', '-m', message, '--', ...paths]);
     },
     async readRecordAddition(root, path, read) {

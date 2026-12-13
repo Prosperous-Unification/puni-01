@@ -51,7 +51,7 @@ export interface PuniConvergeControllerRequirements {
   readonly testVms: PuniTestVmsResource;
 }
 
-/** Ansible's whole output goes to a private file in puni's cache, never to a reason or a span. */
+/** Keeps the play output in a private cache file and requires Git to ignore the default apply journal. */
 export function createConvergeController({
   processRunner,
   fileSystem,
@@ -382,6 +382,20 @@ export function createConvergeController({
         'runs',
         `${clock.now().toISOString().slice(0, 10)}-converge-${ids.unique()}`,
       );
+      const ignored = processRunner.run(['git', 'check-ignore', '-q', '--', directory], {
+        cwd: records.root,
+      });
+      if (ignored.kind === 'unstarted')
+        refuse(`git check-ignore could not start: ${ignored.reason}`);
+      if (ignored.kind === 'exited' && ignored.exitCode === 1) {
+        refuse(
+          'dash/runs is not ignored by the records checkout; ignore it before starting an apply',
+        );
+      }
+      if (ignored.kind === 'exited' && ignored.exitCode !== 0)
+        refuse(
+          `git check-ignore failed for dash/runs: ${ignored.stderr.trim() || String(ignored.exitCode)}`,
+        );
       fileSystem.makeDirectory(directory, 0o700);
       return join(directory, 'state.sqlite');
     },

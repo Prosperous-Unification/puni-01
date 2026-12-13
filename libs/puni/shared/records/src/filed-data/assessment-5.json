@@ -1,0 +1,10 @@
+{
+  "schema": "puni.assessment/5",
+  "run": "00000000-0000-4000-8000-000000000002",
+  "node": "fixture",
+  "inventory": "test-vms",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "previewedAt": "2026-12-12T12:00:00.000Z",
+  "changedTasks": 1,
+  "verificationChangedTasks": 0
+}

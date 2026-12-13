@@ -21,7 +21,7 @@ import type {
   PuniConvergeNode,
 } from '@puni-monorepo/shared-converge';
 import { convergeWorkflow, type PuniConvergeSdk } from './converge';
-import type { PuniConvergenceReceipt } from './converge-receipt';
+import type { PuniConvergenceReceipt } from '@puni-monorepo/shared-records';
 
 const track = closeAfterEach();
 const receiptPath = 'bur/assessments/040-completed/2031-01-01-verified-node-convergence.md';
@@ -586,7 +586,7 @@ describe('[p20] converge', () => {
     expect(await run.approve(puni, 'd1')).toMatchObject({ status: 'failed', task: 'publish' });
     expect(host.receipts).toHaveLength(1);
     expect(host.receipts[0]).toMatchObject({
-      schema: 'puni.convergence/1',
+      schema: 'puni.assessment/5',
       node: 't1bast1',
       inventory: 'test-vms',
       revision: 'c1',

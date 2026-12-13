@@ -1,6 +1,7 @@
 import { type PuniOrFailure, scrubbedFields } from '@puni-monorepo/shared-failures';
 import { join, resolve } from 'node:path';
 import {
+  type PuniCheckoutFiles,
   type PuniCheckoutFilesResource,
   recordPlaceOf,
   type PuniRepositoryRegistryResource,
@@ -128,7 +129,8 @@ if (install.exitCode !== 0) {
 /** The completed plan and its assessment must be present together on the records default branch. */
 export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
-  const { publishedReport, publishSavedReport } = buildReportPublication(needs);
+  const { publishedReport, publishSavedReport, reviewIsPublished, forwardRecords } =
+    buildReportPublication(needs);
   const readFile = <Schema extends type.Any>(
     path: string,
     schema: Schema,
@@ -198,7 +200,11 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     },
     async publishSavedReport(path, digest, env) {
       const { root } = recordsOf(env);
-      return publishedReport(root, path, digest)?.path ?? publishSavedReport(root, path, digest);
+      const published = publishedReport(root, path, digest);
+      if (published !== undefined) return published.path;
+      return recordPlaceOf(path)?.status === '040-completed'
+        ? publishSavedReport(root, path, digest)
+        : undefined;
     },
     async leaves(plan, digest, journal, env, rounds) {
       const directory = journalOf(env, journal);
@@ -303,34 +309,40 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         env.workspace.root,
         await git.baseBranch(env.workspace.root),
       );
-      const { files } = recordsOf(env);
-      // A review record that does not read is the records.review rule's finding, not this one.
-      const filed = recordsCatalog
-        .list(files)
-        .filter(({ kind }) => kind === 'assessment-review')
-        .flatMap(({ path }) => {
-          try {
-            return [{ path, read: readFiledReview(files.readText(path)) }];
-          } catch (cause) {
-            if (cause instanceof PuniReviewRecordInvalid) return [];
-            throw cause;
-          }
-        })
-        .filter(
-          ({ read }) =>
-            read.commit === revision &&
-            read.review.template?.id === template.id &&
-            read.review.template.version === template.version,
-        )
-        // Filing order: a rerun filed the same day takes a suffixed name, which may sort before the first.
-        .sort(
-          (a, b) =>
-            (a.read.createdAt ?? '').localeCompare(b.read.createdAt ?? '') ||
-            a.path.localeCompare(b.path),
+      const { root, files } = recordsOf(env);
+      const reviews = (checkout: PuniCheckoutFiles) => {
+        // A review record that does not read is the records.review rule's finding, not this one.
+        return (
+          recordsCatalog
+            .list(checkout)
+            .filter(({ kind }) => kind === 'assessment-review')
+            .flatMap(({ path }) => {
+              try {
+                return [{ path, read: readFiledReview(checkout.readText(path)) }];
+              } catch (cause) {
+                if (cause instanceof PuniReviewRecordInvalid) return [];
+                throw cause;
+              }
+            })
+            .filter(
+              ({ read }) =>
+                read.commit === revision &&
+                read.review.template?.id === template.id &&
+                read.review.template.version === template.version,
+            )
+            // Filing order: a rerun filed the same day takes a suffixed name, which may sort before the first.
+            .sort(
+              (a, b) =>
+                (a.read.createdAt ?? '').localeCompare(b.read.createdAt ?? '') ||
+                a.path.localeCompare(b.path),
+            )
         );
-      // A review filed before reviews proved their bugs may be filed after its proving rerun, and must not mask it.
-      const last =
+      };
+      const freshest = (filed: ReturnType<typeof reviews>) =>
         filed.findLast(({ read }) => read.review.bugProofs !== undefined) ?? filed.at(-1);
+      const last =
+        needs.remoteRecords.read(root, (remote) => freshest(reviews(remote))) ??
+        freshest(reviews(files));
       if (last === undefined) {
         const by = `${template.id}@${template.version}`;
         return {
@@ -351,11 +363,24 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       return run.passed ? { revision } : { failure: run.output };
     },
     async complete(path, report, env) {
-      const { root, files, rules } = recordsOf(env);
+      const { root, rules } = recordsOf(env);
+      let { files } = recordsOf(env);
       const published = publishedReport(root, path, report.plan.digest);
       if (published !== undefined) return published.path;
       if (recordPlaceOf(path)?.status === '040-completed') {
-        return publishSavedReport(root, path, report.plan.digest);
+        return publishSavedReport(root, path, report.plan.digest, report);
+      }
+      const reviewPublished = reviewIsPublished(root, report.review.record);
+      if (reviewPublished) {
+        const originalPlan = files.readText(path);
+        forwardRecords(root, files.readHeadCommit());
+        files = checkoutFiles.open(root, 'system-records');
+        const reused = publishedReport(root, path, report.plan.digest);
+        if (reused !== undefined) return reused.path;
+        if (files.readText(path) !== originalPlan)
+          throw new PuniBuildStepFailed({
+            details: { reason: `the plan at ${path} changed while updating the records checkout` },
+          });
       }
       const title = `Build of ${recordPlaceOf(path)?.name.split('/').at(-1)?.replace(/\.md$/u, '') ?? path}`;
       const record = recordsCatalog.file(files, {
@@ -376,7 +401,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       // The final review a review run filed is committed with the report that names it, if it is not yet.
       await git.commit(
         root,
-        [record, moved.from, moved.path, report.review.record],
+        [record, moved.from, moved.path, ...(reviewPublished ? [] : [report.review.record])],
         `File ${record}, and complete ${moved.path}`,
       );
       return publishSavedReport(root, moved.path, report.plan.digest);
