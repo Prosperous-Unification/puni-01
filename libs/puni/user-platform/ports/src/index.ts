@@ -1,0 +1,40 @@
+export type { PuniKeyHandle, PuniPublicJwk } from '@puni-monorepo/shared-auth-client';
+export type { PuniChallengeVerdict, PuniChallengeVerifier } from './challenge-verifier.port';
+export type { PuniClock } from './clock.port';
+export type {
+  PuniDomainClaim,
+  PuniDomainClaimKey,
+  PuniDomainClaimRepository,
+  PuniJoinPolicy,
+  PuniJoinPolicyRepository,
+} from './domains.port';
+export type { PuniEmailMessage, PuniEmailSender } from './email-sender.port';
+export type {
+  PuniEventFeed,
+  PuniFeedEvent,
+  PuniFeedRead,
+  PuniNewFeedEvent,
+} from './event-feed.port';
+export type { PuniAgentRepository, PuniGrantRepository } from './grants.port';
+export type { PuniDnsAnswer, PuniDnsResolver, PuniOutboundFetch } from './outbound.port';
+export type {
+  PuniMembership,
+  PuniMembershipKey,
+  PuniMembershipRepository,
+  PuniOrganization,
+  PuniOrganizationRepository,
+  PuniPerson,
+  PuniPersonRepository,
+} from './people.port';
+export type {
+  PuniSecretLease,
+  PuniSecretReference,
+  PuniSecretStore,
+  PuniStoredSecret,
+} from './secret-store.port';
+export type {
+  PuniIntrospection,
+  PuniIntrospectionClient,
+  PuniJwksSource,
+} from './token-verification.port';
+export type { PuniLockPort, PuniTransactionRunner } from './transactions.port';
