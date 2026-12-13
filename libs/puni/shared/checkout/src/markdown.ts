@@ -1,3 +1,12 @@
+import {
+  foldLabel,
+  type PuniMarkdownDeclaration,
+  type PuniMarkdownDestination,
+  type PuniMarkdownLabel,
+  type PuniMarkdownLine,
+  readBlocks,
+} from './markdown-blocks';
+
 interface PuniMarkdownSpan {
   readonly code: string;
   readonly line: number;
@@ -10,25 +19,6 @@ export interface PuniMarkdownLink {
   readonly code: string | undefined;
 }
 
-export interface PuniMarkdownLine {
-  readonly text: string;
-  readonly line: number;
-}
-
-/** Where a destination is written, so that a caller can replace it in place. */
-interface PuniMarkdownDestination {
-  readonly destination: string;
-  readonly line: number;
-  /** Counted from 0, in UTF-16 units of the line; angle brackets around the destination are outside it. */
-  readonly column: number;
-}
-
-/** A reference link's label, or that of a `[label]: destination` line, folded so that equal labels match. */
-interface PuniMarkdownLabel {
-  readonly label: string;
-  readonly line: number;
-}
-
 export interface PuniMarkdownReading {
   readonly spans: readonly PuniMarkdownSpan[];
   readonly links: readonly PuniMarkdownLink[];
@@ -36,7 +26,8 @@ export interface PuniMarkdownReading {
   readonly destinations: readonly PuniMarkdownDestination[];
   /** Only the reference links whose label the text declares. */
   readonly references: readonly PuniMarkdownLabel[];
-  readonly declarations: readonly PuniMarkdownLabel[];
+  /** The first of a label is the one its references resolve to. */
+  readonly declarations: readonly PuniMarkdownDeclaration[];
   readonly codeLines: readonly PuniMarkdownLine[];
   readonly prose: readonly PuniMarkdownLine[];
 }
@@ -49,150 +40,7 @@ export interface PuniMarkdownOptions {
   readonly comments: 'skip' | 'prose';
 }
 
-function foldLabel(label: string): string {
-  return label.trim().replace(/\s+/gu, ' ').toUpperCase().toLowerCase();
-}
-
-const fenceOpener = /^(\s*)(`{3,}|~{3,})(.*)$/u;
-const listItem = /^(\s*)(?:[-*+]|\d{1,9}[.)])(\s+|$)/u;
-const definition = /^ {0,3}\[([^\]^][^\]]*)\]:\s*<?([^\s>]+)>?(?:\s+.*)?$/u;
 const punctuation = /[!-/:-@[-`{-~]/u;
-
-/** A tab counts four spaces. */
-function indentOf(line: string): number {
-  let width = 0;
-  for (const char of line) {
-    if (char === ' ') width += 1;
-    else if (char === '\t') width += 4;
-    else break;
-  }
-  return width;
-}
-
-function dropIndent(line: string, columns: number): string {
-  let width = 0;
-  let at = 0;
-  while (at < line.length && width < columns) {
-    width += line[at] === '\t' ? 4 : 1;
-    at += 1;
-  }
-  return line.slice(at);
-}
-
-function quoteDepthOf(line: string): number {
-  return /^(?: {0,3}>)*/u.exec(line)?.[0].replaceAll(' ', '').length ?? 0;
-}
-
-/** The line without `depth` block quote markers, or undefined when it has fewer: the quote ended before it. */
-function insideQuote(line: string, depth: number): string | undefined {
-  let rest = line;
-  for (let left = depth; left > 0; left -= 1) {
-    const marker = /^\s*> ?/u.exec(rest);
-    if (marker === null) return undefined;
-    rest = rest.slice(marker[0].length);
-  }
-  return rest;
-}
-
-type Paragraph = readonly PuniMarkdownLine[];
-
-function readBlocks(
-  lines: readonly string[],
-  first: number,
-  definitions: Map<string, string>,
-  comments: PuniMarkdownOptions['comments'],
-): {
-  readonly paragraphs: Paragraph[];
-  readonly destinations: PuniMarkdownDestination[];
-  readonly declarations: PuniMarkdownLabel[];
-  readonly codeLines: PuniMarkdownLine[];
-} {
-  const paragraphs: Paragraph[] = [];
-  const declarations: PuniMarkdownLabel[] = [];
-  const destinations: PuniMarkdownDestination[] = [];
-  const codeLines: PuniMarkdownLine[] = [];
-  let current: PuniMarkdownLine[] = [];
-  let fence:
-    { readonly char: string; readonly length: number; readonly quoteDepth: number } | undefined;
-  let listIndent: number | undefined;
-  let inComment = false;
-  const flush = (): void => {
-    if (current.length > 0) paragraphs.push(current);
-    current = [];
-  };
-  for (let at = first; at < lines.length; at += 1) {
-    const text = lines[at] ?? '';
-    const line = at + 1;
-    if (fence !== undefined) {
-      const fenced = insideQuote(text, fence.quoteDepth);
-      if (fenced !== undefined) {
-        const closing = /^\s*(`{3,}|~{3,})\s*$/u.exec(fenced)?.[1];
-        if (closing?.[0] === fence.char && closing.length >= fence.length) fence = undefined;
-        else codeLines.push({ text, line });
-        continue;
-      }
-      fence = undefined;
-    }
-    if (inComment) {
-      if (text.includes('-->')) inComment = false;
-      continue;
-    }
-    if (text.trim() === '') {
-      flush();
-      continue;
-    }
-    const indent = indentOf(text);
-    const bullet = listItem.exec(text);
-    if (
-      listIndent !== undefined &&
-      indent < listIndent &&
-      bullet === null &&
-      current.length === 0
-    ) {
-      listIndent = undefined;
-    }
-    const base = listIndent !== undefined && indent >= listIndent ? listIndent : 0;
-    const outsideQuote = dropIndent(text, base);
-    const quoteDepth = quoteDepthOf(outsideQuote);
-    const quoted = quoteDepth === 0 ? undefined : insideQuote(outsideQuote, quoteDepth);
-    const opener = fenceOpener.exec(quoted ?? text);
-    const marker = opener?.[2] ?? '';
-    if (
-      opener !== null &&
-      (quoted === undefined ? indent - base : indentOf(quoted)) <= 3 &&
-      !(marker.startsWith('`') && (opener[3] ?? '').includes('`'))
-    ) {
-      flush();
-      fence = { char: marker[0] ?? '`', length: marker.length, quoteDepth };
-      continue;
-    }
-    if (indent - base >= 4 && current.length === 0) {
-      codeLines.push({ text, line });
-      continue;
-    }
-    if (comments === 'skip' && current.length === 0 && text.trimStart().startsWith('<!--')) {
-      inComment = !text.includes('-->');
-      continue;
-    }
-    if (bullet !== null) {
-      flush();
-      listIndent = bullet[0].length;
-    }
-    const defined = current.length === 0 ? definition.exec(dropIndent(text, base)) : null;
-    if (defined !== null) {
-      const destination = defined[2] ?? '';
-      const label = foldLabel(defined[1] ?? '');
-      definitions.set(label, destination);
-      declarations.push({ label, line });
-      const column = text.indexOf(destination, text.indexOf(']:') + 2);
-      destinations.push({ destination, line, column });
-      continue;
-    }
-    current.push({ text, line });
-  }
-  flush();
-  return { paragraphs, destinations, declarations, codeLines };
-}
 
 function readCode(
   text: string,

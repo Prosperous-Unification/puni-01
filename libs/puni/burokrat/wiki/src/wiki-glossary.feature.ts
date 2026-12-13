@@ -12,6 +12,7 @@ import {
   glossaryRemedy,
   readGlossary,
   readPuniCommandWords,
+  wholeDefinitionOf,
 } from '@puni-monorepo/shared-checkout';
 import {
   refuseCall,
@@ -37,13 +38,6 @@ function destinationFromRoot(destination: string): string {
   const fromRoot =
     path === '' ? glossaryPath : posix.normalize(posix.join(glossaryDirectory, path));
   return `${fromRoot}${destination.slice(path.length)}`;
-}
-
-/** Readable apart from the page: the definition with the link declarations it shares with other entries. */
-function wholeDefinitionOf({ definition, sharedDeclarations }: PuniGlossaryEntry): string[] {
-  return sharedDeclarations.length === 0
-    ? [...definition]
-    : [...definition, '', ...sharedDeclarations];
 }
 
 function readDefinition(entry: PuniGlossaryEntry) {

@@ -61,6 +61,7 @@ export {
   termKeyOf,
   glossaryRemedy,
   readGlossary,
+  wholeDefinitionOf,
 } from './glossary';
 export {
   generatedIndexDirectory,

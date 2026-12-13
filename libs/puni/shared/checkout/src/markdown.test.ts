@@ -250,4 +250,40 @@ describe('[p20] link titles and quoted fences', () => {
       links: [5],
     });
   });
+
+  test('a fence closes only within three spaces of its quote or list item', () => {
+    const linesOf = (text: string) => {
+      const { codeLines, links } = readMarkdown(text, { frontMatter: 'skip', comments: 'skip' });
+      return { code: codeLines.map(({ line }) => line), links: links.map(({ line }) => line) };
+    };
+    expect(linesOf('> ~~~\n>     ~~~\n> [a](a.md)\n> ~~~\n> [b](b.md)')).toEqual({
+      code: [2, 3],
+      links: [5],
+    });
+    expect(linesOf('- ~~~md\n  [a](a.md)\n\n  ~~~\n\n[b](b.md)')).toEqual({
+      code: [2, 3],
+      links: [6],
+    });
+    expect(linesOf('1. Text.\n\n   ~~~\n   [a](a.md)\n[b](b.md)')).toEqual({
+      code: [4],
+      links: [5],
+    });
+  });
+
+  test('a label resolves to its first declaration, whose destination may be on the next line', () => {
+    const { links, declarations, destinations, prose } = readMarkdown(
+      '[guide]:\n  <../first.md> "Guide"\n[GUIDE]: ../second.md\n\nSee [it][guide].',
+      { frontMatter: 'skip', comments: 'skip' },
+    );
+    expect(links.map(({ destination }) => destination)).toEqual(['../first.md']);
+    expect(declarations).toEqual([
+      { label: 'guide', line: 1, text: '[guide]: <../first.md> "Guide"' },
+      { label: 'guide', line: 3, text: '[GUIDE]: ../second.md' },
+    ]);
+    expect(destinations).toEqual([
+      { destination: '../first.md', line: 2, column: 3 },
+      { destination: '../second.md', line: 3, column: 9 },
+    ]);
+    expect(prose.map(({ line }) => line)).toEqual([5]);
+  });
 });

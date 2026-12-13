@@ -47,7 +47,7 @@ A record evaluating an outcome. A [build report](../../libs/puni/shared/records/
 
 ### Assessment Review
 
-The kind of record that files a [review](#review) made from a [review template](#review-template), in the directory [`recordDirectories`](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories) gives it. Without a template the record is a [finding](#finding).
+The kind of record that files a [review](#review) made from a [review template](#review-template) other than a [stress test](#stress-test), in the directory [`recordDirectories`](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories) gives it. Without a template the record is a [finding](#finding).
 
 ### Bug Proof
 
@@ -178,7 +178,7 @@ A [record of what an investigation found](../../libs/puni/navigator/research/src
 
 ### Router
 
-[The `puni` skill that sends every request to the workflow or route that fits](../../libs/puni/burokrat/skills/src/skill-files.resource.ts#shippedRouterDigests).
+[The `puni` skill that sends every request to the workflow or route that fits](../../libs/puni/burokrat/skills/src/bundled/puni/SKILL.md#routing-protocol).
 
 - Aliases: puni skill
 
@@ -198,7 +198,7 @@ A [record of what an investigation found](../../libs/puni/navigator/research/src
 
 ### Stress Test
 
-[Review of a goal or plan against planning criteria](../../libs/puni/shared/records/src/contract.ts#stressTemplateId).
+[Review of a goal or plan against planning criteria](../../libs/puni/shared/records/src/contract.ts#stressTemplateId), filed as [research](#research).
 
 ### Supersession
 
@@ -236,7 +236,7 @@ A [record of what an investigation found](../../libs/puni/navigator/research/src
 
 ### Finding
 
-A [rule breach](../../libs/puni/shared/failures/src/defect.ts#PuniRuleFinding), a [scored review point](../../libs/puni/shared/points/src/review-findings.ts#PuniReviewFinding), or a [kind of record](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories) holding a whole review made without a [review template](#review-template); one made from a template is an [assessment review](#assessment-review).
+A [rule breach](../../libs/puni/shared/failures/src/defect.ts#PuniRuleFinding), a [scored review point](../../libs/puni/shared/points/src/review-findings.ts#PuniReviewFinding), or a [kind of record](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories) holding a whole review made without a [review template](#review-template); one made from a template is an [assessment review](#assessment-review), or [research](#research) when it is a [stress test](#stress-test).
 
 ### Gate
 
@@ -248,11 +248,13 @@ One execution of a workflow, kept in a store of its own: LangGraph's checkpoints
 [`PuniGraphRunRecord`](../../libs/puni/shared/workflow/src/contract.ts#PuniGraphRunRecord) beside them its task attempts.
 Within a review, a discovery run is one numbered [search for points](../../libs/puni/burokrat/review/src/review-progress.ts#advanceReview).
 
-- Aliases: workflow run
+- Aliases: workflow run, discovery run
 
 ### Step
 
 A [plan step](../../libs/puni/shared/records/src/plan-form-2.ts#planForm2DraftSchema) identifies a phase used in work estimates. A [WBS step](../../libs/puni/shared/workflow/src/contract.ts#PuniDescribedWbsStep) is a coded step that a workflow description gives for a task marked with one. For an executable node in a workflow, use [workflow task](#workflow-task).
+
+- Aliases: WBS step
 
 ### Task
 
