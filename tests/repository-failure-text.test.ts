@@ -85,6 +85,13 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/adapters/src/system-timers.repository.ts': { none: 'schedules calls' },
   'libs/puni/shared/adapters/src/trace-sender.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/wbs-plans.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/wbs-runtime-journal.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/wbs-runtime-mcp.repository.ts': {
+    none: 'interprets MCP reads and reports refusals without writing them',
+  },
+  'libs/puni/shared/adapters/src/wbs-step-run.repository.ts': {
+    none: 'coordinates guarded WBS commands; their writes go through the runtime journal',
+  },
   'libs/puni/shared/adapters/src/workflow-modules.repository.ts': {
     none: 'imports workflow modules; writes nothing',
   },

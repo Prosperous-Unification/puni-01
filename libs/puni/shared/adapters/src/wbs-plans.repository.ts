@@ -4,6 +4,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { corj, describeCause, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type { PuniWbsPlans, PuniWbsServer, PuniWbsStep } from '@puni-monorepo/shared-ports';
 import { PuniWbsRequestFailed } from './failures';
+import type { PuniWbsMcpCall } from './wbs-runtime-journal.repository';
+import { createWbsStepRuns } from './wbs-step-run.repository';
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -61,8 +63,26 @@ async function tokenFor(resource: string, apiKey: string, request: string): Prom
   return token;
 }
 
-/** mcp-01 writes `<tool>: HTTP 2xx, no content.` for `null`, `<tool> was refused: …` on refusal. */
+/** Prefer the typed MCP envelope and accept text from older WBS servers. */
 function answerOf(name: string, request: string, outcome: unknown): unknown {
+  if (isObject(outcome) && isObject(outcome['structuredContent'])) {
+    const structured = outcome['structuredContent'];
+    if (outcome['isError'] !== true && 'result' in structured) return structured['result'];
+    const status = structured['status'];
+    const refusal = structured['refusal'];
+    if (
+      outcome['isError'] === true &&
+      typeof status === 'number' &&
+      Number.isInteger(status) &&
+      status >= 400 &&
+      status < 500 &&
+      isObject(refusal) &&
+      typeof refusal['error'] === 'string'
+    )
+      throw new PuniWbsRequestFailed({
+        details: { request, reason: `${String(status)} ${corj.scrubText(refusal['error'])}` },
+      });
+  }
   const content = isObject(outcome) && Array.isArray(outcome['content']) ? outcome['content'] : [];
   const text = content
     .map((part: unknown) =>
@@ -109,6 +129,31 @@ function forwarding(transport: StreamableHTTPClientTransport): Transport {
   };
 }
 
+/** Shares one authenticated MCP connection across all calls made by a workflow operation. */
+async function withWbsMcp<Value>(
+  server: PuniWbsServer,
+  request: string,
+  run: (call: PuniWbsMcpCall) => Promise<Value>,
+): Promise<Value> {
+  const resource = endpointOf(server.mcpUrl, request);
+  const token = await tokenFor(resource, server.apiKey, request);
+  const client = new Client({ name: 'puni', version: '1' });
+  const transport = new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { authorization: `Bearer ${token}` }, redirect: 'manual' },
+  });
+  try {
+    await client.connect(forwarding(transport));
+  } catch (cause) {
+    await client.close();
+    throw new PuniWbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
+  }
+  try {
+    return await run((name, input) => client.callTool({ name, arguments: scrubbedFields(input) }));
+  } finally {
+    await client.close();
+  }
+}
+
 /** Calls the tool `name` of mcp-01 with `input`, its failure text scrubbed as it is sent. */
 async function callTool(
   server: PuniWbsServer,
@@ -116,30 +161,24 @@ async function callTool(
   name: string,
   input: Readonly<Record<string, unknown>>,
 ): Promise<unknown> {
-  const resource = endpointOf(server.mcpUrl, request);
-  const token = await tokenFor(resource, server.apiKey, request);
-  const client = new Client({ name: 'puni', version: '1' });
-  const transport = new StreamableHTTPClientTransport(new URL(resource), {
-    requestInit: { headers: { authorization: `Bearer ${token}` }, redirect: 'manual' },
+  return withWbsMcp(server, request, async (call) => {
+    let outcome: unknown;
+    try {
+      outcome = await call(name, input);
+    } catch (cause) {
+      throw new PuniWbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
+    }
+    return answerOf(name, request, outcome);
   });
-  let outcome: unknown;
-  try {
-    await client.connect(forwarding(transport));
-    outcome = await client.callTool({ name, arguments: scrubbedFields(input) });
-  } catch (cause) {
-    throw new PuniWbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
-  } finally {
-    await client.close();
-  }
-  return answerOf(name, request, outcome);
 }
 
 /** Through mcp-01, the only way the platform admits a machine. */
 export function createWbsPlans(): PuniWbsPlans {
   return {
+    ...createWbsStepRuns(withWbsMcp),
     async readSteps(server, workPackageId) {
       const request = `reading the steps of work package ${workPackageId}`;
-      const body = await callTool(server, request, 'getApiWorkPackagesByIdWork-items', {
+      const body = await callTool(server, request, 'getApiWorkPackagesById', {
         id: workPackageId,
       });
       const steps = isObject(body) ? body['steps'] : undefined;

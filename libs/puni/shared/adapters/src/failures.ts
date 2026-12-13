@@ -31,6 +31,11 @@ export const PuniWbsRequestFailed = defineException({
     `the WBS refused or failed ${request}: ${reason}`,
 });
 
+export const PuniWbsJournalFailed = defineException({
+  tag: 'puni/shared-adapters/WbsJournalFailed',
+  message: ({ reason }: { reason: string }) => reason,
+});
+
 export const PuniRunStoreUnopened = defineException({
   tag: 'puni/shared-adapters/RunStoreUnopened',
   message: ({ store, reason }: { store: string; reason: string }) =>

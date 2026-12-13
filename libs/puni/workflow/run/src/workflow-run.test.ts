@@ -30,6 +30,7 @@ import {
   puniChannels,
   createTask,
   type PuniWbsCommand,
+  type PuniWbsPlans,
   type PuniWbsServer,
   type PuniWbsStep,
   workflowModule,
@@ -118,7 +119,7 @@ function fakeWbs(steps: readonly PuniWbsStep[] = [{ id: 'step-7', code: 'review'
         batches.push({ server, workPackageId, commands });
         return Promise.resolve();
       },
-    },
+    } satisfies PuniWbsPlans,
   };
 }
 
@@ -130,7 +131,7 @@ function open(
   files: Record<string, string> = {},
   greeter = (name: string) => Promise.resolve(`hello ${name}`),
   copies = 1,
-  wbs = fakeWbs(),
+  wbs: { plans: PuniWbsPlans } = fakeWbs(),
   token: string | null = 'secret-token',
 ) {
   const root = mkdtempSync(join(tmpdir(), 'puni-workflow-run-'));
@@ -213,6 +214,12 @@ describe('[p10] [smoke] workflowParser', () => {
         projectRevision: undefined,
         workPackage: undefined,
         workItem: undefined,
+        wbsMcpUrl: undefined,
+        wbsPerson: undefined,
+        wbsStep: undefined,
+        wbsNext: undefined,
+        wbsToolCalls: undefined,
+        wbsContextTokens: undefined,
         profile: undefined,
         profileFor: [],
         sandbox: undefined,
@@ -229,6 +236,12 @@ describe('[p10] [smoke] workflowParser', () => {
         projectRevision: 4,
         workPackage: 'wp-1',
         workItem: 'wi-7',
+        wbsMcpUrl: undefined,
+        wbsPerson: undefined,
+        wbsStep: undefined,
+        wbsNext: undefined,
+        wbsToolCalls: undefined,
+        wbsContextTokens: undefined,
         profile: undefined,
         profileFor: [],
         sandbox: undefined,
@@ -245,6 +258,12 @@ describe('[p10] [smoke] workflowParser', () => {
         projectRevision: undefined,
         workPackage: undefined,
         workItem: undefined,
+        wbsMcpUrl: undefined,
+        wbsPerson: undefined,
+        wbsStep: undefined,
+        wbsNext: undefined,
+        wbsToolCalls: undefined,
+        wbsContextTokens: undefined,
         profile: 'writer',
         profileFor: ['deep=thinker'],
         sandbox: 'workspace',
@@ -300,7 +319,16 @@ describe('[p10] [smoke] workflowParser', () => {
     ['describe greet', { kind: 'workflow describe', name: 'greet' }],
     [
       'sync --state run.json --wbs-mcp-url https://wbs.example/mcp',
-      { kind: 'workflow sync', state: 'run.json', mcpUrl: 'https://wbs.example/mcp' },
+      {
+        kind: 'workflow sync',
+        state: 'run.json',
+        mcpUrl: 'https://wbs.example/mcp',
+        pullNumber: undefined,
+        head: undefined,
+        events: undefined,
+        blocked: undefined,
+        renew: undefined,
+      },
     ],
     [
       'match greet --step-manifest steps.json --work-item-type feature',
@@ -411,6 +439,91 @@ describe('puni workflow', () => {
       status: 'done',
       outputs: { greeting: 'hello Ada', kind: true },
     });
+  });
+
+  test('[p10] [smoke] runs the exact Step returned by WBS and submits evidence after the graph completes', async () => {
+    const calls: string[] = [];
+    const wbs = fakeWbs();
+    const digest = /^[a-f0-9]{64}$/u;
+    const guarded: PuniWbsPlans = {
+      ...wbs.plans,
+      startStep(_server, target) {
+        calls.push('claim');
+        expect(target).toMatchObject({
+          definitionDigest: expect.stringMatching(digest) as string,
+          workflow: 'greet',
+          workPackageId: 'wp-1',
+          personId: 'agent',
+          budget: { toolCalls: 18 },
+        });
+        expect(target.node).toBeUndefined();
+        return Promise.resolve({
+          runId: 'pinned-run',
+          workItemId: 'claimed-item',
+          stepId: 'review-step',
+        });
+      },
+      completeStep(_server, evidence) {
+        calls.push('complete');
+        expect(evidence).toMatchObject({
+          runId: 'pinned-run',
+          pullNumber: 42,
+          head: 'a'.repeat(40),
+        });
+        return Promise.resolve();
+      },
+    };
+    const { leaf } = open(
+      { 'reply.json': '{"kind":true}' },
+      (name) => {
+        calls.push('execute');
+        return Promise.resolve(`hello ${name}`);
+      },
+      1,
+      { plans: guarded },
+    );
+    const config = {
+      ...startAda,
+      project: 'shop',
+      projectRevision: 4,
+      workPackage: 'wp-1',
+      wbsNext: true,
+      wbsPerson: 'agent',
+      wbsMcpUrl: 'https://wbs.example/mcp',
+      wbsToolCalls: 18,
+    } as const;
+    expect((await leaf('workflow run', { ...config, inputs: [] })).code).toBe(2);
+    expect(calls).toEqual([]);
+    const started = await leaf('workflow run', config);
+    expect(JSON.parse(started.stdout)).toMatchObject({
+      runId: 'pinned-run',
+      status: 'needs_agent',
+    });
+    expect(calls).toEqual(['claim', 'execute']);
+    const sync = {
+      kind: 'workflow sync',
+      state: 'run.sqlite',
+      mcpUrl: config.wbsMcpUrl,
+      pullNumber: 42,
+      head: 'a'.repeat(40),
+    } as const;
+    expect((await leaf('workflow sync', sync)).code).toBe(2);
+    const finished = await leaf('workflow submit', {
+      kind: 'workflow submit',
+      state: 'run.sqlite',
+      task: 'review',
+      pause: pauseOf(started),
+      replyFile: 'reply.json',
+    });
+    expect(JSON.parse(finished.stdout)).toMatchObject({ status: 'done', runId: 'pinned-run' });
+    expect(JSON.parse((await leaf('workflow sync', sync)).stdout)).toMatchObject({
+      runId: 'pinned-run',
+      workPackageId: 'wp-1',
+      workItemId: 'claimed-item',
+      completion: { pullNumber: 42 },
+    });
+    expect(calls).toEqual(['claim', 'execute', 'complete']);
+    expect(wbs.batches).toEqual([]);
   });
 
   test('[p20] a run for a work item reports its subject, its steps and every attempt, changing nothing', async () => {

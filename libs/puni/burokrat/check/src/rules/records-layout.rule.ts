@@ -17,7 +17,7 @@ import {
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
 const layoutRemedy =
-  'move or remove it; the records AGENTS.md says where each kind of record goes, and puni burokrat record status moves one';
+  'move, rename or remove the entry to match the reported layout; puni burokrat record status moves a filed record between statuses';
 
 function judgeRecordsLayout({ files, registry }: PuniRuleReading): readonly PuniRuleBreach[] {
   const entries = files.listVisibleEntries();

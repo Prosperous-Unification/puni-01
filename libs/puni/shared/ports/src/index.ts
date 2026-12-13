@@ -59,7 +59,14 @@ export type {
   PuniSecretRef,
 } from './secret-store.port';
 export type { PuniWorkflowModules } from './workflow-modules.port';
-export type { PuniWbsCommand, PuniWbsPlans, PuniWbsServer, PuniWbsStep } from './wbs-plans.port';
+export type {
+  PuniWbsCommand,
+  PuniWbsPlans,
+  PuniWbsRunReference,
+  PuniWbsEventPage,
+  PuniWbsServer,
+  PuniWbsStep,
+} from './wbs-plans.port';
 export type {
   PuniJournalledRoundTry,
   PuniRoundJournal,

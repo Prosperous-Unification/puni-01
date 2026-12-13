@@ -74,3 +74,5 @@ export {
   type PuniRunSpan,
   spanIdsOf,
 } from './run-spans';
+
+export { judgeInputs } from './definition';
