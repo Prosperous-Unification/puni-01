@@ -14,5 +14,6 @@ DiBag.createBuilder()
     checkoutRegistry: () => requirements.checkoutRegistry,
     fileSystem: () => requirements.fileSystem,
     ambientEnvironment: () => requirements.ambientEnvironment,
+    tomlParser: () => requirements.tomlParser,
   })
   .verifyGraphAtCompileTime() satisfies void;

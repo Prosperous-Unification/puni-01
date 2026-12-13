@@ -18,7 +18,7 @@ import { DiBag } from 'di-bag';
 import type { PuniSkillsInstallRequest } from './contract';
 import { skillsCommandBindings } from './group';
 import { burokratSkillsModule } from './module';
-import { codexRouteTrustHash, routeCommand, withRouteHook } from './prompt-route';
+import { codexRouteTrustHash, routeCommand, routeDirective, withRouteHook } from './prompt-route';
 
 const track = closeAfterEach();
 const root = '/work/demo';
@@ -374,8 +374,25 @@ describe('[p20] the prompt route hook', () => {
     await repo.run();
     const run = await repo.route();
     expect(run.code).toBe(0);
-    expect(run.stdout).toContain('load the `puni` skill');
-    expect(run.stdout).toContain(`- ${root}/${claudeRouter}\n- ${root}/${router}\n`);
+    expect(run.stdout).toBe(
+      `${routeDirective([`${root}/${router}`, `${root}/${claudeRouter}`])}\n`,
+    );
+    expect(run.stdout).toContain(
+      'A reply within a running workflow, or a ticket of one, is no new request.',
+    );
+  });
+
+  test('locates the checkout from CLAUDE_PROJECT_DIR when Claude Code sets it', async () => {
+    const repo = open({}, { CODEX_HOME: codexHome, CLAUDE_PROJECT_DIR: root });
+    await repo.run();
+    expect((await repo.route('/outside')).stdout).toContain('load the `puni` skill');
+  });
+
+  test('says nothing in a records repository, where the router cannot be installed', async () => {
+    const repo = open({
+      [`${root}/puni.json`]: formatRegistry('system-records', fixtureRemotes, 1),
+    });
+    expect(await repo.route()).toEqual({ code: 0, stdout: '', stderr: '' });
   });
 
   test('says nothing outside a PUNI checkout, and asks for the install where the router is missing', async () => {
@@ -386,18 +403,21 @@ describe('[p20] the prompt route hook', () => {
     expect(missing.stdout).toContain('run `puni burokrat skills install`');
   });
 
-  test('replaces an earlier route hook, even one sharing a group, with the current one in its own group', async () => {
+  test('replaces an earlier route hook in place, even one sharing a group, and drops further copies', async () => {
     const other = { type: 'command', command: 'x' };
     const repo = open({
       [`${root}/${claudeSettings}`]: JSON.stringify({
         hooks: {
-          UserPromptSubmit: [{ hooks: [other, { type: 'command', command: routeCommand }] }],
+          UserPromptSubmit: [
+            { hooks: [other, { type: 'command', command: routeCommand }] },
+            { hooks: [{ type: 'command', command: routeCommand }] },
+          ],
         },
       }),
     });
     expect((await repo.run('claude')).code).toBe(0);
     expect(json(repo.get(claudeSettings))).toEqual({
-      hooks: { UserPromptSubmit: [{ hooks: [other] }, routeGroup] },
+      hooks: { UserPromptSubmit: [{ hooks: [other, routeGroup.hooks[0]] }] },
       disableBundledSkills: true,
     });
   });
@@ -444,16 +464,52 @@ describe('[p20] the prompt route hook', () => {
     });
   });
 
-  test('refuses a trust entry that disables the hook, or one written in another form', async () => {
+  test('reads trust in any TOML form, and refuses one that disables the hook', async () => {
     const key = `${codexHome}/hooks.json:user_prompt_submit:0:0`;
-    const disabled = `[hooks.state."${key}"]\ntrusted_hash = "${codexRouteTrustHash}"\nenabled=false\n`;
+    const disabled = `[hooks.state."${key}"]\ntrusted_hash = "${codexRouteTrustHash}"\nenabled=false # off\n`;
     expect((await open({ [`${codexHome}/config.toml`]: disabled }).run('codex')).stderr).toContain(
       'disables the',
     );
     const inline = `[hooks.state]\n"${key}" = { trusted_hash = "${codexRouteTrustHash}" }\n`;
     const repo = open({ [`${codexHome}/config.toml`]: inline });
-    expect((await repo.run('codex')).stderr).toContain('in a form other than');
+    expect((await repo.run('codex')).code).toBe(0);
     expect(repo.get(`${codexHome}/config.toml`)).toBe(inline);
+  });
+
+  test('refuses to append trust that would leave config.toml invalid TOML', async () => {
+    const config =
+      '[hooks]\nstate = { "/other/hooks.json:pre_tool_use:0:0" = { enabled = false } }\n';
+    const repo = open({ [`${codexHome}/config.toml`]: config });
+    const run = await repo.run('codex');
+    expect(run.stderr).toContain('cannot take a [hooks.state] table');
+    expect(repo.get(`${codexHome}/config.toml`)).toBe(config);
+  });
+
+  test('keeps the trust keys of hooks around an earlier route hook', async () => {
+    const mine = { hooks: [{ type: 'command', command: 'mine.sh' }] };
+    const trust = (group: number, hash: string) =>
+      `[hooks.state."${codexHome}/hooks.json:user_prompt_submit:${String(group)}:0"]\ntrusted_hash = "${hash}"\n`;
+    const repo = open({
+      [`${codexHome}/hooks.json`]: JSON.stringify({
+        hooks: {
+          UserPromptSubmit: [{ hooks: [{ type: 'command', command: routeCommand }] }, mine],
+        },
+      }),
+      [`${codexHome}/config.toml`]: `${trust(0, 'sha256:earlier')}\n${trust(1, 'sha256:mine')}`,
+    });
+    const run = await repo.run('codex');
+    expect(run.stderr).toContain('user_prompt_submit:0:0');
+    expect(json(repo.get(`${codexHome}/hooks.json`))).toEqual({
+      hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: routeCommand }] }, mine] },
+    });
+  });
+
+  test('refuses a relative CODEX_HOME, and one that loops through links, writing nothing', async () => {
+    const relative = open({}, { CODEX_HOME: 'codex' });
+    expect((await relative.run('codex')).stderr).toContain('is not an absolute path');
+    const looping = open({ [codexHome]: { symlink: codexHome } });
+    expect((await looping.run('codex')).stderr).toContain('loops through links');
+    expect(looping.get(`${codexHome}/hooks.json`)).toBeUndefined();
   });
 
   test('the committed .claude/settings.json is what skills install writes', async () => {

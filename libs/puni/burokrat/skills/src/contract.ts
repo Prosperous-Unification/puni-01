@@ -22,7 +22,7 @@ interface PuniSkillsRouteRequest {
   readonly kind: 'burokrat skills route';
 }
 
-/** No directive outside a PUNI checkout or in one without the router installed. */
+/** No directive outside a PUNI checkout, or without the router in a repository that cannot install it. */
 export interface PuniSkillsRouted {
   readonly kind: 'routed';
   readonly directive: string | undefined;

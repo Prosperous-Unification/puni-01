@@ -94,9 +94,9 @@ A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its 
 
 ### Route Hook
 
-[Prompt hook that tells each Claude Code or Codex session to load the router first](../../libs/puni/burokrat/skills/src/prompt-route.ts#routeCommand).
+[Command hook, run on each submitted prompt, that tells a Claude Code or Codex session to load the router first](../../libs/puni/burokrat/skills/src/prompt-route.ts#routeCommand).
 
-- Aliases: prompt hook, prompt route hook
+- Aliases: prompt route hook
 
 ### Router
 

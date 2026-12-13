@@ -1,7 +1,11 @@
 import { dirname, isAbsolute, join } from 'node:path';
 import { PuniRegistryMissing } from '@puni-monorepo/shared-checkout';
 import { isSyntaxError } from '@puni-monorepo/shared-failures';
-import type { PuniAmbientEnvironment, PuniFileSystem } from '@puni-monorepo/shared-ports';
+import type {
+  PuniAmbientEnvironment,
+  PuniFileSystem,
+  PuniTomlParser,
+} from '@puni-monorepo/shared-ports';
 import type {
   PuniRouteHooksResource,
   PuniSkillsDefect,
@@ -15,15 +19,15 @@ import {
   routeDirective,
   withRouteHook,
 } from './prompt-route';
+import { routerPaths } from './skill-files.resource';
 
 export interface PuniRouteHooksRequirements {
   readonly fileSystem: PuniFileSystem;
   readonly ambientEnvironment: PuniAmbientEnvironment;
+  readonly tomlParser: PuniTomlParser;
 }
 
 const claudeSettings = '.claude/settings.json';
-
-const routerFiles = ['.claude/skills/puni/SKILL.md', '.agents/skills/puni/SKILL.md'];
 
 interface PlannedWrite {
   readonly path: string;
@@ -38,6 +42,19 @@ function tomlKey(key: string): string {
   return `"${key.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 }
 
+function isTable(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function field(value: unknown, name: string): unknown {
+  return isTable(value) ? value[name] : undefined;
+}
+
+function trustOf(config: unknown, key: string): Readonly<Record<string, unknown>> | undefined {
+  const entry = field(field(field(config, 'hooks'), 'state'), key);
+  return isTable(entry) ? entry : undefined;
+}
+
 function jsonWrite(path: string, shown: string, document: unknown, existed: boolean): PlannedWrite {
   return { path, shown, text: `${JSON.stringify(document, null, 2)}\n`, existed, how: 'replace' };
 }
@@ -45,7 +62,9 @@ function jsonWrite(path: string, shown: string, document: unknown, existed: bool
 export function createRouteHooks({
   fileSystem,
   ambientEnvironment,
+  tomlParser,
 }: PuniRouteHooksRequirements): PuniRouteHooksResource {
+  const parseToml = (text: string): unknown => tomlParser.parse(text);
   function readJson(
     path: string,
     shown: string,
@@ -132,42 +151,41 @@ export function createRouteHooks({
     const configFile = join(home, 'config.toml');
     const configExists = fileSystem.stat(configFile, 'follow') !== 'absent';
     const config = configExists ? fileSystem.readText(configFile) : '';
-    const header = `[hooks.state.${tomlKey(codexRouteTrustKey(hooksFile, routed.group))}]`;
-    const lines = config.split('\n');
-    const at = lines.findIndex((line) => line.trim() === header);
-    if (at === -1) {
-      // A second table for a key Codex already holds would stop Codex from loading its config.
-      if (config.includes(codexRouteTrustKey(hooksFile, routed.group))) {
+    const key = codexRouteTrustKey(hooksFile, routed.group, routed.handler);
+    const parsed = parseToml(config);
+    if (parsed === undefined) {
+      return { kind: 'defective', reason: `${configFile} is not valid TOML; correct it and rerun` };
+    }
+    const trust = trustOf(parsed, key);
+    if (trust === undefined) {
+      const separator = config === '' || config.endsWith('\n') ? '' : '\n';
+      const table = `${separator}\n[hooks.state.${tomlKey(key)}]\ntrusted_hash = "${codexRouteTrustHash}"\nenabled = true\n`;
+      // Codex stops loading a config.toml it cannot parse, as when hooks.state is an inline table.
+      if (parseToml(config + table) === undefined) {
         return {
           kind: 'defective',
-          reason: `${configFile} holds trust for ${codexRouteTrustKey(hooksFile, routed.group)} in a form other than ${header}; delete it and rerun`,
+          reason: `${configFile} cannot take a [hooks.state] table for ${key} as written; move its hooks.state entries into [hooks.state."KEY"] tables and rerun`,
         };
       }
-      const separator = config === '' || config.endsWith('\n') ? '' : '\n';
-      const trust = `${header}\ntrusted_hash = "${codexRouteTrustHash}"\nenabled = true\n`;
-      return [
-        ...planned,
-        {
-          path: configFile,
-          shown: configFile,
-          text: `${separator}\n${trust}`,
-          existed: configExists,
-          how: 'append',
-        },
-      ];
+      const append: PlannedWrite = {
+        path: configFile,
+        shown: configFile,
+        text: table,
+        existed: configExists,
+        how: 'append',
+      };
+      return [...planned, append];
     }
-    const end = lines.findIndex((line, index) => index > at && line.trimStart().startsWith('['));
-    const section = lines.slice(at + 1, end === -1 ? undefined : end).map((line) => line.trim());
-    if (!section.includes(`trusted_hash = "${codexRouteTrustHash}"`)) {
+    if (trust['trusted_hash'] !== codexRouteTrustHash) {
       return {
         kind: 'defective',
-        reason: `${configFile} ${header} trusts another version of the ${routeCommand} hook; delete that section and rerun puni burokrat skills install`,
+        reason: `${configFile} trusts another version of the ${routeCommand} hook at ${key}; delete that entry and rerun puni burokrat skills install`,
       };
     }
-    if (section.some((line) => /^enabled\s*=\s*false$/u.test(line))) {
+    if (trust['enabled'] === false) {
       return {
         kind: 'defective',
-        reason: `${configFile} ${header} disables the ${routeCommand} hook; set enabled = true there or delete the section, then rerun`,
+        reason: `${configFile} disables the ${routeCommand} hook at ${key}; set enabled = true there or delete the entry, then rerun`,
       };
     }
     return planned;
@@ -213,20 +231,24 @@ export function createRouteHooks({
 export function createRouteDirectives({
   checkoutRegistry,
   fileSystem,
-}: Pick<PuniSkillsRequirements, 'checkoutRegistry'> & {
-  readonly fileSystem: PuniFileSystem;
-}): PuniRouteDirectives {
+  ambientEnvironment,
+}: Pick<PuniSkillsRequirements, 'checkoutRegistry'> &
+  Omit<PuniRouteHooksRequirements, 'tomlParser'>): PuniRouteDirectives {
   return (cwd) => {
+    // Claude Code runs the hook wherever the agent last cd'd; the session's own project is fixed.
+    const project = ambientEnvironment.variables()['CLAUDE_PROJECT_DIR'];
     let root: string;
     let type: string;
     try {
-      ({ root, type } = checkoutRegistry.locate(cwd));
+      ({ root, type } = checkoutRegistry.locate(
+        project === undefined || project === '' ? cwd : project,
+      ));
     } catch (caught) {
       // A user-level Codex hook runs in every session, PUNI's or not.
       if (caught instanceof PuniRegistryMissing) return { kind: 'routed', directive: undefined };
       throw caught;
     }
-    const installed = routerFiles
+    const installed = routerPaths(undefined)
       .map((file) => join(root, file))
       .filter((path) => fileSystem.stat(path, 'follow') === 'file');
     // Only the system-state repository can install the skill; elsewhere its absence is expected.

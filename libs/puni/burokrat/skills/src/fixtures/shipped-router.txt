@@ -12,14 +12,13 @@ Use the host's tools for the current request. If it needs a capability the host 
 
 1. Identify the outcome, target, and scope. A change to the repository, records or a node, however
    small, runs the workflow or route below that fits it; a ticket of a running workflow is no new
-   request. Act without either only when nothing changes. Honor an explicit choice
-   after checking the catalog; otherwise choose the workflow whose outcome fits. If only help is
-   requested, describe the routes without starting a run.
+   request. Act without either only when nothing changes; a change nothing fits is reported, not
+   made, until the owner names a route. Honor an explicit choice after checking the catalog. If
+   only help is requested, describe the routes without starting a run.
 2. Discover matching active runs when relevant. Use the supplied run reference or ask for it if
    discovery is unavailable. Inspect the existing run and reuse its state unless the user asks for a
    new run. Unless the request runs away from keyboard, ask a focused question if the choice affects
    the outcome or a required input is missing.
-   If there is no matching workflow, say so.
 3. Follow the run's instructions and keep its state across steps. Leave owner decisions and approvals
    to the owner, unless the run's settings delegate them. On failure, recover in the same run when possible. On a blocker, report it with
    the run reference. On completion, report the requested result. Chain another workflow only when

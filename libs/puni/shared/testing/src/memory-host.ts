@@ -1,3 +1,4 @@
+import { createTomlParser } from '@puni-monorepo/shared-adapters';
 import { DiBag } from 'di-bag';
 import {
   createMemoryFileSystem,
@@ -16,6 +17,7 @@ import type {
   PuniTimers,
   PuniProcessOutcome,
   PuniProcessRunner,
+  PuniTomlParser,
 } from '@puni-monorepo/shared-ports';
 
 export interface PuniMemoryHostOptions extends PuniMemoryGitOptions, PuniMemoryFileSystemOptions {
@@ -58,6 +60,7 @@ export function createMemoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOp
     clock: (): PuniClock => clock,
     timers: (): PuniTimers => timers.timers,
     ids: (): PuniIds => ids,
+    tomlParser: (): PuniTomlParser => createTomlParser(),
   };
   return {
     nodes: fileSystem.nodes,
