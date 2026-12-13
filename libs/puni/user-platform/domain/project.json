@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-domain",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:domain"],
+  "metadata": {
+    "readWhen": "changing the pure rules of who may do what",
+    "readFirst": "src/principal.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/domain/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

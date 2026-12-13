@@ -23,6 +23,7 @@
     "dash": "changing how puni operates: nodes, worktrees, runs, releases, admission, authority, MCP credentials and agent pools",
     "navigator": "changing how puni plans: filing and exporting plans, research and ideas, and turning progress receipts into WBS commands",
     "shared": "changing what every command group builds on: parsing, failures, checkouts, the map, records, host adapters and test helpers",
+    "user-platform": "changing how people and their agents sign in, hold access and reach PUNI's services: the auth system's libraries and apps",
     "workflow": "changing how puni runs workflows: listing, starting and continuing runs, agent hand-offs and the workflows it ships"
   }
 }
