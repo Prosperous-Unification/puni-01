@@ -140,7 +140,7 @@ export function createRouteHooks({
     const hooksFile = join(home, 'hooks.json');
     const read = readJson(hooksFile, hooksFile);
     if (typeof read !== 'string' && 'kind' in read) return read;
-    const routed = withRouteHook(read === 'absent' ? {} : read.value);
+    const routed = withRouteHook(read === 'absent' ? {} : read.value, 'by-position');
     if ('invalid' in routed) {
       return { kind: 'defective', reason: `${hooksFile}: ${routed.invalid}; correct it and rerun` };
     }

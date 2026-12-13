@@ -504,6 +504,17 @@ describe('[p20] the prompt route hook', () => {
     });
   });
 
+  test('refuses a Codex hooks.json listing the route hook twice, since dropping one moves trust keys', async () => {
+    const route = { type: 'command', command: routeCommand };
+    const mine = { hooks: [{ type: 'command', command: 'mine.sh' }] };
+    const hooks = JSON.stringify({
+      hooks: { UserPromptSubmit: [{ hooks: [route] }, { hooks: [route] }, mine] },
+    });
+    const repo = open({ [`${codexHome}/hooks.json`]: hooks });
+    expect((await repo.run('codex')).stderr).toContain('listed 2 times');
+    expect(repo.get(`${codexHome}/hooks.json`)).toBe(hooks);
+  });
+
   test('refuses a relative CODEX_HOME, and one that loops through links, writing nothing', async () => {
     const relative = open({}, { CODEX_HOME: 'codex' });
     expect((await relative.run('codex')).stderr).toContain('is not an absolute path');

@@ -444,7 +444,7 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni burokrat skills install',
         brief:
-          "Install the PUNI skills and route hooks: Claude Code's in this checkout, Codex's in your Codex home.",
+          "Install the PUNI skills and route hooks: Claude Code's in this checkout, with its bundled skills off, and Codex's in your Codex home.",
       },
       {
         path: 'puni burokrat skills route',
