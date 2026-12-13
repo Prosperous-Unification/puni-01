@@ -154,10 +154,81 @@ jobs:
       - name: time budget
         run: bun scripts/ci.ts time-budget
 
-  # The check main requires: it passes only when every part passed.
+  # Decides whether the integration job runs: on a pull request, only when the partition it tests is
+  # affected.
+  integration-needed:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      needed: ${{ steps.decide.outputs.needed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: decide
+        id: decide
+        env:
+          NX_BASE: ${{ github.event.pull_request.base.sha }}
+        run: bun scripts/ci.ts integration-needed
+
+  # The integration and browser tests on each dialect, against real services. Keycloak's start and
+  # Chromium do not fit a gate part's two minutes, so this is a job of its own.
+  integration:
+    name: integration ${{ matrix.dialect }}
+    needs: integration-needed
+    if: needs.integration-needed.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        dialect: [sqlite, postgres]
+    # These images are the pins: a test that starts a service itself starts the one named here.
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready --username postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 15
+      keycloak:
+        image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+        command: start-dev
+        env:
+          KC_BOOTSTRAP_ADMIN_USERNAME: admin
+          KC_BOOTSTRAP_ADMIN_PASSWORD: ${{ github.run_id }}
+          KC_HEALTH_ENABLED: 'true'
+        ports: ['127.0.0.1:8080:8080']
+        # The image has no curl, so bash asks the management port itself.
+        options: >-
+          --health-cmd "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '200 OK' <&3"
+          --health-interval 2s --health-timeout 5s --health-retries 60
+    env:
+      PUNI_TEST_POSTGRES_URL: postgres://postgres@127.0.0.1:5432/postgres
+      PUNI_TEST_KEYCLOAK_URL: http://admin:${{ github.run_id }}@127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: install Chromium
+        run: bun scripts/ci.ts chromium
+      - name: integration tests
+        run: bun run gate:integration ${{ matrix.dialect }}
+
+  # The check main requires: it passes only when every part passed, and the integration job too where
+  # it is needed.
   gate:
     if: always() && (github.event_name != 'push' || github.ref == 'refs/heads/main')
-    needs: part
+    needs: [part, integration-needed, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
@@ -168,4 +239,6 @@ jobs:
       - name: gate result
         env:
           PARTS: ${{ needs.part.result }}
+          INTEGRATION_NEEDED: ${{ needs.integration-needed.outputs.needed }}
+          INTEGRATION: ${{ needs.integration.result }}
         run: bun scripts/ci.ts result
