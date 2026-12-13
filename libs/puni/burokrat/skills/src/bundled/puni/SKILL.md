@@ -10,11 +10,11 @@ puni-doc-type: product
 
 Use the host's tools for the current request. If it needs a capability the host lacks, name it.
 
-1. Identify the outcome, target, and scope. A change to the repository, records or a node, however
-   small, runs the workflow or route below that fits it; a ticket of a running workflow is no new
-   request. Act without either only when nothing changes; a change nothing fits is reported, not
-   made, until the owner names a route. Honor an explicit choice after checking the catalog. If
-   only help is requested, describe the routes without starting a run.
+1. Identify the outcome, target, and scope. A change to the repository, however small and whatever
+   its verb, is a build unless a route below covers it; one to records or a
+   node runs the route that fits, and one nothing fits waits for the owner to name a route. A
+   ticket of a running workflow is no new request. Act directly only when nothing changes. Honor
+   an explicit choice after checking the catalog. For help, describe the routes.
 2. Discover matching active runs when relevant. Use the supplied run reference or ask for it if
    discovery is unavailable. Inspect the existing run and reuse its state unless the user asks for a
    new run. Unless the request runs away from keyboard, ask a focused question if the choice affects

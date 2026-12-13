@@ -29,8 +29,9 @@ const routeHandler = {
 
 export interface PuniRoutedHooks {
   readonly document: Readonly<Record<string, unknown>>;
-  /** Index of the UserPromptSubmit group whose only handler is the route hook. */
+  /** Where the route hook is among the UserPromptSubmit groups: Codex keys its trust by both. */
   readonly group: number;
+  readonly handler: number;
   readonly changed: boolean;
 }
 
@@ -52,19 +53,15 @@ function runsRoute(handler: unknown): boolean {
   );
 }
 
-function isCurrent(group: unknown): boolean {
-  const [handler, ...others] = handlersOf(group);
+function isCurrent(handler: unknown): boolean {
   return (
-    isRecord(group) &&
-    Object.keys(group).length === 1 &&
-    others.length === 0 &&
     isRecord(handler) &&
     Object.keys(handler).length === Object.keys(routeHandler).length &&
     Object.entries(routeHandler).every(([key, value]) => handler[key] === value)
   );
 }
 
-/** Keeps other hooks; a route hook in any other form is taken out and the current one appended. */
+/** Codex keys trust by position: an earlier route hook is replaced in place, other hooks stay. */
 export function withRouteHook(document: unknown): PuniRoutedHooks | { readonly invalid: string } {
   if (!isRecord(document)) return { invalid: 'it is not a JSON object' };
   const hooks: unknown = document['hooks'] ?? {};
@@ -72,25 +69,37 @@ export function withRouteHook(document: unknown): PuniRoutedHooks | { readonly i
   const listed: unknown = hooks['UserPromptSubmit'] ?? [];
   if (!Array.isArray(listed)) return { invalid: '"hooks.UserPromptSubmit" is not an array' };
   const groups: readonly unknown[] = listed;
-  const routing = groups.flatMap((group, index) =>
-    handlersOf(group).some(runsRoute) ? [index] : [],
+  const found = groups.flatMap((group, index) =>
+    handlersOf(group).flatMap((handler, at) => (runsRoute(handler) ? [[index, at] as const] : [])),
   );
-  const [only] = routing;
-  if (routing.length === 1 && only !== undefined && isCurrent(groups[only])) {
-    return { document, group: only, changed: false };
+  const [first] = found;
+  if (first === undefined) {
+    return {
+      document: {
+        ...document,
+        hooks: { ...hooks, UserPromptSubmit: [...groups, { hooks: [routeHandler] }] },
+      },
+      group: groups.length,
+      handler: 0,
+      changed: true,
+    };
   }
-  const kept = groups.flatMap((group) => {
-    const handlers = handlersOf(group);
-    if (!isRecord(group) || !handlers.some(runsRoute)) return [group];
-    const rest = handlers.filter((handler) => !runsRoute(handler));
-    return rest.length === 0 ? [] : [{ ...group, hooks: rest }];
+  const [group, handler] = first;
+  if (found.length === 1 && isCurrent(handlersOf(groups[group])[handler])) {
+    return { document, group, handler, changed: false };
+  }
+  const kept = groups.flatMap((entry, index) => {
+    if (!isRecord(entry) || !handlersOf(entry).some(runsRoute)) return [entry];
+    const rest = handlersOf(entry).flatMap((each, at) => {
+      if (index === group && at === handler) return [routeHandler];
+      return runsRoute(each) ? [] : [each];
+    });
+    return rest.length === 0 ? [] : [{ ...entry, hooks: rest }];
   });
   return {
-    document: {
-      ...document,
-      hooks: { ...hooks, UserPromptSubmit: [...kept, { hooks: [routeHandler] }] },
-    },
-    group: kept.length,
+    document: { ...document, hooks: { ...hooks, UserPromptSubmit: kept } },
+    group,
+    handler,
     changed: true,
   };
 }
@@ -114,6 +123,6 @@ export const codexRouteTrustHash = `sha256:${sha256(
   ),
 )}`;
 
-export function codexRouteTrustKey(hooksFile: string, group: number): string {
-  return `${hooksFile}:user_prompt_submit:${String(group)}:0`;
+export function codexRouteTrustKey(hooksFile: string, group: number, handler: number): string {
+  return `${hooksFile}:user_prompt_submit:${String(group)}:${String(handler)}`;
 }

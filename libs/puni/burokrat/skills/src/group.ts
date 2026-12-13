@@ -14,10 +14,10 @@ export const skillsParser = map(
   optional(
     or(
       command('install', skillsInstallParser, {
-        brief: message`Install the PUNI skills and prompt hooks: Claude Code's in this checkout, Codex's in your Codex home.`,
+        brief: message`Install the PUNI skills and route hooks: Claude Code's in this checkout, Codex's in your Codex home.`,
       }),
       command('route', skillsRouteParser, {
-        brief: message`Print what a harness's prompt hook tells a session: load the puni skill first.`,
+        brief: message`Print what the route hook tells a Claude Code or Codex session: load the puni skill first.`,
       }),
     ),
   ),

@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { PuniAmbientEnvironment, PuniHostConfiguration } from '@puni-monorepo/shared-ports';
+import { isSyntaxError } from '@puni-monorepo/shared-failures';
+import type {
+  PuniAmbientEnvironment,
+  PuniHostConfiguration,
+  PuniTomlParser,
+} from '@puni-monorepo/shared-ports';
 import { PuniHostConfigurationUnreadable } from './failures';
 
 export function hostConfigurationDirectory(
@@ -22,6 +27,19 @@ export function createHostConfiguration(): PuniHostConfiguration {
         return Promise.resolve(JSON.parse(readFileSync(path, 'utf8')) as unknown);
       } catch (cause) {
         return Promise.reject(new PuniHostConfigurationUnreadable({ details: { path }, cause }));
+      }
+    },
+  };
+}
+
+export function createTomlParser(): PuniTomlParser {
+  return {
+    parse(text) {
+      try {
+        return Bun.TOML.parse(text);
+      } catch (caught) {
+        if (!isSyntaxError(caught)) throw caught;
+        return undefined;
       }
     },
   };
