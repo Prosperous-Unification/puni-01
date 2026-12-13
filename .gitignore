@@ -14,6 +14,8 @@ package-lock.json
 !infra/ansible/roles/agent_host/files/openclaw/package-lock.json
 yarn.lock
 pnpm-lock.yaml
+# The Git hooks look for lefthook through pnpm, which writes this into a checkout that has none.
+pnpm-workspace.yaml
 
 .env
 .env.local
