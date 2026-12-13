@@ -198,7 +198,8 @@ export interface PuniConvergeControllerResource {
     run: PuniConvergePlayOptions,
     env: PuniServiceCallEnv,
   ): Promise<PuniConvergePlayReport>;
-  newRunState(node: string): string;
+  /** The default is a private directory in the records workspace's ignored run area. */
+  newRunState(cwd: string): string;
   /** `git rev-parse COMMIT:infra/ansible`: the tree a test stamp is written for and read at. */
   treeOf(cwd: string, commit: string): string;
   /** The files under `infra/ansible` that differ between two commits, by their path there. */
@@ -243,8 +244,9 @@ type PuniOpsK3sInput = Omit<PuniOpsK3sRequest, 'kind'>;
 
 export type PuniOpsConvergeInput = Omit<PuniOpsConvergeRequest, 'kind'>;
 
+/** A finished apply returns the records-relative path of its published verification receipt. */
 export type PuniConvergeRunStatus =
-  | { readonly status: 'done' }
+  | { readonly status: 'done'; readonly receipt: string }
   | {
       readonly status: 'waiting';
       readonly digest: string;

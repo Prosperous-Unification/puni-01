@@ -9,6 +9,7 @@ import type {
   PuniClock,
   PuniFileSystem,
   PuniHostConfiguration,
+  PuniIds,
   PuniProcessOutcome,
   PuniProcessRunner,
 } from '@puni-monorepo/shared-ports';
@@ -36,12 +37,14 @@ import { inventoryText } from './play-report';
 import { createMachinePins } from './machine-pins.resource';
 import { hostnameOf, readSshTarget } from './ssh-target';
 
+/** Host inputs include ids so concurrent runs get distinct private journals. */
 export interface PuniConvergeControllerRequirements {
   readonly processRunner: PuniProcessRunner;
   readonly fileSystem: PuniFileSystem;
   readonly hostConfiguration: PuniHostConfiguration;
   readonly ambientEnvironment: PuniAmbientEnvironment;
   readonly clock: PuniClock;
+  readonly ids: PuniIds;
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly nodeInventory: PuniNodeInventoryResource;
@@ -55,6 +58,7 @@ export function createConvergeController({
   hostConfiguration,
   ambientEnvironment,
   clock,
+  ids,
   checkoutRegistry,
   checkoutFiles,
   nodeInventory,
@@ -370,10 +374,16 @@ export function createConvergeController({
         .map((path) => path.slice(prefix.length));
     },
     stampGate,
-    newRunState(name) {
-      const directory = join(cache(), 'converge-runs');
-      fileSystem.makeDirectory(directory);
-      return join(directory, `${name}-${stamp()}.sqlite`);
+    newRunState(cwd) {
+      const records = checkoutRegistry.resolve(checkoutRegistry.locate(cwd), 'system-records');
+      const directory = join(
+        records.root,
+        'dash',
+        'runs',
+        `${clock.now().toISOString().slice(0, 10)}-converge-${ids.unique()}`,
+      );
+      fileSystem.makeDirectory(directory, 0o700);
+      return join(directory, 'state.sqlite');
     },
   };
 }
