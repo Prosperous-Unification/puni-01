@@ -8,6 +8,7 @@ import type {
 import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type {
   PuniRecordsCatalog,
+  PuniRemoteRecords,
   PuniReviewCandidate,
   PuniReviewCriterion,
   PuniReviewRecord,
@@ -145,10 +146,12 @@ export interface PuniReviewSourceResource {
   release(root: string, ref: string, snapshotCommit: string): void;
 }
 
+/** Remote records supply the default-branch view when filing for publication. */
 export interface PuniReviewRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly recordsCatalog: PuniRecordsCatalog;
+  readonly remoteRecords: PuniRemoteRecords;
   readonly reviewTemplates: PuniReviewTemplates;
 }
 
@@ -160,6 +163,7 @@ type PuniReviewSubmitInput =
   | { readonly state: string; readonly responseFile: string }
   | { readonly state: string; readonly response: unknown };
 type PuniReviewFileInput = Omit<PuniReviewFileRequest, 'kind'> & {
+  readonly destination?: 'publication';
   readonly completed?:
     | {
         readonly runs: readonly number[];
@@ -169,6 +173,8 @@ type PuniReviewFileInput = Omit<PuniReviewFileRequest, 'kind'> & {
     | undefined;
 };
 export interface PuniFiledReview {
+  /** Publication files in a temporary checkout, so its journal keeps the exact text for a retry. */
+  readonly text?: string;
   readonly path: string;
   readonly findings: PuniReviewRecord['findings'];
 }

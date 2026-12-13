@@ -2,12 +2,10 @@ import { PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import { type } from 'arktype';
 import {
   createAgentTask,
-  blockTask,
   type PuniGraphTask,
   type PuniGraphChannelsState,
-  createTask,
 } from '@puni-monorepo/shared-workflow';
-import { lastValueChannel, type PuniWorkflowSdkCall } from './closing';
+import { lastValueChannel } from './closing';
 
 export interface PuniRecordTaskValues {
   readonly title: string;
@@ -73,30 +71,5 @@ export function createRecordTask<State extends PuniRecordTaskState>(): PuniGraph
         Promise.resolve({ kind: 'accepted', update: { recordValues } } as const),
     },
     then: 'file',
-  });
-}
-
-export interface PuniRecordsCheckSdk {
-  readonly burokrat: {
-    readonly check: PuniWorkflowSdkCall<
-      { readonly repo: 'system-records' },
-      { readonly summary: string; readonly findings: readonly unknown[] }
-    >;
-  };
-}
-
-export function createCheckTask<State extends PuniGraphChannelsState>(
-  puni: PuniRecordsCheckSdk,
-): PuniGraphTask<State, { readonly checkSummary?: string }> {
-  return createTask<State, { readonly checkSummary?: string }>('check', {
-    run: async (_state, env) => {
-      const { output } = await puni.burokrat.check({ input: { repo: 'system-records' }, env });
-      if (output.findings.length > 0) {
-        blockTask(
-          `the records check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
-        );
-      }
-      return { checkSummary: output.summary };
-    },
   });
 }
