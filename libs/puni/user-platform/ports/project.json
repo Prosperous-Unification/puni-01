@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-ports",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:port"],
+  "metadata": {
+    "readWhen": "changing what the user platform asks of stores, networks and clocks",
+    "readFirst": "src/index.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/ports/src",
+  "targets": {
+    "test": {
+      "options": {
+        "command": "bun test src --timeout=20000 --pass-with-no-tests"
+      }
+    },
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

@@ -1,0 +1,95 @@
+import type * as ports from './index';
+
+/** Compiles only for a port whose every call answers later, as one that reaches I/O must. */
+type Asynchronous<
+  Port extends Readonly<Record<keyof Port, (...args: never[]) => Promise<unknown>>>,
+> = Port;
+
+/** Compiles only where each of `Names` is one of `Allowed`. */
+type Within<Names extends Allowed, Allowed> = Names;
+
+export interface PuniCheckedPorts {
+  readonly agents: Asynchronous<ports.PuniAgentRepository>;
+  readonly challengeVerifier: Asynchronous<ports.PuniChallengeVerifier>;
+  readonly dnsResolver: Asynchronous<ports.PuniDnsResolver>;
+  readonly domainClaims: Asynchronous<ports.PuniDomainClaimRepository>;
+  readonly emailSender: Asynchronous<ports.PuniEmailSender>;
+  readonly eventFeed: Asynchronous<ports.PuniEventFeed>;
+  readonly grants: Asynchronous<ports.PuniGrantRepository>;
+  readonly introspectionClient: Asynchronous<ports.PuniIntrospectionClient>;
+  readonly joinPolicies: Asynchronous<ports.PuniJoinPolicyRepository>;
+  readonly jwksSource: Asynchronous<ports.PuniJwksSource>;
+  readonly keyHandle: Asynchronous<Omit<ports.PuniKeyHandle, 'alg'>>;
+  readonly lockPort: Asynchronous<ports.PuniLockPort>;
+  readonly memberships: Asynchronous<ports.PuniMembershipRepository>;
+  readonly organizations: Asynchronous<ports.PuniOrganizationRepository>;
+  readonly outboundFetch: Asynchronous<ports.PuniOutboundFetch>;
+  readonly people: Asynchronous<ports.PuniPersonRepository>;
+  readonly secretStore: Asynchronous<ports.PuniSecretStore>;
+  readonly transactionRunner: Asynchronous<ports.PuniTransactionRunner>;
+  readonly clock: ports.PuniClock;
+}
+
+/** Compiles only for a call that takes `Given` and answers `Answer`, the types its adapters name. */
+type Call<Port extends (given: Given) => Promise<Answer>, Given, Answer> = Port;
+
+export interface PuniCheckedCalls {
+  readonly addPerson: Call<ports.PuniPersonRepository['add'], ports.PuniPerson, void>;
+  readonly addOrganization: Call<
+    ports.PuniOrganizationRepository['add'],
+    ports.PuniOrganization,
+    void
+  >;
+  readonly findMembership: Call<
+    ports.PuniMembershipRepository['byKey'],
+    ports.PuniMembershipKey,
+    ports.PuniMembership | undefined
+  >;
+  readonly findDomainClaim: Call<
+    ports.PuniDomainClaimRepository['byKey'],
+    ports.PuniDomainClaimKey,
+    ports.PuniDomainClaim | undefined
+  >;
+  readonly findJoinPolicy: Call<
+    ports.PuniJoinPolicyRepository['byKey'],
+    ports.PuniDomainClaimKey,
+    ports.PuniJoinPolicy | undefined
+  >;
+  readonly appendEvent: Call<ports.PuniEventFeed['append'], ports.PuniNewFeedEvent, number>;
+  readonly readFeed: Call<
+    ports.PuniEventFeed['allEvents'],
+    Pick<ports.PuniFeedEvent, 'cursor'>,
+    ports.PuniFeedRead
+  >;
+  readonly getSecret: Call<
+    ports.PuniSecretStore['get'],
+    ports.PuniSecretReference,
+    ports.PuniStoredSecret
+  >;
+  readonly renewSecret: Call<
+    ports.PuniSecretStore['renew'],
+    ports.PuniSecretLease,
+    ports.PuniSecretLease
+  >;
+  readonly sendEmail: Call<ports.PuniEmailSender['send'], ports.PuniEmailMessage, void>;
+  readonly verifyChallenge: Call<
+    (token: string) => ReturnType<ports.PuniChallengeVerifier['verify']>,
+    string,
+    ports.PuniChallengeVerdict
+  >;
+  readonly resolveHost: Call<ports.PuniDnsResolver['resolve'], string, ports.PuniDnsAnswer>;
+  readonly introspect: Call<
+    ports.PuniIntrospectionClient['introspect'],
+    string,
+    ports.PuniIntrospection
+  >;
+}
+
+type MemberOf<Union> = Union extends unknown ? keyof Union : never;
+
+/** Neither the handle nor the key it publishes has a member that private key material fits in. */
+export type PuniKeyHandleMembers = Within<
+  keyof ports.PuniKeyHandle,
+  'alg' | 'sign' | 'thumbprint' | 'publicJwk'
+>;
+export type PuniPublicJwkMembers = Within<MemberOf<ports.PuniPublicJwk>, 'kty' | 'crv' | 'x' | 'y'>;
