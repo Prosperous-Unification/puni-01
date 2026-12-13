@@ -23,7 +23,7 @@ export const opsConvergeParser = object({
   }),
   state: optional(
     option('--state', string({ metavar: 'FILE' }), {
-      description: message`With --apply, keep the run's state in this file; by default a new one in puni's cache directory.`,
+      description: message`With --apply, keep the run's state in this file. The default is a new private directory under dash/runs in the records repository.`,
     }),
   ),
 });
@@ -53,6 +53,7 @@ export const opsConvergeCommandBinding: PuniOpsCommandBindings['dash ops node co
     switch (run.status) {
       case 'done':
         io.stdout(`${node}: applied, and a second apply changed nothing\n`);
+        io.stdout(`published receipt: ${run.receipt}\n`);
         return puniExitCodes.done.code;
       case 'waiting':
         if (run.yesIgnored !== undefined)

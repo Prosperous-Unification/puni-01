@@ -137,8 +137,8 @@ export function createNodeFileSystem(): PuniFileSystem {
       unlinkSync(requireAbsolute(path));
     },
     writeNew,
-    makeDirectory(path) {
-      mkdirSync(requireAbsolute(path), { recursive: true });
+    makeDirectory(path, mode) {
+      mkdirSync(requireAbsolute(path), { recursive: true, mode });
     },
     makeLink(path, target) {
       symlinkSync(target, requireAbsolute(path));

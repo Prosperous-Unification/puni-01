@@ -11,3 +11,4 @@ export type { PuniLeafBuildOptions } from './leaf-build-options';
 export { planWorkflow, type PuniPlanSdk } from './plan';
 export { reviewWorkflow, type PuniReviewSdk } from './review';
 export { convergeWorkflow, type PuniConvergeSdk } from './converge';
+export { createConvergeReceipt } from './converge-receipt';

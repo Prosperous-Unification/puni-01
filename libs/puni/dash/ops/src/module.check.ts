@@ -23,6 +23,7 @@ DiBag.createBuilder()
     ambientEnvironment: () => requirements.ambientEnvironment,
     hostConfiguration: () => requirements.hostConfiguration,
     clock: () => requirements.clock,
+    ids: () => requirements.ids,
     traceSender: () => requirements.traceSender,
     timers: () => requirements.timers,
   })

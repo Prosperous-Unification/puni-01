@@ -64,8 +64,18 @@ function answerShell(outcome: PuniNodeShellOutcome): PuniAttachedProcessExited {
 
 function runStatusOf(answer: PuniWorkflowAnswer): PuniConvergeRunStatus {
   switch (answer.status) {
-    case 'done':
-      return { status: 'done' };
+    case 'done': {
+      const filed = answer.outputs['filed'];
+      if (
+        typeof filed !== 'object' ||
+        filed === null ||
+        !('path' in filed) ||
+        typeof filed.path !== 'string' ||
+        filed.path === ''
+      )
+        return defectCall('the completed converge run returned no published receipt');
+      return { status: 'done', receipt: filed.path };
+    }
     case 'needs_agent': {
       const ticket = answer.tasks.find((task) => task.task === 'approve');
       const input: unknown = ticket?.input;
@@ -174,9 +184,7 @@ export function createOpsServices({
     const workflow = (await workflowCatalog.list(env)).find(({ name }) => name === 'converge');
     if (workflow === undefined) return defectCall('this host lists no converge workflow');
     const state =
-      input.state === undefined
-        ? convergeController.newRunState(node.name)
-        : resolve(root, input.state);
+      input.state === undefined ? convergeController.newRunState(root) : resolve(root, input.state);
     const inputs = {
       node: target.node,
       inventory: target.inventory,

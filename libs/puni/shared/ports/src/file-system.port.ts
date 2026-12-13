@@ -25,6 +25,7 @@ export interface PuniFileSystem {
   withLock<Value>(path: string, work: () => Value): Value;
   remove(path: string): void;
   writeNew(path: string, text: string): void;
-  makeDirectory(path: string): void;
+  /** New directories use mode when supplied. An existing directory keeps its permissions. */
+  makeDirectory(path: string, mode?: number): void;
   makeLink(path: string, target: string): void;
 }
