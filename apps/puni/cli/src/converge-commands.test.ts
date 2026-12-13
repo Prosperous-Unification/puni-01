@@ -258,8 +258,10 @@ beforeEach(() => {
     }),
   );
   runGit(records, ['init', '-q']);
+  runGit(records, ['config', 'user.name', 'fixture']);
+  runGit(records, ['config', 'user.email', 'fixture@example.invalid']);
   runGit(records, ['add', '-A']);
-  runGit(records, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'records']);
+  runGit(records, ['commit', '-qm', 'records']);
   const origin = join(dirname(root), 'records-origin.git');
   runGit(dirname(root), ['init', '-q', '--bare', origin]);
   runGit(records, ['remote', 'add', 'origin', origin]);
