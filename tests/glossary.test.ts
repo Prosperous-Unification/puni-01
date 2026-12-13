@@ -7,6 +7,7 @@ import {
   type PuniGlossarySection,
   readGlossary,
   readMarkdown,
+  wholeDefinitionOf,
 } from '@puni-monorepo/shared-checkout';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -33,8 +34,10 @@ describe('[p20] the glossary of this repository', () => {
       ),
     ).toEqual({
       ADR: 'Decision Record',
+      'WBS step': 'Step',
       'architecture decision record': 'Decision Record',
       'decision point': 'Point',
+      'discovery run': 'Run',
       'plan leaf': 'Leaf',
       'prompt route hook': 'Route Hook',
       'puni skill': 'Router',
@@ -49,9 +52,11 @@ describe('[p20] the glossary of this repository', () => {
     const definingFiles: Readonly<Record<string, string>> = {
       Gate: '../../package.json',
       Guard: '../../infra/ansible/roles/guard/files/puni-guard.bash',
+      Router: '../../libs/puni/burokrat/skills/src/bundled/puni/SKILL.md#routing-protocol',
     };
-    for (const { term, definition } of glossary.entries) {
-      const { links } = readMarkdown(definition.join('\n'), {
+    for (const entry of glossary.entries) {
+      const { term } = entry;
+      const { links } = readMarkdown(wholeDefinitionOf(entry).join('\n'), {
         frontMatter: 'prose',
         comments: 'skip',
       });

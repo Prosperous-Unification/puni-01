@@ -1,10 +1,5 @@
-import {
-  headingTitle,
-  type PuniMarkdownLine,
-  type PuniMarkdownReading,
-  readMarkdown,
-  slugHeading,
-} from './markdown';
+import { headingTitle, type PuniMarkdownReading, readMarkdown, slugHeading } from './markdown';
+import type { PuniMarkdownLine } from './markdown-blocks';
 import { glossaryPath, readDocType } from './doc-types';
 
 export const glossarySections = ['puni', 'general'] as const;
@@ -96,14 +91,21 @@ function withoutBlankEnds(lines: readonly string[]): string[] {
 function sharedDeclarationsOf(
   body: readonly PuniMarkdownLine[],
   { references, declarations }: PuniMarkdownReading,
-  lines: readonly string[],
 ): string[] {
   const own = new Set(body.map(({ line }) => line));
   const used = new Set(references.filter(({ line }) => own.has(line)).map(({ label }) => label));
   for (const { label, line } of declarations) if (own.has(line)) used.delete(label);
-  // The reader resolves a label to its last declaration.
-  const lineOf = new Map(declarations.map(({ label, line }) => [label, line]));
-  return [...used].map((label) => (lines[(lineOf.get(label) ?? 0) - 1] ?? '').trim());
+  return [...used].flatMap((label) => {
+    const declaration = declarations.find((each) => each.label === label);
+    return declaration === undefined ? [] : [declaration.text];
+  });
+}
+
+/** Readable apart from the page: the definition with the link declarations it shares with other entries. */
+export function wholeDefinitionOf({ definition, sharedDeclarations }: PuniGlossaryEntry): string[] {
+  return sharedDeclarations.length === 0
+    ? [...definition]
+    : [...definition, '', ...sharedDeclarations];
 }
 
 /** A wiki-page uses H2 for terms. A wiki-glossary uses H2 for sections and H3 for terms. */
@@ -230,7 +232,7 @@ export function readGlossary(text: string, rulesVersion: number): PuniGlossary {
       anchor,
       line,
       definition: withoutBlankEnds(body.map(({ text: written }) => written)),
-      sharedDeclarations: sharedDeclarationsOf(body, markdown, lines),
+      sharedDeclarations: sharedDeclarationsOf(body, markdown),
       aliases: aliases.names,
       aliasesLine: aliases.line,
       rejected: rejected.names,
