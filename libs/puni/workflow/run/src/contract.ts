@@ -33,6 +33,12 @@ interface PuniWorkflowRunRequest {
   readonly projectRevision?: number | undefined;
   readonly workPackage?: string | undefined;
   readonly workItem?: string | undefined;
+  readonly wbsMcpUrl?: string | undefined;
+  readonly wbsPerson?: string | undefined;
+  readonly wbsStep?: string | undefined;
+  readonly wbsNext?: boolean | undefined;
+  readonly wbsToolCalls?: number | undefined;
+  readonly wbsContextTokens?: number | undefined;
   readonly profile?: string | undefined;
   readonly profileFor?: readonly string[] | undefined;
   readonly sandbox?: 'worktree' | 'workspace' | undefined;
@@ -60,6 +66,11 @@ interface PuniWorkflowSyncRequest {
   readonly kind: 'workflow sync';
   readonly state: string;
   readonly mcpUrl: string;
+  readonly pullNumber?: number | undefined;
+  readonly head?: string | undefined;
+  readonly events?: boolean | undefined;
+  readonly blocked?: boolean | undefined;
+  readonly renew?: boolean | undefined;
 }
 
 interface PuniWorkflowCancelRequest {
@@ -92,11 +103,23 @@ export interface PuniListedWorkflow {
 }
 
 type PuniWorkflowListInput = Readonly<Record<string, never>>;
+/** Start a workflow directly or claim a selected or next-ready WBS Step before starting. */
 export interface PuniWorkflowRunInput {
   readonly name: string;
   readonly state: string;
   readonly inputs: Readonly<Record<string, string>>;
   readonly subject?: PuniRunSubject | undefined;
+  readonly wbs?: Readonly<{ mcpUrl: string; personId: string; stepId: string }> | undefined;
+  readonly wbsBudget?: Readonly<{ toolCalls?: number; contextTokens?: number }> | undefined;
+  readonly wbsNext?:
+    | Readonly<{
+        mcpUrl: string;
+        personId: string;
+        workPackageId: string;
+        projectId: string;
+        projectRevision: number;
+      }>
+    | undefined;
   readonly profileChoice?: PuniProfileChoice | undefined;
   readonly sandbox?: 'worktree' | 'workspace' | undefined;
 }
