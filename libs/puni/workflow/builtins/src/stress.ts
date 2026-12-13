@@ -15,36 +15,33 @@ import {
   verifyInput,
   verifyReplySchema,
 } from '@puni-monorepo/shared-points';
-import { formatRecordPoints, readRecordBody } from '@puni-monorepo/shared-records';
-import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
+import {
+  authorOf,
+  formatRecordPoints,
+  readRecordBody,
+  type PuniRecordsCatalog,
+  type PuniRemoteRecords,
+  isRecordRefusal,
+  isRecordValuesRefusal,
+} from '@puni-monorepo/shared-records';
+import { refuseCall, type PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { blockTask, createAgentTask, createTask } from '@puni-monorepo/shared-workflow';
-import { requireKept, type PuniWorkflowSdkCall } from './closing';
+import { requireKept } from './closing';
 import {
   performPoints,
   type PuniWorkflowPointState,
   type PuniWorkflowPointUpdate,
 } from './point-tasks';
-import type { PuniRecordsCheckSdk } from './record-task';
+import type { PuniRecordTaskValues } from './record-task';
 import { PuniReviewRefused } from './failures';
 
-/** Reads the subject in its checkout and files a report as a research record. */
-export interface PuniStressSdk extends PuniRecordsCheckSdk {
+/** A stress result uses the remote records view to choose a path for its research record. */
+export interface PuniStressSdk {
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly fileSystem: { exists(path: string): boolean };
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
-  readonly navigator: {
-    readonly research: {
-      readonly add: PuniWorkflowSdkCall<
-        {
-          readonly title: string;
-          readonly topics: string;
-          readonly summary: string;
-          readonly body: string;
-        },
-        { readonly path: string }
-      >;
-    };
-  };
+  readonly recordsCatalog: PuniRecordsCatalog;
+  readonly remoteRecords: PuniRemoteRecords;
 }
 
 export interface PuniRepositoryPlace {
@@ -125,16 +122,50 @@ export function readStressRecord(
   return body === undefined ? refuse('has no readable record body') : { record: path, body };
 }
 
-/** The filed report cites its subject and carries the points that produced the report. */
+/** The report names its originating run so the saved result remains traceable after retry. */
 export function stressBody(
   title: string,
   subject: PuniStressSubject,
   report: string,
   points: readonly PuniWorkflowPoint[],
+  runId: string,
 ): string {
   const name = typeof subject === 'string' ? subject : `${recordsPrefix}${subject.record}`;
   const quoted = name.replaceAll(/^/gmu, '> ');
-  return `# ${title}\n\n## Subject\n\n${quoted}\n\n## Points\n\n${report}\n\n${formatRecordPoints(points)}\n`;
+  return `# ${title}\n\n- Run: ${runId}\n\n## Subject\n\n${quoted}\n\n## Points\n\n${report}\n\n${formatRecordPoints(points)}\n`;
+}
+
+export function fileStressRecord(
+  puni: PuniStressSdk,
+  values: PuniRecordTaskValues,
+  body: string,
+  env: PuniServiceCallEnv,
+) {
+  const state = puni.checkoutRegistry.locate(env.workspace.root);
+  const records = puni.checkoutRegistry.resolve(state, 'system-records');
+  const code = puni.checkoutRegistry.resolve(state, 'system-state');
+  return puni.remoteRecords.read(records.root, (files) => {
+    try {
+      const path = puni.recordsCatalog.file(files, {
+        ...values,
+        kind: 'research',
+        author: authorOf(env),
+        rules: state.registry.rulesVersion,
+        commit:
+          env.run?.startCommit ?? puni.checkoutFiles.open(code.root, code.type).readHeadCommit(),
+        body,
+      });
+      return { output: { path, text: files.readText(path) } };
+    } catch (cause) {
+      if (isRecordRefusal(cause))
+        refuseCall(
+          cause.message,
+          cause,
+          isRecordValuesRefusal(cause) ? 'record-values' : undefined,
+        );
+      throw cause;
+    }
+  });
 }
 
 interface ReportState extends PuniWorkflowPointState {

@@ -80,6 +80,13 @@ export function openReviewHost(scratch: PuniScratchDirectoryOwner) {
   createRecordsCheckout(records);
   const container = DiBag.createBuilder()
     .withInstalledModules([nodeHostModule, checkoutModule, recordsModule, burokratReviewModule])
+    .withServices({
+      remoteRecords: () => ({
+        read: (): never => {
+          throw new Error('a local filing needs no remote');
+        },
+      }),
+    })
     .buildContainer();
   const services = container.resolve('burokratReviewServices');
   const envOf = ({ runId, cwd }: PuniTestReviewCall) =>
