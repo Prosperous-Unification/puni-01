@@ -271,8 +271,10 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
       }),
       catalogGraphWorkflow(graphEngine, buildWorkflow, {
         build: createBuildHost({
+          recordsGit: container.resolve('git'),
           checkoutRegistry: container.resolve('checkoutRegistry'),
           checkoutFiles: container.resolve('checkoutFiles'),
+          remoteRecords: container.resolve('remoteRecords'),
           recordsCatalog: container.resolve('recordsCatalog'),
           judgeBuildable: (document) => judgeBuildable(document).map(({ reason }) => reason),
           git: createBuildGit(),

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
@@ -172,95 +172,135 @@ function doLeaf(input: unknown): unknown {
   return { points: [] };
 }
 
+function buildTemplate() {
+  return buildPairTemplate(scratchDirectories, 11, {
+    state: {
+      'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }),
+      'apps/one/src/a.ts': 'export const a = 0;\n',
+    },
+    records: { [confirmed]: planRecord() },
+  });
+}
+
+async function startReviewedBuild() {
+  const host = openPair(
+    scratchDirectories,
+    buildTemplate(),
+    {
+      leaf: [doLeaf],
+      'score-leaf': [{ confidence: 90, reason: 'It does what was asked.' }],
+      'find-code': [
+        {
+          run: 1,
+          candidates: [
+            {
+              ...{
+                kind: 'improvement',
+                title: 'Name the timeout',
+                criteria: ['maintainability'],
+              },
+              evidence: ['apps/one/src/a.ts:1'],
+              options: [
+                ...[{ id: 'a', text: 'Name it.', consequences: 'Clear.', effect: 'change' }],
+                ...[{ id: 'b', text: 'Leave it.', consequences: 'Unclear.', effect: 'none' }],
+              ].map((option) => ({ ...option, reversible: true })),
+            },
+          ],
+        },
+        { run: 2, candidates: [] },
+      ],
+      merge: [{ duplicates: [] }],
+      score: [
+        {
+          scores: [
+            {
+              ...{ point: 'f-1', impact: 30, rationale: 'Readers guess it.', other: 0 },
+              weights: [
+                { option: 'a', weight: 80 },
+                { option: 'b', weight: 20 },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    { check: true, sandboxes: true, workflow: 'build' },
+  );
+  plain(host.records, 'branch', '--set-upstream-to=origin/trunk', 'trunk');
+  const journal = join(host.parent, 'journal');
+  const blocked = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
+  expect(blocked).toMatchObject({ status: 'blocked', task: 'review' });
+  const [, revision = ''] =
+    /no final review of ([0-9a-f]{40}) by code-quality@1 is filed/u.exec(JSON.stringify(blocked)) ??
+    [];
+  const branch = plain(host.state, 'rev-parse', '--abbrev-ref', 'HEAD');
+  plain(host.state, 'checkout', '-q', '--detach', revision);
+  const reviewed = await host.run([
+    ...['workflow', 'run', 'review', '--state', join(host.parent, 'review.sqlite')],
+    ...['--profile', 'asking', '--input', 'template=code-quality@1'],
+    ...['--input', `subject=${revision}`, '--input', 'instruction=Review the build.'],
+    ...['--input', `journal=${join(host.parent, 'review.json')}`],
+    ...['--input', 'title=Final review of the build', '--input', 'topics=build,review'],
+    ...['--input', 'summary=The final review of the build.'],
+  ]);
+  plain(host.state, 'checkout', '-q', branch);
+  const review = (JSON.parse(reviewed.stdout) as { outputs: { filed: { path: string } } }).outputs
+    .filed.path;
+  expect(review).toStartWith('bur/assessment-reviews/');
+  const filedReview = readFileSync(join(host.records, review), 'utf8');
+  expect(filedReview).toContain(`\ncommit: ${revision}\n`);
+  expect(filedReview).toMatch(/\n- Workflow: review\n/u);
+
+  return { host, journal, review, revision, filedReview };
+}
+
+const unrelated = 'dash/unrelated.json';
+
+async function rejectReportPush(host: ReturnType<typeof openPair>) {
+  const hook = join(host.remote, 'hooks', 'pre-receive');
+  writeFileSync(hook, '#!/bin/sh\necho refused-build-report-push >&2\nexit 1\n', {
+    mode: 0o755,
+  });
+  mkdirSync(join(host.records, 'dash'), { recursive: true });
+  writeFileSync(join(host.records, unrelated), '{}\n');
+  plain(host.records, 'add', '--', unrelated);
+  const interrupted = await host.next();
+  expect(interrupted).toMatchObject({ status: 'blocked', task: 'report' });
+  expect(JSON.stringify(interrupted)).toContain('refused-build-report-push');
+  const savedCommit = plain(host.records, 'rev-parse', 'HEAD');
+  const remote = plain(host.remote, 'ls-tree', '-r', '--name-only', 'trunk');
+  expect(remote).not.toContain(completed);
+  expect(remote).not.toContain('bur/assessments/040-completed/');
+  const savedPath = plain(
+    host.records,
+    'ls-tree',
+    '-r',
+    '--name-only',
+    savedCommit,
+    '--',
+    'bur/assessments',
+  );
+
+  return { hook, savedCommit, savedPath };
+}
+
 describe('[p10] puni workflow run build', () => {
   test('builds a valid plan of form 2', () => {
     const held = JSON.parse(JSON.stringify(planDocument())) as Parameters<typeof judgeForm2>[0];
     expect(judgeForm2(held, Infinity)).toEqual([]);
   });
 
-  test('builds a confirmed plan through the run profile, files its report and completes the plan', async () => {
-    const template = buildPairTemplate(scratchDirectories, 11, {
-      state: {
-        'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }),
-        'apps/one/src/a.ts': 'export const a = 0;\n',
-      },
-      records: { [confirmed]: planRecord() },
-    });
-    const host = openPair(
-      scratchDirectories,
-      template,
-      {
-        leaf: [doLeaf],
-        'score-leaf': [{ confidence: 90, reason: 'It does what was asked.' }],
-        'find-code': [
-          {
-            run: 1,
-            candidates: [
-              {
-                ...{
-                  kind: 'improvement',
-                  title: 'Name the timeout',
-                  criteria: ['maintainability'],
-                },
-                evidence: ['apps/one/src/a.ts:1'],
-                options: [
-                  ...[{ id: 'a', text: 'Name it.', consequences: 'Clear.', effect: 'change' }],
-                  ...[{ id: 'b', text: 'Leave it.', consequences: 'Unclear.', effect: 'none' }],
-                ].map((option) => ({ ...option, reversible: true })),
-              },
-            ],
-          },
-          { run: 2, candidates: [] },
-        ],
-        merge: [{ duplicates: [] }],
-        score: [
-          {
-            scores: [
-              {
-                ...{ point: 'f-1', impact: 30, rationale: 'Readers guess it.', other: 0 },
-                weights: [
-                  { option: 'a', weight: 80 },
-                  { option: 'b', weight: 20 },
-                ],
-              },
-            ],
-          },
-        ],
-      },
-      { check: true, sandboxes: true, workflow: 'build' },
-    );
-    plain(host.records, 'branch', '--set-upstream-to=origin/trunk', 'trunk');
-    const journal = join(host.parent, 'journal');
-    const blocked = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
-    expect(blocked).toMatchObject({ status: 'blocked', task: 'review' });
-    const [, revision = ''] =
-      /no final review of ([0-9a-f]{40}) by code-quality@1 is filed/u.exec(
-        JSON.stringify(blocked),
-      ) ?? [];
-    const branch = plain(host.state, 'rev-parse', '--abbrev-ref', 'HEAD');
-    plain(host.state, 'checkout', '-q', '--detach', revision);
-    const reviewed = await host.run([
-      ...['workflow', 'run', 'review', '--state', join(host.parent, 'review.sqlite')],
-      ...['--profile', 'asking', '--input', 'template=code-quality@1'],
-      ...['--input', `subject=${revision}`, '--input', 'instruction=Review the build.'],
-      ...['--input', `journal=${join(host.parent, 'review.json')}`],
-      ...['--input', 'title=Final review of the build', '--input', 'topics=build,review'],
-      ...['--input', 'summary=The final review of the build.'],
-    ]);
-    plain(host.state, 'checkout', '-q', branch);
-    const review = (JSON.parse(reviewed.stdout) as { outputs: { filed: { path: string } } }).outputs
-      .filed.path;
-    expect(review).toStartWith('bur/assessment-reviews/');
-    const filedReview = readFileSync(join(host.records, review), 'utf8');
-    expect(filedReview).toContain(`\ncommit: ${revision}\n`);
-    expect(filedReview).toMatch(/\n- Workflow: review\n/u);
+  test('publishes the reviewed build and reuses the remote report on a fresh run', async () => {
+    const { host, journal, review, revision, filedReview } = await startReviewedBuild();
     const answered = await host.next();
     expect(answered).toMatchObject({ status: 'done' });
     const report = (answered.outputs?.['filed'] ?? '') as string;
     expect(report).toStartWith('bur/assessments/040-completed/');
     expect(existsSync(join(host.records, completed))).toBe(true);
-    const held = readFileSync(join(host.records, report), 'utf8');
+    const held = host.held(report);
+
     expect(held).toContain('"tests": [\n        "apps/one/src/a.test.ts"');
+
     expect(plain(host.records, 'status', '--porcelain')).toBe('');
     expect(host.held(completed)).toContain('status: 040-completed');
     expect(host.recorded(report)).toMatchObject({
@@ -283,22 +323,66 @@ describe('[p10] puni workflow run build', () => {
     );
     const checked = await host.run(['burokrat', 'check', '--repo', 'system-records']);
     expect(checked).toMatchObject({ code: 0, stderr: '' });
+    const publishedCommit = plain(host.remote, 'rev-parse', 'trunk');
+    unlinkSync(join(host.records, report));
     host.useState('again.sqlite');
     const again = await host.start({ plan: completed, journal }, '--profile', 'asking');
     expect(again).toMatchObject({ status: 'done', outputs: { filed: report } });
+    expect(plain(host.remote, 'rev-parse', 'trunk')).toBe(publishedCommit);
+
+    const otherRevision = plain(host.state, 'rev-parse', `${revision}^`);
+    host.pushOther({
+      [review]: filedReview.replace(`commit: ${revision}`, `commit: ${otherRevision}`),
+    });
+    host.useState('wrong-review.sqlite');
+    const rejected = await host.start({ plan: completed, journal }, '--profile', 'asking');
+    expect(rejected).toMatchObject({ status: 'failed', task: 'claim' });
+    expect(JSON.stringify(rejected)).toContain(`it reviews ${otherRevision}, not ${revision}`);
   }, 60_000);
 
+  test.each(['same run', 'fresh run'] as const)(
+    'retries the rejected report commit in the %s',
+    async (route) => {
+      const { host, journal } = await startReviewedBuild();
+      const { hook, savedPath, savedCommit } = await rejectReportPush(host);
+      writeFileSync(join(host.records, savedPath), 'unfinished local edit\n');
+      if (route === 'fresh run') {
+        plain(host.records, 'commit', '-qm', 'Unrelated work after the report', '--', unrelated);
+        host.useState('fresh.sqlite');
+        const blocked = await host.start({ plan: completed, journal }, '--profile', 'asking');
+        expect(blocked).toMatchObject({ status: 'blocked', task: 'claim' });
+        expect(JSON.stringify(blocked)).toContain('refused-build-report-push');
+      }
+      unlinkSync(hook);
+      const recovered = await host.next();
+      expect(recovered).toMatchObject({ status: 'done', outputs: { filed: savedPath } });
+      expect(plain(host.remote, 'rev-parse', 'trunk')).toBe(savedCommit);
+      const published = plain(host.remote, 'ls-tree', '-r', '--name-only', 'trunk').split('\n');
+      expect(published.filter((path) => path.startsWith('bur/assessments/'))).toEqual([savedPath]);
+      expect(published).toContain(completed);
+      expect(published).not.toContain(unrelated);
+      expect(readFileSync(join(host.records, savedPath), 'utf8')).toBe('unfinished local edit\n');
+      if (route === 'same run')
+        expect(plain(host.records, 'diff', '--cached', '--name-only')).toBe(unrelated);
+    },
+    60_000,
+  );
+
+  test('refuses a saved report commit that includes an unrelated file', async () => {
+    const { host, journal } = await startReviewedBuild();
+    const { hook } = await rejectReportPush(host);
+    unlinkSync(hook);
+    plain(host.records, 'commit', '--amend', '--no-edit', '--', unrelated);
+    host.useState('mixed.sqlite');
+    const rejected = await host.start({ plan: completed, journal }, '--profile', 'asking');
+    expect(rejected).toMatchObject({ status: 'failed', task: 'claim' });
+    expect(JSON.stringify(rejected)).toContain(`the build report commit also changes ${unrelated}`);
+    expect(plain(host.remote, 'ls-tree', '-r', '--name-only', 'trunk')).not.toContain(completed);
+  }, 60_000);
   test('stops at the claim, naming why, when the records cannot be pushed', async () => {
-    const template = buildPairTemplate(scratchDirectories, 11, {
-      state: {
-        'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }),
-        'apps/one/src/a.ts': 'export const a = 0;\n',
-      },
-      records: { [confirmed]: planRecord() },
-    });
     const host = openPair(
       scratchDirectories,
-      template,
+      buildTemplate(),
       {},
       {
         check: true,

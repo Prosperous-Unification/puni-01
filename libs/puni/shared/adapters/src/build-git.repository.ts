@@ -16,7 +16,13 @@ import { type PuniPullRequestChecks, type PuniPullRequestEnd } from './git-leaf-
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 import { PuniToolFailed, PuniDeliveryRefused } from './failures';
 
+/** Recovery reads the commit that added the completed plan, so later local changes stay private. */
 export interface PuniBuildHostOperations {
+  readRecordAddition<T>(
+    root: string,
+    path: string,
+    read: (checkout: string, commit: string) => T,
+  ): Promise<T | undefined>;
   baseBranch(root: string): Promise<string>;
   fetchTip(root: string, branch: string): Promise<string>;
   commit(root: string, paths: readonly string[], message: string): Promise<void>;
@@ -132,6 +138,24 @@ async function pullRequestEnd(directory: string, head: string): Promise<PuniPull
   return { merged: oid };
 }
 
+async function withCheckout<T>(
+  root: string,
+  revision: string,
+  read: (directory: string) => T | Promise<T>,
+): Promise<T> {
+  const directory = join(mkdtempSync(join(tmpdir(), 'puni-build-')), 'checkout');
+  try {
+    await git(root, ['worktree', 'add', '--quiet', '--detach', directory, revision]);
+    try {
+      return await read(directory);
+    } finally {
+      await git(root, ['worktree', 'remove', '--force', directory]);
+    }
+  } finally {
+    rmSync(dirname(directory), { recursive: true, force: true });
+  }
+}
+
 export function createBuildGit(): PuniBuildHostOperations {
   return {
     async baseBranch(root) {
@@ -153,6 +177,21 @@ export function createBuildGit(): PuniBuildHostOperations {
     async commit(root, paths, message) {
       await git(root, ['add', '-A', '--', ...paths]);
       await git(root, ['commit', '--quiet', '-m', message, '--', ...paths]);
+    },
+    async readRecordAddition(root, path, read) {
+      const commit = await git(root, [
+        '--literal-pathspecs',
+        'log',
+        '-1',
+        '--format=%H',
+        '--no-renames',
+        '--diff-filter=A',
+        'HEAD',
+        '--',
+        path,
+      ]);
+      if (commit === '') return undefined;
+      return withCheckout(root, commit, (directory) => read(directory, commit));
     },
     async push(root) {
       const upstream = await runGitAwaited(root, [
@@ -190,19 +229,12 @@ export function createBuildGit(): PuniBuildHostOperations {
       ]);
     },
     async runAt(root, revision, command) {
-      const directory = join(mkdtempSync(join(tmpdir(), 'puni-build-')), 'checkout');
-      await git(root, ['worktree', 'add', '--quiet', '--detach', directory, revision]);
-      try {
-        const environment = agentEnvironment(ambientEnvironment(), {
-          added: {
-            PUNI_PUSH: 'forbidden',
-          },
-        });
-        return await runCommand(directory, command, environment, commandTimeLimit);
-      } finally {
-        await runGitAwaited(root, ['worktree', 'remove', '--force', directory]);
-        rmSync(dirname(directory), { recursive: true, force: true });
-      }
+      const environment = agentEnvironment(ambientEnvironment(), {
+        added: { PUNI_PUSH: 'forbidden' },
+      });
+      return withCheckout(root, revision, (directory) =>
+        runCommand(directory, command, environment, commandTimeLimit),
+      );
     },
     openPullRequest(directory, { base, head, title }) {
       return gh(directory, [

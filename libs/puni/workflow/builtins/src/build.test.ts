@@ -162,7 +162,7 @@ function fakeSdk(
         calls.push(`move to ${status}`);
         return Promise.resolve(path);
       },
-      findReport: () => Promise.resolve(shape.report),
+      publishSavedReport: () => Promise.resolve(shape.report),
       leaves: () =>
         Promise.resolve({
           work: {
