@@ -3,6 +3,9 @@ import { sha256 } from '@puni-monorepo/shared-workflow';
 /** Both harnesses' UserPromptSubmit hooks run it and add its plain stdout to the model's context. */
 export const routeCommand = 'puni burokrat skills route';
 
+/** Exit 2 blocks the prompt in both harnesses and an older puni exits 2: failures become exit 1. */
+const routeHookCommand = `${routeCommand} || exit 1`;
+
 const routeTimeoutSeconds = 30;
 
 export function routeDirective(skillFiles: readonly string[]): string {
@@ -17,7 +20,7 @@ export function routeDirective(skillFiles: readonly string[]): string {
 
 const routeHandler = {
   type: 'command',
-  command: routeCommand,
+  command: routeHookCommand,
   timeout: routeTimeoutSeconds,
 } as const;
 
@@ -32,27 +35,33 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function onlyHandler(group: unknown): Readonly<Record<string, unknown>> | undefined {
-  if (!isRecord(group)) return undefined;
+function handlersOf(group: unknown): readonly unknown[] {
+  if (!isRecord(group)) return [];
   const handlers: unknown = group['hooks'];
-  if (!Array.isArray(handlers) || handlers.length !== 1) return undefined;
-  const listed: readonly unknown[] = handlers;
-  const handler = listed[0];
-  return isRecord(handler) ? handler : undefined;
+  return Array.isArray(handlers) ? handlers : [];
+}
+
+function runsRoute(handler: unknown): boolean {
+  return (
+    isRecord(handler) &&
+    typeof handler['command'] === 'string' &&
+    handler['command'].includes(routeCommand)
+  );
 }
 
 function isCurrent(group: unknown): boolean {
-  const handler = onlyHandler(group);
+  const [handler, ...others] = handlersOf(group);
   return (
     isRecord(group) &&
     Object.keys(group).length === 1 &&
-    handler !== undefined &&
+    others.length === 0 &&
+    isRecord(handler) &&
     Object.keys(handler).length === Object.keys(routeHandler).length &&
     Object.entries(routeHandler).every(([key, value]) => handler[key] === value)
   );
 }
 
-/** Keeps every other hook and replaces an earlier version of the route hook in place. */
+/** Keeps other hooks; a route hook in any other form is taken out and the current one appended. */
 export function withRouteHook(document: unknown): PuniRoutedHooks | { readonly invalid: string } {
   if (!isRecord(document)) return { invalid: 'it is not a JSON object' };
   const hooks: unknown = document['hooks'] ?? {};
@@ -60,18 +69,25 @@ export function withRouteHook(document: unknown): PuniRoutedHooks | { readonly i
   const listed: unknown = hooks['UserPromptSubmit'] ?? [];
   if (!Array.isArray(listed)) return { invalid: '"hooks.UserPromptSubmit" is not an array' };
   const groups: readonly unknown[] = listed;
-  const found = groups.findIndex((group) => onlyHandler(group)?.['command'] === routeCommand);
-  if (found !== -1 && isCurrent(groups[found])) return { document, group: found, changed: false };
-  const fresh = { hooks: [routeHandler] };
+  const routing = groups.flatMap((group, index) =>
+    handlersOf(group).some(runsRoute) ? [index] : [],
+  );
+  const [only] = routing;
+  if (routing.length === 1 && only !== undefined && isCurrent(groups[only])) {
+    return { document, group: only, changed: false };
+  }
+  const kept = groups.flatMap((group) => {
+    const handlers = handlersOf(group);
+    if (!isRecord(group) || !handlers.some(runsRoute)) return [group];
+    const rest = handlers.filter((handler) => !runsRoute(handler));
+    return rest.length === 0 ? [] : [{ ...group, hooks: rest }];
+  });
   return {
     document: {
       ...document,
-      hooks: {
-        ...hooks,
-        UserPromptSubmit: found === -1 ? [...groups, fresh] : groups.with(found, fresh),
-      },
+      hooks: { ...hooks, UserPromptSubmit: [...kept, { hooks: [routeHandler] }] },
     },
-    group: found === -1 ? groups.length : found,
+    group: kept.length,
     changed: true,
   };
 }
@@ -86,7 +102,9 @@ function sortedKeys(value: unknown): unknown {
   );
 }
 
-/** Codex's `hook_hash` of the route hook; Codex runs a user's hook only once config.toml trusts it. */
+/**
+ * Codex runs a user's hook only once config.toml trusts this hash: `hook_hash` in Codex's
+ * codex-rs/hooks/src/engine/discovery.rs, over the normalized handler with `async`. */
 export const codexRouteTrustHash = `sha256:${sha256(
   JSON.stringify(
     sortedKeys({ event_name: 'user_prompt_submit', hooks: [{ ...routeHandler, async: false }] }),
