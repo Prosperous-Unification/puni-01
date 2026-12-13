@@ -1,4 +1,4 @@
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { PuniRegistryMissing } from '@puni-monorepo/shared-checkout';
 import { isSyntaxError } from '@puni-monorepo/shared-failures';
 import type { PuniAmbientEnvironment, PuniFileSystem } from '@puni-monorepo/shared-ports';
@@ -6,7 +6,7 @@ import type {
   PuniRouteHooksResource,
   PuniSkillsDefect,
   PuniSkillsRequirements,
-  PuniSkillsRouter,
+  PuniRouteDirectives,
 } from './contract';
 import {
   codexRouteTrustHash,
@@ -74,11 +74,30 @@ export function createRouteHooks({
       };
     }
     if (!routed.changed && routed.document['disableBundledSkills'] === true) return [];
+    // Bundled skills such as /code-review and /loop compete with the puni skill for the same prompts.
     const document = { ...routed.document, disableBundledSkills: true };
     return [jsonWrite(path, claudeSettings, document, read !== 'absent')];
   }
 
-  /** Codex canonicalizes a set CODEX_HOME and keys trust by that path; its default stays as is. */
+  /** The path with every link resolved, as realpath gives it; a missing tail is kept as named. */
+  function realPath(named: string): string | undefined {
+    const pending = named.split('/').filter((segment) => segment !== '');
+    let path = '/';
+    for (let hops = 0; pending.length > 0;) {
+      const next = join(path, pending.shift() ?? '');
+      if (fileSystem.stat(next, 'no-follow') !== 'symlink') {
+        path = next;
+        continue;
+      }
+      if (++hops > 40) return undefined;
+      const target = fileSystem.readLink(next);
+      pending.unshift(...target.split('/').filter((segment) => segment !== ''));
+      if (isAbsolute(target)) path = '/';
+    }
+    return path;
+  }
+
+  // Codex canonicalizes a set CODEX_HOME and keys trust by that path; its default stays as is.
   function codexHome(): string | PuniSkillsDefect {
     const named = ambientEnvironment.variables()['CODEX_HOME'];
     if (named === undefined || named === '') return join(fileSystem.homeDirectory(), '.codex');
@@ -88,16 +107,12 @@ export function createRouteHooks({
         reason: `CODEX_HOME ${named} is not an absolute path; set it to one`,
       };
     }
-    let path = '/';
-    for (const part of named.split('/').filter((segment) => segment !== '')) {
-      path = join(path, part);
-      for (let hops = 0; fileSystem.stat(path, 'no-follow') === 'symlink'; hops++) {
-        if (hops === 40)
-          return { kind: 'defective', reason: `CODEX_HOME ${named} loops through links` };
-        path = resolve(dirname(path), fileSystem.readLink(path));
+    return (
+      realPath(named) ?? {
+        kind: 'defective',
+        reason: `CODEX_HOME ${named} loops through links; fix the links`,
       }
-    }
-    return path;
+    );
   }
 
   function planCodex(): readonly PlannedWrite[] | PuniSkillsDefect {
@@ -159,7 +174,7 @@ export function createRouteHooks({
   }
 
   return {
-    install(root, platform) {
+    plan(root, platform) {
       const plans = [
         ...(platform === undefined || platform === 'claude' ? [planClaude(root)] : []),
         ...(platform === undefined || platform === 'codex' ? [planCodex()] : []),
@@ -167,31 +182,45 @@ export function createRouteHooks({
       const writes: PlannedWrite[] = [];
       for (const plan of plans) {
         if ('kind' in plan) return plan;
-        writes.push(...plan);
-      }
-      for (const write of writes) {
-        fileSystem.makeDirectory(dirname(write.path));
-        if (write.how === 'append') fileSystem.append(write.path, write.text);
-        else fileSystem.write(write.path, write.text);
+        for (const write of plan) {
+          const target = realPath(write.path);
+          if (target === undefined) {
+            return {
+              kind: 'defective',
+              reason: `${write.shown} loops through links; fix the links`,
+            };
+          }
+          writes.push({ ...write, path: target });
+        }
       }
       return {
-        created: writes.filter((write) => !write.existed).map((write) => write.shown),
-        updated: writes.filter((write) => write.existed).map((write) => write.shown),
+        apply() {
+          for (const write of writes) {
+            fileSystem.makeDirectory(dirname(write.path));
+            if (write.how === 'append') fileSystem.append(write.path, write.text);
+            else fileSystem.write(write.path, write.text);
+          }
+          return {
+            created: writes.filter((write) => !write.existed).map((write) => write.shown),
+            updated: writes.filter((write) => write.existed).map((write) => write.shown),
+          };
+        },
       };
     },
   };
 }
 
-export function createSkillsRouter({
+export function createRouteDirectives({
   checkoutRegistry,
   fileSystem,
 }: Pick<PuniSkillsRequirements, 'checkoutRegistry'> & {
   readonly fileSystem: PuniFileSystem;
-}): PuniSkillsRouter {
+}): PuniRouteDirectives {
   return (cwd) => {
     let root: string;
+    let type: string;
     try {
-      root = checkoutRegistry.locate(cwd).root;
+      ({ root, type } = checkoutRegistry.locate(cwd));
     } catch (caught) {
       // A user-level Codex hook runs in every session, PUNI's or not.
       if (caught instanceof PuniRegistryMissing) return { kind: 'routed', directive: undefined };
@@ -200,9 +229,9 @@ export function createSkillsRouter({
     const installed = routerFiles
       .map((file) => join(root, file))
       .filter((path) => fileSystem.stat(path, 'follow') === 'file');
-    return {
-      kind: 'routed',
-      directive: installed.length === 0 ? undefined : routeDirective(installed),
-    };
+    // Only the system-state repository can install the skill; elsewhere its absence is expected.
+    if (installed.length === 0 && type !== 'system-state')
+      return { kind: 'routed', directive: undefined };
+    return { kind: 'routed', directive: routeDirective(installed) };
   };
 }
