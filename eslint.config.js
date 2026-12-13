@@ -5,7 +5,7 @@ import prettier from 'eslint-config-prettier';
 import jsdoc from 'eslint-plugin-jsdoc';
 import ts from 'typescript';
 import tseslint from 'typescript-eslint';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join } from 'node:path';
 
@@ -17,12 +17,13 @@ import { join } from 'node:path';
  * free of the kind blocks; no other file imports a test, and every file is barred from another
  * library's files, from dynamic imports and from `process.exit`. Library code reads no clock, sets
  * no timer and draws no randomness but in a repository, and writes no console; tests do not use
- * `.toThrow`.
+ * `.toThrow`. The user-platform partition keeps the kinds and is judged by layer besides: only the
+ * repositories of its `layer:adapter` libraries reach the runtime and the clock.
  */
 const kinds = ['command', 'feature', 'rule', 'resource', 'repository', 'port'];
 const tests = ['**/*.test.ts', '**/*.test-host.ts'];
-const testingLibrary = 'libs/puni/shared/testing/**';
-const exempt = [...tests, testingLibrary];
+const userPlatform = 'libs/puni/user-platform';
+const exempt = [...tests, 'libs/puni/shared/testing/**', `${userPlatform}/testing/**`];
 const sharedFailures = 'libs/puni/shared/failures/**';
 
 /** Each kind and the kinds its files may not import. */
@@ -85,13 +86,51 @@ const groupLibraries = {
   message: 'a library imports only shared libraries; groups are composed by the app',
 };
 const testingLibraryImport = {
-  group: ['@puni-monorepo/shared-testing'],
+  group: ['@puni-monorepo/shared-testing', '@puni-monorepo/user-platform-testing'],
   message: 'testing helpers are only for tests',
 };
 const ports = {
   group: ['@puni-monorepo/shared-ports'],
   message:
     'ports are seen only by .resource.ts, .repository.ts, .port.ts, a shared contract.ts and tests',
+};
+
+/**
+ * Each library of the user-platform partition with the layer its `project.json` tags name, so a
+ * library added later is judged by its tag alone. The testing library has no layer.
+ */
+function readUserPlatformLibraries() {
+  const partition = join(import.meta.dirname, userPlatform);
+  return readdirSync(partition).flatMap((name) => {
+    const project = join(partition, name, 'project.json');
+    if (!existsSync(project)) return [];
+    const { tags = [] } = JSON.parse(readFileSync(project, 'utf8'));
+    const layer = tags.find((tag) => tag.startsWith('layer:'))?.slice('layer:'.length);
+    return [{ name, layer }];
+  });
+}
+const userPlatformLibraries = readUserPlatformLibraries();
+
+/** The shared libraries a layer library may import, which no Nx tag tells from the others. */
+function restrictSharedLibraries(names) {
+  return {
+    regex: `^@puni-monorepo/shared-(?!(?:${names.join('|')})$)`,
+    message: `a library of this layer imports, of the shared libraries, only ${names.map((name) => `shared-${name}`).join(' and ')}`,
+  };
+}
+const otherPartitions = {
+  regex: '^@puni-monorepo/(?!shared-|user-platform-)',
+  message: 'a user-platform library imports only its own partition and the shared libraries',
+};
+
+const transportLibraries = userPlatformLibraries
+  .filter(({ layer }) => layer === 'application' || layer === 'contract')
+  .map(({ name }) => `user-platform-${name}`);
+/** shared-failures is how the lint makes every file read a caught value. */
+const transportImports = {
+  regex: `^@puni-monorepo/(?!(?:${['shared-failures', ...transportLibraries].join('|')})$)`,
+  message:
+    'a transport file imports only application and contract libraries; src/main.ts composes the adapters',
 };
 
 function forbidKinds(owner, names) {
@@ -142,6 +181,30 @@ const localExportList = {
 };
 
 /**
+ * The user-platform partition is ports and adapters: the domain depends on no other layer, so it
+ * stays free of I/O; ports are declared over domain types; applications orchestrate both; adapters
+ * implement ports; and only the partition's apps (`layer:app`) see adapters. The puni CLI reaches
+ * none of it, through no other library either, hence its `notDependOnLibsWithTags`.
+ */
+const layerDependencies = {
+  domain: ['domain'],
+  port: ['domain'],
+  contract: ['contract', 'domain'],
+  application: ['port', 'domain', 'contract'],
+  adapter: ['port', 'domain', 'contract'],
+};
+
+/**
+ * The libraries a test may import both statically and inside a case, as regular expressions: the
+ * rule otherwise refuses every static import of a library that any file of the project imports
+ * dynamically, which guards lazily loaded bundles this repository does not have.
+ */
+const dynamicallyImported = [
+  '^@puni-monorepo/user-platform-',
+  '^@puni-monorepo/shared-auth-client$',
+];
+
+/**
  * Library boundaries by Nx tag, written on the importing side. A role library depends only on
  * shared libraries; a group or shared library imports no adapters and no app, and only a test
  * imports `type:testing`; a plugin (`type:plugin`, the tech-specific implementation of a shared
@@ -157,6 +220,7 @@ function moduleBoundaries({ testing }) {
     '@nx/enforce-module-boundaries': [
       'error',
       {
+        checkDynamicDependenciesExceptions: dynamicallyImported,
         depConstraints: [
           ...[
             'scope:navigator',
@@ -174,7 +238,23 @@ function moduleBoundaries({ testing }) {
           },
           { sourceTag: 'type:shared', onlyDependOnLibsWithTags: ['type:shared', ...testingTags] },
           { sourceTag: 'type:plugin', onlyDependOnLibsWithTags: ['type:shared', ...testingTags] },
-          { sourceTag: 'scope:app', onlyDependOnLibsWithTags: ['*'] },
+          {
+            sourceTag: 'scope:user-platform',
+            onlyDependOnLibsWithTags: ['scope:user-platform', 'scope:shared'],
+          },
+          ...Object.entries(layerDependencies).map(([layer, layers]) => ({
+            sourceTag: `layer:${layer}`,
+            onlyDependOnLibsWithTags: [
+              ...layers.map((name) => `layer:${name}`),
+              'type:shared',
+              ...testingTags,
+            ],
+          })),
+          {
+            sourceTag: 'scope:app',
+            onlyDependOnLibsWithTags: ['*'],
+            notDependOnLibsWithTags: ['scope:user-platform'],
+          },
         ],
       },
     ],
@@ -247,30 +327,72 @@ const toThrow = {
     "use node:assert/strict throws or rejects: under Bun 1.4.5 `expect(() => new Error('x')).toThrow()` passes although nothing is thrown",
 };
 
-/** The imports every non-test library file is refused, with its own kind list; ports optional. */
-function libraryImports(kindPattern, seesPorts, reachesRuntime = false) {
+/**
+ * Who judges a library file beside its kind: which libraries the blocks are of, which libraries
+ * their files may not import, whether only some kinds see the shared ports, the kinds each wiring
+ * file may not import, and whether a repository of theirs reaches the runtime.
+ */
+const everyLibrary = {
+  libraries: ['libs/*/*/*'],
+  refusedLibraries: [hostLibraries, groupLibraries],
+  portsByKind: true,
+  forbiddenByWiring,
+  repositoriesReachRuntime: true,
+  wiringExempt: ['libs/puni/shared/adapters/src/index.ts'],
+};
+
+const layerLibrary = {
+  libraries: [`${userPlatform}/*`],
+  refusedLibraries: [testingLibraryImport, otherPartitions, restrictSharedLibraries(['failures'])],
+  portsByKind: false,
+  forbiddenByWiring,
+  repositoriesReachRuntime: false,
+  wiringExempt: [],
+};
+
+/** What differs from `layerLibrary` in the libraries of a layer. */
+const layerExceptions = {
+  port: {
+    refusedLibraries: [
+      testingLibraryImport,
+      otherPartitions,
+      restrictSharedLibraries(['failures', 'auth-client']),
+    ],
+  },
+  adapter: {
+    repositoriesReachRuntime: true,
+    forbiddenByWiring: {
+      ...forbiddenByWiring,
+      index: forbiddenByWiring.index.filter((kind) => kind !== 'repository'),
+      module: forbiddenByWiring.module.filter((kind) => kind !== 'repository'),
+    },
+  },
+};
+
+/** The imports a non-test library file is refused, with its own kind list. */
+function libraryImports(kindPattern, { judged = everyLibrary, seesPorts, reachesRuntime = false }) {
   return [
     intoLibraryFiles,
     testFiles,
-    hostLibraries,
-    groupLibraries,
+    ...judged.refusedLibraries,
     kindPattern,
     ...(reachesRuntime ? [] : [runtime]),
-    ...(seesPorts ? [] : [ports]),
+    ...(seesPorts || !judged.portsByKind ? [] : [ports]),
   ];
 }
 
-/** The runtime and clock rules of a library file of `kind`. */
-function libraryRuntime(kind) {
-  const reachesRuntime = kind === 'repository';
-  const readsNoClock = kind !== 'repository' && kind !== 'port';
+/** The runtime and clock rules of a library file. */
+function libraryRuntime({ reachesRuntime, readsClock }) {
   return {
-    ...(reachesRuntime ? {} : runtimeGlobals(readsNoClock ? timersAndRandomness.globals : [])),
+    // Off, not absent: an adapter's repositories are also in the block of every layer's.
+    ...(reachesRuntime
+      ? { 'no-restricted-globals': 'off' }
+      : runtimeGlobals(readsClock ? [] : timersAndRandomness.globals)),
     'no-restricted-properties': [
       'error',
       processExit,
       ...(reachesRuntime ? [] : globalRuntime),
-      ...(readsNoClock ? [...clock.properties, ...timersAndRandomness.properties] : []),
+      ...(readsClock ? [] : [...clock.properties, ...timersAndRandomness.properties]),
     ],
     'no-restricted-syntax': [
       'error',
@@ -279,55 +401,83 @@ function libraryRuntime(kind) {
       positionalBoolean,
       acronymName,
       ...(reachesRuntime ? [] : [metaRequire]),
-      ...(readsNoClock ? clock.syntax : []),
+      ...(readsClock ? [] : clock.syntax),
     ],
-    'puni/host-through-ports': readsNoClock ? 'error' : 'off',
+    'puni/host-through-ports': readsClock ? 'off' : 'error',
   };
 }
 
-const wiringRoots = (name) => [`libs/*/*/*/src/${name}.ts`];
-
 /** The block of every library file of `kind`; domain is any file of no kind and no wiring name. */
-function libraryBlock(kind) {
+function libraryBlock(kind, judged) {
+  const { libraries } = judged;
   const seesPorts = ['resource', 'repository', 'port'].includes(kind);
-  const files = kind === 'domain' ? ['libs/**/src/**/*.ts'] : [`libs/**/src/**/*.${kind}.ts`];
+  const reachesRuntime = kind === 'repository' && judged.repositoriesReachRuntime;
+  // A port of the user-platform partition only declares, so it reads no clock either.
+  const readsClock = reachesRuntime || (kind === 'port' && judged === everyLibrary);
+  const suffix = kind === 'domain' ? '' : `.${kind}`;
   const ignores =
     kind === 'domain'
       ? [
           ...kinds.map((name) => `**/*.${name}.ts`),
-          ...Object.keys(forbiddenByWiring).flatMap(wiringRoots),
+          ...Object.keys(forbiddenByWiring).flatMap((name) => wiringFiles(name, judged)),
           ...exempt,
         ]
       : exempt;
   return {
-    files,
+    files: libraries.map((library) => `${library}/src/**/*${suffix}.ts`),
     ignores,
     rules: {
       ...restrictImports(
-        ...libraryImports(
-          forbidKinds(`a ${kind} file`, forbiddenKinds[kind]),
+        ...libraryImports(forbidKinds(`a ${kind} file`, forbiddenKinds[kind]), {
+          judged,
           seesPorts,
-          kind === 'repository',
-        ),
+          reachesRuntime,
+        }),
       ),
-      ...libraryRuntime(kind),
+      ...libraryRuntime({ reachesRuntime, readsClock }),
     },
   };
 }
 
+function wiringFiles(name, { libraries }) {
+  return libraries.map((library) => `${library}/src/${name}.ts`);
+}
+
 /** The block of the wiring file `name` at each library's `src/` root. */
-function wiringBlock(name) {
+function wiringBlock(name, judged) {
   return {
-    files: wiringRoots(name),
-    ignores: [...exempt, ...(name === 'index' ? ['libs/puni/shared/adapters/src/index.ts'] : [])],
+    files: wiringFiles(name, judged),
+    ignores: [...exempt, ...judged.wiringExempt],
     rules: {
       ...restrictImports(
-        ...libraryImports(forbidKinds(`${name}.ts`, forbiddenByWiring[name]), false),
+        ...libraryImports(forbidKinds(`${name}.ts`, judged.forbiddenByWiring[name]), {
+          judged,
+          seesPorts: false,
+        }),
         ...(name === 'module' ? [unsuffixedModuleImport] : []),
       ),
-      ...libraryRuntime('wiring'),
+      ...libraryRuntime({ reachesRuntime: false, readsClock: false }),
     },
   };
+}
+
+function libraryBlocks(judged) {
+  return [
+    ...Object.keys(forbiddenKinds).map((kind) => libraryBlock(kind, judged)),
+    ...Object.keys(forbiddenByWiring).map((name) => wiringBlock(name, judged)),
+  ];
+}
+
+/** The blocks of the user-platform libraries: every layer's, then those of a layer with exceptions. */
+function userPlatformBlocks() {
+  const excepted = Object.entries(layerExceptions).flatMap(([layer, exceptions]) => {
+    const libraries = userPlatformLibraries
+      .filter((library) => library.layer === layer)
+      .map(({ name }) => `${userPlatform}/${name}`);
+    // ESLint refuses a block of no files, as of a layer no library has yet.
+    return libraries.length === 0 ? [] : [{ ...layerLibrary, ...exceptions, libraries }];
+  });
+  return [layerLibrary, ...excepted].flatMap(libraryBlocks);
 }
 
 const bannedNames = ['data', 'result', 'obj', 'tmp', 'item', 'handle'];
@@ -1369,6 +1519,11 @@ export default tseslint.config(
     ignores: tests,
     rules: { ...restrictImports(intoLibraryFiles, testFiles, testingLibraryImport) },
   },
+  {
+    files: ['apps/puni/user-platform/*/src/transport/**/*.ts'],
+    ignores: tests,
+    rules: { ...restrictImports(intoLibraryFiles, testFiles, transportImports) },
+  },
   { files: ['apps/puni/cli/src/entrypoint.ts'], rules: { 'no-restricted-syntax': 'off' } },
   {
     // `builder.verifyGraphAtCompileTime() satisfies void;` is di-bag's compile-time graph check:
@@ -1380,8 +1535,7 @@ export default tseslint.config(
     },
   },
   compilerImports,
-  ...Object.keys(forbiddenKinds).map(libraryBlock),
-  ...Object.keys(forbiddenByWiring).map(wiringBlock),
+  ...libraryBlocks(everyLibrary),
   {
     // Repositories live in the adapters library, and in a plugin library the one that loads its
     // tool, so their module.ts files are the ones that register them.
@@ -1391,7 +1545,7 @@ export default tseslint.config(
     ],
     rules: {
       ...restrictImports(
-        ...libraryImports(forbidKinds('module.ts', ['port']), false),
+        ...libraryImports(forbidKinds('module.ts', ['port']), { seesPorts: false }),
         unsuffixedModuleImport,
       ),
     },
@@ -1400,9 +1554,12 @@ export default tseslint.config(
     files: ['libs/puni/shared/*/src/contract.ts'],
     rules: {
       ...restrictImports(
-        ...libraryImports(forbidKinds('contract.ts', forbiddenByWiring.contract), true),
+        ...libraryImports(forbidKinds('contract.ts', forbiddenByWiring.contract), {
+          seesPorts: true,
+        }),
       ),
     },
   },
+  ...userPlatformBlocks(),
   prettier,
 );

@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-contracts",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:contract"],
+  "metadata": {
+    "readWhen": "changing a body or frame the user platform's services and clients exchange",
+    "readFirst": "src/named-error.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/contracts/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

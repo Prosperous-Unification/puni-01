@@ -68,7 +68,9 @@
       "@puni-monorepo/navigator-plan": ["./libs/puni/navigator/plan/src/index.ts"],
       "@puni-monorepo/navigator-research": ["./libs/puni/navigator/research/src/index.ts"],
       "@puni-monorepo/navigator-idea": ["./libs/puni/navigator/idea/src/index.ts"],
-      "@puni-monorepo/navigator-progress": ["./libs/puni/navigator/progress/src/index.ts"]
+      "@puni-monorepo/navigator-progress": ["./libs/puni/navigator/progress/src/index.ts"],
+      "@puni-monorepo/user-platform-domain": ["./libs/puni/user-platform/domain/src/index.ts"],
+      "@puni-monorepo/user-platform-contracts": ["./libs/puni/user-platform/contracts/src/index.ts"]
     }
   }
 }

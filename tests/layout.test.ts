@@ -33,6 +33,23 @@ function guard(backing: PuniCheckBacking, name: string, run: () => void): void {
   test(name, run);
 }
 
+const userPlatformLayers = ['domain', 'port', 'contract', 'application', 'adapter'];
+
+/**
+ * Whether `tags` are a library's scope and its one other tag: a type, or in the user-platform
+ * partition a layer, which the boundary lint judges it by. Its testing library keeps its type.
+ */
+function areLibraryTags(role: string, library: string, tags: readonly string[]): boolean {
+  if (tags.length !== 2 || !tags.includes(`scope:${role}`)) return false;
+  const kind = tags.find((tag) => tag !== `scope:${role}`) ?? '';
+  if (role === 'user-platform') {
+    return library === 'testing'
+      ? kind === 'type:testing'
+      : userPlatformLayers.some((layer) => kind === `layer:${layer}`);
+  }
+  return kind.startsWith('type:') && (role === 'shared') === (kind !== 'type:group');
+}
+
 const isTest = (path: string) => /\.test(-host)?\.ts$/u.test(path);
 
 describe('[p10] what the gate runs', () => {
@@ -219,19 +236,58 @@ describe('[p20] where code may live', () => {
         tags?: string[];
       };
       const alias = compilerOptions.paths[`@puni-monorepo/${role}-${library}`]?.[0];
-      const kind = tags.find((tag) => tag.startsWith('type:'));
       return [
         ...(name === `puni-${role}-${library}` ? [] : [`${path}: name ${name}`]),
-        ...(tags.length === 2 && tags.includes(`scope:${role}`)
-          ? []
-          : [`${path}: tags ${tags.join(',')}`]),
-        ...((role === 'shared') === (kind !== 'type:group') ? [] : [`${path}: ${String(kind)}`]),
+        ...(areLibraryTags(role, library, tags) ? [] : [`${path}: tags ${tags.join(',')}`]),
         ...(alias === `./libs/puni/${role}/${library}/src/index.ts`
           ? []
           : [`${path}: alias ${String(alias)}`]),
       ];
     });
     expect(wrong).toEqual([]);
+  });
+
+  guard('shape', 'a user-platform library carries exactly one layer tag', () => {
+    const libraries = listVisible('libs/puni/user-platform').flatMap((path) => {
+      const library = /^libs\/puni\/user-platform\/([^/]+)\/project\.json$/u.exec(path)?.[1];
+      if (library === undefined) return [];
+      const { tags = [] } = JSON.parse(readFileSync(join(root, path), 'utf8')) as {
+        tags?: string[];
+      };
+      return [{ library, tags }];
+    });
+    expect(libraries.length).toBeGreaterThan(0);
+    expect(
+      libraries.filter(({ library, tags }) => !areLibraryTags('user-platform', library, tags)),
+    ).toEqual([]);
+
+    const scope = 'scope:user-platform';
+    const judged: readonly (readonly [string, string, readonly string[], boolean])[] = [
+      ['user-platform', 'store', [scope, 'layer:adapter'], true],
+      ['user-platform', 'store', [scope], false],
+      ['user-platform', 'store', [scope, 'type:group'], false],
+      ['user-platform', 'store', [scope, 'layer:app'], false],
+      ['user-platform', 'store', [scope, 'layer:storage'], false],
+      ['user-platform', 'store', [scope, 'layer:adapter', 'layer:port'], false],
+      ['user-platform', 'store', [scope, 'layer:adapter', 'type:group'], false],
+      ['user-platform', 'store', [scope, 'type:testing'], false],
+      ['user-platform', 'testing', [scope, 'type:testing'], true],
+      ['user-platform', 'testing', [scope, 'layer:adapter'], false],
+      ['dash', 'ops', ['scope:dash', 'type:group'], true],
+      ['dash', 'ops', ['scope:dash', 'layer:domain'], false],
+      ['dash', 'ops', ['scope:dash', 'type:shared'], false],
+      ['shared', 'nx', ['scope:shared', 'type:plugin'], true],
+      ['shared', 'nx', ['scope:shared', 'type:group'], false],
+      ['shared', 'nx', ['scope:shared', 'layer:domain'], false],
+    ];
+    for (const [role, library, tags, accepted] of judged) {
+      expect([role, library, tags, areLibraryTags(role, library, tags)]).toEqual([
+        role,
+        library,
+        tags,
+        accepted,
+      ]);
+    }
   });
 
   guard('shape', 'every code file of a library lives in its src directory', () => {

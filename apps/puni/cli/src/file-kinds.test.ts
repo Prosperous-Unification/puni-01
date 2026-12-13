@@ -1,15 +1,11 @@
-import { describe, expect, test } from 'bun:test';
-import { join } from 'node:path';
+import { beforeAll, describe, expect, test } from 'bun:test';
+import { cpSync, mkdirSync, symlinkSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { removeScratchDirectoriesAfterAll } from '@puni-monorepo/shared-testing';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 
 const root = new URL('../../../../', import.meta.url).pathname;
-
-/** The repository's ESLint configuration, without the type-checked rules a virtual file cannot feed. */
-const eslint = new ESLint({
-  cwd: root,
-  overrideConfig: [{ files: ['**/*.ts'], ...tseslint.configs.disableTypeChecked }],
-});
 
 const restricted = [
   'no-restricted-imports',
@@ -18,12 +14,27 @@ const restricted = [
   'no-restricted-syntax',
 ];
 
-async function lintRestrictions(path: string, source: string): Promise<string[]> {
-  const [report] = await eslint.lintText(`${source}\n`, { filePath: join(root, path) });
-  return (report?.messages ?? [])
-    .map((entry) => entry.ruleId ?? `fatal: ${entry.message}`)
-    .filter((rule) => restricted.includes(rule) || rule.startsWith('fatal'));
+/**
+ * Lints text as a file below `directory` by its ESLint configuration, without the type-checked
+ * rules a virtual file cannot feed, and without the Nx boundaries, which read one project graph.
+ */
+function createRestrictionLint(directory: string) {
+  const eslint = new ESLint({
+    cwd: directory,
+    overrideConfig: [
+      { files: ['**/*.ts'], ...tseslint.configs.disableTypeChecked },
+      { files: ['**/*.ts'], rules: { '@nx/enforce-module-boundaries': 'off' } },
+    ],
+  });
+  return async (path: string, source: string): Promise<string[]> => {
+    const [report] = await eslint.lintText(`${source}\n`, { filePath: join(directory, path) });
+    return (report?.messages ?? [])
+      .map((entry) => entry.ruleId ?? `fatal: ${entry.message}`)
+      .filter((rule) => restricted.includes(rule) || rule.startsWith('fatal'));
+  };
 }
+
+const lintRestrictions = createRestrictionLint(root);
 
 const check = 'libs/puni/burokrat/check/src';
 
@@ -457,5 +468,169 @@ describe('[p20] file kinds', () => {
 
   test.each(allowed)('%s is allowed', async (_name, path, source) => {
     expect(await lintRestrictions(path, source)).toEqual([]);
+  });
+});
+
+const layered = 'libs/puni/user-platform';
+/** One library for each layer the file kinds tell apart, and the testing library. */
+const layeredLibraries = {
+  ports: 'layer:port',
+  identity: 'layer:application',
+  store: 'layer:adapter',
+  testing: 'type:testing',
+};
+
+const refusedByLayer: readonly (readonly [string, string, string, string])[] = [
+  [
+    'a repository of an application library reaching node:fs',
+    `${layered}/identity/src/x.repository.ts`,
+    "import { a } from 'node:fs';",
+    'no-restricted-imports',
+  ],
+  [
+    'a repository of an application library using fetch',
+    `${layered}/identity/src/x.repository.ts`,
+    "export const a = fetch('x');",
+    'no-restricted-globals',
+  ],
+  [
+    'a repository of an application library reading the clock',
+    `${layered}/identity/src/x.repository.ts`,
+    'export const a = Date.now();',
+    'no-restricted-properties',
+  ],
+  [
+    'a port of the ports library reading the clock',
+    `${layered}/ports/src/x.port.ts`,
+    'export const a = Date.now();',
+    'no-restricted-properties',
+  ],
+  [
+    'a file of no kind in an adapter library reaching bun:sqlite',
+    `${layered}/store/src/x.ts`,
+    "import { a } from 'bun:sqlite';",
+    'no-restricted-imports',
+  ],
+  [
+    'an adapter module.ts using Bun',
+    `${layered}/store/src/module.ts`,
+    'export const a = Bun.version;',
+    'no-restricted-globals',
+  ],
+  [
+    'an adapter module.ts registering a file without a kind',
+    `${layered}/store/src/module.ts`,
+    "import { a } from './y';",
+    'no-restricted-imports',
+  ],
+  [
+    'an application module.ts registering a repository',
+    `${layered}/identity/src/module.ts`,
+    "import { a } from './y.repository';",
+    'no-restricted-imports',
+  ],
+  [
+    'an application index re-exporting a repository',
+    `${layered}/identity/src/index.ts`,
+    "export { a } from './y.repository';",
+    'no-restricted-imports',
+  ],
+  [
+    'a feature importing a repository of its library',
+    `${layered}/identity/src/x.feature.ts`,
+    "import { a } from './y.repository';",
+    'no-restricted-imports',
+  ],
+  [
+    'a feature importing the testing library',
+    `${layered}/identity/src/x.feature.ts`,
+    "import { a } from '@puni-monorepo/user-platform-testing';",
+    'no-restricted-imports',
+  ],
+  [
+    'a repository importing the shared adapters',
+    `${layered}/store/src/x.repository.ts`,
+    "import { a } from '@puni-monorepo/shared-adapters';",
+    'no-restricted-imports',
+  ],
+  [
+    'a library importing a library of another partition',
+    `${layered}/identity/src/x.ts`,
+    "import { a } from '@puni-monorepo/dash-ops';",
+    'no-restricted-imports',
+  ],
+  [
+    'an app importing the testing library',
+    'apps/puni/user-platform/auth/src/main.ts',
+    "import { a } from '@puni-monorepo/user-platform-testing';",
+    'no-restricted-imports',
+  ],
+];
+
+const allowedByLayer: readonly (readonly [string, string, string])[] = [
+  [
+    'a repository of an adapter library reaching the runtime, the clock and the network',
+    `${layered}/store/src/x.repository.ts`,
+    "import { a } from 'bun:sqlite';\nexport const b = Date.now();\nexport const c = fetch('x');\nsetTimeout(() => undefined, 1);",
+  ],
+  [
+    'an adapter module.ts and the repository it registers',
+    `${layered}/store/src/module.ts`,
+    "import { a } from './y.repository';",
+  ],
+  [
+    'an adapter index re-exporting a repository',
+    `${layered}/store/src/index.ts`,
+    "export { a } from './y.repository';",
+  ],
+  [
+    'a feature importing the ports and the domain through their aliases',
+    `${layered}/identity/src/x.feature.ts`,
+    "import type { A } from '@puni-monorepo/user-platform-ports';\nimport { b } from '@puni-monorepo/user-platform-domain';",
+  ],
+  [
+    'the testing library reaching the runtime and the clock',
+    `${layered}/testing/src/x.ts`,
+    "import { a } from 'node:fs';\nexport const b = Date.now();\nexport const c = Bun.version;",
+  ],
+  [
+    'an app reaching the runtime, the clock and an adapter',
+    'apps/puni/user-platform/auth/src/main.ts',
+    "import { a } from 'node:fs';\nimport { b } from '@puni-monorepo/user-platform-store';\nexport const c = [Date.now(), Bun.version];",
+  ],
+  [
+    'a test importing the testing library',
+    `${layered}/identity/src/x.test.ts`,
+    "import { a } from '@puni-monorepo/user-platform-testing';",
+  ],
+];
+
+describe('[p20] file kinds by layer', () => {
+  const scratchDirectories = removeScratchDirectoriesAfterAll();
+  let lintLayered: typeof lintRestrictions;
+
+  // The configuration reads a library's layer from its tags, so it judges these from a scratch root.
+  beforeAll(async () => {
+    const directory = scratchDirectories.createDirectory('file-kinds-');
+    for (const path of ['eslint.config.js', 'libs/puni/shared/failures/src/scrubbed-fields.ts']) {
+      mkdirSync(dirname(join(directory, path)), { recursive: true });
+      cpSync(join(root, path), join(directory, path));
+    }
+    symlinkSync(join(root, 'node_modules'), join(directory, 'node_modules'), 'dir');
+    for (const [name, tag] of Object.entries(layeredLibraries)) {
+      await Bun.write(
+        join(directory, layered, name, 'project.json'),
+        JSON.stringify({ tags: ['scope:user-platform', tag] }),
+      );
+    }
+    lintLayered = createRestrictionLint(directory);
+  });
+
+  test.each(refusedByLayer)('%s is refused', async (_name, path, source, rule) => {
+    expect(await lintLayered(path, source)).toContain(rule);
+  });
+
+  test.each(allowedByLayer)('%s is allowed', async (_name, path, source) => {
+    expect(await lintLayered(path, source)).toEqual([]);
   });
 });
