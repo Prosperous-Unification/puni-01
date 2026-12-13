@@ -1,4 +1,10 @@
-import { headingTitle, type PuniMarkdownLine, readMarkdown, slugHeading } from './markdown';
+import {
+  headingTitle,
+  type PuniMarkdownLine,
+  type PuniMarkdownReading,
+  readMarkdown,
+  slugHeading,
+} from './markdown';
 import { glossaryPath, readDocType } from './doc-types';
 
 export const glossarySections = ['puni', 'general'] as const;
@@ -15,6 +21,8 @@ export interface PuniGlossaryEntry {
   readonly line: number;
   /** As written, links relative to the glossary; no blank line opens or closes it. */
   readonly definition: readonly string[];
+  /** The `[label]: destination` lines written elsewhere on the page that links of the definition use. */
+  readonly sharedDeclarations: readonly string[];
   readonly aliases: readonly string[];
   /** Where a defect of the aliases is reported: the heading's line when the entry lists none. */
   readonly aliasesLine: number;
@@ -83,6 +91,19 @@ function withoutBlankEnds(lines: readonly string[]): string[] {
   while (kept[0]?.trim() === '') kept.shift();
   while (kept.at(-1)?.trim() === '') kept.pop();
   return kept;
+}
+
+function sharedDeclarationsOf(
+  body: readonly PuniMarkdownLine[],
+  { references, declarations }: PuniMarkdownReading,
+  lines: readonly string[],
+): string[] {
+  const own = new Set(body.map(({ line }) => line));
+  const used = new Set(references.filter(({ line }) => own.has(line)).map(({ label }) => label));
+  for (const { label, line } of declarations) if (own.has(line)) used.delete(label);
+  // The reader resolves a label to its last declaration.
+  const lineOf = new Map(declarations.map(({ label, line }) => [label, line]));
+  return [...used].map((label) => (lines[(lineOf.get(label) ?? 0) - 1] ?? '').trim());
 }
 
 /** A wiki-page uses H2 for terms. A wiki-glossary uses H2 for sections and H3 for terms. */
@@ -209,6 +230,7 @@ export function readGlossary(text: string, rulesVersion: number): PuniGlossary {
       anchor,
       line,
       definition: withoutBlankEnds(body.map(({ text: written }) => written)),
+      sharedDeclarations: sharedDeclarationsOf(body, markdown, lines),
       aliases: aliases.names,
       aliasesLine: aliases.line,
       rejected: rejected.names,
@@ -232,7 +254,7 @@ interface PuniNameHolder {
 function holderDescription({ entry, role }: PuniNameHolder): string {
   return role === 'term'
     ? `${entry.term} at line ${String(entry.line)}`
-    : `an alias of ${entry.term} at line ${String(entry.line)}`;
+    : `an alias of ${entry.term} at line ${String(entry.aliasesLine)}`;
 }
 
 /** A name two entries hold, or wording rejected where an entry names it, would make a lookup or a finding ambiguous. */
@@ -281,7 +303,7 @@ function nameDefectsOf(entries: readonly PuniGlossaryEntry[]): PuniGlossaryDefec
       } else if (rival !== undefined) {
         report(
           entry.rejectedLine,
-          `rejects ${wording} for ${entry.term}, which ${rival.term} at line ${String(rival.line)} rejects as well`,
+          `rejects ${wording} for ${entry.term}, which ${rival.term} at line ${String(rival.rejectedLine)} rejects as well`,
         );
       } else {
         rejectedBy.set(key, entry);

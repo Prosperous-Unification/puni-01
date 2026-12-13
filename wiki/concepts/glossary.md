@@ -45,6 +45,10 @@ When a name or meaning changes, update its entry and all affected references tog
 
 A record evaluating an outcome. A [build report](../../libs/puni/shared/records/src/record-data.ts#recordDataSchemas) is one form of assessment.
 
+### Assessment Review
+
+The kind of record that files a [review](#review) made from a [review template](#review-template), in the directory [`recordDirectories`](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories) gives it. Without a template the record is a [finding](#finding).
+
 ### Bug Proof
 
 [Replayable bug tests or why none can prove it](../../libs/puni/shared/points/src/proof.ts#PuniPointProof).
@@ -65,7 +69,7 @@ A record evaluating an outcome. A [build report](../../libs/puni/shared/records/
 
 A [filed decision](../../libs/puni/burokrat/adr/src/adr-add.ts#adrAdd) with its rationale and the options rejected.
 
-- Aliases: ADR
+- Aliases: ADR, architecture decision record
 
 ### Disposable Worktree
 
@@ -133,6 +137,8 @@ that a plan or review can settle.
 
 [Owner’s recorded time from which puni may apply to a real node](../../libs/puni/shared/converge/src/apply-rules.ts#refusalToApply).
 
+- Aliases: puniManagedFrom
+
 ### Record
 
 A Markdown file of the records repository, which holds the system's past and future while this
@@ -158,7 +164,7 @@ A [record of what an investigation found](../../libs/puni/navigator/research/src
 
 ### Review
 
-[Evaluation of a subject against criteria](../../libs/puni/workflow/builtins/src/review.ts#reviewWorkflow).
+[Workflow in which fresh agents judge a subject against criteria](../../libs/puni/workflow/builtins/src/review.ts#reviewWorkflow), giving ranked [points](#point) or a checked record.
 
 ### Review Template
 
@@ -230,7 +236,7 @@ A [record of what an investigation found](../../libs/puni/navigator/research/src
 
 ### Finding
 
-A [rule breach](../../libs/puni/shared/failures/src/defect.ts#PuniRuleFinding), a [scored review point](../../libs/puni/shared/points/src/review-findings.ts#PuniReviewFinding), or a [kind of record](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories) holding a whole review made without a [review template](#review-template).
+A [rule breach](../../libs/puni/shared/failures/src/defect.ts#PuniRuleFinding), a [scored review point](../../libs/puni/shared/points/src/review-findings.ts#PuniReviewFinding), or a [kind of record](../../libs/puni/shared/checkout/src/record-directories.ts#recordDirectories) holding a whole review made without a [review template](#review-template); one made from a template is an [assessment review](#assessment-review).
 
 ### Gate
 
@@ -238,14 +244,15 @@ A [rule breach](../../libs/puni/shared/failures/src/defect.ts#PuniRuleFinding), 
 
 ### Run
 
-One execution of a workflow, kept in a store of its own. Its state and task attempts are recorded in
-[`PuniGraphRunRecord`](../../libs/puni/shared/workflow/src/contract.ts#PuniGraphRunRecord).
+One execution of a workflow, kept in a store of its own: LangGraph's checkpoints hold its state, and
+[`PuniGraphRunRecord`](../../libs/puni/shared/workflow/src/contract.ts#PuniGraphRunRecord) beside them its task attempts.
+Within a review, a discovery run is one numbered [search for points](../../libs/puni/burokrat/review/src/review-progress.ts#advanceReview).
 
 - Aliases: workflow run
 
 ### Step
 
-A [plan step](../../libs/puni/shared/records/src/plan-form-2.ts#planForm2DraftSchema) identifies a phase used in work estimates. For an executable node in a workflow, use [workflow task](#workflow-task).
+A [plan step](../../libs/puni/shared/records/src/plan-form-2.ts#planForm2DraftSchema) identifies a phase used in work estimates. A [WBS step](../../libs/puni/shared/workflow/src/contract.ts#PuniDescribedWbsStep) is a coded step that a workflow description gives for a task marked with one. For an executable node in a workflow, use [workflow task](#workflow-task).
 
 ### Task
 

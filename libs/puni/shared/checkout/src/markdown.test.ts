@@ -218,3 +218,36 @@ describe('[p20] isMarkdown', () => {
     expect(isMarkdown(path)).toBe(expected);
   });
 });
+
+describe('[p20] link titles and quoted fences', () => {
+  test.each([['"An opening parenthesis ("'], ["'A closing one )'"], ['"An escaped \\" quote ("']])(
+    'the title %s leaves the destination of its link and the text after it alone',
+    (title) => {
+      const { destinations, prose } = readMarkdown(`[Syntax](../syntax.md ${title}) and more.`, {
+        frontMatter: 'skip',
+        comments: 'skip',
+        linkDestinations: 'skip',
+      });
+      expect(destinations).toEqual([{ destination: '../syntax.md', line: 1, column: 9 }]);
+      expect(prose[0]?.text).toEndWith(' and more.');
+    },
+  );
+
+  test('a fence in a block quote holds code until it closes or the quote ends', () => {
+    const link = '[help](../../README.md)';
+    const codeAndLinks = (text: string) => {
+      const { codeLines, links } = readMarkdown(text, { frontMatter: 'skip', comments: 'skip' });
+      return { code: codeLines.map(({ line }) => line), links: links.map(({ line }) => line) };
+    };
+    expect(codeAndLinks(`> Text.\n> ~~~md\n> ${link}\n> ~~~\n> ${link}`)).toEqual({
+      code: [3],
+      links: [5],
+    });
+    expect(codeAndLinks(`> > \`\`\`\n> > ${link}\n> ${link}`)).toEqual({ code: [2], links: [3] });
+    expect(codeAndLinks(`> ~~~\n> ${link}\n\n${link}`)).toEqual({ code: [2], links: [4] });
+    expect(codeAndLinks(`~~~\n> ~~~\n> ${link}\n~~~\n${link}`)).toEqual({
+      code: [2, 3],
+      links: [5],
+    });
+  });
+});

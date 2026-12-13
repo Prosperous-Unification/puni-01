@@ -102,7 +102,7 @@ describe('[p20] the glossary rules', () => {
     expect((await findingsOf('glossary.entries')).sort()).toEqual(
       [
         'glossary.entries wiki/concepts/glossary.md: line 7 defines Leaf with no text',
-        'glossary.entries wiki/concepts/glossary.md: line 15 gives Run the alias Plan-Leaf, which an alias of Leaf at line 7 already names',
+        'glossary.entries wiki/concepts/glossary.md: line 15 gives Run the alias Plan-Leaf, which an alias of Leaf at line 9 already names',
         'glossary.entries wiki/concepts/glossary.md: line 16 rejects leaf for Run, but Leaf at line 7 names it',
         'glossary.entries wiki/concepts/glossary.md: line 18 heads run, which Run at line 11 already names',
       ].sort(),

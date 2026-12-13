@@ -33,13 +33,21 @@ const glossaryDirectory = posix.dirname(glossaryPath);
 
 function destinationFromRoot(destination: string): string {
   if (/^[A-Za-z][\w+.-]*:/u.test(destination) || destination.startsWith('/')) return destination;
-  return destination === '' || destination.startsWith('#')
-    ? `${glossaryPath}${destination}`
-    : posix.normalize(posix.join(glossaryDirectory, destination));
+  const path = /^[^?#]*/u.exec(destination)?.[0] ?? '';
+  const fromRoot =
+    path === '' ? glossaryPath : posix.normalize(posix.join(glossaryDirectory, path));
+  return `${fromRoot}${destination.slice(path.length)}`;
 }
 
-function readDefinition({ definition }: PuniGlossaryEntry) {
-  return readMarkdown(definition.join('\n'), {
+/** Readable apart from the page: the definition with the link declarations it shares with other entries. */
+function wholeDefinitionOf({ definition, sharedDeclarations }: PuniGlossaryEntry): string[] {
+  return sharedDeclarations.length === 0
+    ? [...definition]
+    : [...definition, '', ...sharedDeclarations];
+}
+
+function readDefinition(entry: PuniGlossaryEntry) {
+  return readMarkdown(wholeDefinitionOf(entry).join('\n'), {
     frontMatter: 'prose',
     comments: 'skip',
     linkDestinations: 'skip',
@@ -48,7 +56,7 @@ function readDefinition({ definition }: PuniGlossaryEntry) {
 
 /** The page links relative to itself; printed, a link starts from the repository root, as the map's do. */
 function definitionFromRoot(entry: PuniGlossaryEntry): string[] {
-  const lines = [...entry.definition];
+  const lines = wholeDefinitionOf(entry);
   const rightmostFirst = [...readDefinition(entry).destinations].sort(
     (left, right) => right.column - left.column,
   );
