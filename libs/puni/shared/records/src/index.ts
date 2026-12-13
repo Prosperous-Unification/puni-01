@@ -30,6 +30,7 @@ export {
 } from './document-parts';
 export { runLinkOf } from './run-link';
 export { buildReportInPercent, type PuniBuildReport, isBuildReport } from './build-report';
+export { convergenceReceiptSchemaName, type PuniConvergenceReceipt } from './convergence-receipt';
 export {
   draftOfReply,
   inPercent,

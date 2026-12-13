@@ -60,6 +60,7 @@ export interface PuniBuildHost {
   /** Answers why not when another run holds `digest`. */
   claim(digest: string, journal: string, env: PuniServiceCallEnv): Promise<string | undefined>;
   moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
+  /** Reuses a published build despite a stale checkout, or retries the saved completion commit. */
   publishSavedReport(
     path: string,
     digest: string,
@@ -172,16 +173,14 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
               });
             }
             const digest = buildDigest(read.document);
+            const report = await puni.build.publishSavedReport(read.path, digest, env);
+            if (report !== undefined) return { plan: { path: read.path, digest }, filed: report };
             if (claimed.claim === 'answer') {
-              const report = await puni.build.publishSavedReport(read.path, digest, env);
-              if (report === undefined) {
-                throw new PuniPlanUnbuildable({
-                  details: {
-                    reason: `the plan at ${read.path} is completed, but no build report names its digest`,
-                  },
-                });
-              }
-              return { plan: { path: read.path, digest }, filed: report };
+              throw new PuniPlanUnbuildable({
+                details: {
+                  reason: `the plan at ${read.path} is completed, but no build report names its digest`,
+                },
+              });
             }
             const held = await puni.build.claim(digest, inputOf(puniInputs, 'journal'), env);
             if (held !== undefined) throw new PuniPlanUnbuildable({ details: { reason: held } });

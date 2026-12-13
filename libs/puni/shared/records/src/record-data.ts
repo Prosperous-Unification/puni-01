@@ -2,6 +2,7 @@ import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
 import { buildReportSchema, buildReportV3Schema } from './build-report';
+import { convergenceReceiptSchema } from './convergence-receipt';
 import { ideaDataSchema, ideaDataV1Schema } from './idea-data';
 import { planForm2DataSchema, planForm2V6DataSchema } from './plan-form-2';
 
@@ -20,13 +21,13 @@ export type PuniRecordDataSchemas = Readonly<
 
 /**
  * The data schemas of the records this `puni` knows. Plan rules judge whether the record's
- * status allows an absent block. An assessment holds one when it is a build report.
+ * status allows an absent block. Build reports and convergence receipts carry assessment data.
  * An idea holds one from the rules version `records.idea-due` requires it at.
  */
 export const recordDataSchemas: PuniRecordDataSchemas = {
   assessment: {
     presence: 'optional',
-    versions: { 3: buildReportV3Schema, 4: buildReportSchema },
+    versions: { 3: buildReportV3Schema, 4: buildReportSchema, 5: convergenceReceiptSchema },
   },
   plan: {
     presence: 'optional',

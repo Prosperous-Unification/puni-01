@@ -22,6 +22,7 @@ import {
 } from './in-process.test-host';
 import { makeStateRepository } from './repository.test-host';
 import { everyTestPasses } from '@puni-monorepo/dash-ops';
+import { readRecordBody, readRecordData, recordDataSchemas } from '@puni-monorepo/shared-records';
 
 callerIsAPerson();
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -535,7 +536,12 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     const remote = Bun.spawnSync(['git', '--git-dir', origin, 'show', `HEAD:${receipt}`]);
     expect(remote.exitCode).toBe(0);
     const record = remote.stdout.toString();
-    expect(record).toContain('"schema": "puni.convergence/1"');
+    expect(
+      readRecordData('assessment', readRecordBody(record) ?? '', recordDataSchemas),
+    ).toMatchObject({
+      kind: 'document',
+      document: { schema: 'puni.assessment/5', verificationChangedTasks: 0 },
+    });
     expect(record).toContain('"verificationChangedTasks": 0');
     expect(record).not.toContain('127.0.0.1');
     const steps = ['prepare', 'preview', 'approve', 'apply', 'verify', 'check'];
@@ -607,6 +613,14 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     expect(log.match(/--env TRACEPARENT=00-[0-9a-f]{32}-[0-9a-f]{16}-01/gu)).toHaveLength(4);
   });
 
+  test('refuses to create a default apply journal outside the ignored run area', async () => {
+    writeFileSync(join(recordsOf(), '.gitignore'), '');
+    const run = await applyVm();
+    expect(run.code).toBe(2);
+    expect(run.stderr).toContain('dash/runs is not ignored by the records checkout');
+    expect(runs()).toEqual([]);
+  });
+
   test('publishes a verified earlier result once without running a playbook', async () => {
     const commit = Bun.spawnSync(['git', '-C', root, 'rev-parse', 'HEAD']).stdout.toString().trim();
     const digest = 'a'.repeat(64);
@@ -615,7 +629,7 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     const outputs = {
       commit,
       previewedAt: '2026-12-12T12:00:00Z',
-      previewed: { digest },
+      previewed: { digest, isTestMachine: true },
       approved: digest,
       applied: { changed: ['raw task output'], target: { address: '192.0.2.2' } },
       verified: { changed: [], recapChanged: 0 },
@@ -655,6 +669,26 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
       }),
     );
     expect((await publish('invalid-time.sqlite')).code).toBe(1);
+    writeFileSync(
+      answerPath,
+      JSON.stringify({
+        status: 'done',
+        runId,
+        outputs: { ...outputs, previewedAt: '2026-02-31T12:00:00Z' },
+      }),
+    );
+    expect((await publish('impossible-date.sqlite')).code).toBe(1);
+    writeFileSync(
+      answerPath,
+      JSON.stringify({
+        status: 'done',
+        runId,
+        outputs: { ...outputs, previewed: { digest, isTestMachine: false } },
+      }),
+    );
+    const mismatchedInventory = await publish('wrong-inventory.sqlite');
+    expect(mismatchedInventory.code).toBe(1);
+    expect(mismatchedInventory.stdout).toContain('cannot file a test VM receipt');
     writeFileSync(answerPath, JSON.stringify({ status: 'done', runId, outputs }));
     const first = await publish('recovery.sqlite');
     expect(first.code).toBe(0);
@@ -688,6 +722,17 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     expect(files.split('\n').filter((path) => path.startsWith('bur/assessments/'))).toEqual([
       receipt,
     ]);
+
+    const previousFormat = record
+      .replace('json puni-data', 'json')
+      .replace('puni.assessment/5', 'puni.convergence/1');
+    writeFileSync(join(recordsOf(), receipt), previousFormat);
+    runGit(recordsOf(), ['commit', '-qm', 'Keep an earlier receipt format', '--', receipt]);
+    runGit(recordsOf(), ['push', '-q']);
+    const recovered = await publish('earlier-format.sqlite');
+    expect(recovered.code).toBe(0);
+    expect(JSON.parse(recovered.stdout)).toMatchObject({ outputs: { filed: { path: receipt } } });
+    expect(runs()).toEqual([]);
   });
 
   test('fails the apply when its change to SSH or the firewall is not confirmed, saying why', async () => {

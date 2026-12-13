@@ -1,7 +1,10 @@
 import { resolve } from 'node:path';
 import { type } from 'arktype';
 import { PuniWorkflowInputInvalid } from './failures';
-import type { PuniConvergenceReceipt } from './converge-receipt';
+import {
+  convergenceReceiptSchemaName,
+  type PuniConvergenceReceipt,
+} from '@puni-monorepo/shared-records';
 
 const legacyAnswer = type({
   status: "'done'",
@@ -9,7 +12,7 @@ const legacyAnswer = type({
   outputs: {
     commit: /^[0-9a-f]{40}$/u,
     previewedAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u,
-    previewed: { digest: /^[0-9a-f]{64}$/u },
+    previewed: { digest: /^[0-9a-f]{64}$/u, isTestMachine: 'boolean' },
     approved: /^[0-9a-f]{64}$/u,
     applied: { changed: 'string[]' },
     verified: { changed: 'string[]', recapChanged: '0', 'failed?': 'undefined' },
@@ -32,15 +35,25 @@ function receiptOf(
   if (outputs.approved !== outputs.previewed.digest || outputs.verified.changed.length !== 0) {
     return refuse('the saved answer does not verify the approved preview');
   }
-  if (!Number.isFinite(Date.parse(outputs.previewedAt)))
+  const previewTime = new Date(outputs.previewedAt);
+  const withoutZeroMilliseconds = (time: string) => time.replace(/\.000Z$/u, 'Z');
+  if (
+    !Number.isFinite(previewTime.getTime()) ||
+    withoutZeroMilliseconds(previewTime.toISOString()) !==
+      withoutZeroMilliseconds(outputs.previewedAt)
+  ) {
     return refuse('the saved answer names no valid preview time');
+  }
   if (node === undefined || !/^[a-z][a-z0-9-]*$/u.test(node))
     return refuse('node must be an inventory name');
   if (inventory !== 'records' && inventory !== 'test-vms') {
     return refuse('inventory must say records or test-vms');
   }
+  if (inventory === 'test-vms' && !outputs.previewed.isTestMachine) {
+    return refuse('the saved answer verified a records node, so it cannot file a test VM receipt');
+  }
   return {
-    schema: 'puni.convergence/1',
+    schema: convergenceReceiptSchemaName,
     run: runId,
     node,
     inventory,
@@ -51,7 +64,7 @@ function receiptOf(
   };
 }
 
-/** Reads only the earlier CLI's completed answer and requires a verified, approved apply. */
+/** Reads a verified, approved apply and checks any test VM attribution against its saved preview. */
 export function readLegacyReceipt(
   files: { readText(path: string): string },
   root: string,

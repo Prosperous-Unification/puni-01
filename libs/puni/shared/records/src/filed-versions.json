@@ -1,5 +1,5 @@
 {
-  "assessment": ["puni.assessment/3"],
-  "idea": ["puni.idea/1"],
+  "assessment": ["puni.assessment/3", "puni.assessment/4"],
+  "idea": ["puni.idea/1", "puni.idea/2"],
   "plan": ["puni.plan/6", "puni.plan/7"]
 }

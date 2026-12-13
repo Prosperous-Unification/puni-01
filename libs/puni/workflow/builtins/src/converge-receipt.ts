@@ -1,5 +1,11 @@
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
-import { authorOf, readRecordBody, type PuniRecordsCatalog } from '@puni-monorepo/shared-records';
+import {
+  authorOf,
+  convergenceReceiptSchemaName,
+  type PuniConvergenceReceipt,
+  readRecordBody,
+  type PuniRecordsCatalog,
+} from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { blockTask, createTask, type PuniGraphChannelsState } from '@puni-monorepo/shared-workflow';
 import { requireKept } from './closing';
@@ -9,17 +15,6 @@ import {
   recordsRepository,
   type PuniRecordPublicationSdk,
 } from './record-publication';
-
-export interface PuniConvergenceReceipt {
-  readonly schema: 'puni.convergence/1';
-  readonly run: string;
-  readonly node: string;
-  readonly inventory: 'records' | 'test-vms';
-  readonly revision: string;
-  readonly previewedAt: string;
-  readonly changedTasks: number;
-  readonly verificationChangedTasks: 0;
-}
 
 type PuniConvergeReceiptSdk = PuniRecordPublicationSdk & {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
@@ -35,15 +30,16 @@ function saveReceipt(
   const records = puni.checkoutRegistry.resolve(checkedOut, 'system-records');
   const repository = recordsRepository(puni, records.root);
   const title = `Verified node convergence ${receipt.run}`;
-  const body = `# ${title}\n\n\`\`\`json\n${JSON.stringify(receipt, null, 2)}\n\`\`\`\n`;
+  const body = `# ${title}\n\n\`\`\`json puni-data\n${JSON.stringify(receipt, null, 2)}\n\`\`\`\n`;
+  const earlier = { ...receipt, schema: 'puni.convergence/1' };
+  const earlierBody = `# ${title}\n\n\`\`\`json\n${JSON.stringify(earlier, null, 2)}\n\`\`\`\n`;
   return puni.remoteRecords.read(records.root, (files) => {
     const existing = puni.recordsCatalog
       .list(files)
       .find(({ kind, path }) => kind === 'assessment' && path.endsWith(`-${receipt.run}.md`));
-    if (
-      existing !== undefined &&
-      readRecordBody(files.readText(existing.path))?.trim() !== body.trim()
-    ) {
+    const heldBody =
+      existing === undefined ? undefined : readRecordBody(files.readText(existing.path))?.trim();
+    if (existing !== undefined && heldBody !== body.trim() && heldBody !== earlierBody.trim()) {
       blockTask(`the records default branch already holds a different receipt for ${receipt.run}`);
     }
     const path =
@@ -87,7 +83,7 @@ export function verifiedReceiptOf(
   },
 ): PuniConvergenceReceipt {
   return {
-    schema: 'puni.convergence/1',
+    schema: convergenceReceiptSchemaName,
     run,
     node,
     inventory,

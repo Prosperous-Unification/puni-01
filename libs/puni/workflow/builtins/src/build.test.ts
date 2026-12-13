@@ -466,8 +466,12 @@ async function hostReviewOf(filed: Readonly<Record<string, string>>): Promise<Pu
     },
     checkoutFiles: { open: () => files },
     recordsCatalog: {
-      list: () => Object.keys(filed).map((path) => ({ kind: 'assessment-review', path })),
+      list: (checkout: typeof files) =>
+        checkout === files
+          ? Object.keys(filed).map((path) => ({ kind: 'assessment-review', path }))
+          : [],
     },
+    remoteRecords: { read: (_root: string, see: (checkout: object) => unknown) => see({}) },
     git: {
       baseBranch: () => Promise.resolve('main'),
       fetchTip: () => Promise.resolve('abcdef1'),

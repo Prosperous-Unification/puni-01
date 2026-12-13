@@ -338,6 +338,87 @@ describe('[p10] puni workflow run build', () => {
     const rejected = await host.start({ plan: completed, journal }, '--profile', 'asking');
     expect(rejected).toMatchObject({ status: 'failed', task: 'claim' });
     expect(JSON.stringify(rejected)).toContain(`it reviews ${otherRevision}, not ${revision}`);
+
+    const replacedReview = 'bur/assessment-reviews/020-confirmed/2000-01-01-replaced-review.md';
+    const replacedReport = 'bur/assessments/040-completed/2000-01-01-replaced-report.md';
+    host.pushOther({
+      [review]: filedReview,
+      [replacedReview]: filedReview.replace(`commit: ${revision}`, `commit: ${otherRevision}`),
+      [replacedReport]: held.replace(review, replacedReview),
+    });
+    host.useState('with-replaced-report.sqlite');
+    const recovered = await host.start({ plan: completed, journal }, '--profile', 'asking');
+    expect(recovered).toMatchObject({ status: 'done', outputs: { filed: report } });
+  }, 60_000);
+
+  test('finishes using the remote final review while preserving unrelated staged work', async () => {
+    const { host, review } = await startReviewedBuild();
+    const reviewed = plain(host.records, 'rev-parse', 'HEAD');
+    plain(host.records, 'reset', '--keep', `${reviewed}^`);
+    expect(existsSync(join(host.records, review))).toBe(false);
+    expect(plain(host.remote, 'show', `trunk:${review}`)).toContain('Workflow: review');
+    mkdirSync(join(host.records, 'dash'), { recursive: true });
+    writeFileSync(join(host.records, unrelated), '{}\n');
+    plain(host.records, 'add', '--', unrelated);
+
+    const delivered = await host.next();
+    expect(delivered).toMatchObject({ status: 'done' });
+    expect(host.recorded(delivered.outputs?.['filed'] as string)).toMatchObject({
+      review: { record: review },
+    });
+    expect(plain(host.records, 'diff', '--cached', '--name-only')).toBe(unrelated);
+  }, 60_000);
+
+  test('keeps local edits to an already published final review out of the report commit', async () => {
+    const { host, review, filedReview } = await startReviewedBuild();
+    writeFileSync(join(host.records, review), `${filedReview}\nUnfinished local note.\n`);
+    plain(host.records, 'add', '--', review);
+
+    expect(await host.next()).toMatchObject({ status: 'done' });
+    expect(plain(host.remote, 'show', `trunk:${review}`)).not.toContain('Unfinished local note.');
+    expect(plain(host.records, 'diff', '--cached', '--name-only')).toBe(review);
+  }, 60_000);
+
+  test('resumes a locally refused completion commit in the same build', async () => {
+    const { host } = await startReviewedBuild();
+    const hooks = join(host.parent, 'report-hooks');
+    mkdirSync(hooks);
+    plain(host.records, 'config', 'core.hooksPath', hooks);
+    const hook = join(hooks, 'pre-commit');
+    writeFileSync(hook, '#!/bin/sh\necho refused-report-commit >&2\nexit 1\n', { mode: 0o755 });
+
+    const refused = await host.next();
+    expect(refused).toMatchObject({ task: 'report' });
+    expect(JSON.stringify(refused)).toContain('refused-report-commit');
+    expect(existsSync(join(host.records, completed))).toBe(true);
+    expect(plain(host.remote, 'ls-tree', '-r', '--name-only', 'trunk')).not.toContain(completed);
+
+    unlinkSync(hook);
+    const delivered = await host.next();
+    expect(delivered).toMatchObject({ status: 'done' });
+    const remotePaths = plain(host.remote, 'ls-tree', '-r', '--name-only', 'trunk').split('\n');
+    expect(remotePaths).toContain(completed);
+    const reports = remotePaths.filter((path) => path.startsWith('bur/assessments/040-completed/'));
+    expect(reports).toHaveLength(1);
+    expect(delivered.outputs?.['filed']).toBe(reports[0]);
+  }, 60_000);
+
+  test('reuses the remote report from a stale records checkout', async () => {
+    const { host, journal } = await startReviewedBuild();
+    const inProgress = plain(host.records, 'rev-parse', 'HEAD');
+    const delivered = await host.next();
+    expect(delivered).toMatchObject({ status: 'done' });
+    const published = plain(host.remote, 'rev-parse', 'trunk');
+
+    plain(host.records, 'checkout', '-q', '--detach', inProgress);
+    host.useState('stale-records.sqlite');
+    const retried = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
+    expect(retried).toMatchObject({
+      status: 'done',
+      outputs: { filed: delivered.outputs?.['filed'] },
+    });
+    expect(plain(host.records, 'rev-parse', 'HEAD')).toBe(inProgress);
+    expect(plain(host.remote, 'rev-parse', 'trunk')).toBe(published);
   }, 60_000);
 
   test.each(['same run', 'fresh run'] as const)(
