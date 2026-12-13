@@ -90,6 +90,17 @@ cases:
     expect: { exists: true, mode: '0600', owner: root }
     break: 'chmod 0644 /etc/rancher/k3s/config.yaml'
 
+  # The cluster's collector binds the node's address on the host network; the public one would
+  # put its receivers on the internet's side, behind the firewall alone.
+  - id: plat.k3s.node-ip-private
+    leaf: '060.7'
+    claim: k3s gives the node its private address, not the one the default route leaves by.
+    probe: { kind: file, path: /etc/rancher/k3s/config.yaml }
+    expect:
+      exists: true
+      matches: ['^node-ip: {{ platform_host_private_address | regex_escape }}$']
+    break: "sed -i '/^node-ip:/d' /etc/rancher/k3s/config.yaml"
+
   - id: plat.k3s.pod-security
     leaf: '060.7'
     claim: Pods are held to the baseline policy and warned and audited against the restricted one.
@@ -119,9 +130,10 @@ cases:
         - -c
         - >-
           set -f; l=$(ss -Htln 'sport = :443') || exit 3;
-          for a in $1; do printf '%s\n' "$l" | awk -v w="$a" '$4 == w { f = 1 } END { exit !f }' || echo "missing $a"; done
+          for a in ${1#sites:}; do printf '%s\n' "$l" | awk -v w="$a" '$4 == w { f = 1 } END { exit !f }' || echo "missing $a"; done
         - sites
-        - "{% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) }}:443 {% endfor %}{% else %}*:443 {% endif %}{% endfor %}"
+        # Prefixed, as a template that renders nothing reaches the probe as None.
+        - "sites:{% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) }}:443 {% endfor %}{% else %}*:443 {% endif %}{% endfor %}"
     expect: { exit: 0, excludes: ['^missing '] }
     break: systemctl stop caddy.service
     break_alone: A stopped Caddy fails plat.caddy.runs too, so no batch would fail on exactly its cases.

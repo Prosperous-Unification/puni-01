@@ -1,6 +1,10 @@
 ---
 # The locked k3s binary: version, address and checksum, from infra/ansible/versions.json.
 k3s_server_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).k3s }}"
+# The address k3s gives the node, which pods on the host network (the cluster's collector) bind:
+# the private one, not whichever address the default route leaves by, which on a real platform
+# server is public. Empty lets k3s choose, for a node with one address.
+k3s_server_node_ip: "{{ platform_host_private_address | default('') }}"
 # The port Traefik listens on, on the host network. Only Caddy on this host reaches it: the
 # firewall refuses it from outside.
 k3s_server_traefik_port: 8000

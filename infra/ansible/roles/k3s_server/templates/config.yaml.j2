@@ -1,5 +1,8 @@
 # Written by puni's k3s_server role for {{ inventory_hostname }}. Do not edit.
 node-name: {{ inventory_hostname }}
+{% if k3s_server_node_ip %}
+node-ip: {{ k3s_server_node_ip }}
+{% endif %}
 write-kubeconfig-mode: "0600"
 # Caddy owns ports 80 and 443 and Traefik listens on the host network, so k3s's load balancer,
 # which would expose Traefik on those ports, is off.
