@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { latestRulesVersion } from '@puni-monorepo/burokrat-check';
 import { readDocType } from '@puni-monorepo/shared-checkout';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { listCommands } from '@puni-monorepo/shared-command';
@@ -45,7 +46,7 @@ test('[p20] installs only the puni router in both project discovery directories,
   const path = 'puni/SKILL.md';
   const text = readFileSync(join(root, portable, path), 'utf8');
   expect(text).toStartWith('---\nname: puni\n');
-  expect(readDocType(text)).toEqual({ kind: 'declared', type: 'product' });
+  expect(readDocType(text, latestRulesVersion)).toEqual({ kind: 'declared', type: 'product' });
   expect(readFileSync(join(root, claude, path), 'utf8')).toBe(text);
   expect(readdirSync(join(root, portable))).toEqual(['puni']);
   expect(readdirSync(join(root, claude))).toEqual(['puni']);

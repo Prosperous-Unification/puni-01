@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { glossaryDocRulesVersion } from './doc-types';
 import { glossaryMatchOf, readGlossary, termKeyOf } from './glossary';
 
 const page = [
@@ -32,7 +33,7 @@ const page = [
 
 describe('[p20] the glossary reader', () => {
   test('reads each ## heading as an entry with its definition, aliases and rejected wording', () => {
-    const glossary = readGlossary(page);
+    const glossary = readGlossary(page, glossaryDocRulesVersion);
     expect(glossary.defects).toEqual([]);
     expect(glossary.entries).toEqual([
       {
@@ -45,7 +46,9 @@ describe('[p20] the glossary reader', () => {
           'It merges once.',
         ],
         aliases: ['plan leaf', 'Work-Item'],
+        aliasesLine: 20,
         rejected: ['leaf task'],
+        rejectedLine: 21,
       },
       {
         section: null,
@@ -54,14 +57,16 @@ describe('[p20] the glossary reader', () => {
         line: 23,
         definition: ['One execution of a workflow.'],
         aliases: [],
+        aliasesLine: 23,
         rejected: [],
+        rejectedLine: 23,
       },
     ]);
     expect([...glossary.fieldLines]).toEqual([20, 21]);
   });
 
   test('a lookup folds case, spaces, hyphens and underscores, and finds a term, then an alias, then rejected wording', () => {
-    const glossary = readGlossary(page);
+    const glossary = readGlossary(page, glossaryDocRulesVersion);
     const leaf = { term: 'Leaf', anchor: 'leaf' };
     expect(termKeyOf('  Work_ITEM-\tlist ')).toBe('work item list');
     expect(glossaryMatchOf(glossary, 'LEAF')).toMatchObject({ kind: 'term', entry: leaf });
@@ -80,7 +85,8 @@ describe('[p20] the glossary reader', () => {
   });
 
   test('a page with no ## heading holds no entries and no defects', () => {
-    expect(readGlossary('# Glossary\n\nNone yet.\n')).toEqual({
+    expect(readGlossary('# Glossary\n\nNone yet.\n', glossaryDocRulesVersion)).toEqual({
+      hasSections: false,
       entries: [],
       defects: [],
       fieldLines: new Set(),
@@ -135,34 +141,39 @@ describe('[p20] the glossary defects', () => {
     [
       "an alias of another entry's term",
       '## Leaf\n\nText.\n\n## Run\n\nMore.\n\n- Aliases: LEAF\n',
-      ['line 5 gives Run the alias LEAF, which Leaf at line 1 already names'],
+      ['line 9 gives Run the alias LEAF, which Leaf at line 1 already names'],
     ],
     [
       'an alias two entries give',
       '## Leaf\n\nText.\n\n- Aliases: item\n\n## Run\n\nMore.\n\n- Aliases: Item\n',
-      ['line 7 gives Run the alias Item, which an alias of Leaf at line 1 already names'],
+      ['line 11 gives Run the alias Item, which an alias of Leaf at line 1 already names'],
     ],
     [
       'an alias spelling its own term',
       '## Plan leaf\n\nText.\n\n- Aliases: plan-leaf\n',
-      ['line 1 gives Plan leaf the alias plan-leaf, which it already names'],
+      ['line 5 gives Plan leaf the alias plan-leaf, which it already names'],
     ],
     [
       'rejected wording an entry names',
       '## Leaf\n\nText.\n\n## Run\n\nMore.\n\n- Rejected: leaf\n',
-      ['line 5 rejects leaf for Run, but Leaf at line 1 names it'],
+      ['line 9 rejects leaf for Run, but Leaf at line 1 names it'],
     ],
     [
       'rejected wording two entries reject',
       '## Leaf\n\nText.\n\n- Rejected: job\n\n## Run\n\nMore.\n\n- Rejected: Job\n',
-      ['line 7 rejects Job for Run, which Leaf at line 1 rejects as well'],
+      ['line 11 rejects Job for Run, which Leaf at line 1 rejects as well'],
     ],
   ])('%s', (_name, text, messages) => {
-    expect(readGlossary(text).defects.map(({ message }) => message)).toEqual(messages);
+    expect(
+      readGlossary(text, glossaryDocRulesVersion).defects.map(({ message }) => message),
+    ).toEqual(messages);
   });
 
   test('a fenced heading or field line is part of the definition, not an entry or a field', () => {
-    const glossary = readGlossary('## Leaf\n\n```md\n## Run\n- Aliases: run\n```\n');
+    const glossary = readGlossary(
+      '## Leaf\n\n```md\n## Run\n- Aliases: run\n```\n',
+      glossaryDocRulesVersion,
+    );
     expect(glossary.defects).toEqual([]);
     expect(glossary.entries.map(({ term, aliases }) => ({ term, aliases }))).toEqual([
       { term: 'Leaf', aliases: [] },
@@ -173,6 +184,7 @@ describe('[p20] the glossary defects', () => {
   test('commented entries and fields do not affect lookup or checks', () => {
     const glossary = readGlossary(
       '<!--\n## Draft\n\nTemporary text.\n-->\n\n## Leaf\n\nA delivered item.\n\n<!--\n- Rejected: example\n-->\n',
+      glossaryDocRulesVersion,
     );
     expect(glossary.defects).toEqual([]);
     expect(glossary.entries.map(({ term, rejected }) => ({ term, rejected }))).toEqual([
@@ -187,7 +199,7 @@ describe('[p20] the sectioned glossary reader', () => {
     '## PUNI terms\n### Node\nA machine.\n- Aliases: host\n## General terms\n### Run\nOne execution.\n';
 
   test('ends each entry at the next section and retains page order and line numbers', () => {
-    const glossary = readGlossary(header + body);
+    const glossary = readGlossary(header + body, glossaryDocRulesVersion);
     expect(glossary.defects).toEqual([]);
     expect(glossary.entries).toMatchObject([
       { term: 'Node', section: 'puni', line: 5, definition: ['A machine.'] },
@@ -195,9 +207,22 @@ describe('[p20] the sectioned glossary reader', () => {
     ]);
   });
 
+  test('a pin older than the kind reads a wiki-glossary as a page without sections', () => {
+    const text = header + body;
+    expect(readGlossary(text, glossaryDocRulesVersion)).toMatchObject({
+      hasSections: true,
+      defects: [],
+    });
+    const older = readGlossary(text, glossaryDocRulesVersion - 1);
+    expect(older.hasSections).toBe(false);
+    expect(older.entries.map(({ term }) => term)).toEqual(['PUNI terms', 'General terms']);
+  });
+
   test('reads the sections and entries identically with CRLF line endings', () => {
     const text = header + body;
-    expect(readGlossary(text.replaceAll('\n', '\r\n'))).toEqual(readGlossary(text));
+    expect(readGlossary(text.replaceAll('\n', '\r\n'), glossaryDocRulesVersion)).toEqual(
+      readGlossary(text, glossaryDocRulesVersion),
+    );
   });
 
   test.each([
@@ -212,7 +237,7 @@ describe('[p20] the sectioned glossary reader', () => {
     [body.replace('### Node', '### General terms'), 'already used by General terms'],
     [body.replace('### Run', '### PUNI terms'), 'gives PUNI terms the anchor #puni-terms'],
   ])('diagnoses a malformed heading or name in %s', (text, expected) => {
-    const { defects } = readGlossary(header + text);
+    const { defects } = readGlossary(header + text, glossaryDocRulesVersion);
     expect(defects.map(({ message }) => message).join('\n')).toContain(expected);
   });
 });

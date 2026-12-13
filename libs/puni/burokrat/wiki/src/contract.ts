@@ -34,9 +34,15 @@ interface PuniWikiGlossaryRequest {
   readonly json?: boolean | undefined;
 }
 
+/** `unknown` carries what its refusal offers instead: every term held, in page order, and the command that lists them. */
 export type PuniWikiGlossaryOutcome =
   | { readonly kind: 'printed'; readonly text: string }
-  | { readonly kind: 'unknown'; readonly term: string; readonly listing: string }
+  | {
+      readonly kind: 'unknown';
+      readonly term: string;
+      readonly terms: readonly string[];
+      readonly glossaryCommand: string;
+    }
   | PuniCallStop;
 
 /** An exact lookup prints one entry. Listing and search print a collection. */
@@ -62,7 +68,7 @@ export interface PuniWikiGlossaryPrinted {
   readonly text: string;
 }
 
-/** Paths in printed Markdown are relative to the system-state root, even from a subdirectory. */
+/** Paths in printed Markdown, and in Markdown held by printed JSON, are relative to the system-state root, even from a subdirectory. */
 export interface PuniWikiCommandSignatures {
   readonly 'burokrat wiki map': {
     readonly request: PuniWikiMapRequest;

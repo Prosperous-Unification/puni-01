@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { latestRulesVersion } from '@puni-monorepo/burokrat-check';
 import {
   glossaryMatchOf,
   glossaryPath,
@@ -11,7 +12,7 @@ import {
 const root = new URL('../', import.meta.url).pathname;
 
 describe('[p20] the glossary of this repository', () => {
-  const glossary = readGlossary(readFileSync(join(root, glossaryPath), 'utf8'));
+  const glossary = readGlossary(readFileSync(join(root, glossaryPath), 'utf8'), latestRulesVersion);
 
   test('keeps the established anchors and aliases in the inventory', () => {
     expect(glossary.defects).toEqual([]);
@@ -37,20 +38,42 @@ describe('[p20] the glossary of this repository', () => {
     }
   });
 
-  test('grounds every term in a public source and links only within the inventory or source tree', () => {
+  test('its general terms are the ordinary words its criterion names, and every other term is a PUNI term', () => {
+    const general = glossary.entries.filter(({ section }) => section === 'general');
+    expect(general.map(({ term }) => term)).toEqual([
+      'Finding',
+      'Gate',
+      'Run',
+      'Step',
+      'Task',
+      'Workflow',
+    ]);
+  });
+
+  test('grounds every term in its defining source and links only within the inventory or source tree', () => {
+    // No TypeScript symbol defines these concepts.
+    const definingFiles: Readonly<Record<string, string>> = {
+      Gate: '../../package.json',
+      Guard: '../../infra/ansible/roles/guard/files/puni-guard.bash',
+    };
     for (const { term, definition } of glossary.entries) {
       const { links } = readMarkdown(definition.join('\n'), {
         frontMatter: 'prose',
         comments: 'skip',
       });
       const destinations = links.map(({ destination }) => destination);
+      const definingFile = definingFiles[term];
       const publicSymbol = /^\.\.\/\.\.\/libs\/(?:[\w-]+\/)+[\w.-]+\.ts#[\w$]+$/u;
       expect(
-        destinations.some((target) => publicSymbol.test(target)),
+        definingFile === undefined
+          ? destinations.some((target) => publicSymbol.test(target))
+          : destinations.includes(definingFile),
         term,
       ).toBe(true);
       for (const target of destinations) {
-        if (!target.startsWith('#')) expect(target, term).toMatch(publicSymbol);
+        if (!target.startsWith('#') && target !== definingFile) {
+          expect(target, term).toMatch(publicSymbol);
+        }
       }
     }
   });

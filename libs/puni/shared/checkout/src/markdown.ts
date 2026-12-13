@@ -15,18 +15,28 @@ export interface PuniMarkdownLine {
   readonly line: number;
 }
 
+/** Where a destination is written, so that a caller can replace it in place. */
+interface PuniMarkdownDestination {
+  readonly destination: string;
+  readonly line: number;
+  /** Counted from 0, in UTF-16 units of the line; angle brackets around the destination are outside it. */
+  readonly column: number;
+}
+
 export interface PuniMarkdownReading {
   readonly spans: readonly PuniMarkdownSpan[];
   readonly links: readonly PuniMarkdownLink[];
+  /** One for each inline link and `[label]: destination` line; a reference link writes none of its own. */
+  readonly destinations: readonly PuniMarkdownDestination[];
   readonly codeLines: readonly PuniMarkdownLine[];
   readonly prose: readonly PuniMarkdownLine[];
 }
 
-/** Rules versions 1 and 2 read HTML comments as `prose`. */
-/** Skipping link destinations retains source offsets in the returned prose. */
 export interface PuniMarkdownOptions {
   readonly frontMatter: 'skip' | 'prose';
+  /** `prose` when left out. `skip` blanks them with spaces, so the other text keeps its offsets. */
   readonly linkDestinations?: 'skip' | 'prose';
+  /** Rules versions 1 and 2 read HTML comments as `prose`. */
   readonly comments: 'skip' | 'prose';
 }
 
@@ -67,8 +77,13 @@ function readBlocks(
   first: number,
   definitions: Map<string, string>,
   comments: PuniMarkdownOptions['comments'],
-): { readonly paragraphs: Paragraph[]; readonly codeLines: PuniMarkdownLine[] } {
+): {
+  readonly paragraphs: Paragraph[];
+  readonly destinations: PuniMarkdownDestination[];
+  readonly codeLines: PuniMarkdownLine[];
+} {
   const paragraphs: Paragraph[] = [];
+  const destinations: PuniMarkdownDestination[] = [];
   const codeLines: PuniMarkdownLine[] = [];
   let current: PuniMarkdownLine[] = [];
   let fence: { readonly char: string; readonly length: number } | undefined;
@@ -131,13 +146,16 @@ function readBlocks(
     }
     const defined = current.length === 0 ? definition.exec(dropIndent(text, base)) : null;
     if (defined !== null) {
-      definitions.set(foldLabel(defined[1] ?? ''), defined[2] ?? '');
+      const destination = defined[2] ?? '';
+      definitions.set(foldLabel(defined[1] ?? ''), destination);
+      const column = text.indexOf(destination, text.indexOf(']:') + 2);
+      destinations.push({ destination, line, column });
       continue;
     }
     current.push({ text, line });
   }
   flush();
-  return { paragraphs, codeLines };
+  return { paragraphs, destinations, codeLines };
 }
 
 function readCode(
@@ -183,7 +201,7 @@ function findTextEnd(text: string, open: number): number {
 function readDestination(
   text: string,
   open: number,
-): { readonly end: number; readonly destination: string } | undefined {
+): { readonly end: number; readonly start: number; readonly destination: string } | undefined {
   let depth = 0;
   for (let at = open; at < text.length; at += 1) {
     const char = text[at];
@@ -195,27 +213,31 @@ function readDestination(
     if (char === ')') {
       depth -= 1;
       if (depth === 0) {
-        const inside = text.slice(open + 1, at).trim();
-        const destination = inside.startsWith('<')
-          ? inside.slice(1, inside.indexOf('>'))
-          : (inside.split(/\s+/u)[0] ?? '');
-        return { end: at + 1, destination };
+        const written = text.slice(open + 1, at);
+        const inside = written.trim();
+        const start = open + 1 + (written.length - written.trimStart().length);
+        return inside.startsWith('<')
+          ? { end: at + 1, start: start + 1, destination: inside.slice(1, inside.indexOf('>')) }
+          : { end: at + 1, start, destination: inside.split(/\s+/u)[0] ?? '' };
       }
     }
   }
   return undefined;
 }
 
+type PuniMarkdownPlace = Pick<PuniMarkdownDestination, 'line' | 'column'>;
+
 interface Found {
   readonly spans: PuniMarkdownSpan[];
   readonly links: PuniMarkdownLink[];
+  readonly destinations: PuniMarkdownDestination[];
   readonly blanked: string[];
 }
 
 function readInline(
   text: string,
   offset: number,
-  lineAt: (offset: number) => number,
+  placeAt: (offset: number) => PuniMarkdownPlace,
   definitions: ReadonlyMap<string, string>,
   link: number | undefined,
   found: Found,
@@ -242,7 +264,7 @@ function readInline(
     if (char === '`') {
       const { end, code } = readCode(text, at);
       if (code !== undefined) {
-        found.spans.push({ code, line: lineAt(offset + at), link });
+        found.spans.push({ code, line: placeAt(offset + at).line, link });
         blank(at, end);
       }
       at = end - 1;
@@ -256,7 +278,10 @@ function readInline(
     let end = close + 1;
     if (text[close + 1] === '(') {
       const read = readDestination(text, close + 1);
-      if (read !== undefined) ({ destination, end } = read);
+      if (read !== undefined) {
+        ({ destination, end } = read);
+        found.destinations.push({ destination, ...placeAt(offset + read.start) });
+      }
     } else {
       const reference = /^\[([^\]]*)\]/u.exec(text.slice(close + 1));
       const label = reference === null || reference[1] === '' ? inner : (reference[1] ?? '');
@@ -267,11 +292,19 @@ function readInline(
     const sole = /^\s*(`+)([^`]+)\1\s*$/u.exec(inner);
     found.links.push({
       destination,
-      line: lineAt(offset + at),
+      line: placeAt(offset + at).line,
       code: sole === null ? undefined : (sole[2] ?? '').trim(),
     });
     if (options.linkDestinations === 'skip') blank(close + 1, end);
-    readInline(inner, offset + at + 1, lineAt, definitions, found.links.length - 1, found, options);
+    readInline(
+      inner,
+      offset + at + 1,
+      placeAt,
+      definitions,
+      found.links.length - 1,
+      found,
+      options,
+    );
     at = end - 1;
   }
 }
@@ -285,7 +318,12 @@ export function readMarkdown(text: string, options: PuniMarkdownOptions): PuniMa
     if (close !== -1) first = close + 1;
   }
   const definitions = new Map<string, string>();
-  const { paragraphs, codeLines } = readBlocks(lines, first, definitions, options.comments);
+  const { paragraphs, destinations, codeLines } = readBlocks(
+    lines,
+    first,
+    definitions,
+    options.comments,
+  );
   const spans: PuniMarkdownSpan[] = [];
   const links: PuniMarkdownLink[] = [];
   const prose: PuniMarkdownLine[] = [];
@@ -297,18 +335,18 @@ export function readMarkdown(text: string, options: PuniMarkdownOptions): PuniMa
       starts.push(position);
       position += line.length + 1;
     }
-    const lineAt = (offset: number): number => {
+    const placeAt = (offset: number): PuniMarkdownPlace => {
       let index = 0;
       while (index + 1 < starts.length && (starts[index + 1] ?? 0) <= offset) index += 1;
-      return paragraph[index]?.line ?? 0;
+      return { line: paragraph[index]?.line ?? 0, column: offset - (starts[index] ?? 0) };
     };
-    const found: Found = { spans, links, blanked: joined.split('') };
-    readInline(joined, 0, lineAt, definitions, undefined, found, options);
+    const found: Found = { spans, links, destinations, blanked: joined.split('') };
+    readInline(joined, 0, placeAt, definitions, undefined, found, options);
     for (const [index, line] of found.blanked.join('').split('\n').entries()) {
       prose.push({ text: line, line: paragraph[index]?.line ?? 0 });
     }
   }
-  return { spans, links, codeLines, prose };
+  return { spans, links, destinations, codeLines, prose };
 }
 
 /** The title on a line of ATX Markdown, without the opening or closing hashes. */

@@ -159,7 +159,7 @@ describe('the wiki glossary command', () => {
     expect(await runGlossary('run')).toEqual({
       code: 1,
       stdout: '',
-      stderr: `error: wiki/concepts/glossary.md: line 9 defines Leaf with no text; wiki/concepts/glossary.md: line 9 gives Leaf the alias run, which Run at line 13 already names; fix: ${glossaryRemedy}\n`,
+      stderr: `error: wiki/concepts/glossary.md: line 9 defines Leaf with no text; wiki/concepts/glossary.md: line 11 gives Leaf the alias run, which Run at line 13 already names; fix: ${glossaryRemedy}\n`,
     });
   });
 
