@@ -18,12 +18,42 @@ export interface PuniSkillsInstalled {
   readonly legacy: readonly string[];
 }
 
+interface PuniSkillsRouteRequest {
+  readonly kind: 'burokrat skills route';
+}
+
+/** No directive outside a PUNI checkout, or without the router in a repository that cannot install it. */
+export interface PuniSkillsRouted {
+  readonly kind: 'routed';
+  readonly directive: string | undefined;
+}
+
+export type PuniRouteDirectives = (cwd: string) => PuniSkillsRouted;
+
 type PuniSkillsInstallOutcome = PuniSkillsInstalled | PuniCallStop;
 
 export type PuniSkillsInstaller = (
   cwd: string,
   platform: PuniSkillsInstallRequest['platform'],
 ) => PuniSkillsInstallOutcome;
+
+export type PuniSkillsDefect = Extract<PuniCallStop, { kind: 'defective' }>;
+
+export interface PuniRouteHooksResource {
+  /**
+   * Claude Code's hook goes in the committed `.claude/settings.json`. Codex trusts a hook by file
+   * path, so a checkout's own would need trust in every worktree: its hook and trust go in the
+   * user's Codex home. Checks every file; writes only on `apply`.
+   */
+  plan(
+    root: string,
+    platform: PuniSkillsInstallRequest['platform'],
+  ): PuniPlannedHooks | PuniSkillsDefect;
+}
+
+interface PuniPlannedHooks {
+  apply(): Pick<PuniSkillsInstalled, 'created' | 'updated'>;
+}
 
 export interface PuniSkillFilesResource {
   /** Checks all selected destinations before installing or updating a shipped router. */
@@ -41,6 +71,11 @@ export interface PuniSkillsCommandSignatures {
     readonly request: PuniSkillsInstallRequest;
     readonly input: PuniSkillsInstallInput;
     readonly output: PuniSkillsInstalled;
+  };
+  readonly 'burokrat skills route': {
+    readonly request: PuniSkillsRouteRequest;
+    readonly input: Readonly<Record<string, never>>;
+    readonly output: PuniSkillsRouted;
   };
 }
 

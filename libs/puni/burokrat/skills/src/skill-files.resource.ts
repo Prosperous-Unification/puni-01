@@ -14,6 +14,10 @@ const shippedRouterDigests = new Set([
   'a49214a7825a34858f63bc41d6bea63674dd31ed7f243bd99be3e6c4ac222776',
   '075772ca4df95504f7f78f64575db4d7563c012b6f6ba4253acb234f76533d6d',
   'c90662e13c3dc68730b3d0e90af9298be3680217cdc2e34ddbb83a6d71124e55',
+  'e7cb30bc2b167aa9dbb4d43fb51922a17a2afb3ac110337df303eaa722065fd0',
+  '17b82c69b01c28faa9645bed3ecf08c6f929645068e0a8cb95b984ab12e835c6',
+  'feff8ba0ee652248e92d40a842057c4b54117c1767acb3b0c026f8ee24867333',
+  '1ebdc41bec3dff32a31a346850f5e89d86db06ab21f883b25511168c1beee384',
 ]);
 
 const retiredSkills = ['puni-plan', 'puni-build', 'puni-review', 'puni-converge', 'puni-workflow'];
@@ -21,6 +25,10 @@ const retiredSkills = ['puni-plan', 'puni-build', 'puni-review', 'puni-converge'
 function skillDirectories(platform: PuniSkillsInstallRequest['platform']): readonly string[] {
   if (platform === undefined) return ['.agents/skills', '.claude/skills'];
   return platform === 'claude' ? ['.claude/skills'] : ['.agents/skills'];
+}
+
+export function routerPaths(platform: PuniSkillsInstallRequest['platform']): readonly string[] {
+  return skillDirectories(platform).map((directory) => `${directory}/puni/SKILL.md`);
 }
 
 interface SkillFile {
@@ -62,10 +70,9 @@ export function createSkillFiles({
 }: PuniSkillFilesRequirements): PuniSkillFilesResource {
   return {
     install(root, platform) {
-      const directories = skillDirectories(platform);
       const pending: SkillFile[] = [];
-      for (const directory of directories) {
-        const file = { path: `${directory}/puni/SKILL.md`, text: router };
+      for (const path of routerPaths(platform)) {
+        const file = { path, text: router };
         const status = destination(fileSystem, root, file);
         if (typeof status !== 'string') return { kind: 'defective', reason: status.conflict };
         if (status !== 'current') pending.push(file);
@@ -79,7 +86,7 @@ export function createSkillFiles({
         else if (outcome === 'updated') updated.push(file.path);
         else if (outcome !== 'current') return outcome;
       }
-      const legacy = directories
+      const legacy = skillDirectories(platform)
         .flatMap((directory) => retiredSkills.map((name) => `${directory}/${name}`))
         .filter((path) => fileSystem.stat(join(root, path), 'no-follow') !== 'absent');
       return { kind: 'installed', created, updated, legacy };

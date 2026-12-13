@@ -62,6 +62,7 @@ const exportedKeys = [
   'sourceReaders',
   'testRuns',
   'timers',
+  'tomlParser',
   'traceSender',
   'typescriptSourceReaders',
   'wbsPlans',

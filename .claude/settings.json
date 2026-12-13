@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "puni burokrat skills route || exit 1",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "disableBundledSkills": true
+}

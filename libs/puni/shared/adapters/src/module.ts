@@ -6,7 +6,11 @@ import { createNodeFileSystem } from './node-file-system.repository';
 import { createSystemClock } from './system-clock.repository';
 import { createSystemTimers } from './system-timers.repository';
 import { createSystemIds } from './system-ids.repository';
-import { createAmbientEnvironment, createHostConfiguration } from './host-configuration.repository';
+import {
+  createAmbientEnvironment,
+  createHostConfiguration,
+  createTomlParser,
+} from './host-configuration.repository';
 import { createRunSandboxes } from './run-sandboxes.repository';
 import {
   createPerformanceLog,
@@ -42,6 +46,7 @@ export const nodeHostModule = DiBag.createBuilder()
       provider: createAmbientEnvironment,
       lifetime: shared,
     }),
+    tomlParser: DiBag.providerWithLifetime({ provider: createTomlParser, lifetime: shared }),
     runSandboxes: DiBag.providerWithLifetime({ provider: createRunSandboxes, lifetime: shared }),
     roundSlots: DiBag.providerWithLifetime({ provider: createRoundSlots, lifetime: shared }),
     performanceLog: DiBag.providerWithLifetime({
@@ -88,6 +93,7 @@ export const nodeHostModule = DiBag.createBuilder()
       'runStores',
       'secretProviders',
       'testRuns',
+      'tomlParser',
       'timers',
       'traceSender',
       'wbsPlans',

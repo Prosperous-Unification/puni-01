@@ -1,6 +1,6 @@
 ---
 name: puni
-description: Use when asked to create or revise a plan in a PUNI-governed repository and publish the plan. Use when asked to build, implement, add, make or ship something and carry it through plan, build and review to merged, deployed work. Also use to build an accepted plan, review or stress-test work, file a record, operate a node, or select or resume a workflow, and whenever the user invokes PUNI.
+description: Use for every request in a PUNI-governed repository; in Claude Code and Codex a hook asks for it before each prompt. Use when asked to create or revise a plan in a PUNI-governed repository and publish the plan. Use when asked to build, implement, add, make or ship something and carry it through plan, build and review to merged, deployed work. Also use to build an accepted plan, review or stress-test work, file a record, operate a node, or select or resume a workflow, and whenever the user invokes PUNI.
 puni-doc-type: product
 ---
 
@@ -10,15 +10,15 @@ puni-doc-type: product
 
 Use the host's tools for the current request. If it needs a capability the host lacks, name it.
 
-1. Identify the outcome, target, and scope. Use a direct action for a request that needs no workflow.
-   For a workflow, honor an explicit choice after checking it against the current catalog.
-   Otherwise choose the workflow whose described outcome fits the request. If only help is requested,
-   describe the available routes without starting a run.
+1. Identify the outcome, target, and scope. A change to the repository, however small and whatever
+   its verb, is a build unless a route below covers it; one to records or a
+   node runs the route that fits, and one nothing fits waits for the owner to name a route. A
+   ticket of a running workflow is no new request. Act directly only when nothing changes. Honor
+   an explicit choice after checking the catalog. For help, describe the routes.
 2. Discover matching active runs when relevant. Use the supplied run reference or ask for it if
    discovery is unavailable. Inspect the existing run and reuse its state unless the user asks for a
    new run. Unless the request runs away from keyboard, ask a focused question if the choice affects
    the outcome or a required input is missing.
-   If there is no matching workflow, say so.
 3. Follow the run's instructions and keep its state across steps. Leave owner decisions and approvals
    to the owner, unless the run's settings delegate them. On failure, recover in the same run when possible. On a blocker, report it with
    the run reference. On completion, report the requested result. Chain another workflow only when

@@ -2,7 +2,11 @@ export type { PuniClock } from './clock.port';
 export type { PuniTraceSender } from './trace-sender.port';
 export type { PuniScheduledCall, PuniTimers } from './timers.port';
 export type { PuniIds } from './ids.port';
-export type { PuniAmbientEnvironment, PuniHostConfiguration } from './host-configuration.port';
+export type {
+  PuniAmbientEnvironment,
+  PuniHostConfiguration,
+  PuniTomlParser,
+} from './host-configuration.port';
 export type {
   PuniOpenedPullRequest,
   PuniPushedRef,

@@ -459,6 +459,7 @@ describe('[p20] the Codex CLI agent', () => {
       false,
     );
     expect(args).toContain('approval_policy="never"');
+    expect(args[args.indexOf('--disable') + 1]).toBe('hooks');
     expect(args).toContain('model_reasoning_effort="low"');
     expect(codex.env()).toBe('PUNI_PUSH=allowed\n');
   });

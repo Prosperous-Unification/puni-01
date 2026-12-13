@@ -9,6 +9,7 @@ export { createSystemTimers } from './system-timers.repository';
 export { createSystemIds } from './system-ids.repository';
 export {
   createAmbientEnvironment,
+  createTomlParser,
   createHostConfiguration,
   hostConfigurationDirectory,
 } from './host-configuration.repository';
