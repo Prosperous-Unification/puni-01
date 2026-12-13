@@ -13,6 +13,7 @@ import {
 } from '@puni-monorepo/shared-service';
 import {
   type PuniCatalogedWorkflow,
+  judgeInputs,
   matchSteps,
   readStepManifest,
   type PuniRunStepProgress,
@@ -127,17 +128,58 @@ export function createWorkflowRunServices({
     'workflow run': {
       name: 'workflow run',
       run: async ({ input, env }) =>
-        answering(async () =>
-          (await findWorkflow(workflowCatalog, env, input.name)).start({
+        answering(async () => {
+          const workflow = await findWorkflow(workflowCatalog, env, input.name);
+          let subject = input.subject;
+          let runId: string | undefined;
+          let expectedDefinitionDigest: string | undefined;
+          const wbs = input.wbs ?? input.wbsNext;
+          if (wbs !== undefined) {
+            judgeInputs(workflow, input.inputs);
+            const workPackageId = subject?.workPackageId ?? input.wbsNext?.workPackageId;
+            if (workPackageId === undefined || wbsPlans.startStep === undefined)
+              return refuseCall(
+                'the guarded WBS workflow requires a work package and a runtime adapter',
+              );
+            expectedDefinitionDigest = workflow.describe().digest;
+            const claimed = await wbsPlans.startStep(
+              { mcpUrl: wbs.mcpUrl, apiKey: await wbsApiKey() },
+              {
+                workflow: workflow.name,
+                definitionDigest: expectedDefinitionDigest,
+                workPackageId,
+                ...(input.wbs === undefined || subject === undefined
+                  ? {}
+                  : { node: { workItemId: subject.workItemId, stepId: input.wbs.stepId } }),
+                personId: wbs.personId,
+                ...(input.wbsBudget === undefined ? {} : { budget: input.wbsBudget }),
+                journalPath: resolve(env.workspace.root, `${input.state}.wbs.sqlite`),
+              },
+            );
+            if (claimed === null)
+              return refuseCall('WBS has no ready Step for this workflow version');
+            runId = claimed.runId;
+            if (input.wbsNext !== undefined) {
+              const { projectId, projectRevision } = input.wbsNext;
+              subject = {
+                projectId,
+                projectRevision,
+                workPackageId,
+                workItemId: claimed.workItemId,
+              };
+            }
+          }
+          return workflow.start({
             inputs: input.inputs,
             env,
             state: input.state,
-            subject: input.subject,
+            subject,
+            ...(runId === undefined ? {} : { runId, expectedDefinitionDigest }),
             profileChoice: input.profileChoice,
             sandbox: input.sandbox,
             observe: progressOf(jsonFiles, env, input.state),
-          }),
-        ),
+          });
+        }),
     },
     'workflow next': {
       name: 'workflow next',
@@ -188,6 +230,64 @@ export function createWorkflowRunServices({
             input.state,
           );
           const server = { mcpUrl: input.mcpUrl, apiKey: await wbsApiKey() };
+          if (input.blocked === true) {
+            if (wbsPlans.blockStep === undefined)
+              return refuseCall('the WBS runtime adapter is unavailable');
+            const { runId, subject } = await workflow.report(env, input.state);
+            if (subject === undefined) return refuseCall('the run has no WBS work item');
+            await wbsPlans.blockStep(server, {
+              journalPath: resolve(env.workspace.root, `${input.state}.wbs.sqlite`),
+              runId,
+            });
+            return {
+              runId,
+              workItemId: subject.workItemId,
+              workPackageId: subject.workPackageId,
+              commands: [],
+              blocked: true,
+            };
+          }
+          if (input.events === true) {
+            if (wbsPlans.readStepEvents === undefined)
+              return refuseCall('the WBS runtime adapter is unavailable');
+            const { runId, subject } = await workflow.report(env, input.state);
+            if (subject === undefined) return refuseCall('the run has no WBS work item');
+            const transitions = await wbsPlans.readStepEvents(server, {
+              journalPath: resolve(env.workspace.root, `${input.state}.wbs.sqlite`),
+              runId,
+              ...(input.renew === true ? { renew: true } : {}),
+            });
+            return {
+              runId,
+              workItemId: subject.workItemId,
+              workPackageId: subject.workPackageId,
+              commands: [],
+              transitions,
+            };
+          }
+          if (input.head !== undefined && input.pullNumber !== undefined) {
+            if (wbsPlans.completeStep === undefined)
+              return refuseCall('the WBS runtime adapter is unavailable');
+            const report = await workflow.report(env, input.state);
+            if (report.completed !== true || report.subject === undefined)
+              return refuseCall(
+                'complete the workflow successfully before submitting its WBS evidence',
+              );
+            const { pullNumber, head } = input;
+            await wbsPlans.completeStep(server, {
+              journalPath: resolve(env.workspace.root, `${input.state}.wbs.sqlite`),
+              runId: report.runId,
+              pullNumber,
+              head,
+            });
+            return {
+              runId: report.runId,
+              workItemId: report.subject.workItemId,
+              workPackageId: report.subject.workPackageId,
+              commands: [],
+              completion: { pullNumber, head },
+            };
+          }
           return workflow.syncToWbs(env, input.state, {
             readSteps: (workPackageId) => wbsPlans.readSteps(server, workPackageId),
             applyCommands: (workPackageId, commands) =>

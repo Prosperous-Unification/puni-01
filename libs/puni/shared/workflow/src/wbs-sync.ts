@@ -3,13 +3,19 @@ import type {
   PuniTaskAttempt,
   PuniTaskWbsStep,
   PuniWbsCommand,
-  PuniWbsSyncMark,
   PuniWbsSyncReport,
   PuniWbsTarget,
   PuniRunSubject,
 } from './contract';
 import { ownProperty } from './definition';
 import { refuseWorkflow, PuniWbsSyncFailed } from './failures';
+
+export interface PuniWbsSyncMark {
+  readonly started: number;
+  readonly ended: number;
+  readonly blocked: boolean;
+  readonly done: boolean;
+}
 
 const platformOutcomes = {
   succeeded: 'succeeded',

@@ -19,8 +19,10 @@ import type {
   PuniRunStores,
   PuniTraceSender,
   PuniWbsCommand,
+  PuniWbsEventPage,
   PuniWbsStep,
 } from '@puni-monorepo/shared-ports';
+import type { PuniWbsSyncMark } from './wbs-sync';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type { PuniFailureReport } from '@puni-monorepo/shared-failures';
 
@@ -142,23 +144,20 @@ export interface PuniBlockedTask {
   readonly impediment: PuniRoundImpediment;
 }
 
-export interface PuniWbsSyncMark {
-  readonly started: number;
-  readonly ended: number;
-  readonly blocked: boolean;
-  readonly done: boolean;
-}
-
 export interface PuniWbsTarget {
   readSteps(workPackageId: string): Promise<readonly PuniWbsStep[]>;
   applyCommands(workPackageId: string, commands: readonly PuniWbsCommand[]): Promise<void>;
 }
 
+/** The WBS changes, verified completion, or transition page returned by a workflow sync. */
 export interface PuniWbsSyncReport {
   readonly runId: string;
   readonly workPackageId: string;
   readonly workItemId: string;
   readonly commands: readonly PuniWbsCommand[];
+  readonly completion?: Readonly<{ pullNumber: number; head: string }>;
+  readonly transitions?: PuniWbsEventPage;
+  readonly blocked?: true;
 }
 
 export interface PuniAgentTicket {
@@ -209,6 +208,7 @@ interface PuniTaskReport {
   readonly attempts: readonly PuniTaskAttempt[];
 }
 
+/** The persisted run identity, task history, and whether the graph completed successfully. */
 export interface PuniWorkflowRunReport {
   readonly runId: string;
   readonly workflow: string;
@@ -217,6 +217,7 @@ export interface PuniWorkflowRunReport {
   readonly startedAt: string;
   readonly startedBy: PuniServiceCallActor;
   readonly ended?: PuniRunEnd | undefined;
+  readonly completed?: true;
   readonly tasks: readonly PuniTaskReport[];
 }
 
@@ -278,6 +279,8 @@ interface PuniWorkflowStart extends PuniRunStepOptions {
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: PuniServiceCallEnv;
   readonly state: string;
+  readonly runId?: string | undefined;
+  readonly expectedDefinitionDigest?: string | undefined;
   readonly subject?: PuniRunSubject | undefined;
   readonly sandbox?: PuniSandboxKind | undefined;
 }
@@ -443,3 +446,5 @@ export interface PuniGraphEngineRequirements {
 export interface PuniWorkflowRequirements extends PuniGraphEngineRequirements {
   readonly fileSystem: PuniFileSystem;
 }
+
+export type { PuniWbsSyncMark } from './wbs-sync';

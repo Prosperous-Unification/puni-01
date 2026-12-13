@@ -8,7 +8,6 @@ import type {
   PuniGraphWorkflowEngine,
   PuniRunStore,
   PuniRunStepOptions,
-  PuniTaskStatus,
   PuniTaskWbsStep,
   PuniWorkflowDescription,
 } from './contract';
@@ -30,6 +29,7 @@ import {
 import { cancelSpans, sendSpans } from './run-spans';
 import { isTicket, throwMalformedRunRecord, readRecord } from './graph-run-record';
 import { compiledGraphOf, holdingLease, type PuniRunStepLease } from './graph-lease';
+import { workflowRunReport } from './run-report';
 import { syncRun } from './wbs-sync';
 import { cancelledRecord, refuseEnded, stopRounds } from './run-cancel';
 
@@ -173,8 +173,14 @@ export function createGraphWorkflowEngine(
   }
 
   return {
-    async start(workflow, sdk, { inputs, env, state, subject, sandbox, ...options }) {
+    async start(
+      workflow,
+      sdk,
+      { inputs, env, state, subject, sandbox, runId, expectedDefinitionDigest, ...options },
+    ) {
       const { description } = describe(workflow, sdk);
+      if (expectedDefinitionDigest !== undefined && expectedDefinitionDigest !== description.digest)
+        refuseWorkflow(`the workflow ${workflow.name} changed before starting its pinned WBS run`);
       judgeInputs(workflow, inputs);
       judgeSubject(subject);
       return withStore(env, state, async (store, path) => {
@@ -186,10 +192,12 @@ export function createGraphWorkflowEngine(
           {
             version: 5,
             ...(sandbox === undefined ? {} : { sandboxKind: sandbox }),
-            runId: ids.unique(),
+            runId: runId ?? ids.unique(),
             workflow: workflow.name,
             definitionDigest: description.digest,
-            runDigest: runDigestOf(description),
+            ...(expectedDefinitionDigest === undefined
+              ? { runDigest: runDigestOf(description) }
+              : {}),
             ...(subject === undefined ? {} : { subject }),
             startedAt: now(),
             startedBy: env.actor,
@@ -322,31 +330,7 @@ export function createGraphWorkflowEngine(
         const runId = await runIdOf(store, path);
         const { record } = await recordOf(store, path, runId, workflow, description);
         const standing = await compiledGraphOf(workflow, sdk, store).getState(configOf(runId, env));
-        const statusOf = (task: string): PuniTaskStatus => {
-          const last = attemptsAt(record.attempts, task).at(-1);
-          const outcome = last?.outcome === 'timed_out' ? 'failed' : last?.outcome;
-          if (record.ended !== undefined) return outcome === 'succeeded' ? 'done' : 'cancelled';
-          if (last !== undefined && outcome === undefined) return 'in_progress';
-          const stopped = outcome === 'blocked' || outcome === 'failed' ? outcome : undefined;
-          if (standing.next.includes(task)) return stopped ?? 'ready';
-          if (outcome === 'succeeded') return 'done';
-          return stopped ?? 'waiting';
-        };
-        return {
-          runId,
-          workflow: record.workflow,
-          definitionDigest: record.definitionDigest,
-          ...(record.subject === undefined ? {} : { subject: record.subject }),
-          startedAt: record.startedAt,
-          startedBy: record.startedBy,
-          ...(record.ended === undefined ? {} : { ended: record.ended }),
-          tasks: description.tasks.map(({ id, step }) => ({
-            task: id,
-            ...(step === undefined ? {} : { step }),
-            status: statusOf(id),
-            attempts: attemptsAt(record.attempts, id),
-          })),
-        };
+        return workflowRunReport(record, description, standing.next, standing.createdAt);
       });
     },
     async syncToWbs(workflow, sdk, env, state, target) {

@@ -2,6 +2,7 @@ import {
   argument,
   choice,
   constant,
+  flag,
   integer,
   message,
   multiple,
@@ -47,6 +48,36 @@ export const workflowRunParser = object({
   workItem: optional(
     option('--work-item', string({ metavar: 'ID' }), {
       description: message`The leaf work item whose steps the run does.`,
+    }),
+  ),
+  wbsMcpUrl: optional(
+    option('--wbs-mcp-url', string({ metavar: 'URL' }), {
+      description: message`Claim the Step through this WBS endpoint before starting the workflow.`,
+    }),
+  ),
+  wbsPerson: optional(
+    option('--wbs-person', string({ metavar: 'ID' }), {
+      description: message`The person to whom the WBS machine key belongs.`,
+    }),
+  ),
+  wbsStep: optional(
+    option('--wbs-step', string({ metavar: 'ID' }), {
+      description: message`The ID of the Step configured for this workflow.`,
+    }),
+  ),
+  wbsNext: optional(
+    flag('--wbs-next', {
+      description: message`Start the next ready WBS Step configured for this workflow.`,
+    }),
+  ),
+  wbsToolCalls: optional(
+    option('--wbs-tool-calls', integer({ metavar: 'N', min: 2 }), {
+      description: message`Cap WBS MCP tool calls for the whole run, including receipt recovery.`,
+    }),
+  ),
+  wbsContextTokens: optional(
+    option('--wbs-context-tokens', integer({ metavar: 'N', min: 1 }), {
+      description: message`Cap the WBS context delivered to this run.`,
     }),
   ),
   ...profileOptions,
@@ -104,16 +135,79 @@ export const workflowRunCommandBinding: PuniWorkflowGroupCommandBindings['workfl
     projectRevision,
     workPackage,
     workItem,
+    wbsMcpUrl,
+    wbsPerson,
+    wbsStep,
+    wbsNext,
+    wbsToolCalls,
+    wbsContextTokens,
     sandbox,
     ...chosen
   }) => {
-    const subject = readSubject({ project, projectRevision, workPackage, workItem });
+    const next = wbsNext === true;
+    if (
+      next &&
+      (project === undefined ||
+        projectRevision === undefined ||
+        workPackage === undefined ||
+        wbsMcpUrl === undefined ||
+        wbsPerson === undefined ||
+        workItem !== undefined ||
+        wbsStep !== undefined)
+    )
+      return refuseCall(
+        '--wbs-next needs a project, revision, work package, WBS MCP URL and person',
+      );
+    const subject = next
+      ? undefined
+      : readSubject({ project, projectRevision, workPackage, workItem });
+    const ready =
+      next &&
+      project !== undefined &&
+      projectRevision !== undefined &&
+      workPackage !== undefined &&
+      wbsMcpUrl !== undefined &&
+      wbsPerson !== undefined
+        ? {
+            mcpUrl: wbsMcpUrl,
+            personId: wbsPerson,
+            projectId: project,
+            projectRevision,
+            workPackageId: workPackage,
+          }
+        : undefined;
+    const guarded = wbsMcpUrl !== undefined || wbsPerson !== undefined || wbsStep !== undefined;
+    if (
+      guarded &&
+      !next &&
+      (wbsMcpUrl === undefined ||
+        wbsPerson === undefined ||
+        wbsStep === undefined ||
+        subject === undefined)
+    )
+      return refuseCall(
+        '--wbs-mcp-url, --wbs-person and --wbs-step are given together with the work item subject',
+      );
+    const budget =
+      wbsToolCalls === undefined && wbsContextTokens === undefined
+        ? undefined
+        : {
+            ...(wbsToolCalls === undefined ? {} : { toolCalls: wbsToolCalls }),
+            ...(wbsContextTokens === undefined ? {} : { contextTokens: wbsContextTokens }),
+          };
+    if (!guarded && budget !== undefined)
+      return refuseCall('WBS budgets require guarded WBS dispatch');
     const profileChoice = readProfileChoice(chosen);
     return {
       name,
       state,
       inputs: readInputs(inputs),
       ...(subject === undefined ? {} : { subject }),
+      ...(ready === undefined ? {} : { wbsNext: ready }),
+      ...(budget === undefined ? {} : { wbsBudget: budget }),
+      ...(wbsMcpUrl === undefined || wbsPerson === undefined || wbsStep === undefined
+        ? {}
+        : { wbs: { mcpUrl: wbsMcpUrl, personId: wbsPerson, stepId: wbsStep } }),
       ...(profileChoice === undefined ? {} : { profileChoice }),
       ...(sandbox === undefined ? {} : { sandbox }),
     };
