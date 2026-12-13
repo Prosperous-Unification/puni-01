@@ -161,3 +161,9 @@ export async function syncRun(
   );
   return { marks: { ...source.wbsSync, ...plan.marks }, report };
 }
+
+/** The pinned WBS completion rule independently verifies this pull request and head. */
+export interface PuniWbsCompletion {
+  readonly pullNumber: number;
+  readonly head: string;
+}

@@ -68,6 +68,7 @@ interface PuniWorkflowSyncRequest {
   readonly mcpUrl: string;
   readonly pullNumber?: number | undefined;
   readonly head?: string | undefined;
+  readonly complete?: boolean | undefined;
   readonly events?: boolean | undefined;
   readonly blocked?: boolean | undefined;
   readonly renew?: boolean | undefined;

@@ -3,3 +3,10 @@ export { Annotation, Command, END, Send, START, StateGraph } from '@langchain/la
 export { blockTask } from './failures';
 export { createAgentTask, puniChannels, createTask } from './graph-tasks';
 export { createSubgraphTask } from './graph-subgraph-task';
+export type { PuniEffectObservation, PuniTaskEffect, PuniTaskEffects } from './task-effects';
+export type { PuniWbsCompletion } from './wbs-sync';
+export {
+  pullRequestEffect,
+  type PuniPullRequestProvider,
+  type PuniPullRequestTarget,
+} from './pull-request-effect';

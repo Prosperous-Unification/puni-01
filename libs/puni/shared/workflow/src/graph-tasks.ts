@@ -1,12 +1,7 @@
-import { Annotation, Command, interrupt, type LangGraphRunnableConfig } from '@langchain/langgraph';
+import { Command, interrupt, type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { type PuniServiceCallEnv, parseEnv } from '@puni-monorepo/shared-service';
 import { type as arktype } from 'arktype';
-import {
-  type PuniConversationId,
-  type PuniRoundImpediment,
-  isProfileHint,
-  type PuniTaskPin,
-} from './agent-port';
+import { type PuniRoundImpediment, isProfileHint, type PuniTaskPin } from './agent-port';
 import {
   decideRound,
   attemptKeyOf,
@@ -38,51 +33,22 @@ import {
   type PuniVisitWorkspace,
 } from './visit-workspace';
 import { taskEnvOf } from './task-env';
+import { type PuniTaskEffects, taskEffectsOf } from './task-effects';
+import type {
+  PuniGraphChannelsState,
+  PuniReplyRefusal,
+  PuniTaskTurn,
+  PuniReplyRefusalCode,
+} from './graph-channels';
+
+export { type PuniGraphChannelsState, puniChannels } from './graph-channels';
 import { replySchemaOf } from './reply-schema';
-
-type RefusalCode =
-  | { readonly code: 'unreadable' | 'schema' }
-  | { readonly code: 'judge'; readonly judged?: string | undefined };
-
-/** The refusal's reason is not kept: it may quote the agent or name a path of the host. */
-type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
 
 export interface PuniReplyStamp {
   readonly made: PuniReplyOrigin;
   readonly refusals: readonly PuniReplyRefusal[];
   /** The visit scratch's differences, journalled with the reply; only for a task with a visit workspace. */
   readonly differences?: readonly PuniTreeDifference[] | undefined;
-}
-
-export interface PuniTaskTurn {
-  readonly refusal?: string | undefined;
-  readonly refused?: string | undefined;
-  readonly nextInput?: { readonly value: unknown } | undefined;
-  readonly conversation?: PuniConversationId | undefined;
-  readonly refusals?: number | undefined;
-  readonly visitRefusals?: readonly PuniReplyRefusal[] | undefined;
-  readonly handOutNow?: boolean | undefined;
-}
-
-export const puniChannels = {
-  puniInputs: Annotation<Readonly<Record<string, string>>>({
-    reducer: (_current, update) => update,
-    default: () => ({}),
-  }),
-  puniTurns: Annotation<Readonly<Record<string, PuniTaskTurn>>>({
-    reducer: (current, update) => ({ ...current, ...update }),
-    default: () => ({}),
-  }),
-  puniVisits: Annotation<Readonly<Record<string, number>>>({
-    reducer: (current, update) => ({ ...current, ...update }),
-    default: () => ({}),
-  }),
-};
-
-export interface PuniGraphChannelsState {
-  readonly puniInputs: Readonly<Record<string, string>>;
-  readonly puniTurns: Readonly<Record<string, PuniTaskTurn>>;
-  readonly puniVisits?: Readonly<Record<string, number>> | undefined;
 }
 
 export type PuniGraphTaskMetadata =
@@ -131,13 +97,21 @@ export function envOf(config: LangGraphRunnableConfig): PuniServiceCallEnv {
   return env;
 }
 
-/** `run` must be safe to repeat: a run resumed before its update was kept runs it again with the same `env.run.executionKey`, which an effect outside the run carries to happen once. */
+/**
+ * A resume can repeat `run` with the same execution key. Use `effects.perform` to retain a
+ * provider action across retries. The provider must establish that redispatch is safe.
+ */
 export function createTask<State extends PuniGraphChannelsState, Update>(
   id: string,
   spec: {
     readonly step?: PuniTaskWbsStep | undefined;
     readonly visits?: PuniTaskVisits | undefined;
-    readonly run: (state: State, env: PuniServiceCallEnv, signal: AbortSignal) => Promise<Update>;
+    readonly run: (
+      state: State,
+      env: PuniServiceCallEnv,
+      signal: AbortSignal,
+      effects: PuniTaskEffects,
+    ) => Promise<Update>;
   },
 ): PuniGraphTask<State, Update> {
   const { visits } = spec;
@@ -147,7 +121,11 @@ export function createTask<State extends PuniGraphChannelsState, Update>(
     reportingFailures(id, async (state: State, config) => {
       const made = visitsMade(state, config, id, visits);
       const signal = config.signal ?? new AbortController().signal;
-      const update = checkedRoutes(id, await spec.run(state, taskEnvOf(config, id), signal), []);
+      const update = checkedRoutes(
+        id,
+        await spec.run(state, taskEnvOf(config, id), signal, taskEffectsOf(config)),
+        [],
+      );
       return visits === undefined ? update : { ...update, puniVisits: { [id]: made + 1 } };
     }),
     {
@@ -337,7 +315,7 @@ export function createAgentTask<
           );
         }
       }
-      function refuse(refusal: RefusalCode, reason: string): Command {
+      function refuse(refusal: PuniReplyRefusalCode, reason: string): Command {
         const performed = made.kind === 'performed';
         const visitRefusals = [...(turn.visitRefusals ?? []), { ...refusal, made }];
         const refusals = performed ? (turn.refusals ?? 0) + 1 : 0;

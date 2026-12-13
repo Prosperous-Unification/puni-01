@@ -10,6 +10,7 @@ export {
   START,
   StateGraph,
   createSubgraphTask,
+  pullRequestEffect,
 } from '@puni-monorepo/shared-workflow';
 export type {
   PuniGraphTask,
@@ -21,6 +22,12 @@ export type {
   PuniTaskPerformer,
   PuniTaskWbsStep,
   PuniWorkflowInputDeclaration,
+  PuniEffectObservation,
+  PuniPullRequestProvider,
+  PuniPullRequestTarget,
+  PuniTaskEffect,
+  PuniTaskEffects,
+  PuniWbsCompletion,
 } from '@puni-monorepo/shared-workflow';
 export type {
   PuniServiceCallEnv,

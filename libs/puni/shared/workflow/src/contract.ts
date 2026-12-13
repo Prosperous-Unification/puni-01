@@ -22,7 +22,7 @@ import type {
   PuniWbsEventPage,
   PuniWbsStep,
 } from '@puni-monorepo/shared-ports';
-import type { PuniWbsSyncMark } from './wbs-sync';
+import type { PuniWbsCompletion, PuniWbsSyncMark } from './wbs-sync';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type { PuniFailureReport } from '@puni-monorepo/shared-failures';
 
@@ -218,6 +218,8 @@ export interface PuniWorkflowRunReport {
   readonly startedBy: PuniServiceCallActor;
   readonly ended?: PuniRunEnd | undefined;
   readonly completed?: true;
+  /** Exact provider evidence exposed by a completed graph for its claimed WBS Step. */
+  readonly wbsCompletion?: PuniWbsCompletion | undefined;
   readonly tasks: readonly PuniTaskReport[];
 }
 
