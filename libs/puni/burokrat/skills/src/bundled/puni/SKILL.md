@@ -1,6 +1,6 @@
 ---
 name: puni
-description: Use for every request in a PUNI-governed repository; a hook there loads it before each prompt. Use when asked to create or revise a plan in a PUNI-governed repository and publish the plan. Use when asked to build, implement, add, make or ship something and carry it through plan, build and review to merged, deployed work. Also use to build an accepted plan, review or stress-test work, file a record, operate a node, or select or resume a workflow, and whenever the user invokes PUNI.
+description: Use for every request in a PUNI-governed repository; in Claude Code and Codex a hook asks for it before each prompt. Use when asked to create or revise a plan in a PUNI-governed repository and publish the plan. Use when asked to build, implement, add, make or ship something and carry it through plan, build and review to merged, deployed work. Also use to build an accepted plan, review or stress-test work, file a record, operate a node, or select or resume a workflow, and whenever the user invokes PUNI.
 puni-doc-type: product
 ---
 
@@ -10,12 +10,11 @@ puni-doc-type: product
 
 Use the host's tools for the current request. If it needs a capability the host lacks, name it.
 
-1. Identify the outcome, target, and scope. Any request that changes the repository, records or a
-   node runs a workflow, however small. Act directly only on a question that changes nothing,
-   saying none fits. For a workflow, honor an explicit choice after checking it against the
-   current catalog.
-   Otherwise choose the workflow whose described outcome fits the request. If only help is requested,
-   describe the available routes without starting a run.
+1. Identify the outcome, target, and scope. A change to the repository, records or a node, however
+   small, runs the workflow or route below that fits it; a ticket of a running workflow is no new
+   request. Act without either only when nothing changes. Honor an explicit choice
+   after checking the catalog; otherwise choose the workflow whose outcome fits. If only help is
+   requested, describe the routes without starting a run.
 2. Discover matching active runs when relevant. Use the supplied run reference or ask for it if
    discovery is unavailable. Inspect the existing run and reuse its state unless the user asks for a
    new run. Unless the request runs away from keyboard, ask a focused question if the choice affects

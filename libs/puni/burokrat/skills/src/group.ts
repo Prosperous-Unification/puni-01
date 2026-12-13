@@ -14,7 +14,7 @@ export const skillsParser = map(
   optional(
     or(
       command('install', skillsInstallParser, {
-        brief: message`Install the PUNI skills and their prompt hooks for this checkout.`,
+        brief: message`Install the PUNI skills and prompt hooks: Claude Code's in this checkout, Codex's in your Codex home.`,
       }),
       command('route', skillsRouteParser, {
         brief: message`Print what a harness's prompt hook tells a session: load the puni skill first.`,

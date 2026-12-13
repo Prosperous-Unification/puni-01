@@ -1,6 +1,6 @@
 ---
 name: puni
-description: Use when asked to create or revise a plan in a PUNI-governed repository and publish the plan. Use when asked to build, implement, add, make or ship something and carry it through plan, build and review to merged, deployed work. Also use to build an accepted plan, review or stress-test work, file a record, operate a node, or select or resume a workflow, and whenever the user invokes PUNI.
+description: Use for every request in a PUNI-governed repository; a hook there loads it before each prompt. Use when asked to create or revise a plan in a PUNI-governed repository and publish the plan. Use when asked to build, implement, add, make or ship something and carry it through plan, build and review to merged, deployed work. Also use to build an accepted plan, review or stress-test work, file a record, operate a node, or select or resume a workflow, and whenever the user invokes PUNI.
 puni-doc-type: product
 ---
 
@@ -10,8 +10,10 @@ puni-doc-type: product
 
 Use the host's tools for the current request. If it needs a capability the host lacks, name it.
 
-1. Identify the outcome, target, and scope. Use a direct action for a request that needs no workflow.
-   For a workflow, honor an explicit choice after checking it against the current catalog.
+1. Identify the outcome, target, and scope. Any request that changes the repository, records or a
+   node runs a workflow, however small. Act directly only on a question that changes nothing,
+   saying none fits. For a workflow, honor an explicit choice after checking it against the
+   current catalog.
    Otherwise choose the workflow whose described outcome fits the request. If only help is requested,
    describe the available routes without starting a run.
 2. Discover matching active runs when relevant. Use the supplied run reference or ask for it if

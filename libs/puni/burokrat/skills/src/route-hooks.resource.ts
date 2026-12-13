@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { PuniRegistryMissing } from '@puni-monorepo/shared-checkout';
 import { isSyntaxError } from '@puni-monorepo/shared-failures';
 import type { PuniAmbientEnvironment, PuniFileSystem } from '@puni-monorepo/shared-ports';
@@ -30,6 +30,8 @@ interface PlannedWrite {
   readonly shown: string;
   readonly text: string;
   readonly existed: boolean;
+  /** An append keeps a file's mode and links: config.toml can hold credentials. */
+  readonly how: 'replace' | 'append';
 }
 
 function tomlKey(key: string): string {
@@ -37,7 +39,7 @@ function tomlKey(key: string): string {
 }
 
 function jsonWrite(path: string, shown: string, document: unknown, existed: boolean): PlannedWrite {
-  return { path, shown, text: `${JSON.stringify(document, null, 2)}\n`, existed };
+  return { path, shown, text: `${JSON.stringify(document, null, 2)}\n`, existed, how: 'replace' };
 }
 
 export function createRouteHooks({
@@ -50,6 +52,8 @@ export function createRouteHooks({
   ): { readonly value: unknown } | PuniSkillsDefect | 'absent' {
     if (fileSystem.stat(path, 'follow') === 'absent') return 'absent';
     const text = fileSystem.readText(path);
+    // A confined Codex round leaves an empty hooks.json in the Codex home.
+    if (text.trim() === '') return 'absent';
     try {
       return { value: JSON.parse(text) };
     } catch (caught) {
@@ -74,10 +78,31 @@ export function createRouteHooks({
     return [jsonWrite(path, claudeSettings, document, read !== 'absent')];
   }
 
-  function planCodex(): readonly PlannedWrite[] | PuniSkillsDefect {
+  /** Codex canonicalizes a set CODEX_HOME and keys trust by that path; its default stays as is. */
+  function codexHome(): string | PuniSkillsDefect {
     const named = ambientEnvironment.variables()['CODEX_HOME'];
-    const home =
-      named === undefined || named === '' ? join(fileSystem.homeDirectory(), '.codex') : named;
+    if (named === undefined || named === '') return join(fileSystem.homeDirectory(), '.codex');
+    if (!isAbsolute(named)) {
+      return {
+        kind: 'defective',
+        reason: `CODEX_HOME ${named} is not an absolute path; set it to one`,
+      };
+    }
+    let path = '/';
+    for (const part of named.split('/').filter((segment) => segment !== '')) {
+      path = join(path, part);
+      for (let hops = 0; fileSystem.stat(path, 'no-follow') === 'symlink'; hops++) {
+        if (hops === 40)
+          return { kind: 'defective', reason: `CODEX_HOME ${named} loops through links` };
+        path = resolve(dirname(path), fileSystem.readLink(path));
+      }
+    }
+    return path;
+  }
+
+  function planCodex(): readonly PlannedWrite[] | PuniSkillsDefect {
+    const home = codexHome();
+    if (typeof home !== 'string') return home;
     const hooksFile = join(home, 'hooks.json');
     const read = readJson(hooksFile, hooksFile);
     if (typeof read !== 'string' && 'kind' in read) return read;
@@ -96,6 +121,13 @@ export function createRouteHooks({
     const lines = config.split('\n');
     const at = lines.findIndex((line) => line.trim() === header);
     if (at === -1) {
+      // A second table for a key Codex already holds would stop Codex from loading its config.
+      if (config.includes(codexRouteTrustKey(hooksFile, routed.group))) {
+        return {
+          kind: 'defective',
+          reason: `${configFile} holds trust for ${codexRouteTrustKey(hooksFile, routed.group)} in a form other than ${header}; delete it and rerun`,
+        };
+      }
       const separator = config === '' || config.endsWith('\n') ? '' : '\n';
       const trust = `${header}\ntrusted_hash = "${codexRouteTrustHash}"\nenabled = true\n`;
       return [
@@ -103,8 +135,9 @@ export function createRouteHooks({
         {
           path: configFile,
           shown: configFile,
-          text: `${config}${separator}\n${trust}`,
+          text: `${separator}\n${trust}`,
           existed: configExists,
+          how: 'append',
         },
       ];
     }
@@ -116,7 +149,7 @@ export function createRouteHooks({
         reason: `${configFile} ${header} trusts another version of the ${routeCommand} hook; delete that section and rerun puni burokrat skills install`,
       };
     }
-    if (section.includes('enabled = false')) {
+    if (section.some((line) => /^enabled\s*=\s*false$/u.test(line))) {
       return {
         kind: 'defective',
         reason: `${configFile} ${header} disables the ${routeCommand} hook; set enabled = true there or delete the section, then rerun`,
@@ -138,7 +171,8 @@ export function createRouteHooks({
       }
       for (const write of writes) {
         fileSystem.makeDirectory(dirname(write.path));
-        fileSystem.write(write.path, write.text);
+        if (write.how === 'append') fileSystem.append(write.path, write.text);
+        else fileSystem.write(write.path, write.text);
       }
       return {
         created: writes.filter((write) => !write.existed).map((write) => write.shown),

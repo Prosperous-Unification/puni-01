@@ -18,7 +18,7 @@ import { DiBag } from 'di-bag';
 import type { PuniSkillsInstallRequest } from './contract';
 import { skillsCommandBindings } from './group';
 import { burokratSkillsModule } from './module';
-import { codexRouteTrustHash, routeCommand } from './prompt-route';
+import { codexRouteTrustHash, routeCommand, withRouteHook } from './prompt-route';
 
 const track = closeAfterEach();
 const root = '/work/demo';
@@ -37,7 +37,10 @@ const shippedRouter = (await shippedRouterFixture.exists())
   ? await shippedRouterFixture.text()
   : routerSkill;
 
-function open(tree: PuniMemoryTree = {}) {
+function open(
+  tree: PuniMemoryTree = {},
+  ambient: Readonly<Record<string, string>> = { CODEX_HOME: codexHome },
+) {
   const host = createMemoryHost({
     [`${root}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
     ...tree,
@@ -47,7 +50,7 @@ function open(tree: PuniMemoryTree = {}) {
       .withInstalledModules([checkoutModule, burokratSkillsModule])
       .withServices(host.services)
       .withServices({
-        ambientEnvironment: () => ({ variables: () => ({ CODEX_HOME: codexHome }) }),
+        ambientEnvironment: () => ({ variables: () => ambient }),
       })
       .buildContainer(),
   );
@@ -286,7 +289,9 @@ describe('[p20] the puni router on a request to build something', () => {
 });
 
 describe('[p20] the prompt route hook', () => {
-  const routeGroup = { hooks: [{ type: 'command', command: routeCommand, timeout: 30 }] };
+  const routeGroup = {
+    hooks: [{ type: 'command', command: `${routeCommand} || exit 1`, timeout: 30 }],
+  };
   const sessionStart = { SessionStart: [{ hooks: [{ type: 'command', command: 'state.sh' }] }] };
   const trustHeader = `[hooks.state."${codexHome}/hooks.json:user_prompt_submit:1:0"]`;
 
@@ -333,11 +338,11 @@ describe('[p20] the prompt route hook', () => {
 
   test('the trust hash is the one Codex 0.177.3 computes for the route hook', () => {
     expect(codexRouteTrustHash).toBe(
-      'sha256:e0e1153412b967f73e08bbd60fcad1b90e87783a9f1fef0b71fb5d999a1b8bfa',
+      'sha256:115b6c881cae1604a714c43d7485232910ef3b45e79ed8948de528d756342d6f',
     );
   });
 
-  test('refuses to replace trust Codex holds for another version of the hook, and writes nothing', async () => {
+  test('refuses to replace trust Codex holds for another version of the hook, and writes no hook file', async () => {
     const stale = `[hooks.state."${codexHome}/hooks.json:user_prompt_submit:0:0"]\ntrusted_hash = "sha256:old"\n`;
     const repo = open({ [`${codexHome}/config.toml`]: stale });
     const run = await repo.run('codex');
@@ -377,5 +382,69 @@ describe('[p20] the prompt route hook', () => {
     const repo = open();
     expect(await repo.route()).toEqual({ code: 0, stdout: '', stderr: '' });
     expect(await repo.route('/outside')).toEqual({ code: 0, stdout: '', stderr: '' });
+  });
+
+  test('replaces an earlier route hook, even one sharing a group, with the current one in its own group', async () => {
+    const other = { type: 'command', command: 'x' };
+    const repo = open({
+      [`${root}/${claudeSettings}`]: JSON.stringify({
+        hooks: {
+          UserPromptSubmit: [{ hooks: [other, { type: 'command', command: routeCommand }] }],
+        },
+      }),
+    });
+    expect((await repo.run('claude')).code).toBe(0);
+    expect(json(repo.get(claudeSettings))).toEqual({
+      hooks: { UserPromptSubmit: [{ hooks: [other] }, routeGroup] },
+      disableBundledSkills: true,
+    });
+  });
+
+  test('reads the empty hooks.json a confined Codex round leaves as no hooks', async () => {
+    const repo = open({ [`${codexHome}/hooks.json`]: '' });
+    expect((await repo.run('codex')).code).toBe(0);
+    expect(json(repo.get(`${codexHome}/hooks.json`))).toEqual({
+      hooks: { UserPromptSubmit: [routeGroup] },
+    });
+  });
+
+  test('keys the trust by the real path of a linked CODEX_HOME, as Codex does', async () => {
+    const real = '/data/codex';
+    const repo = open({ [codexHome]: { symlink: real }, [`${real}/config.toml`]: '' });
+    expect((await repo.run('codex')).code).toBe(0);
+    expect(repo.get(`${real}/config.toml`)).toContain(
+      `[hooks.state."${real}/hooks.json:user_prompt_submit:0:0"]`,
+    );
+  });
+
+  test('refuses a trust entry that disables the hook, or one written in another form', async () => {
+    const key = `${codexHome}/hooks.json:user_prompt_submit:0:0`;
+    const disabled = `[hooks.state."${key}"]\ntrusted_hash = "${codexRouteTrustHash}"\nenabled=false\n`;
+    expect((await open({ [`${codexHome}/config.toml`]: disabled }).run('codex')).stderr).toContain(
+      'disables the',
+    );
+    const inline = `[hooks.state]\n"${key}" = { trusted_hash = "${codexRouteTrustHash}" }\n`;
+    const repo = open({ [`${codexHome}/config.toml`]: inline });
+    expect((await repo.run('codex')).stderr).toContain('in a form other than');
+    expect(repo.get(`${codexHome}/config.toml`)).toBe(inline);
+  });
+
+  test('the committed .claude/settings.json is what skills install writes', async () => {
+    const committed: unknown = await Bun.file(
+      new URL('../../../../../.claude/settings.json', import.meta.url),
+    ).json();
+    const routed = withRouteHook(committed);
+    expect('invalid' in routed ? routed.invalid : routed.changed).toBe(false);
+  });
+
+  test('without CODEX_HOME, the hook goes in .codex under the home directory', async () => {
+    const repo = open({}, {});
+    const run = await repo.run('codex');
+    expect(run.code).toBe(0);
+    const home = /installed: (\/\S+)\/hooks\.json/u.exec(run.stdout)?.[1];
+    expect(home).toEndWith('/.codex');
+    expect(json(repo.get(`${String(home)}/hooks.json`))).toEqual({
+      hooks: { UserPromptSubmit: [routeGroup] },
+    });
   });
 });

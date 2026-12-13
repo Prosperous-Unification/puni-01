@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "puni burokrat skills route",
+            "command": "puni burokrat skills route || exit 1",
             "timeout": 30
           }
         ]
