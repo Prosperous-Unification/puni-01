@@ -54,12 +54,17 @@ export interface PuniBuildSdk {
   readonly build: PuniBuildHost;
 }
 
+/** A completed plan can answer a new or resumed build once its original report is verified on the records remote. */
 export interface PuniBuildHost {
   readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniBuildPlanRecord>;
   /** Answers why not when another run holds `digest`. */
   claim(digest: string, journal: string, env: PuniServiceCallEnv): Promise<string | undefined>;
   moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
-  findReport(digest: string, env: PuniServiceCallEnv): Promise<string | undefined>;
+  publishSavedReport(
+    path: string,
+    digest: string,
+    env: PuniServiceCallEnv,
+  ): Promise<string | undefined>;
   leaves(
     plan: BuiltPlan,
     digest: string,
@@ -168,7 +173,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
             }
             const digest = buildDigest(read.document);
             if (claimed.claim === 'answer') {
-              const report = await puni.build.findReport(digest, env);
+              const report = await puni.build.publishSavedReport(read.path, digest, env);
               if (report === undefined) {
                 throw new PuniPlanUnbuildable({
                   details: {
