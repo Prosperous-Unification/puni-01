@@ -248,6 +248,36 @@ describe('[p20] the sectioned glossary through the CLI', () => {
     expect(JSON.parse(list.stdout)).toMatchObject([{ definition: printed }]);
   });
 
+  test('an entry brings along the declarations elsewhere on the page that its links use, and no other', async () => {
+    const root = repositoryWithGlossary(
+      sectionedGlossary
+        .replace(
+          '## PUNI terms',
+          '[app]: ../../apps/one/src/index.ts "App"\n[other]: ../other.md\n\n## PUNI terms',
+        )
+        .replace('An attempt to carry out a workflow.', 'Started by [the app][app].')
+        .replace(
+          'A plan item with its own deliverable.',
+          'Held by [The App][APP] and [own].\n\n[own]: ?plain=1#leaf',
+        ),
+    );
+    const shared = ['', '[app]: apps/one/src/index.ts "App"'];
+    const list = await runIn(root, wiki('glossary', '--json'));
+    expect(JSON.parse(list.stdout)).toMatchObject([
+      { definition: ['Started by [the app][app].', ...shared] },
+      {
+        definition: [
+          'Held by [The App][APP] and [own].',
+          '',
+          `[own]: ${glossaryPath}?plain=1#leaf`,
+          ...shared,
+        ],
+      },
+    ]);
+    const exact = await runIn(root, wiki('glossary', 'workflow run'));
+    expect(exact.stdout).toContain(`Started by [the app][app].\n${shared.join('\n')}\n`);
+  });
+
   test('search finds a word of a definition written in a code block', async () => {
     const root = repositoryWithGlossary(
       sectionedGlossary.replace(

@@ -46,6 +46,7 @@ describe('[p20] the glossary reader', () => {
           'It merges once.',
         ],
         aliases: ['plan leaf', 'Work-Item'],
+        sharedDeclarations: [],
         aliasesLine: 20,
         rejected: ['leaf task'],
         rejectedLine: 21,
@@ -57,6 +58,7 @@ describe('[p20] the glossary reader', () => {
         line: 23,
         definition: ['One execution of a workflow.'],
         aliases: [],
+        sharedDeclarations: [],
         aliasesLine: 23,
         rejected: [],
         rejectedLine: 23,
@@ -146,7 +148,7 @@ describe('[p20] the glossary defects', () => {
     [
       'an alias two entries give',
       '## Leaf\n\nText.\n\n- Aliases: item\n\n## Run\n\nMore.\n\n- Aliases: Item\n',
-      ['line 11 gives Run the alias Item, which an alias of Leaf at line 1 already names'],
+      ['line 11 gives Run the alias Item, which an alias of Leaf at line 5 already names'],
     ],
     [
       'an alias spelling its own term',
@@ -161,7 +163,7 @@ describe('[p20] the glossary defects', () => {
     [
       'rejected wording two entries reject',
       '## Leaf\n\nText.\n\n- Rejected: job\n\n## Run\n\nMore.\n\n- Rejected: Job\n',
-      ['line 11 rejects Job for Run, which Leaf at line 1 rejects as well'],
+      ['line 11 rejects Job for Run, which Leaf at line 5 rejects as well'],
     ],
   ])('%s', (_name, text, messages) => {
     expect(

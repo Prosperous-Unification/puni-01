@@ -23,11 +23,20 @@ interface PuniMarkdownDestination {
   readonly column: number;
 }
 
+/** A reference link's label, or that of a `[label]: destination` line, folded so that equal labels match. */
+interface PuniMarkdownLabel {
+  readonly label: string;
+  readonly line: number;
+}
+
 export interface PuniMarkdownReading {
   readonly spans: readonly PuniMarkdownSpan[];
   readonly links: readonly PuniMarkdownLink[];
   /** One for each inline link and `[label]: destination` line; a reference link writes none of its own. */
   readonly destinations: readonly PuniMarkdownDestination[];
+  /** Only the reference links whose label the text declares. */
+  readonly references: readonly PuniMarkdownLabel[];
+  readonly declarations: readonly PuniMarkdownLabel[];
   readonly codeLines: readonly PuniMarkdownLine[];
   readonly prose: readonly PuniMarkdownLine[];
 }
@@ -70,6 +79,21 @@ function dropIndent(line: string, columns: number): string {
   return line.slice(at);
 }
 
+function quoteDepthOf(line: string): number {
+  return /^(?: {0,3}>)*/u.exec(line)?.[0].replaceAll(' ', '').length ?? 0;
+}
+
+/** The line without `depth` block quote markers, or undefined when it has fewer: the quote ended before it. */
+function insideQuote(line: string, depth: number): string | undefined {
+  let rest = line;
+  for (let left = depth; left > 0; left -= 1) {
+    const marker = /^\s*> ?/u.exec(rest);
+    if (marker === null) return undefined;
+    rest = rest.slice(marker[0].length);
+  }
+  return rest;
+}
+
 type Paragraph = readonly PuniMarkdownLine[];
 
 function readBlocks(
@@ -80,13 +104,16 @@ function readBlocks(
 ): {
   readonly paragraphs: Paragraph[];
   readonly destinations: PuniMarkdownDestination[];
+  readonly declarations: PuniMarkdownLabel[];
   readonly codeLines: PuniMarkdownLine[];
 } {
   const paragraphs: Paragraph[] = [];
+  const declarations: PuniMarkdownLabel[] = [];
   const destinations: PuniMarkdownDestination[] = [];
   const codeLines: PuniMarkdownLine[] = [];
   let current: PuniMarkdownLine[] = [];
-  let fence: { readonly char: string; readonly length: number } | undefined;
+  let fence:
+    { readonly char: string; readonly length: number; readonly quoteDepth: number } | undefined;
   let listIndent: number | undefined;
   let inComment = false;
   const flush = (): void => {
@@ -97,10 +124,14 @@ function readBlocks(
     const text = lines[at] ?? '';
     const line = at + 1;
     if (fence !== undefined) {
-      const closing = /^\s*(`{3,}|~{3,})\s*$/u.exec(text)?.[1];
-      if (closing?.[0] === fence.char && closing.length >= fence.length) fence = undefined;
-      else codeLines.push({ text, line });
-      continue;
+      const fenced = insideQuote(text, fence.quoteDepth);
+      if (fenced !== undefined) {
+        const closing = /^\s*(`{3,}|~{3,})\s*$/u.exec(fenced)?.[1];
+        if (closing?.[0] === fence.char && closing.length >= fence.length) fence = undefined;
+        else codeLines.push({ text, line });
+        continue;
+      }
+      fence = undefined;
     }
     if (inComment) {
       if (text.includes('-->')) inComment = false;
@@ -121,15 +152,18 @@ function readBlocks(
       listIndent = undefined;
     }
     const base = listIndent !== undefined && indent >= listIndent ? listIndent : 0;
-    const opener = fenceOpener.exec(text);
+    const outsideQuote = dropIndent(text, base);
+    const quoteDepth = quoteDepthOf(outsideQuote);
+    const quoted = quoteDepth === 0 ? undefined : insideQuote(outsideQuote, quoteDepth);
+    const opener = fenceOpener.exec(quoted ?? text);
     const marker = opener?.[2] ?? '';
     if (
       opener !== null &&
-      indent - base <= 3 &&
+      (quoted === undefined ? indent - base : indentOf(quoted)) <= 3 &&
       !(marker.startsWith('`') && (opener[3] ?? '').includes('`'))
     ) {
       flush();
-      fence = { char: marker[0] ?? '`', length: marker.length };
+      fence = { char: marker[0] ?? '`', length: marker.length, quoteDepth };
       continue;
     }
     if (indent - base >= 4 && current.length === 0) {
@@ -147,7 +181,9 @@ function readBlocks(
     const defined = current.length === 0 ? definition.exec(dropIndent(text, base)) : null;
     if (defined !== null) {
       const destination = defined[2] ?? '';
-      definitions.set(foldLabel(defined[1] ?? ''), destination);
+      const label = foldLabel(defined[1] ?? '');
+      definitions.set(label, destination);
+      declarations.push({ label, line });
       const column = text.indexOf(destination, text.indexOf(']:') + 2);
       destinations.push({ destination, line, column });
       continue;
@@ -155,7 +191,7 @@ function readBlocks(
     current.push({ text, line });
   }
   flush();
-  return { paragraphs, destinations, codeLines };
+  return { paragraphs, destinations, declarations, codeLines };
 }
 
 function readCode(
@@ -198,6 +234,9 @@ function findTextEnd(text: string, open: number): number {
   return -1;
 }
 
+/** Anchored at a title's opening quote; it ends at the parenthesis that closes the link. */
+const quotedTitle = /^(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')\s*(?=\))/su;
+
 function readDestination(
   text: string,
   open: number,
@@ -208,6 +247,13 @@ function readDestination(
     if (char === '\\') {
       at += 1;
       continue;
+    }
+    if (depth === 1 && /\s/u.test(text[at - 1] ?? '')) {
+      const title = quotedTitle.exec(text.slice(at))?.[0];
+      if (title !== undefined) {
+        at += title.length - 1;
+        continue;
+      }
     }
     if (char === '(') depth += 1;
     if (char === ')') {
@@ -231,6 +277,7 @@ interface Found {
   readonly spans: PuniMarkdownSpan[];
   readonly links: PuniMarkdownLink[];
   readonly destinations: PuniMarkdownDestination[];
+  readonly references: PuniMarkdownLabel[];
   readonly blanked: string[];
 }
 
@@ -284,8 +331,13 @@ function readInline(
       }
     } else {
       const reference = /^\[([^\]]*)\]/u.exec(text.slice(close + 1));
-      const label = reference === null || reference[1] === '' ? inner : (reference[1] ?? '');
-      destination = definitions.get(foldLabel(label));
+      const label = foldLabel(
+        reference === null || reference[1] === '' ? inner : (reference[1] ?? ''),
+      );
+      destination = definitions.get(label);
+      if (destination !== undefined) {
+        found.references.push({ label, line: placeAt(offset + at).line });
+      }
       if (reference !== null) end = close + 1 + reference[0].length;
     }
     if (destination === undefined) continue;
@@ -318,7 +370,7 @@ export function readMarkdown(text: string, options: PuniMarkdownOptions): PuniMa
     if (close !== -1) first = close + 1;
   }
   const definitions = new Map<string, string>();
-  const { paragraphs, destinations, codeLines } = readBlocks(
+  const { paragraphs, destinations, declarations, codeLines } = readBlocks(
     lines,
     first,
     definitions,
@@ -326,6 +378,7 @@ export function readMarkdown(text: string, options: PuniMarkdownOptions): PuniMa
   );
   const spans: PuniMarkdownSpan[] = [];
   const links: PuniMarkdownLink[] = [];
+  const references: PuniMarkdownLabel[] = [];
   const prose: PuniMarkdownLine[] = [];
   for (const paragraph of paragraphs) {
     const joined = paragraph.map(({ text: line }) => line).join('\n');
@@ -340,13 +393,19 @@ export function readMarkdown(text: string, options: PuniMarkdownOptions): PuniMa
       while (index + 1 < starts.length && (starts[index + 1] ?? 0) <= offset) index += 1;
       return { line: paragraph[index]?.line ?? 0, column: offset - (starts[index] ?? 0) };
     };
-    const found: Found = { spans, links, destinations, blanked: joined.split('') };
+    const found: Found = {
+      spans,
+      links,
+      destinations,
+      references,
+      blanked: joined.split(''),
+    };
     readInline(joined, 0, placeAt, definitions, undefined, found, options);
     for (const [index, line] of found.blanked.join('').split('\n').entries()) {
       prose.push({ text: line, line: paragraph[index]?.line ?? 0 });
     }
   }
-  return { spans, links, destinations, codeLines, prose };
+  return { spans, links, destinations, references, declarations, codeLines, prose };
 }
 
 /** The title on a line of ATX Markdown, without the opening or closing hashes. */

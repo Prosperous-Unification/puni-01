@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { latestRulesVersion } from '@puni-monorepo/burokrat-check';
 import {
-  glossaryMatchOf,
   glossaryPath,
+  type PuniGlossarySection,
   readGlossary,
   readMarkdown,
 } from '@puni-monorepo/shared-checkout';
@@ -14,40 +14,34 @@ const root = new URL('../', import.meta.url).pathname;
 describe('[p20] the glossary of this repository', () => {
   const glossary = readGlossary(readFileSync(join(root, glossaryPath), 'utf8'), latestRulesVersion);
 
-  test('keeps the established anchors and aliases in the inventory', () => {
+  test('holds exactly the delivered terms of each section, and their aliases', () => {
     expect(glossary.defects).toEqual([]);
-    const anchors = glossary.entries.map(({ anchor }) => anchor);
-    const established =
-      `acceptance agent-profile agent-round agent-ticket bug-proof build build-report
-      converge disposable-worktree finding gate leaf node-inventory node-type partition
-      plan point point-relation principle profile-hint puni-managed-from record record-name record-status repository-pair
-      review review-template rule rules-version run run-sandbox stress-test supersession task-attempt
-      test-stamp verify-case wiki-map work-item workflow workflow-task`.split(/\s+/u);
-    for (const anchor of established) expect(anchors).toContain(anchor);
-    for (const [alias, term] of [
-      ['plan leaf', 'Leaf'],
-      ['decision point', 'Point'],
-      ['workflow run', 'Run'],
-      ['rules pin', 'Rules Version'],
-      ['ADR', 'Decision Record'],
-    ] as const) {
-      expect(glossaryMatchOf(glossary, alias)).toMatchObject({ kind: 'alias', entry: { term } });
-    }
-    for (const anchor of ['assessment', 'disposition', 'idea', 'research', 'task', 'step']) {
-      expect(anchors).toContain(anchor);
-    }
-  });
-
-  test('its general terms are the ordinary words its criterion names, and every other term is a PUNI term', () => {
-    const general = glossary.entries.filter(({ section }) => section === 'general');
-    expect(general.map(({ term }) => term)).toEqual([
-      'Finding',
-      'Gate',
-      'Run',
-      'Step',
-      'Task',
-      'Workflow',
-    ]);
+    const anchorsOf = (wanted: PuniGlossarySection) =>
+      glossary.entries.filter(({ section }) => section === wanted).map(({ anchor }) => anchor);
+    expect(anchorsOf('puni')).toEqual(
+      `acceptance agent-profile agent-round agent-ticket assessment assessment-review bug-proof build
+      build-report converge decision-record disposable-worktree disposition guard idea leaf
+      node-inventory node-type partition plan point point-relation principle probe profile-hint
+      puni-managed-from record record-name record-status repository-pair research review
+      review-template route-hook router rule rules-version run-sandbox stress-test supersession
+      task-attempt test-stamp test-vm verify-case wiki-map work-item workflow-task`.split(/\s+/u),
+    );
+    expect(anchorsOf('general')).toEqual(['finding', 'gate', 'run', 'step', 'task', 'workflow']);
+    expect(
+      Object.fromEntries(
+        glossary.entries.flatMap(({ term, aliases }) => aliases.map((alias) => [alias, term])),
+      ),
+    ).toEqual({
+      ADR: 'Decision Record',
+      'architecture decision record': 'Decision Record',
+      'decision point': 'Point',
+      'plan leaf': 'Leaf',
+      'prompt route hook': 'Route Hook',
+      'puni skill': 'Router',
+      puniManagedFrom: 'Puni Managed From',
+      'rules pin': 'Rules Version',
+      'workflow run': 'Run',
+    });
   });
 
   test('grounds every term in its defining source and links only within the inventory or source tree', () => {
