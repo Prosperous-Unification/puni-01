@@ -318,6 +318,8 @@ else console.log(await Bun.stdin.text());`,
       ['lint-burokrat', 90],
       ['lint-user-platform', 90],
       ['test', 72],
+      ['test-burokrat', 72],
+      ['test-user-platform', 72],
       ['test-cli-1', 72],
       ['test-cli-2', 72],
       ['infra-lint', 72],
@@ -1240,6 +1242,43 @@ describe('[p20] the parts of the command line tests', () => {
       expect(workspaceArgs('gate:affected')).toContain(script);
       expect(workflowText).toContain(
         `- part: test-cli-${String(part)}\n            budget: 72\n            whole: bun run ${script}\n            affected: bun run ${script}\n`,
+      );
+    }
+  });
+});
+
+/** The other projects' tests run in three parts, so that each CI job stays within its budget. */
+describe('[p20] the parts that run the tests of all projects but the CLI', () => {
+  const parts = ['rest', 'burokrat', 'user-platform'];
+  const scripts = field(readJson('package.json'), 'scripts');
+
+  function listTested(part: string): string[] {
+    const exclude = /--exclude='([^']+)'/u.exec(String(field(scripts, `gate:test:${part}`)))?.[1];
+    const child = Bun.spawnSync(
+      ['bunx', 'nx', 'show', 'projects', '--json', `--exclude=${String(exclude)}`],
+      { env: { ...process.env, NX_DAEMON: 'false' } },
+    );
+    return readStrings(JSON.parse(child.stdout.toString()));
+  }
+
+  test('test each of them once', () => {
+    const names = listProjectFiles().map((path) => String(field(readJson(path), 'name')));
+    expect(parts.flatMap(listTested).toSorted()).toEqual(
+      names.filter((name) => name !== 'puni-cli').toSorted(),
+    );
+  });
+
+  test('are each run by both gate scripts and by a job of CI', () => {
+    for (const part of parts) {
+      const script = `gate:test:${part}`;
+      const whole = String(field(scripts, script));
+      expect(whole).toStartWith('nx run-many -t test --exclude=');
+      expect(field(scripts, `${script}:affected`)).toBe(whole.replace('run-many', 'affected'));
+      expect(workspaceArgs('gate')).toContain(script);
+      expect(workspaceArgs('gate:affected')).toContain(`${script}:affected`);
+      const job = part === 'rest' ? 'test' : `test-${part}`;
+      expect(workflowText).toContain(
+        `- part: ${job}\n            budget: 72\n            whole: bun run ${script}\n            affected: bun run ${script}:affected\n`,
       );
     }
   });
