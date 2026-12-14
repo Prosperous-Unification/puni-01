@@ -146,8 +146,11 @@ function fakeForge() {
         opened.push(branch);
         return Promise.resolve(`pull request of ${branch}`);
       },
-      pullRequestChecks: (_: string, branch: string) =>
-        Promise.resolve(checks.has(branch) ? checks.get(branch) : { passed: true as const }),
+      pullRequestChecks: (_: string, branch: string, head: string) => {
+        const tip = git(join(scratch, 'remote.git'), ['rev-parse', branch]).out;
+        if (tip !== head) throw new Error(`the checks of ${head} are asked for, not of ${tip}`);
+        return Promise.resolve(checks.has(branch) ? checks.get(branch) : { passed: true as const });
+      },
       mergePullRequest: (_: string, branch: string, head: string) =>
         Promise.resolve(merge(branch, head)),
       checksPollMs: 10,

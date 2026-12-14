@@ -22,6 +22,7 @@ import { createGitTestRuns, isTestFile } from './git-test-runs.repository';
 import { prepareDependencies } from './worktree-dependencies.repository';
 import { checkedEnvironment } from './agent-processes.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
+import { pollUntilAnswered } from './poll-until-answered.repository';
 import {
   gitRepositoryPointerEnvUnset,
   gitTimeLimit,
@@ -61,7 +62,11 @@ export interface PuniGitLeafBuildOptions {
   readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
   /** Finds the merging commit even for a squashed pull request or a deleted branch. */
   readonly pullRequestEnd: (directory: string, branch: string) => Promise<PuniPullRequestEnd>;
-  readonly pullRequestChecks: (directory: string, branch: string) => Promise<PuniPullRequestChecks>;
+  readonly pullRequestChecks: (
+    directory: string,
+    branch: string,
+    head: string,
+  ) => Promise<PuniPullRequestChecks>;
   readonly mergePullRequest: (
     directory: string,
     branch: string,
@@ -297,15 +302,6 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
 
   const triesToPush = 3;
   const checksLimit = options.checksTimeLimit ?? checksTimeLimit;
-  const pollMs = options.checksPollMs ?? checksPollMs;
-  const checksOf = async (directory: string, head: string): Promise<PuniPullRequestChecks> => {
-    const until = performance.now() + checksLimit;
-    for (;;) {
-      const checked = await options.pullRequestChecks(directory, head);
-      if (checked !== undefined || performance.now() >= until) return checked;
-      await Bun.sleep(Math.min(pollMs, Math.max(0, until - performance.now())));
-    }
-  };
 
   // One pull request per leaf for the whole run: a retry after failed CI pushes to the one it opened.
   const openedFor = new Map<string, string>();
@@ -375,7 +371,10 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
         openedFor.get(head) ??
         (await options.openPullRequest(directory, head, `Leaf ${leaf.number}`));
       openedFor.set(head, opened);
-      const checked = await checksOf(directory, head);
+      const checked = await pollUntilAnswered(
+        () => options.pullRequestChecks(directory, head, commit),
+        { limitMs: checksLimit, pollMs: options.checksPollMs ?? checksPollMs },
+      );
       if (checked === undefined) {
         return {
           failure: `the checks of ${opened} had not passed after ${String(checksLimit / 1000)} s`,

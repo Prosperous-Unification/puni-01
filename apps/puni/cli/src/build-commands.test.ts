@@ -21,6 +21,7 @@ case "$1 $2" in
   "pr create")
     while [ $# -gt 0 ]; do [ "$1" = --base ] && echo "$2" > "$st/base"; shift; done
     echo "https://forge.example/pull/1" ;;
+  "pr view") git ls-remote origin "refs/heads/$3" | cut -f1 ;;
   "pr checks") echo '[{"name":"gate","bucket":"pass"}]' ;;
   "pr merge")
     base=$(cat "$st/base")
@@ -30,6 +31,10 @@ case "$1 $2" in
     git push -q --no-verify origin "$merge:refs/heads/$base"
     echo "$merge" > "$st/merged" ;;
   "pr list")
+    case "$*" in *"--state open"*)
+      if [ -f "$st/base" ] && [ ! -f "$st/merged" ]; then echo "https://forge.example/pull/1"; fi
+      exit 0 ;;
+    esac
     if [ -f "$st/merged" ]; then
       printf '[{"state":"MERGED","mergeCommit":{"oid":"%s"}}]\\n' "$(cat "$st/merged")"
     elif [ -f "$st/base" ]; then
