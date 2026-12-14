@@ -1,0 +1,66 @@
+import { describe, expect, onTestFinished, test } from 'bun:test';
+
+/** The fixtures in a store of SQLite, which the integration test reads back on both dialects. */
+async function openFixtures() {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { addFlow1Fixtures, openTestStore } = await import('./index');
+  const store = await openTestStore('sqlite');
+  onTestFinished(() => store.close());
+  return { store, fixtures: await addFlow1Fixtures(store), addFlow1Fixtures };
+}
+
+describe('[p10] the fixtures of flow 1', () => {
+  test('are verified people, each a member of the organization at their domain', async () => {
+    const { store, fixtures } = await openFixtures();
+    for (const { organization, domain, owner, admin, member } of [
+      fixtures.automatic,
+      fixtures.inviteOnly,
+    ]) {
+      expect(await store.organizations.byId(organization.id)).toEqual(organization);
+      const members = [
+        ['owner', owner],
+        ['admin', admin],
+        ['member', member],
+      ] as const;
+      for (const [role, person] of members) {
+        const found = await store.people.byEmail(`${role}@${domain}`);
+        expect(found).toEqual(person);
+        expect(found?.emailVerified).toBe(true);
+        const key = { organization: organization.id, person: person.id };
+        expect(await store.memberships.ofPerson(person.id)).toEqual([{ ...key, role }]);
+      }
+      expect(await store.memberships.ofOrganization(organization.id)).toHaveLength(3);
+    }
+  });
+
+  test('are a verified domain of each organization, with its join policy', async () => {
+    const { store, fixtures } = await openFixtures();
+    for (const { organization, domain, joinPolicy } of [fixtures.automatic, fixtures.inviteOnly]) {
+      const claim = await store.domainClaims.verifiedClaimOf(domain);
+      expect(claim).toMatchObject({ organization: organization.id, domain, state: 'verified' });
+      const key = { organization: organization.id, domain };
+      expect(await store.joinPolicies.byKey(key)).toEqual(joinPolicy);
+    }
+    expect(fixtures.automatic.joinPolicy).toMatchObject({
+      mode: 'automatic',
+      defaultRole: 'member',
+    });
+    expect(fixtures.inviteOnly.joinPolicy.mode).toBe('invite-only');
+  });
+
+  test('are a verified person of no organization, at a domain nobody claims', async () => {
+    const { store, fixtures } = await openFixtures();
+    const { outsider } = fixtures;
+    expect(await store.people.byId(outsider.id)).toEqual({ ...outsider, emailVerified: true });
+    expect(await store.memberships.ofPerson(outsider.id)).toEqual([]);
+    const domain = outsider.email.split('@')[1] ?? '';
+    expect(await store.domainClaims.verifiedClaimOf(domain)).toBeUndefined();
+  });
+
+  test('are others at each call, so that one store holds several', async () => {
+    const { store, fixtures, addFlow1Fixtures } = await openFixtures();
+    const more = await addFlow1Fixtures(store);
+    expect(more.automatic.domain).not.toBe(fixtures.automatic.domain);
+    expect(await store.domainClaims.verifiedClaims()).toHaveLength(4);
+  });
+});
