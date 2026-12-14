@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /* eslint-disable max-lines -- generated whole by generate-tables.repository.ts */
@@ -10,6 +11,7 @@ export const user = sqliteTable('user', {
   image: text('image'),
   createdAt: integer('createdAt', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updatedAt', { mode: 'timestamp_ms' }).notNull(),
+  signInsEnded: integer('signInsEnded').notNull().default(0),
 });
 
 export const session = sqliteTable(
@@ -26,6 +28,11 @@ export const session = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     activeOrganizationId: text('activeOrganizationId'),
+    ssoConnection: text('ssoConnection'),
+    signInMethod: text('signInMethod'),
+    signInProviderId: text('signInProviderId'),
+    signInAccountId: text('signInAccountId'),
+    reauthenticatedAt: integer('reauthenticatedAt', { mode: 'timestamp_ms' }),
   },
   (table) => [index('session_userId_idx').on(table.userId)],
 );
@@ -49,7 +56,10 @@ export const account = sqliteTable(
     createdAt: integer('createdAt', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updatedAt', { mode: 'timestamp_ms' }).notNull(),
   },
-  (table) => [index('account_userId_idx').on(table.userId)],
+  (table) => [
+    index('account_userId_idx').on(table.userId),
+    uniqueIndex('account_providerId_accountId_uidx').on(table.providerId, table.accountId),
+  ],
 );
 
 export const verification = sqliteTable(
@@ -72,6 +82,7 @@ export const organization = sqliteTable('organization', {
   logo: text('logo'),
   createdAt: integer('createdAt', { mode: 'timestamp_ms' }).notNull(),
   metadata: text('metadata'),
+  dcrAllowed: integer('dcrAllowed', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const member = sqliteTable(
@@ -90,6 +101,7 @@ export const member = sqliteTable(
   (table) => [
     index('member_organizationId_idx').on(table.organizationId),
     index('member_userId_idx').on(table.userId),
+    uniqueIndex('member_organizationId_userId_uidx').on(table.organizationId, table.userId),
   ],
 );
 
@@ -126,6 +138,9 @@ export const ssoProvider = sqliteTable('ssoProvider', {
   providerId: text('providerId').notNull().unique('ssoProvider_providerId_uidx'),
   organizationId: text('organizationId'),
   domain: text('domain').notNull(),
+  domainVerified: integer('domainVerified', { mode: 'boolean' }),
+  externalIdClaim: text('externalIdClaim'),
+  scimConnection: text('scimConnection'),
 });
 
 export const scimManagedConnection = sqliteTable(
@@ -591,6 +606,8 @@ export const deviceCode = sqliteTable(
     pollingInterval: integer('pollingInterval'),
     clientId: text('clientId'),
     scope: text('scope'),
+    resources: text('resources'),
+    oauthClientId: text('oauthClientId'),
   },
   (table) => [
     uniqueIndex('deviceCode_deviceCode_uidx').on(table.deviceCode),
@@ -599,3 +616,365 @@ export const deviceCode = sqliteTable(
 );
 
 export const lock_row = sqliteTable('lock_row', { id: text('id').primaryKey() });
+
+export const principal = sqliteTable('principal', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+});
+
+export const agent = sqliteTable(
+  'agent',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    organization: text('organization').notNull(),
+    owner: text('owner'),
+    blueprint: text('blueprint'),
+    implicitPerson: text('implicitPerson'),
+    implicitClient: text('implicitClient'),
+  },
+  (table) => [
+    index('agent_owner_idx').on(table.owner),
+    uniqueIndex('agent_implicit_uidx').on(
+      table.implicitPerson,
+      table.implicitClient,
+      table.organization,
+    ),
+  ],
+);
+
+export const grant = sqliteTable(
+  'grant',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    organization: text('organization').notNull(),
+    person: text('person').notNull(),
+    session: text('session'),
+    agent: text('agent'),
+    client: text('client'),
+    ssoConnection: text('ssoConnection'),
+    scopes: text('scopes').notNull(),
+    targets: text('targets').notNull(),
+    audience: text('audience').notNull(),
+    parent: text('parent'),
+    depth: integer('depth').notNull(),
+    authorizedBy: text('authorizedBy'),
+    asThemself: integer('asThemself', { mode: 'boolean' }).notNull(),
+    consentReference: text('consentReference'),
+    version: integer('version').notNull(),
+    expiresAt: integer('expiresAt', { mode: 'timestamp_ms' }).notNull(),
+    idleUntil: integer('idleUntil', { mode: 'timestamp_ms' }).notNull(),
+    state: text('state').notNull(),
+    createdAt: integer('createdAt', { mode: 'timestamp_ms' }).notNull(),
+    lastUsedAt: integer('lastUsedAt', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    index('grant_organization_idx').on(table.organization),
+    index('grant_person_idx').on(table.person),
+    index('grant_session_idx').on(table.session),
+    index('grant_agent_idx').on(table.agent),
+    index('grant_parent_idx').on(table.parent),
+    uniqueIndex('grant_active_self_uidx')
+      .on(table.session, table.organization)
+      .where(sql`${table.kind} = 'self' and ${table.state} = 'active'`),
+  ],
+);
+
+export const refresh_family = sqliteTable(
+  'refresh_family',
+  {
+    id: text('id').primaryKey(),
+    grant: text('grant').notNull(),
+    keyThumbprint: text('keyThumbprint'),
+    codeHash: text('codeHash'),
+    state: text('state').notNull(),
+  },
+  (table) => [
+    index('refresh_family_grant_idx').on(table.grant),
+    index('refresh_family_codeHash_idx').on(table.codeHash),
+  ],
+);
+
+export const refresh_token = sqliteTable(
+  'refresh_token',
+  {
+    id: text('id').primaryKey(),
+    family: text('family').notNull(),
+    hash: text('hash').notNull().unique('refresh_token_hash_uidx'),
+    spentAt: integer('spentAt', { mode: 'timestamp_ms' }),
+    expiresAt: integer('expiresAt', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('refresh_token_family_idx').on(table.family)],
+);
+
+export const organization_domain = sqliteTable(
+  'organization_domain',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(),
+    challenge: text('challenge').notNull(),
+    state: text('state').notNull(),
+    missingSince: integer('missingSince', { mode: 'timestamp_ms' }),
+    discoveryConnection: text('discoveryConnection'),
+  },
+  (table) => [
+    uniqueIndex('organization_domain_organization_domain_uidx').on(
+      table.organization,
+      table.domain,
+    ),
+    uniqueIndex('organization_domain_verified_uidx')
+      .on(table.domain)
+      .where(sql`${table.state} = 'verified'`),
+  ],
+);
+
+export const join_policy = sqliteTable(
+  'join_policy',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(),
+    mode: text('mode').notNull(),
+    defaultRole: text('defaultRole'),
+  },
+  (table) => [
+    uniqueIndex('join_policy_organization_domain_uidx').on(table.organization, table.domain),
+  ],
+);
+
+export const join_request = sqliteTable(
+  'join_request',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    person: text('person').notNull(),
+    state: text('state').notNull(),
+    decidedBy: text('decidedBy'),
+    decidedAt: integer('decidedAt', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    index('join_request_organization_idx').on(table.organization),
+    uniqueIndex('join_request_open_uidx')
+      .on(table.organization, table.person)
+      .where(sql`${table.state} = 'open'`),
+  ],
+);
+
+export const consent_choice = sqliteTable(
+  'consent_choice',
+  {
+    id: text('id').primaryKey(),
+    person: text('person').notNull(),
+    client: text('client').notNull(),
+    session: text('session').notNull(),
+    requestDigest: text('requestDigest').notNull(),
+    organization: text('organization').notNull(),
+    agent: text('agent'),
+    newAgentName: text('newAgentName'),
+    asThemself: integer('asThemself', { mode: 'boolean' }).notNull(),
+    scopes: text('scopes').notNull(),
+    targets: text('targets').notNull(),
+    lifetimeSeconds: integer('lifetimeSeconds').notNull(),
+    state: text('state').notNull(),
+    expiresAt: integer('expiresAt', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('consent_choice_session_idx').on(table.session),
+    index('consent_choice_requestDigest_idx').on(table.requestDigest),
+  ],
+);
+
+export const link_intent = sqliteTable(
+  'link_intent',
+  {
+    id: text('id').primaryKey(),
+    person: text('person').notNull(),
+    session: text('session'),
+    connection: text('connection').notNull(),
+    oauthState: text('oauthState'),
+    authnRequestId: text('authnRequestId'),
+    createdAt: integer('createdAt', { mode: 'timestamp_ms' }).notNull(),
+    expiresAt: integer('expiresAt', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('link_intent_person_idx').on(table.person),
+    index('link_intent_oauthState_idx').on(table.oauthState),
+    index('link_intent_authnRequestId_idx').on(table.authnRequestId),
+  ],
+);
+
+export const device_extension = sqliteTable('device_extension', {
+  id: text('id').primaryKey(),
+  deviceCode: text('deviceCode').notNull().unique('device_extension_deviceCode_uidx'),
+  agent: text('agent'),
+  newAgentName: text('newAgentName'),
+  organization: text('organization'),
+  scopes: text('scopes').notNull(),
+  targets: text('targets').notNull(),
+  lifetimeSeconds: integer('lifetimeSeconds').notNull(),
+  hostName: text('hostName'),
+  dpopJkt: text('dpopJkt'),
+  approvingSession: text('approvingSession'),
+});
+
+export const dpop_proof = sqliteTable(
+  'dpop_proof',
+  {
+    id: text('id').primaryKey(),
+    keyThumbprint: text('keyThumbprint').notNull(),
+    proofId: text('proofId').notNull(),
+    expiresAt: integer('expiresAt', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('dpop_proof_expiresAt_idx').on(table.expiresAt),
+    uniqueIndex('dpop_proof_keyThumbprint_proofId_uidx').on(table.keyThumbprint, table.proofId),
+  ],
+);
+
+export const rollout = sqliteTable('rollout', {
+  id: text('id').primaryKey(),
+  organization: text('organization')
+    .notNull()
+    .unique('rollout_organization_uidx')
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  state: text('state').notNull().default('off'),
+  graceDate: integer('graceDate', { mode: 'timestamp_ms' }),
+  openingAdmin: text('openingAdmin'),
+  openingConnection: text('openingConnection'),
+  openingSignInAt: integer('openingSignInAt', { mode: 'timestamp_ms' }),
+});
+
+export const link_prompt = sqliteTable(
+  'link_prompt',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    person: text('person').notNull(),
+    postponedAt: integer('postponedAt', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('link_prompt_organization_person_uidx').on(table.organization, table.person),
+  ],
+);
+
+export const recovery = sqliteTable(
+  'recovery',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    owner: text('owner').notNull(),
+    session: text('session').notNull(),
+    openedAt: integer('openedAt', { mode: 'timestamp_ms' }).notNull(),
+    endsAt: integer('endsAt', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('recovery_organization_idx').on(table.organization)],
+);
+
+export const session_policy = sqliteTable('session_policy', {
+  id: text('id').primaryKey(),
+  organization: text('organization')
+    .notNull()
+    .unique('session_policy_organization_uidx')
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  lifetimeSeconds: integer('lifetimeSeconds').notNull(),
+  idleTimeoutSeconds: integer('idleTimeoutSeconds').notNull(),
+});
+
+export const idp_certificate = sqliteTable(
+  'idp_certificate',
+  {
+    id: text('id').primaryKey(),
+    connection: text('connection').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    notAfter: integer('notAfter', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('idp_certificate_connection_fingerprint_uidx').on(
+      table.connection,
+      table.fingerprint,
+    ),
+  ],
+);
+
+export const activity_log = sqliteTable(
+  'activity_log',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization').notNull(),
+    actorKind: text('actorKind').notNull(),
+    actorId: text('actorId'),
+    session: text('session'),
+    action: text('action').notNull(),
+    target: text('target').notNull(),
+    summary: text('summary').notNull(),
+    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('activity_log_organization_at_idx').on(table.organization, table.at)],
+);
+
+export const rate_counter = sqliteTable(
+  'rate_counter',
+  {
+    id: text('id').primaryKey(),
+    keyHash: text('keyHash').notNull(),
+    windowStart: integer('windowStart', { mode: 'timestamp_ms' }).notNull(),
+    count: integer('count').notNull(),
+  },
+  (table) => [
+    uniqueIndex('rate_counter_keyHash_windowStart_uidx').on(table.keyHash, table.windowStart),
+  ],
+);
+
+export const sign_in_counter = sqliteTable('sign_in_counter', {
+  id: text('id').primaryKey(),
+  value: integer('value').notNull(),
+});
+
+export const event = sqliteTable(
+  'event',
+  {
+    id: text('id').primaryKey(),
+    topic: text('topic').notNull(),
+    sequence: integer('sequence').notNull(),
+    cursor: integer('cursor').notNull().unique('event_cursor_uidx'),
+    kind: text('kind').notNull(),
+    payload: text('payload').notNull(),
+    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('event_at_idx').on(table.at),
+    uniqueIndex('event_topic_sequence_uidx').on(table.topic, table.sequence),
+  ],
+);
+
+export const feed_topic = sqliteTable('feed_topic', {
+  id: text('id').primaryKey(),
+  topic: text('topic').notNull().unique('feed_topic_topic_uidx'),
+  lastSequence: integer('lastSequence').notNull(),
+  lastPrunedSequence: integer('lastPrunedSequence').notNull().default(0),
+});
+
+export const feed_cursor = sqliteTable('feed_cursor', {
+  id: text('id').primaryKey(),
+  lastCursor: integer('lastCursor').notNull(),
+  lastPrunedCursor: integer('lastPrunedCursor').notNull().default(0),
+});
+
+export const rateLimit = sqliteTable('rateLimit', {
+  id: text('id').primaryKey(),
+  key: text('key').notNull().unique('rateLimit_key_uidx'),
+  count: integer('count').notNull(),
+  lastRequest: integer('lastRequest').notNull(),
+});

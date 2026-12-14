@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
-import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import type { BetterAuthOptions } from 'better-auth';
 
 const dialects = ['sqlite', 'postgres'] as const;
@@ -66,29 +65,10 @@ describe('[p10] a column of the generated tables', () => {
 });
 
 describe.each(reachedDialects)('[p10] a database made from the generated tables: %s', (dialect) => {
-  async function openAdapter() {
+  async function openRows() {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { openTestStore } = await import('./stores.test-host');
-    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { authSchemaOptions } = await import('./auth-schema');
-    const schema =
-      dialect === 'sqlite'
-        ? // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-          await import('./tables/sqlite')
-        : // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-          await import('./tables/postgres');
-    const { database } = await openTestStore(dialect);
-    const provider = dialect === 'sqlite' ? 'sqlite' : 'pg';
-    const adapter = drizzleAdapter(database, { provider, schema })(
-      authSchemaOptions({ scimCredentialHashSecret: 'x'.repeat(32) }),
-    );
-    return {
-      add: (model: string, row: Record<string, unknown>) =>
-        // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-        adapter.create({ model, data: row }),
-      find: (model: string, field: string, value: string) =>
-        adapter.findOne({ model, where: [{ field, value }] }),
-    };
+    const { openTestRows } = await import('./stores.test-host');
+    return openTestRows(dialect);
   }
   const client = {
     clientId: 'client-1',
@@ -98,7 +78,7 @@ describe.each(reachedDialects)('[p10] a database made from the generated tables:
   };
 
   test("gives a row back as better-auth's adapter wrote it, its defaults filled in", async () => {
-    const { add, find } = await openAdapter();
+    const { add, find } = await openRows();
     await add('oauthClient', client);
     expect(await find('oauthClient', 'clientId', 'client-1')).toMatchObject({
       ...client,
@@ -108,7 +88,7 @@ describe.each(reachedDialects)('[p10] a database made from the generated tables:
   });
 
   test('refuses a second row of a unique value and a reference to no row', async () => {
-    const { add } = await openAdapter();
+    const { add } = await openRows();
     await add('oauthClient', client);
     await rejects(add('oauthClient', client), failsFor(/unique/iu));
     const resource = { clientId: 'client-1', resourceId: 'no-resource' };
