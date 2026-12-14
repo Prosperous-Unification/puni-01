@@ -1,23 +1,36 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DiBag } from 'di-bag';
 import { Client } from 'pg';
+import type { BetterAuthOptions, DBAdapter } from 'better-auth';
 import {
+  authSchemaOptions,
   migrateUserPlatformStore,
   type readStoreConfig,
   storeModule,
+  storeRepositoryModule,
 } from '@puni-monorepo/user-platform-store';
 import { PuniConnectionsNotOpened, PuniTestDatabaseUnnamed } from './failures';
 
 type StoreConfig = ReturnType<typeof readStoreConfig>;
 
 function openContainer(storeConfig: StoreConfig) {
+  const schemaOptions = authSchemaOptions({ scimCredentialHashSecret: randomUUID() });
   return DiBag.createBuilder()
-    .withInstalledModules([storeModule])
+    .withInstalledModules([storeModule, storeRepositoryModule])
     .withServices({
       storeConfig: DiBag.providerWithLifetime({
         provider: () => storeConfig,
+        lifetime: 'singleton:one-per-container-tree',
+      }),
+      authAdapter: DiBag.providerWithLifetime({
+        provider: ({
+          betterAuthDatabase,
+        }: {
+          betterAuthDatabase: (options: BetterAuthOptions) => DBAdapter;
+        }) => betterAuthDatabase(schemaOptions),
         lifetime: 'singleton:one-per-container-tree',
       }),
     })
@@ -86,7 +99,8 @@ async function makeEmptyPlace(dialect: 'sqlite' | 'postgres') {
 /**
  * An empty migrated store of `dialect`, until `close`. On PostgreSQL it is the database
  * `PUNI_TEST_POSTGRES_URL` names, which a test so has to itself. An app run as its own process
- * opens the same store by `storeConfig`.
+ * opens the same store by `storeConfig`. The repositories write as auth does but for its secrets
+ * wrapper, so a column that holds a secret is not written through them.
  */
 export async function openTestStore(dialect: 'sqlite' | 'postgres') {
   const { storeConfig, remove } = await makeEmptyPlace(dialect);
@@ -97,6 +111,14 @@ export async function openTestStore(dialect: 'sqlite' | 'postgres') {
     transactions: container.resolve('storeTransactions'),
     locks: container.resolve('storeLocks'),
     betterAuthDatabase: container.resolve('betterAuthDatabase'),
+    transactionRunner: container.resolve('transactionRunner'),
+    people: container.resolve('people'),
+    organizations: container.resolve('organizations'),
+    memberships: container.resolve('memberships'),
+    domainClaims: container.resolve('domainClaims'),
+    joinPolicies: container.resolve('joinPolicies'),
+    agents: container.resolve('agents'),
+    grants: container.resolve('grants'),
     /**
      * A test of two requests at once calls it first, with a read of the process that answers them:
      * while the second waits for its connection to open, the first may end, which hides a missing
