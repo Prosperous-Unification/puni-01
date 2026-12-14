@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-organizations",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:application"],
+  "metadata": {
+    "readWhen": "changing how an organization registers its identity provider",
+    "readFirst": "src/sso-registration.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/organizations/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

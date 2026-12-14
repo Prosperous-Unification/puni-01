@@ -1,10 +1,15 @@
-import { betterAuth, type DBAdapter } from 'better-auth';
+import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
+import { type PuniSsoResolverPorts, resolveSsoUser } from '@puni-monorepo/user-platform-identity';
+import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
-import { authPath, betterAuthOptionsOf } from './better-auth';
+import { authOf, authPath, betterAuthOptionsOf, type PuniAuth } from './better-auth';
 import { readAuthSettings } from './settings';
+import { readSessionOf, ssoRequestsOf } from './sso-requests';
+import { answerBrowser, type PuniSsoResolver } from './sso-sign-in';
 import { createHttpApp } from './transport/http-app';
+import { createSsoRoutes } from './transport/sso-routes';
 
 const shared = 'singleton:one-per-container-tree';
 const columnKeyPath = 'auth/column-key';
@@ -13,10 +18,30 @@ const secretLeaseSeconds = 300;
 /**
  * Auth as `variables`, the environment, configures it, and rejects naming a missing setting or
  * secret. better-auth and the repositories share one adapter, the one that encrypts and hashes the
- * columns that hold secrets.
+ * columns that hold secrets. Auth's own outbound requests go through a safe fetch of `outbound`;
+ * better-auth's go through the global one, which the entry file installs.
  */
-export async function composeAuth(variables: Readonly<Record<string, string | undefined>>) {
+export async function composeAuth(
+  variables: Readonly<Record<string, string | undefined>>,
+  outbound: PuniSafeFetchOptions,
+) {
   const settings = readAuthSettings(variables);
+  // Asked at each sign-in, since better-auth's options are there before all that rests on them.
+  const ssoResolverPorts = (): PuniSsoResolverPorts => ({
+    clock: container.resolve('clock'),
+    locks: container.resolve('storeLocks'),
+    people: container.resolve('people'),
+    memberships: container.resolve('memberships'),
+    domainClaims: container.resolve('domainClaims'),
+    sessions: container.resolve('sessions'),
+    ssoConnections: container.resolve('ssoConnections'),
+    linkedIdentities: container.resolve('linkedIdentities'),
+    linkIntents: container.resolve('linkIntents'),
+  });
+  const ssoResolver: PuniSsoResolver = {
+    resolveSsoUser: (signIn) => resolveSsoUser(ssoResolverPorts(), signIn),
+    readSession: (headers) => readSessionOf(container.resolve('auth'), headers),
+  };
   const container = DiBag.createBuilder()
     .withInstalledModules([storeModule, storeRepositoryModule, secretsModule])
     .withServices({
@@ -37,7 +62,7 @@ export async function composeAuth(variables: Readonly<Record<string, string | un
         lifetime: shared,
       }),
       authOptions: DiBag.providerWithLifetime({
-        provider: () => betterAuthOptionsOf(settings),
+        provider: () => betterAuthOptionsOf(settings, ssoResolver),
         lifetime: shared,
       }),
       authAdapter: DiBag.providerWithLifetime({
@@ -52,22 +77,40 @@ export async function composeAuth(variables: Readonly<Record<string, string | un
         }) => wrapAuthAdapter(betterAuthDatabase(authOptions)),
         lifetime: shared,
       }),
+      auth: DiBag.providerWithLifetime({
+        provider: ({
+          authOptions,
+          authAdapter,
+        }: {
+          authOptions: ReturnType<typeof betterAuthOptionsOf>;
+          authAdapter: DBAdapter;
+        }): PuniAuth => authOf(authOptions, authAdapter),
+        lifetime: shared,
+      }),
     })
     .buildContainer();
   try {
     // Read here, since a missing key would else show only at the first sign-in.
     await container.resolve('secretStore').get({ path: columnKeyPath });
-    const authAdapter = container.resolve('authAdapter');
-    const auth = betterAuth({ ...container.resolve('authOptions'), database: () => authAdapter });
+    const auth = container.resolve('auth');
     await auth.$context;
     const people = container.resolve('people');
+    const transactionRunner = container.resolve('transactionRunner');
+    const ssoRequests = ssoRequestsOf(auth, settings.url, {
+      ...ssoResolverPorts(),
+      ssoConnections: container.resolve('ssoConnections'),
+      transactionRunner,
+      outboundFetch: createSafeFetch(outbound),
+      testHosts: outbound.testHosts,
+    });
     return {
       auth,
-      transactionRunner: container.resolve('transactionRunner'),
+      transactionRunner,
       http: createHttpApp({
         authPath,
-        answerAuthRequest: auth.handler,
+        answerAuthRequest: (request) => answerBrowser(request, auth.handler),
         readStore: () => people.byId('nobody'),
+        ownRoutes: createSsoRoutes(ssoRequests),
       }),
       port: settings.port,
       close: () => container.close(),

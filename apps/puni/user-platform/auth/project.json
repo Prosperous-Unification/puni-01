@@ -10,6 +10,7 @@
   "sourceRoot": "apps/puni/user-platform/auth/src",
   "targets": {
     "test": {},
+    "test-integration": {},
     "lint": {},
     "typecheck": {},
     "build": {

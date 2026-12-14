@@ -26,6 +26,17 @@ export {
   subProfileOf,
 } from './principal';
 export {
+  decideSsoLink,
+  decideSsoSignIn,
+  emailDomainOf,
+  endedIntent,
+  isEmailDeniedBy,
+  mayManageSso,
+  type PuniIntentFacts,
+  type PuniSsoFacts,
+  type PuniSsoResolution,
+} from './sso-sign-in';
+export {
   commonTargets,
   isTargetOfOrganization,
   isTargetWithin,

@@ -1,0 +1,146 @@
+import { describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+
+/** PostgreSQL too where a database the tests may empty is given, as in the gate's postgres part. */
+const dialects =
+  process.env['PUNI_TEST_POSTGRES_URL'] === undefined
+    ? (['sqlite'] as const)
+    : (['sqlite', 'postgres'] as const);
+
+const at = (time: string) => new Date(`2026-12-14T${time}Z`);
+
+const intent = {
+  id: 'intent-1',
+  person: 'ada',
+  session: 'session-1',
+  connection: 'connection-1',
+  createdAt: at('05:00:00.123'),
+  expiresAt: at('05:10:00.123'),
+};
+
+/** A store with a person who has a connection, an account of it and a session. */
+async function openStore(dialect: 'sqlite' | 'postgres') {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { openComposedStore } = await import('./composed-store.test-host');
+  const store = await openComposedStore(dialect);
+  await store.people.add({ id: 'ada', name: 'Ada', email: 'ada@a.example', emailVerified: true });
+  const addRow = (model: string, row: Readonly<Record<string, unknown>>) =>
+    // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+    store.authAdapter.create({ model, data: { ...row, userId: 'ada' }, forceAllowId: true });
+  const connection = { issuer: 'https://idp.example', domain: 'a.example', domainVerified: false };
+  const made = { createdAt: at('05:00:00'), updatedAt: at('05:00:00') };
+  await addRow('ssoProvider', {
+    ...connection,
+    id: 'row-1',
+    providerId: 'connection-1',
+    organizationId: 'first',
+  });
+  await addRow('account', {
+    ...made,
+    id: 'row-1',
+    providerId: 'connection-1',
+    accountId: 'subject-1',
+  });
+  const session = { ...made, id: 'session-1', token: 'token-1', expiresAt: at('06:00:00') };
+  await addRow('session', session);
+  return store;
+}
+
+describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
+  test('find a connection by the id its callback names, and mark only its domain verified', async () => {
+    const { ssoConnections, authAdapter } = await openStore(dialect);
+    expect(await ssoConnections.byId('connection-1')).toEqual({
+      id: 'connection-1',
+      organization: 'first',
+    });
+    expect(await ssoConnections.byId('row-1')).toBeUndefined();
+    await ssoConnections.markDomainVerified('connection-1');
+    const where = [{ field: 'providerId', value: 'connection-1' }];
+    expect(await authAdapter.findOne<object>({ model: 'ssoProvider', where })).toMatchObject({
+      domainVerified: true,
+      domain: 'a.example',
+    });
+  });
+
+  test('hold a connection until the transaction that locked it ends, and refuse to lock a missing one', async () => {
+    const { ssoConnections, openConnections, transactionRunner } = await openStore(dialect);
+    await openConnections(2);
+    const steps: string[] = [];
+    const locked = Promise.withResolvers<undefined>();
+    const first = transactionRunner.run(async () => {
+      await ssoConnections.lock('connection-1');
+      locked.resolve(undefined);
+      await Bun.sleep(50);
+      steps.push('first ends');
+    });
+    await locked.promise;
+    const second = transactionRunner.run(async () => {
+      await ssoConnections.lock('connection-1');
+      steps.push('second has it');
+    });
+    await Promise.all([first, second]);
+    expect(steps).toEqual(['first ends', 'second has it']);
+    expect((await ssoConnections.byId('connection-1'))?.organization).toBe('first');
+    await rejects(ssoConnections.lock('connection-2'), /ssoProvider has no row of/u);
+  });
+
+  test('remove one connection or one intent, and no other', async () => {
+    const { ssoConnections, linkIntents } = await openStore(dialect);
+    await linkIntents.add(intent);
+    await linkIntents.add({ ...intent, id: 'intent-2' });
+    await linkIntents.remove(intent.id);
+    expect(await linkIntents.byId(intent.id)).toBeUndefined();
+    expect((await linkIntents.byId('intent-2'))?.id).toBe('intent-2');
+    await ssoConnections.remove('connection-2');
+    expect((await ssoConnections.byId('connection-1'))?.id).toBe('connection-1');
+    await ssoConnections.remove('connection-1');
+    expect(await ssoConnections.byId('connection-1')).toBeUndefined();
+  });
+
+  test('find who is linked to an identity, and nobody by the half of one', async () => {
+    const { linkedIdentities } = await openStore(dialect);
+    const linked = { connection: 'connection-1', subject: 'subject-1' };
+    expect(await linkedIdentities.personOf(linked)).toBe('ada');
+    expect(await linkedIdentities.personOf({ ...linked, subject: 'other' })).toBeUndefined();
+    expect(await linkedIdentities.personOf({ ...linked, connection: 'other' })).toBeUndefined();
+  });
+
+  test('find a session by its id', async () => {
+    const { sessions } = await openStore(dialect);
+    expect(await sessions.byId('session-1')).toEqual({
+      id: 'session-1',
+      person: 'ada',
+      expiresAt: at('06:00:00'),
+    });
+    expect(await sessions.byId('token-1')).toBeUndefined();
+  });
+
+  test('spend an intent only at its connection and before it expires', async () => {
+    const { linkIntents } = await openStore(dialect);
+    const spending = { id: intent.id, connection: intent.connection, now: at('05:10:00') };
+    const sessionless = { ...intent, id: 'intent-2', session: undefined };
+    await linkIntents.add(sessionless);
+    expect(await linkIntents.byId('intent-2')).toEqual(sessionless);
+    await linkIntents.add(intent);
+    expect(await linkIntents.byId(intent.id)).toEqual(intent);
+    expect(await linkIntents.spend({ ...spending, connection: 'other' })).toBe('ended');
+    expect(await linkIntents.spend({ ...spending, now: intent.expiresAt })).toBe('ended');
+    expect(await linkIntents.spend(spending)).toBe('spent');
+    expect(await linkIntents.spend(spending)).toBe('ended');
+    expect(await linkIntents.byId(intent.id)).toBeUndefined();
+  });
+
+  test('of two transactions that spend one intent at once, one has spent it', async () => {
+    const { linkIntents, openConnections, transactionRunner } = await openStore(dialect);
+    await linkIntents.add(intent);
+    await openConnections(2);
+    const spend = () =>
+      transactionRunner.run(async () => {
+        const spending = { id: intent.id, connection: intent.connection, now: at('05:05:00') };
+        const spent = await linkIntents.spend(spending);
+        await Bun.sleep(20);
+        return spent;
+      });
+    expect((await Promise.all([spend(), spend()])).sort()).toEqual(['ended', 'spent']);
+  });
+});

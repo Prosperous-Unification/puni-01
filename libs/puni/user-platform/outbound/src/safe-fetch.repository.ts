@@ -1,7 +1,7 @@
 import { BlockList, isIP } from 'node:net';
 import { errnoOf } from '@puni-monorepo/shared-failures';
 import type { PuniDnsResolver, PuniOutboundFetch } from '@puni-monorepo/user-platform-ports';
-import { PuniOutboundRefused, PuniTestHostsRefused } from './failures';
+import { PuniAnswerTooLong, PuniOutboundRefused, PuniTestHostsRefused } from './failures';
 import { type PuniOutboundRequest, redirectTargetOf, redirectedRequest } from './redirects';
 
 export interface PuniSafeFetchOptions {
@@ -145,6 +145,31 @@ async function sendTo(
   throw unopened[0];
 }
 
+const answerLimitBytes = 1024 * 1024;
+
+/**
+ * `response` with its whole body read, so that no caller can be made to hold a longer one. Bun
+ * unpacks a body as it is read, so one packed small is cut off too, and a cancelled body closes the
+ * connection.
+ */
+async function readWithinLimit(url: URL, response: Response): Promise<Response> {
+  if (response.body === null) return response;
+  const body: AsyncIterable<Uint8Array> = response.body;
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  // Leaving the loop early cancels the body.
+  for await (const chunk of body) {
+    length += chunk.byteLength;
+    if (length > answerLimitBytes) {
+      const details = { host: hostOf(url), limitBytes: answerLimitBytes };
+      throw new PuniAnswerTooLong({ details });
+    }
+    chunks.push(chunk);
+  }
+  const { status, statusText, headers } = response;
+  return new Response(Buffer.concat(chunks), { status, statusText, headers });
+}
+
 const redirectLimit = 20;
 
 async function fetchSafely(
@@ -173,7 +198,7 @@ async function fetchSafely(
     const target = redirect === 'manual' ? undefined : redirectTargetOf(url, response);
     if (target === undefined) {
       // Else the caller reads the address it was pinned to.
-      return Object.defineProperties(response, {
+      return Object.defineProperties(await readWithinLimit(url, response), {
         url: { value: url.href },
         redirected: { value: redirects > 0 },
       });
@@ -210,8 +235,8 @@ export function createSafeFetch(options: PuniSafeFetchOptions): PuniOutboundFetc
 /**
  * Makes every `fetch` of this process safe against server-side request forgery, for the libraries
  * that take no fetch of their own, and returns what puts the earlier one back. Each request and each
- * redirect connects to the address checked for it, and rejects where the lookup fails or any address
- * of the host is not public.
+ * redirect connects to the address checked for it, and rejects where the lookup fails, any address
+ * of the host is not public or the answer is longer than 1 MiB.
  */
 export function installSafeFetch(options: PuniSafeFetchOptions): () => void {
   if (options.testHosts !== undefined) refuseUnsafeTestHosts(options.testHosts);

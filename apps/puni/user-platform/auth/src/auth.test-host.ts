@@ -6,10 +6,15 @@ import { onTestFinished } from 'bun:test';
 import { sql } from 'drizzle-orm';
 import { getAuthTables } from 'better-auth/db';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
-import { openTestStore } from '@puni-monorepo/user-platform-testing';
+import type { PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
+import type { PuniPerson } from '@puni-monorepo/user-platform-ports';
+import { createTestDnsResolver, openTestStore } from '@puni-monorepo/user-platform-testing';
 import { composeAuth } from './composition';
 
 const url = 'http://auth.example.test';
+
+/** Reaches no host. */
+export const noOutbound: PuniSafeFetchOptions = { dnsResolver: createTestDnsResolver({}) };
 
 /** The tables the store has, as better-auth describes them. */
 export const storeTables = getAuthTables(
@@ -48,6 +53,19 @@ export function createTestStorePath(): string {
   return join(directory, 'store.sqlite');
 }
 
+type Body = Readonly<Record<string, unknown>>;
+
+interface TestBrowser {
+  readonly ask: (method: string, address: string, body?: Body) => Promise<Response>;
+  /** Sends `path` of better-auth. */
+  readonly send: (method: string, path: string, body?: Body) => Promise<Response>;
+  readonly keepCookies: (headers: Headers) => void;
+  /** Another tab of it, which from now on keeps cookies of its own. */
+  readonly openTab: () => TestBrowser;
+  /** Makes an account with a password, whose session the later requests carry. */
+  readonly signUp: (email: string) => Promise<void>;
+}
+
 /** Every setting auth needs on a SQLite file, with generated secrets. */
 export function makeTestSettings(file: string): Record<string, string> {
   return {
@@ -66,60 +84,86 @@ export function makeTestSettings(file: string): Record<string, string> {
 export async function openTestAuth({
   dialect = 'sqlite',
   more = {},
+  outbound = noOutbound,
 }: {
   readonly dialect?: 'sqlite' | 'postgres';
+  readonly outbound?: PuniSafeFetchOptions;
   readonly more?: Readonly<Record<string, string>>;
 } = {}) {
   const store = await openTestStore(dialect);
   const { storeConfig, transactions } = store;
-  const composed = await composeAuth({
+  const settings = {
     ...makeTestSettings(''),
     ...(storeConfig.dialect === 'postgres'
       ? { PUNI_STORE_DIALECT: 'postgres', PUNI_STORE_URL: storeConfig.url }
       : { PUNI_STORE_FILE: storeConfig.file }),
     ...more,
-  });
+  };
+  const composed = await composeAuth(settings, outbound);
   onTestFinished(async () => {
     await composed.close();
     await store.close();
   });
-  const cookies = new Map<string, string>();
   const read = (path: string) => composed.http.handle(new Request(`${url}${path}`));
-  /** Sends `path` of better-auth to the app as a browser that keeps its cookies. */
-  const send = async (
-    method: string,
-    path: string,
-    body?: Readonly<Record<string, unknown>>,
-  ): Promise<Response> => {
-    const response = await composed.http.handle(
-      new Request(`${url}/api/auth${path}`, {
-        method,
-        headers: {
-          origin: url,
-          cookie: [...cookies.values()].join('; '),
-          ...(body && { 'content-type': 'application/json' }),
-        },
-        ...(body && { body: JSON.stringify(body) }),
-      }),
-    );
-    for (const set of response.headers.getSetCookie()) {
-      const { name, value } = Bun.Cookie.parse(set);
-      cookies.set(name, `${name}=${value}`);
-    }
-    return response;
+  /** A browser that keeps the cookies auth gives it, besides those it `has`. */
+  const openBrowser = (has: ReadonlyMap<string, string> = new Map()): TestBrowser => {
+    const cookies = new Map(has);
+    const keepCookies = (headers: Headers) => {
+      for (const set of headers.getSetCookie()) {
+        const { name, value } = Bun.Cookie.parse(set);
+        cookies.set(name, `${name}=${value}`);
+      }
+    };
+    const ask: TestBrowser['ask'] = async (method, address, body) => {
+      const response = await composed.http.handle(
+        new Request(new URL(address, url).href, {
+          method,
+          headers: {
+            origin: url,
+            cookie: [...cookies.values()].join('; '),
+            ...(body && { 'content-type': 'application/json' }),
+          },
+          ...(body && { body: JSON.stringify(body) }),
+        }),
+      );
+      keepCookies(response.headers);
+      return response;
+    };
+    const send: TestBrowser['send'] = (method, path, body) => ask(method, `/api/auth${path}`, body);
+    return {
+      ask,
+      send,
+      keepCookies,
+      openTab: () => openBrowser(cookies),
+      signUp: async (email) => {
+        const answer = await send('POST', '/sign-up/email', {
+          name: 'Ada',
+          email,
+          password: randomBytes(16).toString('hex'),
+        });
+        if (!answer.ok) throw new Error(`the sign-up was refused: ${await answer.text()}`);
+      },
+    };
   };
   return {
     ...composed,
+    store,
     read,
-    send,
-    /** Makes an account with a password, whose session the later requests of `send` carry. */
-    signUp: async (email: string) => {
-      const answer = await send('POST', '/sign-up/email', {
-        name: 'Ada',
-        email,
-        password: randomBytes(16).toString('hex'),
+    openBrowser,
+    ...openBrowser(),
+    /** Gives `person`, a row of the store, a password, and signs them in with it in `browser`. */
+    signInWithPassword: async ({ id, email }: PuniPerson, browser = openBrowser()) => {
+      const { internalAdapter, password: hashing } = await composed.auth.$context;
+      const password = randomBytes(16).toString('hex');
+      await internalAdapter.linkAccount({
+        userId: id,
+        providerId: 'credential',
+        accountId: id,
+        password: await hashing.hash(password),
       });
-      if (!answer.ok) throw new Error(`the sign-up was refused: ${await answer.text()}`);
+      const answer = await browser.send('POST', '/sign-in/email', { email, password });
+      if (!answer.ok) throw new Error(`the sign-in was refused: ${await answer.text()}`);
+      return browser;
     },
     /** The column in every row as the database has it, read past every adapter. */
     readRaw: async (table: string, column: string): Promise<unknown[]> => {

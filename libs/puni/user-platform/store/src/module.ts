@@ -15,6 +15,12 @@ import {
   createOrganizationRepository,
   createPersonRepository,
 } from './repositories/people.repository';
+import {
+  createLinkedIdentityRepository,
+  createLinkIntentRepository,
+  createSessionRepository,
+  createSsoConnectionRepository,
+} from './repositories/sso.repository';
 import { createTransactionRunner } from './repositories/transaction-runner.repository';
 import { createSqliteTransactionRunner } from './sqlite-transaction.repository';
 
@@ -83,6 +89,19 @@ export const storeRepositoryModule = DiBag.createBuilder()
     }),
     agents: DiBag.providerWithLifetime({ provider: createAgentRepository, lifetime: shared }),
     grants: DiBag.providerWithLifetime({ provider: createGrantRepository, lifetime: shared }),
+    sessions: DiBag.providerWithLifetime({ provider: createSessionRepository, lifetime: shared }),
+    ssoConnections: DiBag.providerWithLifetime({
+      provider: createSsoConnectionRepository,
+      lifetime: shared,
+    }),
+    linkedIdentities: DiBag.providerWithLifetime({
+      provider: createLinkedIdentityRepository,
+      lifetime: shared,
+    }),
+    linkIntents: DiBag.providerWithLifetime({
+      provider: createLinkIntentRepository,
+      lifetime: shared,
+    }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -94,6 +113,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'joinPolicies',
       'agents',
       'grants',
+      'sessions',
+      'ssoConnections',
+      'linkedIdentities',
+      'linkIntents',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });

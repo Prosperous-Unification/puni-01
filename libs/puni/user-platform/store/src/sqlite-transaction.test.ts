@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects, throws } from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { symlinkSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
 
@@ -65,16 +66,41 @@ describe('[p10] the SQLite transaction runner', () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { PuniWriteRefused } = await import('./failures');
     const isRefusal = (refusal: Error) => refusal.cause instanceof PuniWriteRefused;
+    const askOutside = AsyncLocalStorage.snapshot();
     await run(async (transaction) => {
       await rejects(database.run(add('outer')).execute(), isRefusal);
       await rejects(database.all(sql`${add('returning')} returning id`).execute(), isRefusal);
       await rejects(other.database.run(add('other store')).execute(), isRefusal);
       await run(() => rejects(database.run(add('nested')).execute(), isRefusal));
-      expect(await database.values(listIds)).toEqual([]);
+      expect(await askOutside(() => database.values(listIds).execute())).toEqual([]);
       await transaction.run(add('inner'));
     });
     await database.run(add('after'));
     expect(await database.values(listIds)).toEqual([['after'], ['inner']]);
+  });
+
+  test('a read from inside a running transaction is refused through every store of the file, by whichever method', async () => {
+    const file = await createPath();
+    const { database, run } = await openTransactions(file);
+    const other = await openTransactions(file);
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { PuniReadRefused } = await import('./failures');
+    await run(async () => {
+      for (const outer of [database, other.database]) {
+        const reads = [
+          outer.all(listIds),
+          outer.get(listIds),
+          outer.values(listIds),
+          outer.run(listIds),
+        ];
+        for (const read of reads) {
+          await rejects(
+            read.execute(),
+            (refusal: Error) => refusal.cause instanceof PuniReadRefused,
+          );
+        }
+      }
+    });
   });
 
   test('a call that outlives the transaction it was made in writes as one outside any', async () => {

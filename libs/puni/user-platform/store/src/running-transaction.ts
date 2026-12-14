@@ -1,7 +1,12 @@
 import type { SQL } from 'drizzle-orm';
 import { settled } from '@puni-monorepo/shared-failures';
 import type { PuniTransactionRunner } from '@puni-monorepo/user-platform-ports';
-import { PuniNestedTransactionOpen, PuniTransactionEnded, PuniWriteRefused } from './failures';
+import {
+  PuniNestedTransactionOpen,
+  PuniReadRefused,
+  PuniTransactionEnded,
+  PuniWriteRefused,
+} from './failures';
 import { createSerialQueue } from './serial-queue';
 import { isPlainSelect } from './statement-text';
 
@@ -69,6 +74,17 @@ export class PuniRunningTransaction<Database> {
     while (around !== undefined && !around.#isRunning) around = around.#parent;
     if (around !== undefined) throw transaction.#describeEnd();
     return undefined;
+  }
+
+  /**
+   * Refuses `text`, sent through the store's own database, where the call is made in a transaction
+   * of `context`: there a read misses what the transaction wrote, and a write commits by itself or
+   * waits for that very transaction.
+   */
+  static assertOutside(context: PuniTransactionContext<unknown>, text: string): void {
+    if (PuniRunningTransaction.current(context) === undefined) return;
+    if (isPlainSelect(text)) throw new PuniReadRefused({ details: {} });
+    throw new PuniWriteRefused({ details: { through: 'database' } });
   }
 
   /** False too once a transaction around this one has ended, and this one with it. */
