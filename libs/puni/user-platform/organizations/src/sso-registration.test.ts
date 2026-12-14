@@ -32,6 +32,8 @@ interface World {
   readonly role?: 'owner' | 'admin' | 'member' | undefined;
   /** The role once the transaction has begun, where it changed. */
   readonly laterRole?: 'member';
+  /** How many connections the person has once the new one is written. */
+  readonly count?: number;
   readonly domainHolder?: string;
   /** What the discovery URL answers. */
   readonly answer?: () => Response;
@@ -44,6 +46,7 @@ interface World {
 function openMemory({
   role = 'admin',
   laterRole,
+  count = 1,
   domainHolder = 'first',
   answer = () => Response.json(document),
   privateHosts = [],
@@ -99,6 +102,7 @@ function openMemory({
       logged.push(`${what}: ${String(cause)}`);
     },
     ssoConnections: {
+      countOfPerson: (person) => Promise.resolve(person === 'ada' ? count : 0),
       lock: (id) => {
         steps.push(`lock connection ${id}`);
         return Promise.resolve();
@@ -164,6 +168,7 @@ describe('[p10] the registration of an OIDC provider', () => {
       'lock connection connection-1',
       'lock organization:first',
       'lock domain:people.example',
+      'lock person:ada',
       'verify connection-1',
     ]);
   });
@@ -192,8 +197,17 @@ describe('[p10] the registration of an OIDC provider', () => {
       'lock connection connection-1',
       'lock organization:first',
       'lock domain:people.example',
+      'lock person:ada',
       'remove connection-1',
     ]);
+  });
+
+  test('is taken up to the tenth of a person, and one past it refused and removed again', async () => {
+    expect(await openMemory({ count: 10 }).register()).toHaveProperty('connection');
+    const { register, steps } = openMemory({ count: 11 });
+    expect(await register()).toMatchObject({ refusal: { error: 'sso-connection-limit' } });
+    expect(steps.at(-1)).toBe('remove connection-1');
+    expect(steps).not.toContain('verify connection-1');
   });
 
   const unusable: readonly (readonly [string, World, string])[] = [
@@ -317,6 +331,7 @@ describe('[p10] the registration of a SAML provider', () => {
       'lock connection connection-1',
       'lock organization:first',
       'lock domain:people.example',
+      'lock person:ada',
       'verify connection-1',
     ];
     for (const [metadata, asking] of [

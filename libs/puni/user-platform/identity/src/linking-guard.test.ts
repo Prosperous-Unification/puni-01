@@ -75,7 +75,8 @@ function openMemory(start: World, onStep: (step: string, world: World) => void =
           steps.push('roll back');
           // What another transaction did meanwhile stays.
           const { organizations, isVerified } = world;
-          world = { ...before, organizations, isVerified };
+          const sessions = [...new Set([...before.sessions, ...world.sessions])];
+          world = { ...before, organizations, isVerified, sessions };
           throw cause;
         }
       },
@@ -259,12 +260,21 @@ describe('[p10] the cleanup of an account nobody has verified', () => {
     expect(read().accounts).toEqual({});
   });
 
-  test('removes a session that was written after it had read them', async () => {
-    const { ports, read } = openMemory(squatted(), (step, world) => {
-      if (step === 'raise the counter') world.sessions = [...world.sessions, 'session-3'];
+  test('removes a session that was written after it had read them, and holds its lock first', async () => {
+    const { ports, steps, read } = openMemory(squatted(), (step, world) => {
+      if (step !== 'raise the counter' || world.sessions.includes('session-3')) return;
+      world.sessions = [...world.sessions, 'session-3'];
     });
     await clean(ports);
     expect(read().sessions).toEqual([]);
+    expect(steps.slice(0, steps.indexOf('roll back'))).not.toContain('remove sessions');
+    const again = steps.slice(steps.indexOf('roll back') + 1);
+    expect(again.filter((step) => step.includes('session'))).toEqual([
+      'lock session:session-1',
+      'lock session:session-2',
+      'lock session:session-3',
+      'remove sessions',
+    ]);
   });
 
   test.each(['lock organization:first', 'raise the counter'])(

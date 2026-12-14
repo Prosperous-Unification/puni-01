@@ -14,6 +14,7 @@ import {
 import { isEmailDeniedBy, type PuniSsoResolution } from '@puni-monorepo/user-platform-domain';
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import type { PuniLinkReturn, PuniSsoSignIn } from '@puni-monorepo/user-platform-identity';
+import { connectionsPerPerson } from '@puni-monorepo/user-platform-organizations';
 import { PuniSsoSessionUnstamped } from './failures';
 import { logFailure } from './log-failure';
 import { samlCallbackPath } from './saml-form-page';
@@ -61,23 +62,26 @@ const providerFailures: Readonly<Record<DiscoveryErrorCode, true>> = {
   discovery_unexpected_error: true,
 };
 /** What a callback names the same failures in the address it redirects to. */
-const providerFailureRedirects: readonly (string | null)[] = [
-  'discovery_failed',
-  'invalid_provider',
-];
+const providerFailureRedirects: readonly string[] = ['discovery_failed', 'invalid_provider'];
 const providerFailureText =
   'the identity provider could not be asked, or not used; the log of auth says why';
 
-/** The address without the text of a provider's failure, or nothing where it carries none. */
+/**
+ * The address without the text of a provider's failure, or nothing where it carries none. The plugin
+ * writes its parameters after those the return address has, whatever their names.
+ */
 function withoutFailureText(location: string): { address: string; text: string } | undefined {
-  const [path = '', query = ''] = location.split('?', 2);
+  const [, path = '', query = '', fragment = ''] =
+    /^([^?#]*)\??([^#]*)(.*)$/su.exec(location) ?? [];
   const parameters = new URLSearchParams(query);
-  const text = parameters.get('error_description');
-  if (text === null || !providerFailureRedirects.includes(parameters.get('error'))) {
+  const error = parameters.getAll('error').at(-1);
+  const text = parameters.getAll('error_description').at(-1);
+  if (error === undefined || text === undefined || !providerFailureRedirects.includes(error)) {
     return undefined;
   }
+  parameters.set('error', error);
   parameters.set('error_description', providerFailureText);
-  return { address: `${path}?${parameters.toString()}`, text };
+  return { address: `${path}?${parameters.toString()}${fragment}`, text };
 }
 
 /** Answers a fixed text where the plugin's own request out failed, and logs the plugin's. */
@@ -123,6 +127,7 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
   return sso({
     domainVerification: { enabled: true },
     organizationProvisioning: { disabled: true },
+    providersLimit: connectionsPerPerson,
     resolveUser: async (signIn: SSOUserResolutionInput) => {
       try {
         const request = requestAnswered();

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { type } from 'arktype';
 import { createAuthMiddleware } from 'better-auth/api';
+import { PuniTrustedOriginUnworded } from './failures';
 import { requestAnswered } from './sso-round-trip';
 
 export const samlCallbackPath = '/sso/saml2/sp/acs/:providerId';
@@ -17,15 +18,43 @@ function escaped(text: string): string {
 }
 
 /**
- * A trusted origin as a content security policy says it. better-auth also takes wildcards that a
- * policy has no word for, for which the whole scheme stands.
+ * The narrowest host a policy can name that covers `authority`, in which better-auth's wildcards
+ * stand anywhere and for dots too. A policy has one only for whole labels at the front, or for a
+ * port. Widened to a single label it would cover all of a top-level domain, so that is none.
+ */
+function policyHostOf(authority: string): string | undefined {
+  const [, host = '', port = ''] = /^([^:]*)(:[\d*?]+)?$/u.exec(authority) ?? [];
+  const policyPort = /[*?]/u.test(port) ? ':*' : port;
+  const labels = host.split('.');
+  const unnamed = labels.findLastIndex((label) => !/^[a-z\d-]+$/iu.test(label));
+  if (unnamed === -1) return `${host}${policyPort}`;
+  const named = labels.slice(unnamed + 1);
+  const isWidened = unnamed > 0 || labels[0] !== '*';
+  // A last label that begins with a digit is an IPv4 address's, of which a policy names no range.
+  if (named.length < (isWidened ? 2 : 1) || !/^[a-z]/iu.test(named.at(-1) ?? '')) return undefined;
+  return `*.${named.join('.')}${policyPort}`;
+}
+
+/**
+ * A trusted origin of better-auth, or a pattern of them, as the narrowest source of a content
+ * security policy that covers it. An app's own scheme may stand whole; http and https would let the
+ * form go anywhere, so a pattern that nothing less covers is refused.
  */
 export function formActionSourceOf(origin: string): string {
-  const [, scheme, host = ''] = /^(?:([a-z][a-z\d+.-]*):\/\/)?([^/]*)/iu.exec(origin) ?? [];
-  if (/^(?:\*\.)?[a-z\d.-]+(?::\d+)?$/iu.test(host)) {
-    return scheme === undefined ? host : `${scheme}://${host}`;
+  const [, scheme, authority = ''] = /^([a-z][a-z\d+.-]*):(?:\/\/([^/#]*)|(?![\d*?]))/iu.exec(
+    origin,
+  ) ?? [undefined, undefined, origin.split('/', 1)[0]];
+  const host = policyHostOf(authority);
+  if (host !== undefined) return scheme === undefined ? host : `${scheme}://${host}`;
+  if (scheme === undefined || /^https?$/iu.test(scheme)) {
+    throw new PuniTrustedOriginUnworded({ details: { origin } });
   }
-  return `${scheme ?? 'https'}:`;
+  return `${scheme}:`;
+}
+
+/** Fails the start-up of an auth that trusts an origin its form page could not name. */
+export function assertTrustedOriginsWorded(trustedOrigins: readonly string[]): void {
+  trustedOrigins.forEach(formActionSourceOf);
 }
 
 /**

@@ -62,6 +62,18 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     });
   });
 
+  test('count the connections a person registered, in every organization', async () => {
+    const { ssoConnections, authAdapter } = await openStore(dialect);
+    const row = { issuer: 'https://idp.example', domain: 'b.example', userId: 'ada' };
+    await authAdapter.create({
+      model: 'ssoProvider',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      data: { ...row, providerId: 'connection-2', organizationId: 'second', domainVerified: false },
+    });
+    expect(await ssoConnections.countOfPerson('ada')).toBe(2);
+    expect(await ssoConnections.countOfPerson('eve')).toBe(0);
+  });
+
   test('hold a connection until the transaction that locked it ends, and refuse to lock a missing one', async () => {
     const { ssoConnections, openConnections, transactionRunner } = await openStore(dialect);
     await openConnections(2);
