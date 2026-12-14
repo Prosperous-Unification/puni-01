@@ -77,6 +77,7 @@
       ],
       "@puni-monorepo/user-platform-config": ["./libs/puni/user-platform/config/src/index.ts"],
       "@puni-monorepo/user-platform-store": ["./libs/puni/user-platform/store/src/index.ts"],
+      "@puni-monorepo/user-platform-secrets": ["./libs/puni/user-platform/secrets/src/index.ts"],
       "@puni-monorepo/user-platform-testing": ["./libs/puni/user-platform/testing/src/index.ts"]
     }
   }
