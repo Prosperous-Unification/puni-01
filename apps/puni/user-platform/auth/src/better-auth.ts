@@ -8,6 +8,13 @@ import {
 import { hashedClientSecrets, hashedVerifications } from '@puni-monorepo/user-platform-secrets';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import { accountChangeHookOf } from './account-changes';
+import { refuseEndedSessionOf, signInNumberHookOf } from './ended-sign-ins';
+import {
+  accountLinking,
+  assertLinkingGuarded,
+  linkingHooksOf,
+  type PuniLinkingGuard,
+} from './linking';
 import { organizationScopeHook } from './organization-scope';
 import { samlReturnHook } from './saml-form-page';
 import type { PuniAuthSettings } from './settings';
@@ -67,11 +74,12 @@ export const disabledPaths = [
 
 export const authPath = '/api/auth';
 
-const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver) =>
+const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniLinkingGuard) =>
   ({
     id: 'puni-auth-guards',
     hooks: {
       before: [
+        signInNumberHookOf(linkingGuard),
         organizationScopeHook,
         accountChangeHookOf(accountChangeRefusal),
         linkIntentHook,
@@ -89,6 +97,27 @@ function socialProvidersOf({ google, github, microsoft }: PuniAuthSettings['soci
   } satisfies BetterAuthOptions['socialProviders'];
 }
 
+/** `databaseHooks` of better-auth, of which each row takes one function at each moment. */
+function databaseHooksOf(ssoResolver: PuniSsoResolver, linkingGuard: PuniLinkingGuard) {
+  const { user, session, verification } = ssoDatabaseHooksOf(ssoResolver);
+  const { notePerson, guardLink, refuseEndedLink } = linkingHooksOf(linkingGuard);
+  return {
+    user: {
+      create: {
+        before: async (person, context) => {
+          await notePerson(person);
+          return user.create.before(person, context);
+        },
+      },
+    },
+    account: { create: { before: guardLink, after: refuseEndedLink } },
+    session: {
+      create: { before: session.create.before, after: refuseEndedSessionOf(linkingGuard) },
+    },
+    verification,
+  } satisfies BetterAuthOptions['databaseHooks'];
+}
+
 /** All of better-auth's options but `database`, which `authOf` adds. */
 export function betterAuthOptionsOf(
   {
@@ -98,6 +127,7 @@ export function betterAuthOptionsOf(
     socialClients,
   }: Pick<PuniAuthSettings, 'url' | 'secret' | 'scimHashSecret' | 'socialClients'>,
   ssoResolver: PuniSsoResolver,
+  linkingGuard: PuniLinkingGuard,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
     scimCredentialHashSecret: scimHashSecret,
@@ -111,11 +141,10 @@ export function betterAuthOptionsOf(
     verification: hashedVerifications,
     emailAndPassword: { enabled: true },
     socialProviders: socialProvidersOf(socialClients),
-    // Off, since nothing removes what an earlier holder of a never-verified address left there.
-    account: { accountLinking: { enabled: false } },
-    databaseHooks: ssoDatabaseHooksOf(ssoResolver),
+    account: { accountLinking },
+    databaseHooks: databaseHooksOf(ssoResolver, linkingGuard),
     plugins: [
-      guardsOf(ssoResolver),
+      guardsOf(ssoResolver, linkingGuard),
       ...plugins.map((plugin) => {
         if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
         return plugin.id === 'oauth-provider'
@@ -127,6 +156,7 @@ export function betterAuthOptionsOf(
 }
 
 export function authOf(options: ReturnType<typeof betterAuthOptionsOf>, authAdapter: DBAdapter) {
+  assertLinkingGuarded(options);
   return betterAuth({ ...options, database: () => authAdapter });
 }
 

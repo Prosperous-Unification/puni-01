@@ -45,6 +45,20 @@ function answerAsProviders(email: string): void {
   });
 }
 
+/** Where auth sends the browser of the person who owns `email` at `provider`. */
+async function signInAs(
+  send: Awaited<ReturnType<typeof openAuth>>['send'],
+  provider: Provider,
+  email: string,
+) {
+  answerAsProviders(email);
+  const started = await send('POST', '/sign-in/social', { provider, callbackURL: '/in' });
+  const { url } = (await started.json()) as { url: string };
+  const state = new URL(url).searchParams.get('state') ?? '';
+  const back = await send('GET', `/callback/${provider}?code=a-code&state=${state}`);
+  return back.headers.get('location');
+}
+
 describe('[p10] a social provider', () => {
   test.each(Object.entries(providers) as [Provider, string][])(
     '%s is mounted only when its client is given',
@@ -64,32 +78,31 @@ describe('[p10] a social provider', () => {
     },
   );
 
-  test.each(Object.keys(providers) as Provider[])(
-    '%s signs a new person in, and is refused where its verified email has an account',
-    async (provider) => {
-      const { send, signUp, readRaw, transactionRunner } = await openAuth(clientOf(provider));
-      await signUp('ada@people.example');
-      // A verified account, which better-auth would link to were linking on.
-      await transactionRunner.run((transaction) =>
-        transaction.update({
-          model: 'user',
-          where: [{ field: 'email', value: 'ada@people.example' }],
-          update: { emailVerified: true },
-        }),
-      );
-      const signInAs = async (email: string) => {
-        answerAsProviders(email);
-        const started = await send('POST', '/sign-in/social', { provider, callbackURL: '/in' });
-        const { url } = (await started.json()) as { url: string };
-        const state = new URL(url).searchParams.get('state') ?? '';
-        const back = await send('GET', `/callback/${provider}?code=a-code&state=${state}`);
-        return back.headers.get('location');
-      };
-      expect(await signInAs('ada@people.example')).toContain('error=account_not_linked');
-      expect(await readRaw('account', 'providerId')).toEqual(['credential']);
+  test.each([
+    ['google', '/in'],
+    ['github', '/in'],
+    ['microsoft', 'error=social-account-not-linked'],
+  ] as const)('%s, whose verified email has an account, comes to %p', async (provider, outcome) => {
+    const { send, signUp, readRaw, transactionRunner } = await openAuth(clientOf(provider));
+    await signUp('ada@people.example');
+    await transactionRunner.run((transaction) =>
+      transaction.update({
+        model: 'user',
+        where: [{ field: 'email', value: 'ada@people.example' }],
+        update: { emailVerified: true },
+      }),
+    );
+    expect(await signInAs(send, provider, 'ada@people.example')).toContain(outcome);
+    const joined = outcome === '/in' ? ['credential', provider] : ['credential'];
+    expect((await readRaw('account', 'providerId')).sort()).toEqual(joined);
+  });
 
-      expect(await signInAs('grace@people.example')).toBe('/in');
-      expect(await readRaw('account', 'providerId')).toEqual(['credential', provider]);
+  test.each(Object.keys(providers) as Provider[])(
+    '%s signs in a person whom no account has the address of',
+    async (provider) => {
+      const { send, readRaw } = await openAuth(clientOf(provider));
+      expect(await signInAs(send, provider, 'grace@people.example')).toBe('/in');
+      expect(await readRaw('account', 'providerId')).toEqual([provider]);
     },
   );
 });

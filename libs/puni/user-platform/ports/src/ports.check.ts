@@ -31,8 +31,10 @@ export interface PuniCheckedPorts {
   readonly samlRegistrar: Asynchronous<ports.PuniSamlRegistrar>;
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;
+  readonly signInCounter: Asynchronous<ports.PuniSignInCounter>;
   readonly ssoConnections: Asynchronous<ports.PuniSsoConnectionRepository>;
   readonly transactionRunner: Asynchronous<ports.PuniTransactionRunner>;
+  readonly waysIn: Asynchronous<ports.PuniWaysInRepository>;
   readonly clock: ports.PuniClock;
 }
 

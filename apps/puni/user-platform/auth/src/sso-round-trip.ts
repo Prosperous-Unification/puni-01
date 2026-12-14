@@ -20,6 +20,10 @@ interface AnsweredRequest {
   linkAnswered?: Pick<PuniLinkReturn, 'intent' | 'authnRequest' | 'isStartingBrowser'>;
   /** The connection the resolver let somebody in through. */
   connection?: string;
+  /** The person the resolver let that connection's identity be linked to. */
+  linkedPerson?: string | undefined;
+  /** The sign-in counter as the request found it, or as it was once the request had cleaned. */
+  signInNumber?: number | undefined;
 }
 
 const startingLink = new AsyncLocalStorage<StartingLink>();
