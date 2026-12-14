@@ -24,5 +24,19 @@
   // lefthook.yml makes it git's pre-commit hook; knip sees that use only through the hook it
   // installs under .git/hooks, absent after an install with --ignore-scripts or where
   // core.hooksPath points elsewhere, as in the agent sandboxes.
-  "ignoreDependencies": ["lefthook"],
+  // The auth system's packages are pinned together before the code that imports them; the change
+  // that first imports one removes its line.
+  "ignoreDependencies": [
+    "lefthook",
+    "@better-auth/drizzle-adapter",
+    "@better-auth/oauth-provider",
+    "@better-auth/passkey",
+    "@better-auth/scim",
+    "@better-auth/sso",
+    "better-auth",
+    "drizzle-kit",
+    "drizzle-orm",
+    "elysia",
+    "jose",
+  ],
 }

@@ -72,7 +72,10 @@
       "@puni-monorepo/navigator-progress": ["./libs/puni/navigator/progress/src/index.ts"],
       "@puni-monorepo/user-platform-domain": ["./libs/puni/user-platform/domain/src/index.ts"],
       "@puni-monorepo/user-platform-ports": ["./libs/puni/user-platform/ports/src/index.ts"],
-      "@puni-monorepo/user-platform-contracts": ["./libs/puni/user-platform/contracts/src/index.ts"]
+      "@puni-monorepo/user-platform-contracts": [
+        "./libs/puni/user-platform/contracts/src/index.ts"
+      ],
+      "@puni-monorepo/user-platform-config": ["./libs/puni/user-platform/config/src/index.ts"]
     }
   }
 }

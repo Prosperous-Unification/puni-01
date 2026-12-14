@@ -474,6 +474,7 @@ describe('[p20] file kinds', () => {
 const layered = 'libs/puni/user-platform';
 /** One library for each layer the file kinds tell apart, and the testing library. */
 const layeredLibraries = {
+  domain: 'layer:domain',
   ports: 'layer:port',
   identity: 'layer:application',
   store: 'layer:adapter',
@@ -632,5 +633,22 @@ describe('[p20] file kinds by layer', () => {
 
   test.each(allowedByLayer)('%s is allowed', async (_name, path, source) => {
     expect(await lintLayered(path, source)).toEqual([]);
+  });
+
+  test('a domain library opening a WebSocket or an EventSource is refused', async () => {
+    const openings = ['WebSocket', 'EventSource'].flatMap((name) => [
+      [`export const a = new ${name}('x');`, 'no-restricted-globals'] as const,
+      [`export const a = new globalThis.${name}('x');`, 'no-restricted-properties'] as const,
+    ]);
+    for (const [source, rule] of openings) {
+      expect(await lintLayered(`${layered}/domain/src/x.ts`, source)).toEqual([rule]);
+      for (const path of [
+        `${layered}/store/src/x.repository.ts`,
+        `${layered}/testing/src/x.ts`,
+        'apps/puni/user-platform/auth/src/main.ts',
+      ]) {
+        expect(await lintLayered(path, source)).toEqual([]);
+      }
+    }
   });
 });
