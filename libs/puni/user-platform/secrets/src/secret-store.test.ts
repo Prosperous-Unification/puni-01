@@ -55,6 +55,17 @@ describe('[p10] the SecretStore over the environment', () => {
     });
   });
 
+  test.each(['', undefined])(
+    'a newer version set to %p is none, and the older answers',
+    async (newer) => {
+      const { secretStore } = await openSecrets({
+        [variableOf(1)]: 'first',
+        [variableOf(2)]: newer,
+      });
+      expect(await secretStore.get({ path })).toMatchObject({ value: 'first', version: 1 });
+    },
+  );
+
   test.each([
     ['nothing is set', {}, undefined, 1],
     ['the variable is empty', { [variableOf(1)]: '' }, undefined, 1],
