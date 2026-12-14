@@ -104,6 +104,13 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/typescript/src/typescript-compiler.repository.ts': {
     none: 'compiles and reads TypeScript',
   },
+  'libs/puni/user-platform/secrets/src/environment-secret-store.repository.ts': {
+    none: 'reads the environment; writes nothing',
+  },
+  'libs/puni/user-platform/secrets/src/envelopes.repository.ts': {
+    none: 'encrypts and decrypts text its caller stores; writes nothing',
+  },
+  'libs/puni/user-platform/secrets/src/wrapper.repository.ts': { none: passesThrough },
   'libs/puni/user-platform/store/src/generate-tables.repository.ts': {
     none: 'writes the table files generated from the schema and nothing else',
   },
