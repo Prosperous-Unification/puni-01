@@ -24,7 +24,13 @@ const kinds = ['command', 'feature', 'rule', 'resource', 'repository', 'port'];
 const tests = ['**/*.test.ts', '**/*.test-host.ts'];
 const userPlatform = 'libs/puni/user-platform';
 const userPlatformApps = 'apps/puni/user-platform';
-const exempt = [...tests, 'libs/puni/shared/testing/**', `${userPlatform}/testing/**`];
+const ui = 'libs/puni/ui';
+const exempt = [
+  ...tests,
+  'libs/puni/shared/testing/**',
+  `${userPlatform}/testing/**`,
+  `${ui}/testing/**`,
+];
 const sharedFailures = 'libs/puni/shared/failures/**';
 
 /** Each kind and the kinds its files may not import. */
@@ -87,8 +93,16 @@ const groupLibraries = {
   message: 'a library imports only shared libraries; groups are composed by the app',
 };
 const testingLibraryImport = {
-  group: ['@puni-monorepo/shared-testing', '@puni-monorepo/user-platform-testing'],
+  group: [
+    '@puni-monorepo/shared-testing',
+    '@puni-monorepo/user-platform-testing',
+    '@puni-monorepo/ui-testing',
+  ],
   message: 'testing helpers are only for tests',
+};
+const librariesOutsideUi = {
+  regex: '^@puni-monorepo/(?!shared-|ui-)',
+  message: 'a ui library imports only its own partition and the shared libraries',
 };
 const ports = {
   group: ['@puni-monorepo/shared-ports'],
@@ -242,6 +256,11 @@ const dynamicallyImported = [
  * imports: `notDependOnLibsWithTags` walks the whole project graph, where a library's own tests
  * already reach the adapters through the testing library. The rule reads the Nx project graph
  * and passes silently without one, so it is proven through `nx run <project>:lint`.
+ *
+ * The ui partition and the CLI are kept apart from both sides: `scope:ui` depends only on itself
+ * and the shared libraries, and `scope:app` names it in `notDependOnLibsWithTags`, which bars the
+ * CLI from it through any other library too. A ui library is `type:lib` and, unlike a group,
+ * imports the other libraries of its partition.
  */
 function moduleBoundaries({ testing }) {
   const testingTags = testing ? ['type:testing', 'type:plugin'] : [];
@@ -271,6 +290,11 @@ function moduleBoundaries({ testing }) {
             sourceTag: 'scope:user-platform',
             onlyDependOnLibsWithTags: ['scope:user-platform', 'scope:shared'],
           },
+          { sourceTag: 'scope:ui', onlyDependOnLibsWithTags: ['scope:ui', 'scope:shared'] },
+          {
+            sourceTag: 'type:lib',
+            onlyDependOnLibsWithTags: ['type:lib', 'type:shared', ...testingTags],
+          },
           ...Object.entries(layerDependencies).map(([layer, layers]) => ({
             sourceTag: `layer:${layer}`,
             onlyDependOnLibsWithTags: [
@@ -282,7 +306,7 @@ function moduleBoundaries({ testing }) {
           {
             sourceTag: 'scope:app',
             onlyDependOnLibsWithTags: ['*'],
-            notDependOnLibsWithTags: ['scope:user-platform'],
+            notDependOnLibsWithTags: ['scope:user-platform', 'scope:ui'],
           },
         ],
       },
@@ -396,6 +420,16 @@ const layerExceptions = {
       module: forbiddenByWiring.module.filter((kind) => kind !== 'repository'),
     },
   },
+};
+
+/**
+ * A ui library is judged by kind as every library is, and may import the rest of its partition.
+ * Its ports only declare, as those of the user-platform partition do, and so read no clock.
+ */
+const uiLibrary = {
+  ...everyLibrary,
+  libraries: [`${ui}/*`],
+  refusedLibraries: [hostLibraries, testingLibraryImport, librariesOutsideUi],
 };
 
 /** The imports a non-test library file is refused, with its own kind list. */
@@ -1595,5 +1629,6 @@ export default tseslint.config(
     },
   },
   ...userPlatformBlocks(),
+  ...libraryBlocks(uiLibrary),
   prettier,
 );
