@@ -26,6 +26,7 @@ import { dashProgressParser } from '@puni-monorepo/dash-progress';
 import { releaseParser } from '@puni-monorepo/dash-release';
 import { resourcesParser } from '@puni-monorepo/dash-resources';
 import { dashRunParser } from '@puni-monorepo/dash-run';
+import { uiParser } from '@puni-monorepo/dash-ui';
 import { planParser } from '@puni-monorepo/navigator-plan';
 import { navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
@@ -82,6 +83,9 @@ export const dashParser = map(
       }),
       command('mcp', mcpParser, { brief: message`Issue credentials for the WBS MCP server.` }),
       command('pool', poolParser, { brief: message`Store the keys of agent pools.` }),
+      command('ui', uiParser, {
+        brief: message`Add UI kit components, run browser tests and write the Design System.`,
+      }),
     ),
   ),
   (parsed) => parsed ?? groupHelp,
