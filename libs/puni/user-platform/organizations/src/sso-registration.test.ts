@@ -167,8 +167,8 @@ describe('[p10] the registration of an OIDC provider', () => {
       'begin',
       'lock connection connection-1',
       'lock organization:first',
-      'lock person:ada',
       'lock domain:people.example',
+      'lock person:ada',
       'verify connection-1',
     ]);
   });
@@ -196,8 +196,8 @@ describe('[p10] the registration of an OIDC provider', () => {
       'begin',
       'lock connection connection-1',
       'lock organization:first',
-      'lock person:ada',
       'lock domain:people.example',
+      'lock person:ada',
       'remove connection-1',
     ]);
   });
@@ -330,8 +330,8 @@ describe('[p10] the registration of a SAML provider', () => {
       'begin',
       'lock connection connection-1',
       'lock organization:first',
-      'lock person:ada',
       'lock domain:people.example',
+      'lock person:ada',
       'verify connection-1',
     ];
     for (const [metadata, asking] of [

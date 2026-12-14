@@ -94,8 +94,8 @@ async function registerConnection<Provider>(
   return ports.transactionRunner.run(async () => {
     await ssoConnections.lock(id);
     await locks.lock(`organization:${organization}`);
-    await locks.lock(`person:${person}`);
     await locks.lock(`domain:${domain}`);
+    await locks.lock(`person:${person}`);
     const refusal = await lateRefusal();
     if (refusal !== undefined) {
       await ssoConnections.remove(id);
