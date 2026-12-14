@@ -370,10 +370,78 @@ else console.log(await Bun.stdin.text());`,
   });
 });
 
+const betterAuthPackages = [
+  'better-auth',
+  '@better-auth/drizzle-adapter',
+  '@better-auth/oauth-provider',
+  '@better-auth/passkey',
+  '@better-auth/scim',
+  '@better-auth/sso',
+] as const;
+const betterAuthVersion = /^1\.7\.30$/u;
+
+/** The packages of the auth system and the one version, or the exact versions, each may have. */
+const authPins: Readonly<Record<string, RegExp>> = {
+  ...Object.fromEntries(betterAuthPackages.map((name) => [name, betterAuthVersion])),
+  'drizzle-orm': /^0\.45\.\d+$/u,
+  // The stable line drizzle releases beside drizzle-orm 0.45, under a version of its own.
+  'drizzle-kit': /^0\.31\.\d+$/u,
+  elysia: /^\d+\.\d+\.\d+$/u,
+  jose: /^\d+\.\d+\.\d+$/u,
+};
+
+/**
+ * What is wrong with the auth system's pins in `manifest`, each problem naming its package. They
+ * are devDependencies because the published puni takes the root `dependencies` as its own, and
+ * puni never reaches the user platform.
+ */
+function listAuthPinProblems(manifest: unknown): string[] {
+  const listed = [
+    ...Object.keys(field(manifest, 'dependencies') ?? {}),
+    ...Object.keys(field(manifest, 'devDependencies') ?? {}),
+  ].filter((name) => name.startsWith('@better-auth/'));
+  return [...new Set([...Object.keys(authPins), ...listed])].flatMap((name) => {
+    const version = field(manifest, 'devDependencies', name);
+    const exact = authPins[name] ?? betterAuthVersion;
+    return [
+      ...(typeof version === 'string' && exact.test(version)
+        ? []
+        : [`${name} is ${String(version)} in devDependencies, not ${String(exact)}`]),
+      ...(field(manifest, 'dependencies', name) === undefined
+        ? []
+        : [`${name} is in dependencies, which the published puni installs`]),
+    ];
+  });
+}
+
 describe('[p30] versions', () => {
   test('bun-types, a dependency for the globals doc comments link, is the Bun of .bun-version', () => {
     const pinned = readFileSync(join(root, '.bun-version'), 'utf8').trim();
     expect(field(readJson('package.json'), 'dependencies', 'bun-types')).toBe(pinned);
+  });
+
+  test('better-auth, Drizzle, Elysia and jose are each pinned to one exact version', () => {
+    const manifest = readJson('package.json') as Record<string, unknown>;
+    expect(listAuthPinProblems(manifest)).toEqual([]);
+
+    const development = field(manifest, 'devDependencies') as Record<string, string>;
+    const withPin = (name: string, version: string | undefined) => ({
+      devDependencies: { ...development, [name]: version },
+    });
+    const refusedPackages = (changed: unknown) =>
+      listAuthPinProblems(changed).map((problem) => problem.split(' ')[0]);
+    for (const name of Object.keys(authPins)) {
+      const pinned = development[name] ?? '';
+      for (const version of [undefined, `^${pinned}`, `~${pinned}`, `>=${pinned}`, 'latest']) {
+        expect(refusedPackages(withPin(name, version))).toEqual([name]);
+      }
+    }
+    for (const name of [...betterAuthPackages, '@better-auth/stripe']) {
+      expect(refusedPackages(withPin(name, '1.7.29'))).toEqual([name]);
+    }
+    expect(refusedPackages({ ...manifest, dependencies: { elysia: '1.4.32' } })).toEqual([
+      'elysia',
+    ]);
   });
 });
 

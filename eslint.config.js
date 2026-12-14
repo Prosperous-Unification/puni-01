@@ -145,12 +145,14 @@ function restrictImports(...patterns) {
 }
 
 const runtimeMessage = 'only .repository.ts files and the app reach the runtime';
+/** The globals that reach the host or the network, refused by name and on `globalThis`. */
+const runtimeNames = ['Bun', 'process', 'fetch', 'WebSocket', 'EventSource', 'require'];
 /** The runtime's globals, with `more` that a file of its kind may not use either. */
 function runtimeGlobals(more) {
   return {
     'no-restricted-globals': [
       'error',
-      ...['Bun', 'process', 'fetch', 'require'].map((name) => ({ name, message: runtimeMessage })),
+      ...runtimeNames.map((name) => ({ name, message: runtimeMessage })),
       ...more,
     ],
   };
@@ -161,7 +163,7 @@ const processExit = {
   property: 'exit',
   message: 'set process.exitCode and return; nothing calls process.exit',
 };
-const globalRuntime = ['process', 'Bun', 'fetch', 'require'].map((property) => ({
+const globalRuntime = runtimeNames.map((property) => ({
   object: 'globalThis',
   property,
   message: runtimeMessage,
