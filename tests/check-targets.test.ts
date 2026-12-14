@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { smokeTests } from '@puni-monorepo/burokrat-check';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
@@ -1071,8 +1078,11 @@ describe('[p10] gate:affected judges every commit of the pull request for secret
 describe('[p10] the CI workflow judges every push for secrets', () => {
   const workflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
 
-  test('on pushes to every branch and tag', () => {
-    expect(workflow).toContain("  push:\n    branches: ['**']\n    tags: ['**']\n");
+  test('on pushes to every branch, and to every tag but those of builds', () => {
+    expect(field(Bun.YAML.parse(workflow), 'on', 'push')).toEqual({
+      branches: ['**'],
+      tags: ['**', '!build/*'],
+    });
   });
 
   test('in a job of its own, before and apart from the gate, skipping only a deleted ref', () => {
@@ -1118,6 +1128,32 @@ describe('[p10] the CI workflow judges every push for secrets', () => {
       ]);
     }
   });
+});
+
+/** Whether a push of `tag` starts `workflow`, as GitHub reads its filters: the last match decides. */
+function startsOnTag(workflow: unknown, tag: string): boolean {
+  const triggers = field(workflow, 'on');
+  const named = typeof triggers === 'string' ? [triggers] : triggers;
+  if (Array.isArray(named)) return named.includes('push') || named.includes('create');
+  if (typeof named !== 'object' || named === null) throw new Error('the workflow has no triggers');
+  if ('create' in named) return true;
+  if (!('push' in named)) return false;
+  const filters = field(named, 'push', 'tags');
+  if (filters === undefined) return field(named, 'push', 'branches') === undefined;
+  return readStrings(filters).reduce((starts, filter) => {
+    const refuses = filter.startsWith('!');
+    return new Bun.Glob(refuses ? filter.slice(1) : filter).match(tag) ? !refuses : starts;
+  }, false);
+}
+
+test('[p20] a build tag starts no job', () => {
+  const directory = join(root, '.github/workflows');
+  const started = (tag: string) =>
+    readdirSync(directory).filter((name) =>
+      startsOnTag(Bun.YAML.parse(readFileSync(join(directory, name), 'utf8')), tag),
+    );
+  expect(started('build/2026.12.14-a05afce5')).toEqual([]);
+  expect(started('v1')).toEqual(['ci.yml']);
 });
 
 test('[p10] pushed-commits after a force-push judges the branch from main when the old head is gone', () => {

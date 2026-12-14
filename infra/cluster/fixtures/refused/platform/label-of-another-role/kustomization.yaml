@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../platform/stand-in
+patches:
+  - target:
+      kind: CronJob
+      name: stand-in
+    patch: |-
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/nodeSelector
+        value: { puni.dev/capability-prod: 'true' }

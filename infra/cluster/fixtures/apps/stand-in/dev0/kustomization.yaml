@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: stand-in-dev0
+resources:
+  - ../base
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: stand-in
+      spec:
+        template:
+          spec:
+            nodeSelector:
+              puni.dev/capability-dev0: 'true'
+            containers:
+              - name: stand-in
+                env:
+                  - name: PUNI_ENVIRONMENT
+                    value: dev0
+  - target:
+      kind: Ingress
+      name: stand-in
+    patch: |-
+      - op: add
+        path: /spec/rules/0/host
+        value: stand-in.dev0.internal

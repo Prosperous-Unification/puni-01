@@ -1,0 +1,48 @@
+# An app on a public image that answers /health, with its data in a SQLite file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stand-in
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  template:
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - key: puni.dev/joined
+          operator: Exists
+      containers:
+        - name: stand-in
+          image: docker.io/traefik/whoami:v1.11.0@sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab
+          env:
+            - name: WHOAMI_PORT_NUMBER
+              value: '3000'
+            - name: PUNI_STORE_DIALECT
+              value: sqlite
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
