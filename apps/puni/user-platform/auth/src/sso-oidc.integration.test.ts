@@ -377,6 +377,43 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
     expect(await flow.readLinked(connection)).toEqual({});
   });
 
+  test('[p10] a return address with an error or a fragment of its own shows no address auth looked up either', async () => {
+    const { connection, ...flow } = await openFlow(dialect);
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { moveHost, readLog } = await import('./sso-flow.test-host');
+    const colleague = await flow.addColleague();
+    const returns: { readonly errorUrl: string; readonly come: () => Promise<Response> }[] = [];
+    for (const errorUrl of [
+      '/refused?error=own&error_description=own',
+      '/refused?error=own&error=invalid_provider',
+      '/refused?next=/a?b',
+      '/refused?error=own#part?b',
+    ]) {
+      const { browser, page } = await flow.startSignIn(connection, { errorCallbackURL: errorUrl });
+      const back = await flow.realm.signIn(page, colleague);
+      returns.push({ errorUrl, come: () => browser.ask('GET', back.url) });
+    }
+    const address = [10, 0, 0, 7].join('.');
+    moveHost(new URL(flow.realm.issuer).hostname, address);
+    const readLines = readLog();
+    for (const { errorUrl, come } of returns) {
+      const location = (await come()).headers.get('location') ?? '';
+      const { hash, searchParams } = new URL(location, 'http://auth.example.test');
+      expect([
+        errorUrl,
+        searchParams.getAll('error'),
+        searchParams.getAll('error_description'),
+      ]).toEqual([
+        errorUrl,
+        ['discovery_failed'],
+        [expect.stringContaining('the log of auth says why') as string],
+      ]);
+      expect(decodeURIComponent(location)).not.toContain(address);
+      expect(hash).toBe(new URL(errorUrl, 'http://auth.example.test').hash);
+    }
+    expect(readLines().split(address).length - 1).toBeGreaterThanOrEqual(returns.length);
+  });
+
   test('[p10] a discovery document of more than 1 MiB, or one that cannot be fetched, is refused by name', async () => {
     const { adminBrowser, organization, domain, askToRegister, provider, auth } =
       await openFlow(dialect);
