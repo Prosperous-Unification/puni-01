@@ -25,6 +25,18 @@ export const PuniWriteRefused = defineException({
       : 'a write or a lock was sent through a transaction by work outside the innermost one open there, whose rollback would undo it: await the nested transaction first, or write inside it',
 });
 
+export const PuniReadRefused = defineException({
+  tag: 'puni/user-platform-store/ReadRefused',
+  message: () =>
+    "a read was sent from inside a running transaction, but through the store's own database, where it misses what the transaction wrote and takes a second connection: send it through the database the transaction's work is given",
+});
+
+export const PuniStoreUnconnected = defineException({
+  tag: 'puni/user-platform-store/StoreUnconnected',
+  message: ({ reason }: { reason: string }) =>
+    `the store got no connection to its PostgreSQL database: ${reason}`,
+});
+
 export const PuniNestedTransactionOpen = defineException({
   tag: 'puni/user-platform-store/NestedTransactionOpen',
   message: () =>

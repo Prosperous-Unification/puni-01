@@ -32,6 +32,16 @@ export type {
   PuniSecretStore,
   PuniStoredSecret,
 } from './secret-store.port';
+export type { PuniSession, PuniSessionRepository } from './sessions.port';
+export type {
+  PuniLinkedIdentity,
+  PuniLinkedIdentityRepository,
+  PuniLinkIntent,
+  PuniLinkIntentRepository,
+  PuniOidcConnection,
+  PuniOidcRegistrar,
+  PuniSsoConnectionRepository,
+} from './sso.port';
 export type {
   PuniIntrospection,
   PuniIntrospectionClient,

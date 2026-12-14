@@ -75,6 +75,10 @@
       "@puni-monorepo/user-platform-contracts": [
         "./libs/puni/user-platform/contracts/src/index.ts"
       ],
+      "@puni-monorepo/user-platform-identity": ["./libs/puni/user-platform/identity/src/index.ts"],
+      "@puni-monorepo/user-platform-organizations": [
+        "./libs/puni/user-platform/organizations/src/index.ts"
+      ],
       "@puni-monorepo/user-platform-config": ["./libs/puni/user-platform/config/src/index.ts"],
       "@puni-monorepo/user-platform-store": ["./libs/puni/user-platform/store/src/index.ts"],
       "@puni-monorepo/user-platform-secrets": ["./libs/puni/user-platform/secrets/src/index.ts"],

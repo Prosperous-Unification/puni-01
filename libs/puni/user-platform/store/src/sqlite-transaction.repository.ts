@@ -7,12 +7,7 @@ import {
   type SqliteRemoteDatabase,
 } from 'drizzle-orm/sqlite-proxy';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import {
-  PuniStoreClosed,
-  PuniStoreUnopened,
-  PuniTransactionEnded,
-  PuniWriteRefused,
-} from './failures';
+import { PuniStoreClosed, PuniStoreUnopened, PuniTransactionEnded } from './failures';
 import { PuniRunningTransaction, type PuniStoreTransactions } from './running-transaction';
 import { createSerialQueue, type PuniSerialQueue } from './serial-queue';
 import { isPlainSelect } from './statement-text';
@@ -91,9 +86,10 @@ function perform(connection: Database, [text, bindings, method]: SentStatement) 
  * its turn in one queue, whichever store sends it: a transaction for all of its work, on a
  * connection of its own, and a write outside one as a transaction of one statement. A plain select
  * outside a transaction does not wait, and sees what is committed; any other statement is taken
- * for a write. A write is refused where its turn could not come or a savepoint's rollback could
- * undo it: through the store's `database` from inside a transaction, and from work around a nested
- * transaction that is open.
+ * for a write. From inside a transaction every statement through the store's `database` is refused:
+ * a read would miss what the transaction wrote, and a write's turn could not come. Refused too is a
+ * write from work around a nested transaction that is open, whose rollback could undo it. What
+ * decides is the async context a query is awaited in, so work outside is answered meanwhile.
  */
 export function createSqliteTransactionRunner({
   file,
@@ -159,10 +155,8 @@ export function createSqliteTransactionRunner({
 
   const database = Object.assign(
     drizzle(async (...sent) => {
+      PuniRunningTransaction.assertOutside(context, sent[0]);
       if (isPlainSelect(sent[0])) return perform(reader, sent);
-      if (PuniRunningTransaction.current(context) !== undefined) {
-        throw new PuniWriteRefused({ details: { through: 'database' } });
-      }
       return transact((connection) => Promise.resolve(perform(connection, sent)));
     }),
     { transaction: run },
