@@ -14,6 +14,7 @@ import {
 import { isEmailDeniedBy, type PuniSsoResolution } from '@puni-monorepo/user-platform-domain';
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import type { PuniLinkReturn, PuniSsoSignIn } from '@puni-monorepo/user-platform-identity';
+import { connectionsPerPerson } from '@puni-monorepo/user-platform-organizations';
 import { PuniSsoSessionUnstamped } from './failures';
 import { logFailure } from './log-failure';
 import { samlCallbackPath } from './saml-form-page';
@@ -126,6 +127,7 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
   return sso({
     domainVerification: { enabled: true },
     organizationProvisioning: { disabled: true },
+    providersLimit: connectionsPerPerson,
     resolveUser: async (signIn: SSOUserResolutionInput) => {
       try {
         const request = requestAnswered();

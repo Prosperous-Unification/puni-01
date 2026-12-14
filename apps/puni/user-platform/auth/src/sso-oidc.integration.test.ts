@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout, test } from 'bun:test';
+import { expect, setDefaultTimeout, spyOn, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describeOnEachDialect } from '@puni-monorepo/user-platform-testing';
@@ -465,6 +465,51 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
     expect(answeredMeanwhile).toBeGreaterThan(0);
     const verified = await auth.readRaw('ssoProvider', 'domainVerified');
     expect(verified.filter(Boolean)).toHaveLength(registrations.length + 1);
+  });
+
+  test('[p10] a person who registers more than ten at once, in two organizations, has ten', async () => {
+    const { auth, provider, fixtures, admin, adminBrowser, ...flow } = await openFlow(dialect);
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { createBarrier } = await import('./linking-flow.test-host');
+    const { automatic, inviteOnly } = fixtures;
+    const membership = { organization: inviteOnly.organization.id, person: admin.id };
+    await auth.store.memberships.add({ ...membership, role: 'admin' });
+    // The plugin has counted for every one before the first is written.
+    const { adapter } = await auth.auth.$context;
+    const create = adapter.create.bind(adapter);
+    const pass = createBarrier(12);
+    const spy = spyOn(adapter, 'create').mockImplementation((async (
+      row: Parameters<typeof create>[0],
+    ) => {
+      if (row.model === 'ssoProvider') await pass();
+      return create(row);
+    }) as never);
+    // Two that counted at once would each see the other's row, and both be refused.
+    const { ssoConnections } = auth;
+    const countOfPerson = ssoConnections.countOfPerson.bind(ssoConnections);
+    const counting = spyOn(ssoConnections, 'countOfPerson').mockImplementation(async (person) => {
+      const count = await countOfPerson(person);
+      await Bun.sleep(50);
+      return count;
+    });
+    const client = { clientId: 'client', clientSecret: 'hunter2' };
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, async (_, index) => {
+        const { organization, domain } = index % 2 === 0 ? automatic : inviteOnly;
+        const request = { ...client, domain, discoveryUrl: provider.discoveryUrl };
+        const answer = await flow.askToRegister(adminBrowser, organization.id, request);
+        const { error } = (await answer.json()) as { readonly error?: string };
+        return error ?? String(answer.status);
+      }),
+    );
+    spy.mockRestore();
+    counting.mockRestore();
+    // One was there before.
+    expect(answers.sort()).toEqual([
+      ...Array.from({ length: 9 }, () => '201'),
+      ...Array.from({ length: 3 }, () => 'sso-connection-limit'),
+    ]);
+    expect(await auth.readRaw('ssoProvider', 'domainVerified')).toHaveLength(10);
   });
 
   test('[p10] while a transaction of auth is open, a request, /ready and a background read are answered, and a read left over from it after its end', async () => {

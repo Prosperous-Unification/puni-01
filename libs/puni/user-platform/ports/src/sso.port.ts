@@ -6,6 +6,8 @@ interface PuniSsoConnection {
 
 export interface PuniSsoConnectionRepository {
   byId(id: string): Promise<PuniSsoConnection | undefined>;
+  /** How many `person` has registered, in whichever organizations. */
+  countOfPerson(person: string): Promise<number>;
   /** Holds the connection as a sign-in through it does, until the running transaction ends. */
   lock(id: string): Promise<void>;
   remove(id: string): Promise<void>;

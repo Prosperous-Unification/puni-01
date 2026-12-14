@@ -25,7 +25,7 @@ export interface PuniSsoRegistrationPorts extends PuniDiscoveryPorts {
   readonly domainClaims: Pick<PuniDomainClaimRepository, 'verifiedClaimOf'>;
   readonly ssoConnections: Pick<
     PuniSsoConnectionRepository,
-    'lock' | 'markDomainVerified' | 'remove'
+    'countOfPerson' | 'lock' | 'markDomainVerified' | 'remove'
   >;
 }
 
@@ -45,6 +45,16 @@ type PuniRegistrationAnswer =
   | { readonly connection: { readonly id: string; readonly domainVerified: boolean } }
   | { readonly refusal: PuniNamedErrorBody };
 
+/** How many connections one person may have registered, over all organizations. */
+export const connectionsPerPerson = 10;
+
+const tooMany: PuniRegistrationAnswer = {
+  refusal: {
+    error: 'sso-connection-limit',
+    error_description: `one person registers at most ${String(connectionsPerPerson)} identity providers`,
+  },
+};
+
 const notPermitted: PuniRegistrationAnswer = {
   refusal: {
     error: 'not-permitted',
@@ -60,7 +70,8 @@ const refuseProvider = (problem: string): PuniRegistrationAnswer => ({
  * Registers what `describeProvider` finds. The provider is asked, and the connection written, before
  * the transaction begins: the registrar reads past a transaction. Until the transaction commits the
  * connection signs nobody in, and does so then only if the organization holds its domain, verified.
- * Where the person lost the role meanwhile, it is removed again.
+ * Where the person lost the role meanwhile, or registered more than they may at once, it is removed
+ * again.
  */
 async function registerConnection<Provider>(
   ports: PuniSsoRegistrationPorts,
@@ -71,6 +82,11 @@ async function registerConnection<Provider>(
   const { domainClaims, locks, memberships, ssoConnections } = ports;
   const isPermitted = async () =>
     mayManageSso((await memberships.byKey({ organization, person }))?.role);
+  const lateRefusal = async () => {
+    if (!(await isPermitted())) return notPermitted;
+    const count = await ssoConnections.countOfPerson(person);
+    return count > connectionsPerPerson ? tooMany : undefined;
+  };
   if (!(await isPermitted())) return notPermitted;
   const { value: provider, problem } = await describeProvider();
   if (problem !== undefined) return refuseProvider(problem);
@@ -78,10 +94,12 @@ async function registerConnection<Provider>(
   return ports.transactionRunner.run(async () => {
     await ssoConnections.lock(id);
     await locks.lock(`organization:${organization}`);
+    await locks.lock(`person:${person}`);
     await locks.lock(`domain:${domain}`);
-    if (!(await isPermitted())) {
+    const refusal = await lateRefusal();
+    if (refusal !== undefined) {
       await ssoConnections.remove(id);
-      return notPermitted;
+      return refusal;
     }
     const claim = await domainClaims.verifiedClaimOf(domain);
     const domainVerified = claim?.organization === organization;

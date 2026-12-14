@@ -39,6 +39,7 @@ export interface PuniSsoRequests {
 const statuses: Readonly<Record<string, number>> = {
   'session-required': 401,
   'not-permitted': 403,
+  'sso-connection-limit': 403,
   'sso-session-confined': 403,
   'untrusted-origin': 403,
   'sso-connection-not-found': 404,

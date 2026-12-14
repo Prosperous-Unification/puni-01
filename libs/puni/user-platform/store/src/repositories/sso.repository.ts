@@ -45,6 +45,7 @@ export function createSsoConnectionRepository({
       const row = await connections.find({ providerId: id });
       return row && { id: row.providerId, organization: row.organizationId };
     },
+    countOfPerson: async (person) => (await connections.list({ userId: person })).length,
     // It changes nothing, but holds the row, which the SSO plugin takes by the same update.
     lock: (id) => connections.replace({ providerId: id }, { providerId: id }),
     remove: (id) => connections.remove({ providerId: id }),
