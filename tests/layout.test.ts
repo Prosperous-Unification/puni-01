@@ -52,7 +52,7 @@ function areLibraryTags(role: string, library: string, tags: readonly string[]):
   return kind.startsWith('type:') && (role === 'shared') === (kind !== 'type:group');
 }
 
-const isTest = (path: string) => /\.test(-host)?\.ts$/u.test(path);
+const isTest = (path: string) => /\.test(-host)?\.tsx?$/u.test(path);
 
 /** Whether `tags` are the scope of the user-platform partition and the one layer of its apps. */
 function areUserPlatformAppTags(tags: readonly string[]): boolean {
@@ -77,7 +77,7 @@ describe('[p10] what the gate runs', () => {
   guard('one-home', "a record's topics are split only by recordTopicsOf", () => {
     const home = 'libs/puni/shared/records/src/record-values.ts';
     const splitting = [...listVisible('apps'), ...listVisible('libs')]
-      .filter((path) => path.endsWith('.ts') && !isTest(path) && path !== home)
+      .filter((path) => /\.tsx?$/u.test(path) && !isTest(path) && path !== home)
       .filter((path) =>
         /topics?\b[^\n]*\.split\(\s*['"`],/u.test(readFileSync(join(root, path), 'utf8')),
       )
@@ -166,7 +166,7 @@ describe('[p20] where code may live', () => {
         (path) =>
           path === `${library}/src/module.ts` ||
           (path.startsWith(`${library}/src/`) &&
-            /\.(command|feature|resource|repository)\.ts$/u.test(path)),
+            /\.(command|feature|resource|repository)\.tsx?$/u.test(path)),
       ),
     );
     expect(services.length).toBeGreaterThan(0);
@@ -187,7 +187,7 @@ describe('[p20] where code may live', () => {
 
   guard('one-home', 'failure kinds are defined only in a failures.ts', () => {
     const defining = listVisible('libs')
-      .filter((path) => path.endsWith('.ts') && !isTest(path) && !path.endsWith('/failures.ts'))
+      .filter((path) => /\.tsx?$/u.test(path) && !isTest(path) && !path.endsWith('/failures.ts'))
       .filter((path) => /\bdefineException\b/u.test(readFileSync(join(root, path), 'utf8')));
     expect(defining).toEqual([]);
   });
@@ -351,7 +351,7 @@ describe('[p20] where code may live', () => {
   guard('shape', 'an app transport folder imports only application and contract libraries', () => {
     const transport = listVisible('apps/puni/user-platform').filter(
       (path) =>
-        /^apps\/puni\/user-platform\/[^/]+\/src\/transport\/.*\.ts$/u.test(path) && !isTest(path),
+        /^apps\/puni\/user-platform\/[^/]+\/src\/transport\/.*\.tsx?$/u.test(path) && !isTest(path),
     );
     expect(transport.length).toBeGreaterThan(0);
     const refused = transport.flatMap((path) =>
@@ -368,7 +368,7 @@ describe('[p20] where code may live', () => {
   });
 
   guard('shape', 'every code file of a library lives in its src directory', () => {
-    const code = listVisible('libs').filter((path) => /\.[cm]?[jt]s$/u.test(path));
+    const code = listVisible('libs').filter((path) => /\.[cm]?[jt]sx?$/u.test(path));
     expect(code.length).toBeGreaterThan(0);
     expect(code.filter((path) => !/^libs\/[^/]+\/[^/]+\/[^/]+\/src\//u.test(path))).toEqual([]);
   });
@@ -382,7 +382,7 @@ describe('[p20] what the repository says', () => {
       path.endsWith('.md'),
     );
     const code = [...listVisible('apps'), ...listVisible('libs')].filter(
-      (path) => /\.[cm]?ts$/u.test(path) && !isTest(path),
+      (path) => /\.[cm]?tsx?$/u.test(path) && !isTest(path),
     );
     const marked = [
       ...prose.filter((path) => history.test(readFileSync(join(root, path), 'utf8'))),
@@ -400,7 +400,7 @@ describe('[p20] what the repository says', () => {
     'markdown under apps and libs is text that code imports, so no note or plan lives there',
     () => {
       const code = [...listVisible('apps'), ...listVisible('libs')].filter((path) =>
-        /\.[cm]?ts$/u.test(path),
+        /\.[cm]?tsx?$/u.test(path),
       );
       const imported = new Set(
         code.flatMap((path) =>
@@ -458,7 +458,7 @@ describe('[p20] how code fails', () => {
     'no catch block is empty: it handles the failure or says in a comment why none is due',
     () => {
       const empty = [...listVisible('apps'), ...listVisible('libs')]
-        .filter((path) => /\.[cm]?ts$/u.test(path))
+        .filter((path) => /\.[cm]?tsx?$/u.test(path))
         .filter((path) =>
           /\bcatch\s*(?:\([^)]*\)\s*)?\{\s*\}/u.test(readFileSync(join(root, path), 'utf8')),
         );
