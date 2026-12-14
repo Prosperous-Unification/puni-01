@@ -13,6 +13,7 @@ describe('[p10] the text of a statement', () => {
     '(select id from note) union (select id from reply)',
     `select 'for update; it''s -- into' as "into /*" from note`,
     'select information, for_update from note',
+    'select 1 as intonation, 2 as into_2 from note',
   ])('is a read: %s', async (text) => {
     const isPlainSelect = await readIsPlainSelect();
     expect(isPlainSelect(text)).toBe(true);

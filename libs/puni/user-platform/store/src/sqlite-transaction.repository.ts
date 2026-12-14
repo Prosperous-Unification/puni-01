@@ -136,7 +136,7 @@ export function createSqliteTransactionRunner({
         return Promise.resolve(perform(connection, sent));
       }),
       {
-        transaction: <T>(work: (nested: PuniSqliteDatabase) => Promise<T>) =>
+        transaction: async <T>(work: (nested: PuniSqliteDatabase) => Promise<T>) =>
           (PuniRunningTransaction.current(context) ?? transaction).nest(work),
       },
     );
@@ -153,7 +153,7 @@ export function createSqliteTransactionRunner({
     return transaction;
   };
 
-  const run = <T>(work: (transaction: PuniSqliteDatabase) => Promise<T>): Promise<T> =>
+  const run = async <T>(work: (transaction: PuniSqliteDatabase) => Promise<T>): Promise<T> =>
     PuniRunningTransaction.current(context)?.nest(work) ??
     transact((connection) => transactionOn(connection).perform(work));
 
