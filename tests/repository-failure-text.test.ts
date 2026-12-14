@@ -114,6 +114,21 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'writes the names and hashes of the migrations it applies; its refusals are thrown',
   },
   'libs/puni/user-platform/store/src/postgres-transaction.repository.ts': { none: passesThrough },
+  'libs/puni/user-platform/store/src/repositories/better-auth-database.repository.ts': {
+    none: "builds better-auth's adapter over the store; writes nothing itself",
+  },
+  'libs/puni/user-platform/store/src/repositories/domains.repository.ts': {
+    none: 'writes domain claims and join policies, none of whose columns holds failure text',
+  },
+  'libs/puni/user-platform/store/src/repositories/grants.repository.ts': {
+    none: 'writes grants and agents, none of whose columns holds failure text',
+  },
+  'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
+    none: 'writes people, organizations and memberships, none of whose columns holds failure text',
+  },
+  'libs/puni/user-platform/store/src/repositories/transaction-runner.repository.ts': {
+    none: 'starts transactions; what is written in one is its caller’s',
+  },
   'libs/puni/user-platform/store/src/sqlite-transaction.repository.ts': { none: passesThrough },
 };
 

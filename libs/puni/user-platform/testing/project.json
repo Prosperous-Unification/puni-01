@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-testing",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "type:testing"],
+  "metadata": {
+    "readWhen": "writing a user-platform test that needs a real store",
+    "readFirst": "src/stores.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/testing/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

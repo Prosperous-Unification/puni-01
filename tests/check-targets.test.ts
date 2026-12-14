@@ -564,9 +564,9 @@ describe('[p20] the Bun version check', () => {
 });
 
 /**
- * The postgres part runs the run stores contract, the round journal's with it, and every test of
- * the user platform's store, against a PostgreSQL service no other part starts, pinned by digest
- * as the actions are.
+ * The postgres part runs the run stores contract, the round journal's with it, every test of the
+ * user platform's store and the one of the stores its testing library opens, against a PostgreSQL
+ * service no other part starts, pinned by digest as the actions are.
  */
 describe('[p20] the postgres part', () => {
   const parts = field(workflow, 'jobs', 'part', 'strategy', 'matrix', 'include');
@@ -617,6 +617,7 @@ describe('[p20] the postgres part', () => {
     expect(paths).toEqual([
       'libs/puni/shared/testing/src/run-stores-contract.test.ts',
       'libs/puni/user-platform/store/src',
+      'libs/puni/user-platform/testing/src/stores.test.ts',
     ]);
     expect(paths.filter((path) => !existsSync(join(root, path)))).toEqual([]);
   });

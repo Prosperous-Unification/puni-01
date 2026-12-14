@@ -1,17 +1,48 @@
+import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
-import type { PuniLockPort } from '@puni-monorepo/user-platform-ports';
+import type {
+  PuniAgentRepository,
+  PuniDomainClaimRepository,
+  PuniGrantRepository,
+  PuniJoinPolicyRepository,
+  PuniLockPort,
+  PuniMembershipRepository,
+  PuniOrganizationRepository,
+  PuniPersonRepository,
+  PuniTransactionRunner,
+} from '@puni-monorepo/user-platform-ports';
+import { authSchemaOptions } from './auth-schema';
 import type { PuniStoreConfig } from './contract';
-import { storeModule } from './module';
+import { storeModule, storeRepositoryModule } from './module';
 
 declare const storeConfig: PuniStoreConfig;
 
+interface Ports {
+  readonly storeLocks: PuniLockPort;
+  readonly transactionRunner: PuniTransactionRunner;
+  readonly people: PuniPersonRepository;
+  readonly organizations: PuniOrganizationRepository;
+  readonly memberships: PuniMembershipRepository;
+  readonly domainClaims: PuniDomainClaimRepository;
+  readonly joinPolicies: PuniJoinPolicyRepository;
+  readonly agents: PuniAgentRepository;
+  readonly grants: PuniGrantRepository;
+}
+
+type BetterAuthDatabase = (options: ReturnType<typeof authSchemaOptions>) => DBAdapter;
+
 DiBag.createBuilder()
-  .withInstalledModules([storeModule])
+  .withInstalledModules([storeModule, storeRepositoryModule])
   .withServices({
     storeConfig: DiBag.providerWithLifetime({
       provider: () => storeConfig,
       lifetime: 'singleton:one-per-container-tree',
     }),
-    lockPort: ({ storeLocks }: { storeLocks: PuniLockPort }) => storeLocks,
+    authAdapter: DiBag.providerWithLifetime({
+      provider: ({ betterAuthDatabase }: { betterAuthDatabase: BetterAuthDatabase }) =>
+        betterAuthDatabase(authSchemaOptions({ scimCredentialHashSecret: '' })),
+      lifetime: 'singleton:one-per-container-tree',
+    }),
+    ports: (ports: Ports) => ports,
   })
   .verifyGraphAtCompileTime() satisfies void;

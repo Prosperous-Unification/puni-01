@@ -55,6 +55,30 @@ export const PuniTablesNotFormatted = defineException({
     `bun fmt refused the text generated for ${path}: ${reason}`,
 });
 
+export const PuniBetterAuthUnusable = defineException({
+  tag: 'puni/user-platform-store/BetterAuthUnusable',
+  message: ({ problem }: { problem: string }) =>
+    `the installed better-auth cannot run a transaction of the store: ${problem}`,
+});
+
+export const PuniAuthAdapterOutsideStore = defineException({
+  tag: 'puni/user-platform-store/AuthAdapterOutsideStore',
+  message: () =>
+    "better-auth's adapter began no transaction of this store: give the transaction runner the adapter better-auth runs on, made by the store's betterAuthDatabase, and begin no run in work left over from a transaction that has ended",
+});
+
+export const PuniStoredRowRefused = defineException({
+  tag: 'puni/user-platform-store/StoredRowRefused',
+  message: ({ table, problems }: { table: string; problems: readonly string[] }) =>
+    `a row of the table ${table} is refused: ${problems.join('; ')}`,
+});
+
+export const PuniStoredRowMissing = defineException({
+  tag: 'puni/user-platform-store/StoredRowMissing',
+  message: ({ table, key }: { table: string; key: Readonly<Record<string, unknown>> }) =>
+    `the table ${table} has no row of ${JSON.stringify(key)}`,
+});
+
 export const PuniMigrationsRefused = defineException({
   tag: 'puni/user-platform-store/MigrationsRefused',
   message: ({ problems }: { problems: readonly string[] }) =>
