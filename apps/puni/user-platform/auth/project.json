@@ -1,0 +1,24 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-auth",
+  "projectType": "application",
+  "tags": ["scope:user-platform", "layer:app"],
+  "metadata": {
+    "readWhen": "changing the sign-in service: its routes, settings and composition",
+    "readFirst": "src/composition.ts"
+  },
+  "sourceRoot": "apps/puni/user-platform/auth/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/puni/user-platform/auth"],
+      "options": {
+        "command": "bun build apps/puni/user-platform/auth/src/main.ts --target bun --packages external --outfile dist/apps/puni/user-platform/auth/auth.js"
+      }
+    },
+    "puni-bur-check": {}
+  }
+}

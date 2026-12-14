@@ -1,0 +1,81 @@
+import { type } from 'arktype';
+import { readUserPlatformConfig } from '@puni-monorepo/user-platform-config';
+import { readStoreConfig } from '@puni-monorepo/user-platform-store';
+
+/** The id and then the secret of the client registered by hand with each social provider. */
+const socialClientSettings = {
+  google: ['PUNI_AUTH_GOOGLE_CLIENT_ID', 'PUNI_AUTH_GOOGLE_CLIENT_SECRET'],
+  github: ['PUNI_AUTH_GITHUB_CLIENT_ID', 'PUNI_AUTH_GITHUB_CLIENT_SECRET'],
+  microsoft: ['PUNI_AUTH_MICROSOFT_CLIENT_ID', 'PUNI_AUTH_MICROSOFT_CLIENT_SECRET'],
+} as const;
+
+const declaredSettings = type({
+  PUNI_AUTH_URL: type(/^https?:\/\/[^\s/?#@]+$/u).describe(
+    'the http or https origin people reach auth at, with no path or final slash',
+  ),
+  PUNI_AUTH_PORT: type('string.integer.parse').to('0 <= number <= 65535').default('3000'),
+  PUNI_AUTH_SECRET: 'string >= 32',
+  PUNI_AUTH_SCIM_HASH_SECRET: 'string >= 32',
+  PUNI_STORE_DIALECT: "'sqlite' | 'postgres' = 'sqlite'",
+  'PUNI_STORE_FILE?': 'string',
+  'PUNI_STORE_URL?': 'string',
+  'PUNI_AUTH_GOOGLE_CLIENT_ID?': 'string',
+  'PUNI_AUTH_GOOGLE_CLIENT_SECRET?': 'string',
+  'PUNI_AUTH_GITHUB_CLIENT_ID?': 'string',
+  'PUNI_AUTH_GITHUB_CLIENT_SECRET?': 'string',
+  'PUNI_AUTH_MICROSOFT_CLIENT_ID?': 'string',
+  'PUNI_AUTH_MICROSOFT_CLIENT_SECRET?': 'string',
+});
+type DeclaredSettings = typeof declaredSettings.infer;
+
+/** The settings that what is given asks for, each with what asks for it. */
+function settingsAskedFor(given: DeclaredSettings): readonly (readonly [string, string])[] {
+  const ofStore =
+    given.PUNI_STORE_DIALECT === 'postgres'
+      ? (['PUNI_STORE_URL', 'the dialect postgres'] as const)
+      : (['PUNI_STORE_FILE', 'the dialect sqlite'] as const);
+  const ofClients = Object.values(socialClientSettings).flatMap(([id, secret]) => [
+    ...(given[id] === undefined ? [] : [[secret, id] as const]),
+    ...(given[secret] === undefined ? [] : [[id, secret] as const]),
+  ]);
+  return [ofStore, ...ofClients];
+}
+
+const settings = declaredSettings.narrow((given, context) => {
+  const missing = settingsAskedFor(given).filter(([name]) => !(name in given));
+  for (const [name, asking] of missing) {
+    context.reject({ path: [name], expected: `given, since ${asking} needs it` });
+  }
+  return missing.length === 0;
+});
+
+function readSocialClient(given: DeclaredSettings, name: keyof typeof socialClientSettings) {
+  const [id, secret] = socialClientSettings[name];
+  const clientId = given[id];
+  const clientSecret = given[secret];
+  return clientId === undefined || clientSecret === undefined
+    ? undefined
+    : { clientId, clientSecret };
+}
+
+export function readAuthSettings(variables: Readonly<Record<string, string | undefined>>) {
+  const given = readUserPlatformConfig(settings, variables);
+  return {
+    url: given.PUNI_AUTH_URL,
+    port: given.PUNI_AUTH_PORT,
+    secret: given.PUNI_AUTH_SECRET,
+    scimHashSecret: given.PUNI_AUTH_SCIM_HASH_SECRET,
+    storeConfig: readStoreConfig(
+      given.PUNI_STORE_DIALECT === 'postgres'
+        ? { dialect: 'postgres', url: given.PUNI_STORE_URL }
+        : { dialect: 'sqlite', file: given.PUNI_STORE_FILE },
+    ),
+    socialClients: {
+      google: readSocialClient(given, 'google'),
+      github: readSocialClient(given, 'github'),
+      microsoft: readSocialClient(given, 'microsoft'),
+    },
+  };
+}
+
+export type PuniAuthSettings = ReturnType<typeof readAuthSettings>;

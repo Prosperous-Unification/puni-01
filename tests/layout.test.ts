@@ -52,6 +52,25 @@ function areLibraryTags(role: string, library: string, tags: readonly string[]):
 
 const isTest = (path: string) => /\.test(-host)?\.ts$/u.test(path);
 
+/** Whether `tags` are the scope of the user-platform partition and the one layer of its apps. */
+function areUserPlatformAppTags(tags: readonly string[]): boolean {
+  return tags.length === 2 && tags.includes('scope:user-platform') && tags.includes('layer:app');
+}
+
+/** This repository's libraries that `text`, a transport file, imports though its layer may not. */
+function findRefusedTransportImports(text: string): string[] {
+  const imported = [...text.matchAll(/(?:from|import)\s*\(?\s*'@puni-monorepo\/([^']+)'/gu)];
+  return imported.flatMap(([, name = '']) => {
+    // shared-failures is how the lint makes every file read a caught value.
+    if (name === 'shared-failures') return [];
+    const library = /^user-platform-(.+)$/u.exec(name)?.[1];
+    if (library === undefined) return [name];
+    const project = join(root, 'libs/puni/user-platform', library, 'project.json');
+    const { tags = [] } = JSON.parse(readFileSync(project, 'utf8')) as { tags?: string[] };
+    return tags.includes('layer:application') || tags.includes('layer:contract') ? [] : [name];
+  });
+}
+
 describe('[p10] what the gate runs', () => {
   guard('one-home', "a record's topics are split only by recordTopicsOf", () => {
     const home = 'libs/puni/shared/records/src/record-values.ts';
@@ -288,6 +307,53 @@ describe('[p20] where code may live', () => {
         accepted,
       ]);
     }
+  });
+
+  guard('shape', 'a user-platform app carries layer:app and no other layer tag', () => {
+    const apps = listVisible('apps/puni/user-platform').flatMap((path) => {
+      const app = /^apps\/puni\/user-platform\/([^/]+)\//u.exec(path)?.[1];
+      return app === undefined ? [] : [app];
+    });
+    expect(apps.length).toBeGreaterThan(0);
+    const wrong = [...new Set(apps)].filter((app) => {
+      const path = join(root, 'apps/puni/user-platform', app, 'project.json');
+      if (!existsSync(path)) return true;
+      const { tags = [] } = JSON.parse(readFileSync(path, 'utf8')) as { tags?: string[] };
+      return !areUserPlatformAppTags(tags);
+    });
+    expect(wrong).toEqual([]);
+
+    const scope = 'scope:user-platform';
+    expect(areUserPlatformAppTags([scope, 'layer:app'])).toBe(true);
+    for (const tags of [
+      [scope],
+      [scope, 'layer:adapter'],
+      [scope, 'layer:app', 'layer:adapter'],
+      [scope, 'type:app'],
+      ['layer:app'],
+      ['scope:app', 'layer:app'],
+    ]) {
+      expect([tags, areUserPlatformAppTags(tags)]).toEqual([tags, false]);
+    }
+  });
+
+  guard('shape', 'an app transport folder imports only application and contract libraries', () => {
+    const transport = listVisible('apps/puni/user-platform').filter(
+      (path) =>
+        /^apps\/puni\/user-platform\/[^/]+\/src\/transport\/.*\.ts$/u.test(path) && !isTest(path),
+    );
+    expect(transport.length).toBeGreaterThan(0);
+    const refused = transport.flatMap((path) =>
+      findRefusedTransportImports(readFileSync(join(root, path), 'utf8')).map(
+        (name) => `${path} imports ${name}`,
+      ),
+    );
+    expect(refused).toEqual([]);
+
+    const imports = (name: string) => `import { value } from '@puni-monorepo/${name}';\n`;
+    const adapters = ['user-platform-store', 'user-platform-ports', 'shared-checkout'];
+    expect(findRefusedTransportImports(adapters.map(imports).join(''))).toEqual(adapters);
+    expect(findRefusedTransportImports(imports('user-platform-contracts'))).toEqual([]);
   });
 
   guard('shape', 'every code file of a library lives in its src directory', () => {
