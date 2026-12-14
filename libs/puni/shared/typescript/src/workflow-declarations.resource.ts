@@ -1,27 +1,14 @@
 import type ts from 'typescript';
 import type { PuniTypescriptCompilerLoader, PuniWorkflowDeclarationsReader } from './contract';
+import { assertedValueOf } from './declaration-syntax';
 import { PuniDeclaredFunctionRun } from './failures';
 
 function declaredFunction(): never {
   throw new PuniDeclaredFunctionRun();
 }
 
-function unwrap(compiler: typeof ts, expression: ts.Expression): ts.Expression {
-  let current = expression;
-  while (
-    compiler.isParenthesizedExpression(current) ||
-    compiler.isAsExpression(current) ||
-    compiler.isSatisfiesExpression(current) ||
-    compiler.isNonNullExpression(current) ||
-    compiler.isTypeAssertionExpression(current)
-  ) {
-    current = current.expression;
-  }
-  return current;
-}
-
 function literalOf(compiler: typeof ts, expression: ts.Expression): unknown {
-  const node = unwrap(compiler, expression);
+  const node = assertedValueOf(compiler, expression);
   if (compiler.isStringLiteral(node) || compiler.isNoSubstitutionTemplateLiteral(node)) {
     return node.text;
   }
@@ -56,7 +43,7 @@ function defaultExportOf(compiler: typeof ts, source: ts.SourceFile): ts.Express
       compiler.isExportAssignment(statement) && statement.isExportEquals !== true,
   );
   if (exported === undefined) return undefined;
-  const expression = unwrap(compiler, exported.expression);
+  const expression = assertedValueOf(compiler, exported.expression);
   if (!compiler.isIdentifier(expression)) return expression;
   for (const statement of source.statements) {
     if (!compiler.isVariableStatement(statement)) continue;

@@ -254,11 +254,11 @@ function listStatements(
   );
 }
 
+/** `declaringDocs`: the JSDoc texts whose tags declare names, which only those of JavaScript do. */
 export function listTopLevel(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
-  docTexts: readonly string[],
-  isJavaScript: boolean,
+  declaringDocs: readonly string[] = [],
 ): PuniTopLevelName[] {
   const raw: PuniTopLevelNameBeforeInheritance[] = [];
   const unknown: PuniOwnShapeMembers = { ...unknownMembers, bases: [] };
@@ -290,20 +290,20 @@ export function listTopLevel(
     if (isDefault)
       raw.push({ name: 'default', node: statement, own, exported: true, isGlobal: global });
   }
-  if (isJavaScript) {
-    for (const name of docTexts.flatMap((text) => [
-      ...listTypedefs(text),
-      ...listImportNames(text),
-    ])) {
-      raw.push({ name, node: file, own: unknown, exported: true, isGlobal: false });
-    }
+  for (const name of declaringDocs.flatMap((text) => [
+    ...listTypedefs(text),
+    ...listImportNames(text),
+  ])) {
+    raw.push({ name, node: file, own: unknown, exported: true, isGlobal: false });
   }
   return inherit(raw);
 }
 
-function listLocallyExported(
+/** The names `export { local as name }` gives each local name; one passed on from another module is left out. */
+export function listLocallyExported(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
+  { typeOnly = 'counted' }: { readonly typeOnly?: 'counted' | 'left-out' } = {},
 ): Map<string, string[]> {
   const names = new Map<string, string[]>();
   for (const statement of file.statements) {
@@ -313,6 +313,7 @@ function listLocallyExported(
     const clause = statement.exportClause;
     if (clause === undefined || !compiler.isNamedExports(clause)) continue;
     for (const element of clause.elements) {
+      if (typeOnly === 'left-out' && (statement.isTypeOnly || element.isTypeOnly)) continue;
       const local = (element.propertyName ?? element.name).text;
       names.set(local, [...(names.get(local) ?? []), element.name.text]);
     }
