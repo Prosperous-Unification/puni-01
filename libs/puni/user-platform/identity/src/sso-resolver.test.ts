@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import type { PuniLinkIntent, PuniPerson, PuniSession } from '@puni-monorepo/user-platform-ports';
-import type { PuniLinkStartPorts, PuniSsoResolverPorts, PuniSsoSignIn } from './index';
+import type { PuniSsoResolverPorts, PuniSsoSignIn } from './index';
 
 const now = new Date('2026-12-14T06:00:00Z');
 const later = new Date('2026-12-14T06:05:00Z');
@@ -28,6 +28,7 @@ const newcomer: PuniSsoSignIn = {
   email: 'New@People.example',
   isEmailDenied: false,
   browserSession: undefined,
+  isStartingBrowser: true,
 };
 const adaBrowser = { id: 'session-1', person: 'ada' };
 /** Ada's link as it comes back to her browser, with an identity nobody has. */
@@ -56,7 +57,7 @@ function openMemory({
 }: World = {}) {
   const steps: string[] = [];
   const open = new Map(intents.map((intent) => [intent.id, intent]));
-  const ports: PuniSsoResolverPorts & PuniLinkStartPorts = {
+  const ports: PuniSsoResolverPorts = {
     clock: { now: () => now },
     locks: {
       lock: (key) => {
@@ -64,7 +65,6 @@ function openMemory({
         return Promise.resolve();
       },
     },
-    transactionRunner: { run: (work) => work(undefined) },
     ssoConnections: {
       byId: (id) =>
         Promise.resolve(id === 'connection-1' ? { id, organization: 'first' } : undefined),
@@ -99,17 +99,10 @@ function openMemory({
         ),
     },
     linkIntents: {
-      add: (intent) => {
-        steps.push(`add ${intent.id}`);
-        open.set(intent.id, intent);
-        return Promise.resolve();
-      },
+      add: () => Promise.reject(new Error('a sign-in makes no intent')),
       byId: (id) => Promise.resolve(open.get(id)),
-      remove: (id) => {
-        steps.push(`remove ${id}`);
-        open.delete(id);
-        return Promise.resolve();
-      },
+      remove: () => Promise.reject(new Error('a sign-in only spends an intent')),
+      recordAuthnRequest: () => Promise.reject(new Error('a sign-in records no AuthnRequest')),
       spend: ({ id, connection, now: time }) => {
         steps.push(`spend ${id}`);
         const intent = open.get(id);
@@ -210,6 +203,7 @@ describe('[p10] the SSO resolver', () => {
 
   const bobBrowser = { id: 'session-2', person: 'bob' };
   const sessionless = { ...adaIntent, session: undefined };
+  const sent = { ...adaIntent, authnRequest: 'request-1' };
   const ended: readonly (readonly [string, World, Partial<PuniSsoSignIn>?])[] = [
     ['is unknown', { intents: [] }],
     ['has expired', { intents: [{ ...adaIntent, expiresAt: now }] }],
@@ -229,6 +223,18 @@ describe('[p10] the SSO resolver', () => {
       { intents: [sessionless] },
       { browserSession: bobBrowser },
     ],
+    [
+      'was made without a session and comes back in another browser than left',
+      { intents: [sessionless] },
+      { browserSession: undefined, isStartingBrowser: false },
+    ],
+    ['went out with an AuthnRequest and comes back with none', { intents: [sent] }],
+    [
+      'went out with an AuthnRequest and comes back with another',
+      { intents: [sent] },
+      { authnRequest: 'request-2' },
+    ],
+    ['went out with none and comes back with one', {}, { authnRequest: 'request-1' }],
     ['is of a person who left the organization', { members: [] }],
     [
       'is of one who left, with an identity of theirs',
@@ -243,6 +249,12 @@ describe('[p10] the SSO resolver', () => {
       expect(open.size).toBe(world.intents?.length ?? 1);
     },
   );
+
+  test('links by the response to the AuthnRequest the intent went out with', async () => {
+    const { resolve } = openMemory({ intents: [sent] });
+    const signIn = { ...linking, isStartingBrowser: false, authnRequest: 'request-1' };
+    expect(await resolve(signIn)).toEqual({ outcome: 'link', person: 'ada' });
+  });
 
   test('refuses an intent for the address or the identity of another person, before it is spent', async () => {
     const bobs = openMemory({ intents: [adaIntent], linked: { 'subject-1': 'bob' } });
@@ -278,54 +290,5 @@ describe('[p10] the SSO resolver', () => {
       (failure: Error) =>
         failure instanceof PuniSsoConnectionMissing && failure.message.includes('connection-9'),
     );
-  });
-});
-
-describe('[p10] the start of a link', () => {
-  const asked = { id: 'intent-1', person: 'ada', session: 'session-1', connection: 'connection-1' };
-
-  async function start(world: World, changes: Partial<typeof asked> = {}, failure?: Error) {
-    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { startLink } = await import('./index');
-    const memory = openMemory(world);
-    const started: string[] = [];
-    const answer = startLink(memory.ports, { ...asked, ...changes }, (intent) => {
-      started.push(intent);
-      return failure === undefined ? Promise.resolve('page') : Promise.reject(failure);
-    });
-    return { ...memory, started, answer };
-  }
-
-  test('makes an intent for ten minutes, under the locks of all it rests on', async () => {
-    const { answer, open, started, steps } = await start({});
-    expect(await answer).toEqual({ started: 'page' });
-    expect(started).toEqual(['intent-1']);
-    expect([...open.values()]).toEqual([
-      { ...asked, createdAt: now, expiresAt: new Date('2026-12-14T06:10:00Z') },
-    ]);
-    expect(steps).toEqual([
-      'lock organization:first',
-      'lock person:ada',
-      'lock session:session-1',
-      'add intent-1',
-    ]);
-  });
-
-  test('that fails leaves no open intent', async () => {
-    const failure = new Error('no sign-in page');
-    const { answer, open, steps } = await start({}, {}, failure);
-    await rejects(answer, failure);
-    expect(steps.at(-1)).toBe('remove intent-1');
-    expect([...open]).toEqual([]);
-  });
-
-  test.each([
-    ['an unknown connection', { connection: 'connection-9' }, 'sso-connection-not-found'],
-    ['a person who is no member', { person: 'bob' }, 'sso-connection-not-found'],
-    ['a session that ended', { session: 'session-9' }, 'session-required'],
-  ])('is refused for %s', async (_name, changes, error) => {
-    const { answer, open, started } = await start({}, changes);
-    expect(await answer).toMatchObject({ refusal: { error } });
-    expect([[...open], started]).toEqual([[], []]);
   });
 });

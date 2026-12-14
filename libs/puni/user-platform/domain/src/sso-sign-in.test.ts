@@ -39,4 +39,18 @@ describe('[p20] the rules of a sign-in through an identity provider', () => {
       false,
     ]);
   });
+
+  test.each([
+    [undefined, 'second', true],
+    [undefined, undefined, true],
+    [{ organization: 'first' }, 'first', true],
+    [{ organization: 'first' }, 'second', false],
+    [{ organization: 'first' }, undefined, false],
+    [{ organization: undefined }, 'first', false],
+    [{ organization: undefined }, undefined, false],
+  ])('a session confined to %j may act in %p: %p', async (confinement, organization, may) => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { isWithinConfinement } = await import('./index');
+    expect(isWithinConfinement(confinement, organization)).toBe(may);
+  });
 });

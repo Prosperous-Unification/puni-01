@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   type DiscoveryErrorCode,
   type SSOUserResolution,
@@ -13,43 +12,36 @@ import {
   isAPIError,
 } from 'better-auth/api';
 import { isEmailDeniedBy, type PuniSsoResolution } from '@puni-monorepo/user-platform-domain';
-import type { PuniSsoSignIn } from '@puni-monorepo/user-platform-identity';
+import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+import type { PuniLinkReturn, PuniSsoSignIn } from '@puni-monorepo/user-platform-identity';
+import { PuniSsoSessionUnstamped } from './failures';
 import { logFailure } from './log-failure';
+import { samlCallbackPath } from './saml-form-page';
+import { intentStarting, requestAnswered, samlRoundTripHooks } from './sso-round-trip';
 
 export interface PuniSsoResolver {
   readonly resolveSsoUser: (signIn: PuniSsoSignIn) => Promise<PuniSsoResolution>;
   /** The live session a browser's request carries, in the running transaction. */
   readonly readSession: (headers: Headers) => Promise<PuniSsoSignIn['browserSession']>;
+  readonly linkReturnRefusal: (returned: PuniLinkReturn) => Promise<PuniNamedErrorBody | undefined>;
+  /** Why the session that `headers` carry may not change its account. */
+  readonly accountChangeRefusal: (headers: Headers) => Promise<PuniNamedErrorBody | undefined>;
 }
 
 const intentKey = 'puniLinkIntent';
 const startPath = '/sign-in/sso';
 const registrationPath = '/sso/register';
-const callbackPaths: readonly (string | undefined)[] = [
+const oidcCallbackPaths: readonly (string | undefined)[] = [
   '/sso/callback',
   '/sso/callback/:providerId',
 ];
-const startingIntent = new AsyncLocalStorage<string>();
-const answeredBrowser = new AsyncLocalStorage<Headers>();
-
-/** Runs `start`, which starts an SSO sign-in, so that the sign-in carries `intent` back to the resolver. */
-export function withLinkIntent<T>(intent: string, start: () => Promise<T>): Promise<T> {
-  return startingIntent.run(intent, start);
-}
-
-/** Answers `request` so that the resolver, which the SSO plugin gives no request, knows its browser. */
-export function answerBrowser(
-  request: Request,
-  answer: (request: Request) => Promise<Response>,
-): Promise<Response> {
-  return answeredBrowser.run(request.headers, () => answer(request));
-}
+const callbackPaths = [...oidcCallbackPaths, samlCallbackPath];
 
 /** Puts the intent in better-auth's server-side OAuth state, which no request can write. */
 export const linkIntentHook = {
   matcher: ({ path }: { readonly path?: string | undefined }) => path === startPath,
   handler: createAuthMiddleware(async () => {
-    const intent = startingIntent.getStore();
+    const intent = intentStarting();
     if (intent !== undefined) await addOAuthServerContext({ [intentKey]: intent });
   }),
 };
@@ -91,7 +83,7 @@ function withoutFailureText(location: string): { address: string; text: string }
 /** Answers a fixed text where the plugin's own request out failed, and logs the plugin's. */
 export const providerFailureHook = {
   matcher: ({ path }: { readonly path?: string | undefined }) =>
-    path === startPath || path === registrationPath || callbackPaths.includes(path),
+    path === startPath || path === registrationPath || oidcCallbackPaths.includes(path),
   // eslint-disable-next-line @typescript-eslint/require-await -- better-auth's hooks are asynchronous
   handler: createAuthMiddleware(async (context) => {
     const { returned, responseHeaders } = context.context;
@@ -108,9 +100,11 @@ export const providerFailureHook = {
   }),
 };
 
-async function readCarriedIntent(): Promise<string | undefined> {
+/** Of OIDC, whose state cookie better-auth has compared before it gives the state. */
+async function readCarriedLink() {
   const carried = (await getOAuthState())?.serverContext?.[intentKey];
-  return typeof carried === 'string' ? carried : undefined;
+  const intent = typeof carried === 'string' ? carried : undefined;
+  return { intent, isStartingBrowser: true };
 }
 
 function answerOf(resolution: PuniSsoResolution): SSOUserResolution {
@@ -131,20 +125,24 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
     organizationProvisioning: { disabled: true },
     resolveUser: async (signIn: SSOUserResolutionInput) => {
       try {
-        const browser = answeredBrowser.getStore();
-        return answerOf(
-          await resolveSsoUser({
-            connection: signIn.providerId,
-            subject: signIn.accountKey.accountId,
-            email: signIn.providerUser.email,
-            // The plugin's own `emailVerified` is false too where the provider says nothing.
-            isEmailDenied:
-              signIn.protocol === 'oidc' &&
-              isEmailDeniedBy([signIn.providerClaims, signIn.verifiedIdTokenClaims]),
-            intent: await readCarriedIntent(),
-            browserSession: browser && (await readSession(browser)),
-          }),
-        );
+        const request = requestAnswered();
+        const link =
+          signIn.protocol === 'oidc'
+            ? await readCarriedLink()
+            : (request?.linkAnswered ?? { isStartingBrowser: false });
+        const resolution = await resolveSsoUser({
+          ...link,
+          connection: signIn.providerId,
+          subject: signIn.accountKey.accountId,
+          email: signIn.providerUser.email,
+          // The plugin's own `emailVerified` is false too where the provider says nothing.
+          isEmailDenied:
+            signIn.protocol === 'oidc' &&
+            isEmailDeniedBy([signIn.providerClaims, signIn.verifiedIdTokenClaims]),
+          browserSession: request && (await readSession(request.headers)),
+        });
+        if (request !== undefined) request.connection = signIn.providerId;
+        return answerOf(resolution);
       } catch (cause) {
         // The plugin tells neither the log nor the browser what failed.
         logFailure('an SSO sign-in could not be resolved', cause);
@@ -158,16 +156,31 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
  * The resolver lets a connection create an account only at a verified domain of its organization,
  * and not where the provider denies the address, so it is proven though the provider says nothing.
  */
-export const verifiedSsoUsers = {
-  user: {
-    create: {
-      before: (_user, context) =>
-        Promise.resolve(
-          callbackPaths.includes(context?.path)
-            ? // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
-              { data: { emailVerified: true } }
-            : undefined,
-        ),
-    },
-  },
-} satisfies BetterAuthOptions['databaseHooks'];
+const verifiedSsoUser = (_user: unknown, context: { readonly path?: string | undefined } | null) =>
+  Promise.resolve(
+    // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
+    callbackPaths.includes(context?.path) ? { data: { emailVerified: true } } : undefined,
+  );
+
+/** Takes the connection from the resolver, since a provider's callback may leave it out of its address. */
+function stampSsoSession(
+  _session: unknown,
+  context: { readonly path?: string | undefined } | null,
+) {
+  const path = context?.path;
+  if (path === undefined || !callbackPaths.includes(path)) return Promise.resolve();
+  const ssoConnection = requestAnswered()?.connection;
+  if (ssoConnection === undefined) throw new PuniSsoSessionUnstamped({ details: { path } });
+  // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
+  return Promise.resolve({ data: { ssoConnection } });
+}
+
+export function ssoDatabaseHooksOf({ linkReturnRefusal, readSession }: PuniSsoResolver) {
+  return {
+    user: { create: { before: verifiedSsoUser } },
+    session: { create: { before: stampSsoSession } },
+    verification: samlRoundTripHooks(async (returned, headers) =>
+      linkReturnRefusal({ ...returned, browserSession: await readSession(headers) }),
+    ),
+  } satisfies BetterAuthOptions['databaseHooks'];
+}
