@@ -7,6 +7,8 @@
     // The published package's API, imported by code outside this repository.
     "apps/puni/cli/src/package-sdk.ts",
     "apps/puni/cli/src/package-workflow.ts",
+    // The auth app, started by path.
+    "apps/puni/user-platform/auth/src/main.ts",
     "{apps,libs,tests}/**/*.test.ts",
     // Type-only checks of each module's dependency graph, read by typecheck alone.
     "{apps,libs,tests}/**/*.check.ts",
@@ -27,5 +29,5 @@
   // The auth system's packages are pinned together before the code that imports them; the change
   // that first imports one removes its line. playwright also pins the Chromium scripts/ci.ts installs
   // for the browser tests.
-  "ignoreDependencies": ["lefthook", "elysia", "jose", "playwright"],
+  "ignoreDependencies": ["lefthook", "jose", "playwright"],
 }
