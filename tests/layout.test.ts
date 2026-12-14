@@ -38,6 +38,7 @@ const userPlatformLayers = ['domain', 'port', 'contract', 'application', 'adapte
 /**
  * Whether `tags` are a library's scope and its one other tag: a type, or in the user-platform
  * partition a layer, which the boundary lint judges it by. Its testing library keeps its type.
+ * The ui partition's types are its own: `type:lib`, and `type:testing` for its test helpers.
  */
 function areLibraryTags(role: string, library: string, tags: readonly string[]): boolean {
   if (tags.length !== 2 || !tags.includes(`scope:${role}`)) return false;
@@ -47,6 +48,7 @@ function areLibraryTags(role: string, library: string, tags: readonly string[]):
       ? kind === 'type:testing'
       : userPlatformLayers.some((layer) => kind === `layer:${layer}`);
   }
+  if (role === 'ui') return ['type:lib', 'type:testing'].includes(kind);
   return kind.startsWith('type:') && (role === 'shared') === (kind !== 'type:group');
 }
 
@@ -298,6 +300,15 @@ describe('[p20] where code may live', () => {
       ['shared', 'nx', ['scope:shared', 'type:plugin'], true],
       ['shared', 'nx', ['scope:shared', 'type:group'], false],
       ['shared', 'nx', ['scope:shared', 'layer:domain'], false],
+      ['ui', 'kit', ['scope:ui', 'type:lib'], true],
+      ['ui', 'testing', ['scope:ui', 'type:testing'], true],
+      ['ui', 'kit', ['scope:ui'], false],
+      ['ui', 'kit', ['scope:ui', 'type:group'], false],
+      ['ui', 'kit', ['scope:ui', 'type:shared'], false],
+      ['ui', 'kit', ['scope:ui', 'layer:domain'], false],
+      ['ui', 'kit', ['scope:shared', 'type:lib'], false],
+      ['dash', 'ops', ['scope:dash', 'type:lib'], false],
+      ['dash', 'ops', ['scope:dash', 'type:testing'], false],
     ];
     for (const [role, library, tags, accepted] of judged) {
       expect([role, library, tags, areLibraryTags(role, library, tags)]).toEqual([
