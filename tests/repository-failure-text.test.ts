@@ -104,6 +104,11 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/typescript/src/typescript-compiler.repository.ts': {
     none: 'compiles and reads TypeScript',
   },
+  'libs/puni/user-platform/store/src/lock-rows.repository.ts': {
+    none: 'writes the key of a lock and nothing else',
+  },
+  'libs/puni/user-platform/store/src/postgres-transaction.repository.ts': { none: passesThrough },
+  'libs/puni/user-platform/store/src/sqlite-transaction.repository.ts': { none: passesThrough },
 };
 
 const repositories = Bun.spawnSync(

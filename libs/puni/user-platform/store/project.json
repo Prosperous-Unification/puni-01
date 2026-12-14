@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-store",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:adapter"],
+  "metadata": {
+    "readWhen": "changing the user platform's database, its transactions or lock rows",
+    "readFirst": "src/module.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/store/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

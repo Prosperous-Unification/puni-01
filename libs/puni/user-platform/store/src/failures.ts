@@ -1,0 +1,50 @@
+import { defineException } from 'application-exception';
+
+export const PuniStoreConfigRefused = defineException({
+  tag: 'puni/user-platform-store/StoreConfigRefused',
+  message: ({ problems }: { problems: readonly string[] }) =>
+    `the store's configuration is refused: ${problems.join('; ')}`,
+});
+
+export const PuniStoreUnopened = defineException({
+  tag: 'puni/user-platform-store/StoreUnopened',
+  message: ({ file, reason }: { file: string; reason: string }) =>
+    `the store's SQLite file ${file} cannot be opened: ${reason}`,
+});
+
+export const PuniStoreClosed = defineException({
+  tag: 'puni/user-platform-store/StoreClosed',
+  message: ({ file }: { file: string }) => `the store of ${file} is closed`,
+});
+
+export const PuniWriteRefused = defineException({
+  tag: 'puni/user-platform-store/WriteRefused',
+  message: ({ through }: { through: 'database' | 'transaction' }) =>
+    through === 'database'
+      ? "a write or a lock was sent from inside a running transaction, but through the store's own database and so not as part of it: send it through the database the transaction's work is given"
+      : 'a write or a lock was sent through a transaction by work outside the innermost one open there, whose rollback would undo it: await the nested transaction first, or write inside it',
+});
+
+export const PuniNestedTransactionOpen = defineException({
+  tag: 'puni/user-platform-store/NestedTransactionOpen',
+  message: () =>
+    "a transaction's work resolved while one nested in it was still running, so it is rolled back: await every nested transaction inside the work",
+});
+
+export const PuniTransactionEnded = defineException({
+  tag: 'puni/user-platform-store/TransactionEnded',
+  message: ({ dialect }: { dialect: 'sqlite' | 'postgres' }) =>
+    `a statement was sent through a ${dialect} transaction that has ended: await every statement inside the transaction's work`,
+});
+
+export const PuniTransactionNotCommitted = defineException({
+  tag: 'puni/user-platform-store/TransactionNotCommitted',
+  message: ({ answer }: { answer: string }) =>
+    `PostgreSQL answered the commit with ${answer}: a statement failed and the transaction's work went on without rethrowing; run a statement that may fail in a nested transaction`,
+});
+
+export const PuniLockOutsideTransaction = defineException({
+  tag: 'puni/user-platform-store/LockOutsideTransaction',
+  message: ({ key }: { key: string }) =>
+    `the lock ${key} was asked for outside a transaction, whose end is what releases it`,
+});
