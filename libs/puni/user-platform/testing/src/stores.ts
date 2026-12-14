@@ -29,7 +29,8 @@ const readRounds = 20;
 
 /**
  * Sends `count` of `read` together, again and again until the pool behind them has that many open
- * connections, whichever process holds it: the server tells through how many they reached it.
+ * connections, whichever process holds it: the server tells through how many they reached it. It
+ * counts every client's, so nothing else may query the database meanwhile; a vacuum may run.
  */
 async function openConnections(
   url: string,
@@ -44,7 +45,8 @@ async function openConnections(
       await Promise.all(Array.from({ length: count }, read));
       const reached = await observer.query<{ opened: number }>(
         `select count(*)::int as opened from pg_stat_activity
-         where datname = current_database() and pid <> pg_backend_pid() and query_start >= $1`,
+         where datname = current_database() and pid <> pg_backend_pid() and query_start >= $1
+           and backend_type = 'client backend'`,
         [clock.rows[0]?.now],
       );
       opened = reached.rows[0]?.opened ?? 0;
