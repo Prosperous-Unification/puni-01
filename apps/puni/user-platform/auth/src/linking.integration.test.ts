@@ -233,6 +233,49 @@ describeOnEachDialect('joining a social sign-in to an account', (dialect) => {
     expect(await flow.readAccounts()).toEqual(['google']);
   });
 
+  test('[p10] a session written while the cleanup runs is removed only once its lock is free', async () => {
+    const flow = await openFlow(dialect);
+    const { createGate } = await loadHost();
+    const { person } = await flow.signUp(email);
+    await flow.openConnections(3);
+    const { locks, transactionRunner } = flow.auth.store;
+    const { signInCounter } = flow.auth;
+    const beforeCounter = createGate();
+    const raise = signInCounter.raise.bind(signInCounter);
+    const spy = spyOn(signInCounter, 'raise').mockImplementationOnce(async () => {
+      await beforeCounter.pass();
+      return raise();
+    });
+    const joining = flow.signIn('google', email);
+    await beforeCounter.reached;
+    const adding = flow.addSession(person.id);
+    if (dialect === 'sqlite') {
+      // Its transactions run one by one, so the session is written only after the cleanup.
+      beforeCounter.release();
+      expect((await joining).outcome).toBe('/in');
+      spy.mockRestore();
+      expect(await flow.readSessions()).toContain(await adding);
+      return;
+    }
+
+    const session = await adding;
+    const inUse = createGate();
+    const using = transactionRunner.run(async () => {
+      await locks.lock(`session:${session}`);
+      await inUse.pass();
+    });
+    await inUse.reached;
+    beforeCounter.release();
+    await flow.waitUntilBlocked();
+    expect(await flow.readSessions()).toContain(session);
+    inUse.release();
+    await using;
+    expect((await joining).outcome).toBe('/in');
+    spy.mockRestore();
+    expect(await flow.readSessions()).toHaveLength(1);
+    expect(await flow.readSessions()).not.toContain(session);
+  });
+
   test('[p10] a link whose person has their sign-ins ended before it is written is taken back', async () => {
     const flow = await openFlow(dialect);
     await flow.signUp(email);

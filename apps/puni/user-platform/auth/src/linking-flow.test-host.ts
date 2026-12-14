@@ -120,6 +120,22 @@ export async function openLinkingFlow(auth: Auth, dialect: 'sqlite' | 'postgres'
         },
       });
     },
+    /** A session in the database whose request has not yet asked whether sign-ins ended. */
+    addSession: async (person: string): Promise<string> => {
+      const now = new Date();
+      const { id } = await adapter.create<Record<string, unknown>, { id: string }>({
+        model: 'session',
+        // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+        data: {
+          userId: person,
+          token: randomUUID(),
+          expiresAt: new Date(now.getTime() + 60_000),
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      return id;
+    },
     addGrant: async (
       more: Pick<PuniGrant, 'id' | 'person' | 'kind' | 'organization'> & Partial<PuniGrant>,
     ) => {

@@ -108,13 +108,14 @@ async function cleanOnce(
     async () => {
       const trees = await readGrantTrees(ports, person);
       const joined = await readOrganizations(ports, person, trees);
-      // A session written meanwhile is of a sign-in this ends, so it needs no lock to be removed.
+      // A session written after this read is taken back by its own request, which waits for the person.
+      const { accounts, passkeys, sessions } = await waysIn.ofPerson(person);
       const isHeld =
         joined.every((organization) => organizations.includes(organization)) &&
-        trees.roots.every((root) => before.roots.includes(root));
+        trees.roots.every((root) => before.roots.includes(root)) &&
+        sessions.every((session) => before.sessions.includes(session));
       if (!isHeld) throw new PuniCleanupUndone({ details: { because: 'more-to-lock' } });
       await revokeGrants(ports, trees);
-      const { accounts, passkeys, sessions } = await waysIn.ofPerson(person);
       const removed = accounts.filter(
         ({ provider }) => keeps === 'nothing' || provider !== 'credential',
       );
