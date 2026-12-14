@@ -1,0 +1,168 @@
+import { type } from 'arktype';
+import type { DBAdapter } from 'better-auth';
+import {
+  type PuniAgent,
+  type PuniGrant,
+  type PuniGrantId,
+  type PuniTarget,
+  targetOf,
+} from '@puni-monorepo/user-platform-domain';
+import type {
+  PuniAgentRepository,
+  PuniGrantRepository,
+  PuniTransactionRunner,
+} from '@puni-monorepo/user-platform-ports';
+import { PuniStoredRowMissing } from '../failures';
+import { optionalText, storedTableOf } from './stored-table';
+
+const grantId = type('string').narrow(
+  (id, context): id is PuniGrantId => id.startsWith('grant_') || context.mustBe('a grant id'),
+);
+const targets = type('string[]').narrow(
+  (texts, context): texts is PuniTarget[] =>
+    texts.every((text) => targetOf(text).problem === undefined) || context.mustBe('targets'),
+);
+
+const grantRow = type({
+  '+': 'delete',
+  id: grantId,
+  kind: 'string',
+  organization: 'string',
+  person: 'string',
+  session: optionalText,
+  agent: optionalText,
+  client: optionalText,
+  ssoConnection: optionalText,
+  scopes: 'string[]',
+  targets,
+  audience: 'string',
+  parent: type('null')
+    .pipe(() => undefined)
+    .or(grantId),
+  depth: 'number',
+  authorizedBy: type("'consent' | 'device' | 'exchange' | null").pipe((by) => by ?? undefined),
+  asThemself: 'boolean',
+  consentReference: optionalText,
+  version: 'number',
+  expiresAt: 'Date',
+  idleUntil: 'Date',
+  state: "'active' | 'revoked'",
+});
+
+/** Lists every column, so that one a change of `PuniGrant` adds is not left out unnoticed. */
+function grantColumnsOf(grant: PuniGrant) {
+  return {
+    kind: grant.kind,
+    organization: grant.organization,
+    person: grant.person,
+    session: grant.session,
+    agent: grant.agent,
+    client: grant.client,
+    ssoConnection: grant.ssoConnection,
+    scopes: grant.scopes,
+    targets: grant.targets,
+    audience: grant.audience,
+    parent: grant.parent,
+    depth: grant.depth,
+    authorizedBy: grant.authorizedBy,
+    asThemself: grant.asThemself,
+    consentReference: grant.consentReference,
+    expiresAt: grant.expiresAt,
+    idleUntil: grant.idleUntil,
+    state: grant.state,
+  } satisfies Record<Exclude<keyof PuniGrant, 'id' | 'version'>, unknown>;
+}
+
+export function createGrantRepository({
+  authAdapter,
+}: {
+  readonly authAdapter: DBAdapter;
+}): PuniGrantRepository {
+  const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
+  const byId = (id: PuniGrantId): Promise<PuniGrant | undefined> => grants.find({ id });
+  return {
+    add: (grant) =>
+      grants.add({
+        id: grant.id,
+        version: grant.version,
+        createdAt: new Date(),
+        ...grantColumnsOf(grant),
+      }),
+    byId,
+    async ancestorsOf(id) {
+      const grant = await byId(id);
+      const ancestors: PuniGrant[] = [];
+      let parent = grant?.parent;
+      // The depth ends a chain that stored rows close to a circle; the domain refuses one cut short.
+      while (parent !== undefined && ancestors.length < (grant?.depth ?? 0)) {
+        const ancestor = await byId(parent);
+        if (ancestor === undefined) break;
+        ancestors.push(ancestor);
+        ({ parent } = ancestor);
+      }
+      return ancestors;
+    },
+    replace: (grant) => grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant)),
+  };
+}
+
+const agentRow = type({
+  '+': 'delete',
+  id: 'string',
+  name: 'string',
+  organization: 'string',
+  owner: optionalText,
+  blueprint: optionalText,
+  implicitPerson: optionalText,
+  implicitClient: optionalText,
+});
+const principalRow = type({ id: 'string', kind: "'ai_agent'" });
+
+/** An agent's kind is in the row of `principal` that has its id. */
+export function createAgentRepository({
+  authAdapter,
+  transactionRunner,
+}: {
+  readonly authAdapter: DBAdapter;
+  readonly transactionRunner: PuniTransactionRunner;
+}): PuniAgentRepository {
+  const agents = storedTableOf({ authAdapter, table: 'agent', readRow: agentRow });
+  const principals = storedTableOf({ authAdapter, table: 'principal', readRow: principalRow });
+  const withKinds = async (
+    rows: readonly (typeof agentRow.infer)[],
+  ): Promise<readonly PuniAgent[]> => {
+    if (rows.length === 0) return [];
+    const ids = rows.map(({ id }) => id);
+    const kinds = new Map((await principals.list({ id: ids })).map(({ id, kind }) => [id, kind]));
+    return rows.map(({ implicitPerson: person, implicitClient: client, ...row }) => {
+      const kind = kinds.get(row.id);
+      if (kind === undefined) {
+        throw new PuniStoredRowMissing({ details: { table: 'principal', key: { id: row.id } } });
+      }
+      const implicitFor =
+        person === undefined || client === undefined ? undefined : { person, client };
+      return { ...row, kind, implicitFor };
+    });
+  };
+  return {
+    add: ({ id, kind, name, organization, owner, blueprint, implicitFor }) =>
+      transactionRunner.run(async () => {
+        await principals.add({ id, kind });
+        await agents.add({
+          id,
+          name,
+          organization,
+          owner,
+          blueprint,
+          implicitPerson: implicitFor?.person,
+          implicitClient: implicitFor?.client,
+        });
+      }),
+    async byId(id) {
+      const row = await agents.find({ id });
+      return row === undefined ? undefined : (await withKinds([row]))[0];
+    },
+    ownedBy: async ({ person, organization }) =>
+      withKinds(await agents.list({ owner: person, organization })),
+  };
+}

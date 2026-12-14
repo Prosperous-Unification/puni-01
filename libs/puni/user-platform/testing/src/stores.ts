@@ -1,0 +1,114 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DiBag } from 'di-bag';
+import { Client } from 'pg';
+import {
+  migrateUserPlatformStore,
+  type readStoreConfig,
+  storeModule,
+} from '@puni-monorepo/user-platform-store';
+import { PuniConnectionsNotOpened, PuniTestDatabaseUnnamed } from './failures';
+
+type StoreConfig = ReturnType<typeof readStoreConfig>;
+
+function openContainer(storeConfig: StoreConfig) {
+  return DiBag.createBuilder()
+    .withInstalledModules([storeModule])
+    .withServices({
+      storeConfig: DiBag.providerWithLifetime({
+        provider: () => storeConfig,
+        lifetime: 'singleton:one-per-container-tree',
+      }),
+    })
+    .buildContainer();
+}
+
+/** How often the reads are sent again while some of them share a connection. */
+const readRounds = 20;
+
+/**
+ * Sends `count` of `read` together, again and again until the pool behind them has that many open
+ * connections, whichever process holds it: the server tells through how many they reached it.
+ */
+async function openConnections(
+  url: string,
+  { count, read }: { readonly count: number; readonly read: () => Promise<unknown> },
+): Promise<void> {
+  const observer = new Client({ connectionString: url });
+  await observer.connect();
+  try {
+    const clock = await observer.query<{ now: string }>('select clock_timestamp()::text as now');
+    let opened = 0;
+    for (let round = 0; round < readRounds && opened < count; round += 1) {
+      await Promise.all(Array.from({ length: count }, read));
+      const reached = await observer.query<{ opened: number }>(
+        `select count(*)::int as opened from pg_stat_activity
+         where datname = current_database() and pid <> pg_backend_pid() and query_start >= $1`,
+        [clock.rows[0]?.now],
+      );
+      opened = reached.rows[0]?.opened ?? 0;
+    }
+    if (opened < count) {
+      throw new PuniConnectionsNotOpened({ details: { asked: count, opened } });
+    }
+  } finally {
+    await observer.end();
+  }
+}
+
+/** An empty place for a store: a file of its own, or the emptied database the tests are given. */
+async function makeEmptyPlace(dialect: 'sqlite' | 'postgres') {
+  if (dialect === 'sqlite') {
+    const directory = mkdtempSync(join(tmpdir(), 'puni-user-platform-'));
+    const storeConfig: StoreConfig = { dialect, file: join(directory, 'store.sqlite') };
+    const remove = () => {
+      rmSync(directory, { recursive: true });
+    };
+    return { storeConfig, remove };
+  }
+  const url = process.env['PUNI_TEST_POSTGRES_URL'];
+  if (url === undefined || url === '') throw new PuniTestDatabaseUnnamed({ details: {} });
+  const storeConfig: StoreConfig = { dialect, url };
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query('drop schema if exists puni_auth cascade');
+    await client.query('drop table if exists drizzle.puni_auth_migration');
+  } finally {
+    await client.end();
+  }
+  return { storeConfig, remove: () => undefined };
+}
+
+/**
+ * An empty migrated store of `dialect`, until `close`. On PostgreSQL it is the database
+ * `PUNI_TEST_POSTGRES_URL` names, which a test so has to itself. An app run as its own process
+ * opens the same store by `storeConfig`.
+ */
+export async function openTestStore(dialect: 'sqlite' | 'postgres') {
+  const { storeConfig, remove } = await makeEmptyPlace(dialect);
+  await migrateUserPlatformStore({ storeConfig });
+  const container = openContainer(storeConfig);
+  return {
+    storeConfig,
+    transactions: container.resolve('storeTransactions'),
+    locks: container.resolve('storeLocks'),
+    betterAuthDatabase: container.resolve('betterAuthDatabase'),
+    /**
+     * A test of two requests at once calls it first, with a read of the process that answers them:
+     * while the second waits for its connection to open, the first may end, which hides a missing
+     * guard. SQLite has no connections to open.
+     */
+    async openConnections(asked: {
+      readonly count: number;
+      readonly read: () => Promise<unknown>;
+    }) {
+      if (storeConfig.dialect === 'postgres') await openConnections(storeConfig.url, asked);
+    },
+    async close(): Promise<void> {
+      await container.close();
+      remove();
+    },
+  };
+}
