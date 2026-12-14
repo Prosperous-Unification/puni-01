@@ -34,6 +34,7 @@ import {
   type PuniWbsServer,
   type PuniWbsStep,
   workflowModule,
+  workflowAuthoring,
 } from '@puni-monorepo/shared-workflow';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import { DiBag } from 'di-bag';
@@ -133,6 +134,7 @@ function open(
   copies = 1,
   wbs: { plans: PuniWbsPlans } = fakeWbs(),
   token: string | null = 'secret-token',
+  workflow: PuniGraphWorkflow<Greeter> = greet,
 ) {
   const root = mkdtempSync(join(tmpdir(), 'puni-workflow-run-'));
   roots.push(root);
@@ -166,7 +168,7 @@ function open(
           list: () =>
             Promise.resolve(
               Array.from({ length: copies }, () =>
-                catalogGraphWorkflow(graphWorkflowEngine, greet, { greet: greeter }),
+                catalogGraphWorkflow(graphWorkflowEngine, workflow, { greet: greeter }),
               ),
             ),
         }),
@@ -324,6 +326,7 @@ describe('[p10] [smoke] workflowParser', () => {
         state: 'run.json',
         mcpUrl: 'https://wbs.example/mcp',
         pullNumber: undefined,
+        complete: undefined,
         head: undefined,
         events: undefined,
         blocked: undefined,
@@ -524,6 +527,94 @@ describe('puni workflow', () => {
     });
     expect(calls).toEqual(['claim', 'execute', 'complete']);
     expect(wbs.batches).toEqual([]);
+  });
+
+  test('[p10] [smoke] resumes an interrupted PR and submits the same retained evidence to WBS', async () => {
+    const head = 'a'.repeat(40);
+    const evidence = { pullNumber: 42, head };
+    const opens: unknown[] = [];
+    let retained: typeof evidence | undefined;
+    const delivery = Annotation.Root({
+      ...puniChannels,
+      wbsCompletion: Annotation<typeof evidence>({
+        reducer: (_, next) => next,
+      }),
+    });
+    const implement: PuniGraphWorkflow<Greeter> = {
+      name: 'implement',
+      description: 'Deliver a change as a pull request.',
+      inputs: {},
+      build: () =>
+        new StateGraph(delivery)
+          .addNode(
+            ...createTask('deliver', {
+              run: async (_state, _env, _signal, effects) => ({
+                wbsCompletion: await effects.perform(
+                  workflowAuthoring.pullRequestEffect(
+                    { repository: 'example/work', baseBranch: 'main', headBranch: 'run-42', head },
+                    {
+                      requests: () => Promise.resolve(retained === undefined ? [] : [retained]),
+                      open: async (target) => {
+                        await Promise.resolve();
+                        opens.push(target);
+                        retained = evidence;
+                        throw new Error('forge response lost after creating pull request');
+                      },
+                    },
+                  ),
+                ),
+              }),
+            }),
+          )
+          .addEdge(START, 'deliver')
+          .addEdge('deliver', END),
+    };
+    const completed: unknown[] = [];
+    const { leaf } = open(
+      {},
+      undefined,
+      1,
+      {
+        plans: {
+          ...fakeWbs().plans,
+          startStep: () =>
+            Promise.resolve({ runId: 'implement-42', workItemId: 'leaf', stepId: 'dev' }),
+          completeStep: (_server, value) => {
+            completed.push(value);
+            return Promise.resolve();
+          },
+        },
+      },
+      undefined,
+      implement,
+    );
+    const request = {
+      ...startAda,
+      name: implement.name,
+      inputs: [],
+      project: 'shop',
+      projectRevision: 4,
+      workPackage: 'wp-1',
+      wbsNext: true,
+      wbsPerson: 'agent',
+      wbsMcpUrl: 'https://wbs.example/mcp',
+    } as const;
+    await leaf('workflow run', request);
+    expect(opens).toHaveLength(1);
+    const resumed = await leaf('workflow next', { kind: 'workflow next', state: request.state });
+    expect(JSON.parse(resumed.stdout)).toMatchObject({ runId: 'implement-42', status: 'done' });
+    expect(opens).toHaveLength(1);
+    const synced = await leaf('workflow sync', {
+      kind: 'workflow sync',
+      state: request.state,
+      mcpUrl: request.wbsMcpUrl,
+      complete: true,
+    });
+    expect(JSON.parse(synced.stdout)).toMatchObject({
+      runId: 'implement-42',
+      completion: evidence,
+    });
+    expect(completed).toEqual([expect.objectContaining({ runId: 'implement-42', ...evidence })]);
   });
 
   test('[p20] a run for a work item reports its subject, its steps and every attempt, changing nothing', async () => {

@@ -330,7 +330,13 @@ export function createGraphWorkflowEngine(
         const runId = await runIdOf(store, path);
         const { record } = await recordOf(store, path, runId, workflow, description);
         const standing = await compiledGraphOf(workflow, sdk, store).getState(configOf(runId, env));
-        return workflowRunReport(record, description, standing.next, standing.createdAt);
+        return workflowRunReport(
+          record,
+          description,
+          standing.next,
+          standing.createdAt,
+          standing.values,
+        );
       });
     },
     async syncToWbs(workflow, sdk, env, state, target) {

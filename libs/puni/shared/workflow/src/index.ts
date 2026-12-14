@@ -63,6 +63,15 @@ export {
 } from './graph-description';
 export { readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
 export { Annotation, Command, END, Send, START, StateGraph } from './authoring';
+export {
+  pullRequestEffect,
+  type PuniEffectObservation,
+  type PuniPullRequestProvider,
+  type PuniPullRequestTarget,
+  type PuniTaskEffect,
+  type PuniTaskEffects,
+  type PuniWbsCompletion,
+} from './authoring';
 export * as workflowAuthoring from './authoring';
 export { sha256, sha256OfBytes } from './sha256';
 export { isStepCode } from './definition';

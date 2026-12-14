@@ -16,6 +16,11 @@ export const workflowSyncParser = object({
       description: message`The pull request that supplies completion evidence.`,
     }),
   ),
+  complete: optional(
+    flag('--wbs-complete', {
+      description: message`Submit the completed workflow's retained WBS evidence.`,
+    }),
+  ),
   renew: optional(
     flag('--wbs-renew', {
       description: message`Renew the machine person's claim leases while reading WBS transitions.`,
@@ -48,11 +53,12 @@ function readEndpoint(url: string): string {
 }
 
 export const workflowSyncCommandBinding: PuniWorkflowGroupCommandBindings['workflow sync'] = {
-  input: ({ state, mcpUrl, pullNumber, head, events, blocked, renew }) => {
+  input: ({ state, mcpUrl, pullNumber, head, complete, events, blocked, renew }) => {
     if (renew === true && events !== true) return refuseCall('--wbs-renew requires --wbs-events');
     if (
       Number(events === true) +
         Number(blocked === true) +
+        Number(complete === true) +
         Number(pullNumber !== undefined || head !== undefined) >
       1
     )
@@ -63,7 +69,16 @@ export const workflowSyncCommandBinding: PuniWorkflowGroupCommandBindings['workf
       return refuseCall('--wbs-pr and --wbs-head are given together');
     if (head !== undefined && !/^[a-f0-9]{40}$/u.test(head))
       return refuseCall('--wbs-head is a lowercase 40-digit Git commit');
-    return { state, mcpUrl: readEndpoint(mcpUrl), pullNumber, head, events, blocked, renew };
+    return {
+      state,
+      mcpUrl: readEndpoint(mcpUrl),
+      pullNumber,
+      head,
+      complete,
+      events,
+      blocked,
+      renew,
+    };
   },
   print(report, io) {
     io.stdout(`${JSON.stringify(report)}\n`);

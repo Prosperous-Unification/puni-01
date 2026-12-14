@@ -265,7 +265,11 @@ export function createWorkflowRunServices({
               transitions,
             };
           }
-          if (input.head !== undefined && input.pullNumber !== undefined) {
+          const explicitCompletion =
+            input.head !== undefined && input.pullNumber !== undefined
+              ? { head: input.head, pullNumber: input.pullNumber }
+              : undefined;
+          if (input.complete === true || explicitCompletion !== undefined) {
             if (wbsPlans.completeStep === undefined)
               return refuseCall('the WBS runtime adapter is unavailable');
             const report = await workflow.report(env, input.state);
@@ -273,19 +277,20 @@ export function createWorkflowRunServices({
               return refuseCall(
                 'complete the workflow successfully before submitting its WBS evidence',
               );
-            const { pullNumber, head } = input;
+            const completion = explicitCompletion ?? report.wbsCompletion;
+            if (completion === undefined)
+              return refuseCall('the completed workflow has no retained WBS completion evidence');
             await wbsPlans.completeStep(server, {
               journalPath: resolve(env.workspace.root, `${input.state}.wbs.sqlite`),
               runId: report.runId,
-              pullNumber,
-              head,
+              ...completion,
             });
             return {
               runId: report.runId,
               workItemId: report.subject.workItemId,
               workPackageId: report.subject.workPackageId,
               commands: [],
-              completion: { pullNumber, head },
+              completion,
             };
           }
           return workflow.syncToWbs(env, input.state, {
