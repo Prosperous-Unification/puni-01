@@ -1,9 +1,13 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-function run(args: string[], cwd?: string): number {
+function run(
+  args: string[],
+  { cwd, env }: { readonly cwd?: string; readonly env?: Readonly<Record<string, string>> } = {},
+): number {
   const child = Bun.spawnSync(args, {
     ...(cwd === undefined ? {} : { cwd }),
+    ...(env === undefined ? {} : { env: { ...process.env, ...env } }),
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',
@@ -122,6 +126,37 @@ function withRemedy(args: string[], remedy: string): number {
   return code;
 }
 
+const dialects: readonly string[] = ['sqlite', 'postgres'];
+
+/**
+ * `gate:integration`: every project's `test-integration` and `test-browser` target, once for each
+ * dialect or only for those named. A test reads its dialect from `PUNI_TEST_DIALECT`, and its
+ * services from `PUNI_TEST_POSTGRES_URL` and `PUNI_TEST_KEYCLOAK_URL`, whose user is Keycloak's
+ * administrator; a test starts the service no variable names. One target runs at a time, since all
+ * of them share those services.
+ */
+function testIntegration(named: readonly string[]): number {
+  const unknown = named.filter((dialect) => !dialects.includes(dialect));
+  if (unknown.length > 0) {
+    throw new Error(
+      `gate:integration: no dialect ${unknown.join(', ')}; name ${dialects.join(' or ')}, or none to run both`,
+    );
+  }
+  const targets = ['run-many', '-t', 'test-integration', 'test-browser'];
+  const failed = (named.length === 0 ? dialects : named).filter((dialect) => {
+    console.log(`gate:integration: dialect ${dialect}`);
+    const args = ['bunx', '--no-install', 'nx', ...targets, '--parallel=1'];
+    const env = { PUNI_TEST_DIALECT: dialect };
+    return run([...args, '--output-style=static'], { env }) !== 0;
+  });
+  for (const dialect of failed) {
+    console.error(
+      `gate:integration: failed on ${dialect}; re-run a target Nx names above alone with PUNI_TEST_DIALECT=${dialect} bunx nx run <project>:<target> --output-style=static`,
+    );
+  }
+  return failed.length === 0 ? 0 : 1;
+}
+
 async function checkBun(version: string): Promise<void> {
   const pinFile = Bun.file('.bun-version');
   if (!(await pinFile.exists())) {
@@ -235,6 +270,8 @@ async function dispatch(): Promise<number> {
         '--timeout=20000',
         'libs/puni/shared/testing/src/run-stores-contract.test.ts',
       ]);
+    case 'gate:integration':
+      return testIntegration(args);
     case 'records-hook': {
       const done = installRecordsHook();
       if ('skipped' in done) throw new Error(done.skipped);
@@ -264,8 +301,8 @@ async function dispatch(): Promise<number> {
           'infra:lint needs yamllint and ansible-lint on PATH: in a virtual environment, pip install --require-hashes -r infra/ansible/controller/requirements.txt, then ansible-galaxy collection install -r infra/ansible/controller/collections.yml',
         );
       }
-      const code = run(['yamllint', '--strict', '.'], 'infra/ansible');
-      return code === 0 ? run(['ansible-lint'], 'infra/ansible') : code;
+      const code = run(['yamllint', '--strict', '.'], { cwd: 'infra/ansible' });
+      return code === 0 ? run(['ansible-lint'], { cwd: 'infra/ansible' }) : code;
     }
     default:
       throw new Error(`unknown workspace task ${task}`);

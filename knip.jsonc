@@ -25,7 +25,8 @@
   // installs under .git/hooks, absent after an install with --ignore-scripts or where
   // core.hooksPath points elsewhere, as in the agent sandboxes.
   // The auth system's packages are pinned together before the code that imports them; the change
-  // that first imports one removes its line.
+  // that first imports one removes its line. playwright also pins the Chromium scripts/ci.ts installs
+  // for the browser tests.
   "ignoreDependencies": [
     "lefthook",
     "@better-auth/drizzle-adapter",
@@ -38,5 +39,6 @@
     "drizzle-orm",
     "elysia",
     "jose",
+    "playwright",
   ],
 }

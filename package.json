@@ -28,6 +28,7 @@
     "gate:test:cli:1": "nx run puni-cli:test-1",
     "gate:test:cli:2": "nx run puni-cli:test-2",
     "gate:test:postgres": "bun scripts/workspace.ts test-postgres",
+    "gate:integration": "bun scripts/workspace.ts gate:integration",
     "gate:smoke": "nx affected -t test --configuration=smoke --excludeTaskDependencies --args=\"--test-name-pattern='\\[smoke\\] ' --pass-with-no-tests\"",
     "fix": "bun fmt",
     "records:hook": "bun scripts/workspace.ts records-hook",
@@ -90,6 +91,7 @@
     "knip": "6.54.0",
     "lefthook": "2.2.2",
     "nx": "24.0.6",
+    "playwright": "1.66.0",
     "typescript-eslint": "8.73.0"
   }
 }
