@@ -137,6 +137,12 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'starts transactions; what is written in one is its caller’s',
   },
   'libs/puni/user-platform/store/src/sqlite-transaction.repository.ts': { none: passesThrough },
+  'libs/puni/user-platform/dns/src/system-resolver.repository.ts': {
+    none: 'asks DNS; writes nothing',
+  },
+  'libs/puni/user-platform/outbound/src/safe-fetch.repository.ts': {
+    none: "sends its callers' requests; a refusal leaves as a thrown failure",
+  },
 };
 
 const repositories = Bun.spawnSync(
