@@ -12,6 +12,8 @@ const scratchDirectories = removeScratchDirectoriesAfterAll();
 
 const kit = 'libs/puni/ui/kit';
 const alias = '@puni-monorepo/ui-kit/';
+/** Bytes that are no UTF-8, so that a kit put back from text would differ. */
+const font = new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0xff, 0xfe, 0x00, 0x80]);
 const reshapedField = 'export const Field = () => <label data-reshaped="yes" />;\n';
 
 /** The boundary rule alone, over the files the kit holds. */
@@ -110,13 +112,14 @@ let sharedKit: string | undefined;
 function openKitWorkspace(): string {
   if (sharedKit !== undefined) return sharedKit;
   const directory = writeRepository(kitWorkspace);
+  writeFileSync(join(directory, kit, 'src/inter.woff2'), font);
   cpSync(join(root, 'nx.json'), join(directory, 'nx.json'));
   symlinkSync(join(root, 'node_modules'), join(directory, 'node_modules'), 'dir');
   sharedKit = directory;
   return directory;
 }
 
-/** The text of each file under the kit, and no directory unless it is empty. */
+/** The bytes of each file under the kit, which as text would hide a changed one, by its path. */
 function readKit(workspace: string): Record<string, string> {
   const directory = join(workspace, kit);
   const entries = readdirSync(directory, { recursive: true, withFileTypes: true });
@@ -125,7 +128,7 @@ function readKit(workspace: string): Record<string, string> {
       .filter((entry) => entry.isFile())
       .map((entry) => {
         const path = join(entry.parentPath, entry.name);
-        return [path.slice(directory.length + 1), readFileSync(path, 'utf8')];
+        return [path.slice(directory.length + 1), readFileSync(path, 'latin1')];
       }),
   );
 }
@@ -158,6 +161,7 @@ test('[p20] puni dash ui add leaves only new component files in the kit', () => 
 grep -q '"cn"' package.json
 grep -q '"./src/\\*"' tsconfig.json
 echo 'export const Field = 1;' > src/components/field.tsx
+echo overwritten > src/inter.woff2
 echo '{}' > tsconfig.json
 echo lock > bun.lock
 mkdir -p node_modules/react
@@ -222,6 +226,18 @@ mkdir -p node_modules/vaul`,
   expect(strayed.code).toBe(1);
   expect(readKit(workspace)).toEqual(before);
   expect(readdirSync(join(workspace, kit))).not.toContain('hooks');
+
+  const above = addComponent(
+    workspace,
+    'dialog',
+    `${writeComponent}\necho > ../use-dialog.ts\necho > ../../../../use-dialog.ts`,
+  );
+  expect(above.stderr).toContain('shadcn wrote libs/puni/ui/use-dialog.ts');
+  expect(above.stderr).toContain('shadcn wrote use-dialog.ts');
+  expect(above.code).toBe(1);
+  expect(readKit(workspace)).toEqual(before);
+  expect(readdirSync(join(workspace, 'libs/puni/ui'))).toEqual(['kit']);
+  expect(readdirSync(workspace)).not.toContain('use-dialog.ts');
 }, 60_000);
 
 test('[p20] puni dash ui add fails naming a file that still imports through the alias', () => {

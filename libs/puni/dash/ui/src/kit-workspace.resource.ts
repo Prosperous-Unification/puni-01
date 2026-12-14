@@ -18,9 +18,10 @@ import {
   PuniUiComponentNotAdded,
   PuniUiImportsUnlinked,
   PuniUiKitAbsent,
-  PuniUiKitUnrestored,
+  PuniUiKitCopyFailed,
   PuniUiManifestInvalid,
 } from './failures';
+import { listImportSpecifiers, replaceImportSpecifiers } from './import-specifiers';
 
 export interface PuniKitWorkspaceRequirements {
   readonly checkoutFiles: PuniCheckoutFilesResource;
@@ -37,17 +38,16 @@ const kitLintTarget = 'puni-ui-kit:lint';
 const manifest = 'package.json';
 
 /** What a run of shadcn needs or makes beside the source; the kit commits none of it. */
-const runPaths: readonly string[] = [manifest, 'bun.lock', 'node_modules'];
+const runPaths: readonly string[] = [manifest, 'bun.lock', 'node_modules'].map((name) =>
+  posix.join(kitDirectory, name),
+);
 
 const componentName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 /** The package that generated components import `cn` from, where the kit has its own. */
 const cnPackage = 'cn';
 
-const importedFrom = /(\b(?:from|import)\s*\(?\s*)(["'])([^"'\n]+)\2/gu;
-
-/** The kit's paths, each with its text, or `undefined` where it is no regular file. */
-type KitPaths = ReadonlyMap<string, string | undefined>;
+const moduleName = /\.[cm]?[jt]sx?$/u;
 
 type Exited = Extract<PuniProcessOutcome, { readonly kind: 'exited' }>;
 
@@ -57,8 +57,8 @@ function printedBy({ stdout, stderr }: Exited): string {
 }
 
 function holdsUnlinkedImport(text: string): boolean {
-  return [...text.matchAll(importedFrom)].some(
-    ([, , , specifier = '']) => specifier === cnPackage || `${specifier}/`.startsWith(kitAlias),
+  return listImportSpecifiers(text).some(
+    (specifier) => specifier === cnPackage || `${specifier}/`.startsWith(kitAlias),
   );
 }
 
@@ -77,9 +77,7 @@ function judgeRun(
       : [
           `it needs packages that ${manifest} does not pin in devDependencies: ${unpinned.join(', ')}`,
         ]),
-    ...strays.map(
-      (file) => `shadcn wrote ${posix.join(kitDirectory, file)}, outside ${kitDirectory}/src`,
-    ),
+    ...strays.map((path) => `shadcn wrote ${path}, which is no file under ${kitDirectory}/src`),
     ...(written.length === 0 ? ['shadcn wrote no new file'] : []),
     ...(exitCode === 0 ? [] : [`shadcn exited with code ${String(exitCode)}`]),
   ];
@@ -96,40 +94,44 @@ export function createKitWorkspace({
     throw new PuniToolUnstarted({ details: { tool: argv[0] ?? '', reason: ran.reason } });
   };
 
-  const readKit = (kit: string): KitPaths => {
-    const paths = new Map<string, string | undefined>();
-    const visit = (directory: string): void => {
-      for (const { name, kind } of fileSystem.list(join(kit, directory))) {
-        const path = posix.join(directory, name);
-        if (runPaths.includes(path)) continue;
-        paths.set(path, kind === 'file' ? fileSystem.readText(join(kit, path)) : undefined);
-        if (kind === 'directory') visit(path);
-      }
-    };
-    visit('.');
-    return paths;
+  const copyWith = (argv: readonly [tool: string, ...args: readonly string[]]): string => {
+    const ran = run(argv, '/');
+    if (ran.exitCode === 0) return ran.stdout;
+    throw new PuniUiKitCopyFailed({
+      details: { directory: kitDirectory, tool: argv[0], reason: printedBy(ran) },
+    });
   };
 
-  const restoreFiles = (kit: string, before: KitPaths): void => {
-    const now = readKit(kit);
-    for (const [path, text] of before) {
-      if (text === undefined || now.get(path) === text) continue;
-      fileSystem.makeDirectory(posix.dirname(join(kit, path)));
-      fileSystem.write(join(kit, path), text);
+  /**
+   * Gives `work` a directory laid out as the repository, holding the kit, byte for byte, and the
+   * installed packages. A program that overwrites, deletes or strays there changes no file of the
+   * repository.
+   */
+  const withKitCopy = <Value>(root: string, work: (copy: string) => Value): Value => {
+    const copy = copyWith(['mktemp', '-d', '-t', 'puni-ui-kit-XXXXXX']).trim();
+    try {
+      const kit = join(copy, kitDirectory);
+      fileSystem.makeDirectory(kit);
+      // `join` drops the last `/.`, with which cp copies what the directory holds, not itself.
+      copyWith(['cp', '-a', '--', `${join(root, kitDirectory)}/.`, kit]);
+      copyWith(['rm', '-rf', '--', ...runPaths.map((path) => join(copy, path))]);
+      fileSystem.makeLink(join(copy, 'node_modules'), join(root, 'node_modules'));
+      return work(copy);
+    } finally {
+      copyWith(['rm', '-rf', '--', copy]);
     }
   };
 
-  const removeNewPaths = (kit: string, before: KitPaths, kept: readonly string[]): void => {
-    const added = [...readKit(kit).keys()].filter(
-      (path) => !before.has(path) && !kept.some((file) => `${file}/`.startsWith(`${path}/`)),
-    );
-    const removed = run(['rm', '-rf', '--', ...runPaths, ...added], kit);
-    if (removed.exitCode !== 0) {
-      throw new PuniUiKitUnrestored({
-        details: { directory: kitDirectory, reason: printedBy(removed) },
-      });
-    }
-  };
+  /** The paths from `root` of what is no directory in `directory`, less what only a run makes. */
+  const listPaths = (root: string, directory: string): readonly string[] =>
+    fileSystem.list(join(root, directory)).flatMap(({ name, kind }) => {
+      const path = posix.join(directory, name);
+      if (runPaths.includes(path)) return [];
+      return kind === 'directory' ? listPaths(root, path) : [path];
+    });
+
+  const isFile = (root: string, path: string): boolean =>
+    fileSystem.stat(join(root, path), 'no-follow') === 'file';
 
   const readPackages = (
     root: string,
@@ -153,7 +155,6 @@ export function createKitWorkspace({
   };
 
   return {
-    directory: kitDirectory,
     generateComponent(root, component) {
       if (!componentName.test(component)) {
         throw new PuniUiComponentNameRefused({ details: { component } });
@@ -166,31 +167,31 @@ export function createKitWorkspace({
       if (fileSystem.stat(join(root, path), 'no-follow') !== 'absent') {
         throw new PuniUiComponentExists({ details: { component, path } });
       }
-      const kit = join(root, kitDirectory);
-      const before = readKit(kit);
-      let kept: readonly string[] = [];
-      try {
-        // With its package listed, a component installs nothing, so the manifest stays unchanged.
-        const listed = Object.fromEntries([
-          ...readPackages(root, manifest, ['devDependencies']),
-          [cnPackage, '*'],
-        ]);
+      // With its package listed, a component installs nothing, so the manifest stays unchanged.
+      const listed = Object.fromEntries([
+        ...readPackages(root, manifest, ['devDependencies']),
+        [cnPackage, '*'],
+      ]);
+      return withKitCopy(root, (copy) => {
+        const kit = join(copy, kitDirectory);
         writeJson(join(kit, manifest), { private: true, devDependencies: listed });
         writeJson(join(kit, 'tsconfig.json'), {
           compilerOptions: { paths: { [`${kitAlias}*`]: ['./src/*'] } },
         });
+        const before = new Set(listPaths(copy, '.'));
         const ran = run(
           // Where a dependency is there already, shadcn would ask, and with no input write nothing.
           ['bunx', '--no-install', 'shadcn', 'add', component, '-y', '--overwrite'],
           kit,
         );
-        const after = readKit(kit);
-        const added = [...after].flatMap(([file, text]) =>
-          before.has(file) || text === undefined || file === 'tsconfig.json' ? [] : [file],
+        const added = listPaths(copy, '.')
+          .filter((file) => !before.has(file))
+          .toSorted();
+        const written = added.filter(
+          (file) => file.startsWith(`${kitDirectory}/src/`) && isFile(copy, file),
         );
-        const written = added.filter((file) => file.startsWith('src/'));
         const strays = added.filter((file) => !written.includes(file));
-        const unpinned = readPackages(root, posix.join(kitDirectory, manifest), [
+        const unpinned = readPackages(copy, posix.join(kitDirectory, manifest), [
           'dependencies',
           'devDependencies',
         ]).flatMap(([name]) => (Object.hasOwn(listed, name) ? [] : [name]));
@@ -200,47 +201,53 @@ export function createKitWorkspace({
             details: { component, reasons, printed: printedBy(ran) },
           });
         }
-        kept = written;
+        for (const file of written) {
+          fileSystem.makeDirectory(posix.dirname(join(root, file)));
+          copyWith(['cp', '--', join(copy, file), join(root, file)]);
+        }
         return written;
-      } finally {
-        restoreFiles(kit, before);
-        removeNewPaths(kit, before, kept);
-      }
+      });
     },
     relinkImports(root, files) {
-      const kit = join(root, kitDirectory);
-      const before = new Map([...readKit(kit)].filter(([path]) => !files.includes(path)));
-      for (const file of files) {
-        const path = join(kit, file);
+      for (const file of files.filter((name) => moduleName.test(name))) {
+        const path = join(root, file);
         const text = fileSystem.readText(path);
-        fileSystem.write(
-          path,
-          text.replace(importedFrom, (whole, keyword: string, quote: string, specifier: string) =>
-            specifier === cnPackage ? `${keyword}${quote}${kitAlias}lib/cn${quote}` : whole,
-          ),
+        const linked = replaceImportSpecifiers(text, (specifier) =>
+          specifier === cnPackage ? `${kitAlias}lib/cn` : specifier,
         );
+        if (linked !== text) fileSystem.write(path, linked);
       }
-      // Through Nx: the boundary rule reads the project graph, and plain ESLint without one skips
-      // it. The exit code tells nothing: the raw output breaks other rules, which stay to be fixed.
-      const linted = run(
-        [
-          ...['bunx', '--no-install', 'nx', 'run', kitLintTarget, '--fix'],
-          // A cached run rewrites nothing; any other style prints only the path of a log.
-          ...['--skip-nx-cache', '--output-style=static'],
-        ],
-        root,
-      );
-      restoreFiles(kit, before);
-      const unlinked = files.filter((file) =>
-        holdsUnlinkedImport(fileSystem.readText(join(kit, file))),
-      );
+      const linted = withKitCopy(root, (copy) => {
+        // Through Nx: the boundary rule reads the project graph, and plain ESLint without one skips
+        // it. The exit code tells nothing: the raw output breaks other rules, which stay to be fixed.
+        const ran = run(
+          [
+            ...['bunx', '--no-install', 'nx', 'run', kitLintTarget, '--fix'],
+            // A cached run rewrites nothing; any other style prints only the path of a log.
+            ...['--skip-nx-cache', '--output-style=static'],
+          ],
+          root,
+        );
+        for (const path of listPaths(copy, kitDirectory)) {
+          if (files.includes(path) || !isFile(copy, path)) continue;
+          const [held, now] = [join(copy, path), join(root, path)];
+          if (isFile(root, path) && fileSystem.readText(now) === fileSystem.readText(held))
+            continue;
+          copyWith(['cp', '--', held, now]);
+        }
+        return ran;
+      });
+      const unlinked = listPaths(root, kitDirectory)
+        .filter(
+          (path) =>
+            moduleName.test(path) &&
+            isFile(root, path) &&
+            holdsUnlinkedImport(fileSystem.readText(join(root, path))),
+        )
+        .toSorted();
       if (unlinked.length > 0) {
         throw new PuniUiImportsUnlinked({
-          details: {
-            files: unlinked.map((file) => posix.join(kitDirectory, file)),
-            alias: kitAlias,
-            printed: printedBy(linted),
-          },
+          details: { files: unlinked, added: files, alias: kitAlias, printed: printedBy(linted) },
         });
       }
     },

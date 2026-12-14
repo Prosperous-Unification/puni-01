@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import type { PuniAttachedProcessOutcome } from '@puni-monorepo/shared-command';
 import { describeCause } from '@puni-monorepo/shared-failures';
@@ -25,7 +25,7 @@ import {
   PuniUiDesignAppAbsent,
   PuniUiImportsUnlinked,
   PuniUiKitAbsent,
-  PuniUiKitUnrestored,
+  PuniUiKitCopyFailed,
   PuniUiManifestInvalid,
   PuniUiProjectUnknown,
 } from './failures';
@@ -41,7 +41,7 @@ const defects = [
   PuniUiManifestInvalid,
   PuniUiComponentNotAdded,
   PuniUiImportsUnlinked,
-  PuniUiKitUnrestored,
+  PuniUiKitCopyFailed,
   PuniUiProjectUnknown,
   PuniUiBrowserTestsAbsent,
   PuniToolUnstarted,
@@ -82,7 +82,7 @@ export function createUiServices({
       inRepository(cwd, (root) => {
         const files = kitWorkspace.generateComponent(root, component);
         kitWorkspace.relinkImports(root, files);
-        return { files: files.map((file) => join(kitWorkspace.directory, file)) };
+        return { files };
       }),
     ),
     'dash ui test-browser': serviceOf('dash ui test-browser', (cwd, { project }) =>

@@ -41,20 +41,22 @@ export const PuniUiImportsUnlinked = defineException({
   tag: 'puni/dash-ui/ImportsUnlinked',
   message: ({
     files,
+    added,
     alias,
     printed,
   }: {
     files: readonly string[];
+    added: readonly string[];
     alias: string;
     printed: string;
   }) =>
-    `${files.join(', ')} still imports through ${alias}* or cn; make those imports relative by hand, or delete the new files; the lint printed: ${printed}`,
+    `${files.join(', ')} still imports through ${alias}* or cn; make those imports relative by hand; the run wrote ${added.join(', ')}; the lint printed: ${printed}`,
 });
 
-export const PuniUiKitUnrestored = defineException({
-  tag: 'puni/dash-ui/KitUnrestored',
-  message: ({ directory, reason }: { directory: string; reason: string }) =>
-    `what shadcn left in ${directory} could not be removed: ${reason}`,
+export const PuniUiKitCopyFailed = defineException({
+  tag: 'puni/dash-ui/KitCopyFailed',
+  message: ({ directory, tool, reason }: { directory: string; tool: string; reason: string }) =>
+    `the copy of ${directory} that shadcn and the lint are run against failed: ${tool} printed: ${reason}`,
 });
 
 export const PuniUiProjectUnknown = defineException({

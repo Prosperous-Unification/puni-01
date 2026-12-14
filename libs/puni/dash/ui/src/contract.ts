@@ -33,13 +33,15 @@ type PuniUiDesignSystemInput = Partial<Omit<PuniUiDesignSystemRequest, 'kind'>>;
 
 export interface PuniKitWorkspaceResource {
   /**
-   * Answers the new files, as paths from the kit, and leaves every other file of the kit as it was.
-   * A run that fails leaves no new file either.
+   * Answers the new files, as paths from the repository's root, and changes no other file. A run
+   * that shadcn fails writes none.
    */
   generateComponent(root: string, component: string): readonly string[];
-  /** Makes `files`, paths from the kit, import the kit's other files by relative path. */
+  /**
+   * Makes `files`, paths from the repository's root, import the kit's other files by relative path.
+   * Fails naming every file of the kit, new or old, that imports through the alias or `cn`.
+   */
   relinkImports(root: string, files: readonly string[]): void;
-  readonly directory: string;
 }
 
 export interface PuniBrowserTestsResource {

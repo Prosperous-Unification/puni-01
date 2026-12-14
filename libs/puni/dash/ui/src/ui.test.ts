@@ -1,7 +1,7 @@
 import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import type { PuniProcessOutcome, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import {
@@ -124,14 +124,21 @@ describe('[p20] dash ui add', () => {
     },
   );
 
-  test("puts back a file shadcn deleted and one the fixer changed, and keeps the fixer's change to the new one", async () => {
+  test('shadcn runs in a copy that is gone afterwards, and a file the fixer changed is put back byte for byte', async () => {
     const root = makeRepository(kitFiles);
     const cn = join(root, kit, 'src/lib/cn.ts');
+    const font = join(root, kit, 'src/fonts/inter.woff2');
     const button = join(root, kit, 'src/components/button.tsx');
-    const { run, started } = open((argv) => {
+    const bytes = Buffer.from([0x77, 0x4f, 0x46, 0x32, 0xff, 0xfe, 0x00, 0x80]);
+    mkdirSync(dirname(font));
+    writeFileSync(font, bytes);
+    const { run, started } = open((argv, cwd) => {
       if (isShadcn(argv)) {
-        rmSync(cn);
-        writeRepositoryFile(root, `${kit}/src/components/button.tsx`, "import { cn } from 'cn';\n");
+        expect(readFileSync(join(cwd, 'src/fonts/inter.woff2'))).toEqual(bytes);
+        rmSync(join(cwd, 'src/lib/cn.ts'));
+        writeFileSync(join(cwd, 'src/fonts/inter.woff2'), 'overwritten');
+        writeRepositoryFile(cwd, 'src/components/button.tsx', "import { cn } from 'cn';\n");
+        writeFileSync(join(cwd, 'src/components/button.woff2'), bytes);
         return done;
       }
       if (!isLint(argv)) return undefined;
@@ -140,15 +147,22 @@ describe('[p20] dash ui add', () => {
       );
       writeFileSync(button, "import { cn } from '../lib/cn';\n");
       writeFileSync(cn, 'fixed\n');
+      writeFileSync(font, 'fixed');
       return done;
     });
     expect(await run({ kind: 'dash ui add', component: 'button' }, root)).toEqual({
       code: 0,
-      stdout: `${kit}/src/components/button.tsx\n`,
+      stdout: `${kit}/src/components/button.tsx\n${kit}/src/components/button.woff2\n`,
       stderr: '',
     });
     expect(readFileSync(cn, 'utf8')).toBe(kitFiles[`${kit}/src/lib/cn.ts`]);
+    expect(readFileSync(font)).toEqual(bytes);
+    expect(readFileSync(join(root, kit, 'src/components/button.woff2'))).toEqual(bytes);
     expect(readFileSync(button, 'utf8')).toBe("import { cn } from '../lib/cn';\n");
+    const [shadcnRun] = started.filter(({ argv }) => isShadcn(argv));
+    expect(shadcnRun?.cwd).toEndWith(`/${kit}`);
+    expect(shadcnRun?.cwd).not.toStartWith(root);
+    expect(existsSync((shadcnRun?.cwd ?? '').slice(0, -kit.length))).toBe(false);
     expect(started.filter(({ argv }) => isLint(argv))).toEqual([
       {
         argv: [
@@ -160,11 +174,11 @@ describe('[p20] dash ui add', () => {
     ]);
   });
 
-  test('a run that writes the component and exits non-zero fails, and the component is removed', async () => {
+  test('a run that writes the component and exits non-zero fails, and the kit never holds the component', async () => {
     const root = makeRepository(kitFiles);
-    const { run } = open((argv) => {
+    const { run } = open((argv, cwd) => {
       if (!isShadcn(argv)) return undefined;
-      writeRepositoryFile(root, `${kit}/src/components/button.tsx`, 'export {};\n');
+      writeRepositoryFile(cwd, 'src/components/button.tsx', 'export {};\n');
       return { kind: 'exited', exitCode: 7, stdout: '', stderr: 'the registry went away\n' };
     });
     expect(await run({ kind: 'dash ui add', component: 'button' }, root)).toEqual({
@@ -174,6 +188,44 @@ describe('[p20] dash ui add', () => {
         'error: component button is not added, and the kit is as it was: shadcn exited with code 7; shadcn printed: the registry went away\n',
     });
     expect(existsSync(join(root, kit, 'src/components'))).toBe(false);
+  });
+
+  test('a file already in the kit that imports through the alias fails the command, which leaves it as it was', async () => {
+    const card = `${kit}/src/components/card.tsx`;
+    const text = "import { cn } from '@puni-monorepo/ui-kit/lib/cn';\n";
+    const example =
+      "/** @example import { Tabs } from '@puni-monorepo/ui-kit/components/tabs' */\n";
+    const root = makeRepository({
+      ...kitFiles,
+      [card]: text,
+      [`${kit}/src/components/tabs.tsx`]: example,
+    });
+    const { run } = open((argv, cwd) => {
+      if (isShadcn(argv)) {
+        writeRepositoryFile(cwd, 'src/components/button.tsx', 'export {};\n');
+        return done;
+      }
+      return isLint(argv) ? { ...done, stdout: 'the lint of the kit\n' } : undefined;
+    });
+    expect(await run({ kind: 'dash ui add', component: 'button' }, root)).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: `error: ${card} still imports through @puni-monorepo/ui-kit/* or cn; make those imports relative by hand; the run wrote ${kit}/src/components/button.tsx; the lint printed: the lint of the kit\n`,
+    });
+    expect(readFileSync(join(root, card), 'utf8')).toBe(text);
+  });
+
+  test('a copy that cannot be made fails naming the tool, before shadcn starts', async () => {
+    const root = makeRepository(kitFiles);
+    const { run, started } = open((argv) =>
+      argv[0] === 'cp' ? { ...done, exitCode: 1, stderr: 'no space left\n' } : undefined,
+    );
+    expect(await run({ kind: 'dash ui add', component: 'button' }, root)).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: `error: the copy of ${kit} that shadcn and the lint are run against failed: cp printed: no space left\n`,
+    });
+    expect(started.filter(({ argv }) => isShadcn(argv))).toEqual([]);
   });
 
   test('a bunx that cannot start fails in one line, and the kit is as it was', async () => {
