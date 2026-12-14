@@ -174,7 +174,11 @@ export function createKitWorkspace({
       ]);
       return withKitCopy(root, (copy) => {
         const kit = join(copy, kitDirectory);
-        writeJson(join(kit, manifest), { private: true, devDependencies: listed });
+        writeJson(join(kit, manifest), {
+          private: true,
+          packageManager: 'bun',
+          devDependencies: listed,
+        });
         writeJson(join(kit, 'tsconfig.json'), {
           compilerOptions: { paths: { [`${kitAlias}*`]: ['./src/*'] } },
         });

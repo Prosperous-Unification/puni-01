@@ -209,7 +209,8 @@ test('[p20] puni dash ui add fails naming the prompt, the unpinned package or th
   const unpinned = addComponent(
     workspace,
     'dialog',
-    `${writeComponent}
+    `grep -q '"packageManager": "bun"' package.json
+${writeComponent}
 echo '{ "dependencies": { "vaul": "1.0.0" }, "devDependencies": { "react": "19.0.0" } }' > package.json
 mkdir -p node_modules/vaul`,
   );
@@ -253,6 +254,21 @@ END`,
   expect(added.stderr).toContain(`${kit}/src/components/select.tsx still imports through ${alias}`);
   expect(added.stderr).toContain('@nx/enforce-module-boundaries');
   expect([added.code, added.stdout]).toEqual([1, '']);
+}, 60_000);
+
+test('[p20] puni dash ui add fails naming a kit file that already imported through the alias', () => {
+  const old = `import { Field } from "${alias}components/field"\n\nexport const Legacy = () => <Field />\n`;
+  const workspace = writeRepository({ ...kitWorkspace, [`${kit}/src/components/legacy.tsx`]: old });
+  cpSync(join(root, 'nx.json'), join(workspace, 'nx.json'));
+  symlinkSync(join(root, 'node_modules'), join(workspace, 'node_modules'), 'dir');
+  const added = addComponent(
+    workspace,
+    'badge',
+    'echo "export const Badge = () => <span />;" > src/components/badge.tsx',
+  );
+  expect(added.stderr).toContain(`${kit}/src/components/legacy.tsx still imports through ${alias}`);
+  expect([added.code, added.stdout]).toEqual([1, '']);
+  expect(readFileSync(join(workspace, kit, 'src/components/legacy.tsx'), 'utf8')).toBe(old);
 }, 60_000);
 
 test('[p20] puni dash ui add is refused where there is no kit, or the kit holds the component', () => {
