@@ -1,13 +1,18 @@
 import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
-import { type PuniSsoResolverPorts, resolveSsoUser } from '@puni-monorepo/user-platform-identity';
+import {
+  accountChangeRefusal,
+  linkReturnRefusal,
+  resolveSsoUser,
+} from '@puni-monorepo/user-platform-identity';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
 import { authOf, authPath, betterAuthOptionsOf, type PuniAuth } from './better-auth';
 import { readAuthSettings } from './settings';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
-import { answerBrowser, type PuniSsoResolver } from './sso-sign-in';
+import { answerBrowser } from './sso-round-trip';
+import type { PuniSsoResolver } from './sso-sign-in';
 import { createHttpApp } from './transport/http-app';
 import { createSsoRoutes } from './transport/sso-routes';
 
@@ -27,7 +32,7 @@ export async function composeAuth(
 ) {
   const settings = readAuthSettings(variables);
   // Asked at each sign-in, since better-auth's options are there before all that rests on them.
-  const ssoResolverPorts = (): PuniSsoResolverPorts => ({
+  const ssoResolverPorts = () => ({
     clock: container.resolve('clock'),
     locks: container.resolve('storeLocks'),
     people: container.resolve('people'),
@@ -41,6 +46,11 @@ export async function composeAuth(
   const ssoResolver: PuniSsoResolver = {
     resolveSsoUser: (signIn) => resolveSsoUser(ssoResolverPorts(), signIn),
     readSession: (headers) => readSessionOf(container.resolve('auth'), headers),
+    linkReturnRefusal: (returned) => linkReturnRefusal(ssoResolverPorts(), returned),
+    accountChangeRefusal: async (headers) => {
+      const session = await readSessionOf(container.resolve('auth'), headers);
+      return session && accountChangeRefusal(ssoResolverPorts(), session.id);
+    },
   };
   const container = DiBag.createBuilder()
     .withInstalledModules([storeModule, storeRepositoryModule, secretsModule])
@@ -106,6 +116,8 @@ export async function composeAuth(
     return {
       auth,
       transactionRunner,
+      sessions: container.resolve('sessions'),
+      ssoConnections: container.resolve('ssoConnections'),
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),

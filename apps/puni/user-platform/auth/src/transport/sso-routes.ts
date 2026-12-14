@@ -3,9 +3,10 @@ import { isSyntaxError } from '@puni-monorepo/shared-failures';
 import {
   type PuniNamedErrorBody,
   type PuniOidcConnectionRequest,
+  type PuniSamlConnectionRequest,
   type PuniSsoConnectionBody,
   type PuniSsoLinkRequest,
-  readOidcConnectionRequest,
+  readSsoConnectionRequest,
   readSsoLinkRequest,
 } from '@puni-monorepo/user-platform-contracts';
 
@@ -24,7 +25,9 @@ export interface PuniSsoRequests {
   readonly isTrusted: (address: string) => Promise<boolean>;
   readonly registerConnection: (
     signedIn: PuniSignedIn,
-    request: PuniOidcConnectionRequest & { readonly organization: string },
+    request: (PuniOidcConnectionRequest | PuniSamlConnectionRequest) & {
+      readonly organization: string;
+    },
   ) => Promise<PuniOrRefusal<{ readonly connection: PuniSsoConnectionBody }>>;
   /** Answers the provider's sign-in page and the cookies that bind the sign-in to the browser. */
   readonly startLink: (
@@ -36,6 +39,7 @@ export interface PuniSsoRequests {
 const statuses: Readonly<Record<string, number>> = {
   'session-required': 401,
   'not-permitted': 403,
+  'sso-session-confined': 403,
   'untrusted-origin': 403,
   'sso-connection-not-found': 404,
 };
@@ -77,7 +81,7 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       async ({ request, params: { organization } }) => {
         const reading = await readSignedIn(request);
         if ('refusal' in reading) return refuse(reading.refusal);
-        const { value, problem } = readOidcConnectionRequest(await readJson(request));
+        const { value, problem } = readSsoConnectionRequest(await readJson(request));
         if (value === undefined) {
           return refuse({ error: 'invalid-request', error_description: problem });
         }

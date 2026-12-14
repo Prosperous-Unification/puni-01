@@ -3,6 +3,7 @@ import {
   decideSsoSignIn,
   emailDomainOf,
   endedIntent,
+  type PuniReturnFacts,
   type PuniSsoFacts,
   type PuniSsoResolution,
 } from '@puni-monorepo/user-platform-domain';
@@ -24,7 +25,7 @@ export interface PuniSsoResolverPorts extends PuniIntentReadingPorts {
 }
 
 export interface PuniSsoSignIn
-  extends PuniLinkedIdentity, Pick<PuniSsoFacts, 'isEmailDenied' | 'browserSession'> {
+  extends PuniLinkedIdentity, PuniReturnFacts, Pick<PuniSsoFacts, 'isEmailDenied'> {
   /** As the identity provider reports it. */
   readonly email: string;
   /** The link intent that started this round trip, from where only auth could write it. */
@@ -53,15 +54,16 @@ async function resolveLink(
  * two first sign-ins of one address, through whichever connections, see each other's account.
  *
  * A link intent links only for the person who made it, in a browser still signed in as they were,
- * and only once: what it rests on is read under the locks of its person and session, every refusal
- * leaves it open, and of two sign-ins that carry it only the one that removed it links.
+ * through the round trip it went out with, and only once: what it rests on is read under the locks
+ * of its person and session, every refusal leaves it open, and of two sign-ins that carry it only
+ * the one that removed it links.
  *
  * The answer never carries the reported address to an existing account: a linked person keeps
  * theirs.
  */
 export async function resolveSsoUser(
   ports: PuniSsoResolverPorts,
-  { connection, subject, email, intent, isEmailDenied, browserSession }: PuniSsoSignIn,
+  { connection, subject, email, intent, isEmailDenied, ...returned }: PuniSsoSignIn,
 ): Promise<PuniSsoResolution> {
   const { domainClaims, linkedIdentities, locks, people, ssoConnections } = ports;
   const address = email.toLowerCase();
@@ -76,7 +78,7 @@ export async function resolveSsoUser(
     isEmailDenied,
     linkedPerson: await linkedIdentities.personOf({ connection, subject }),
     addressOwner: (await people.byEmail(address))?.id,
-    browserSession,
+    ...returned,
   };
   if (intent === undefined) return decideSsoSignIn(facts);
   return resolveLink(ports, { connection, id: intent }, facts);

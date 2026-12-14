@@ -14,13 +14,19 @@ interface AuthStorage {
 
 const connectionRow = type({ providerId: 'string', organizationId: 'string' });
 const accountRow = type({ userId: 'string' });
-const sessionRow = type({ id: 'string', userId: 'string', expiresAt: 'Date' });
+const sessionRow = type({
+  id: 'string',
+  userId: 'string',
+  expiresAt: 'Date',
+  ssoConnection: optionalText,
+});
 const intentRow = type({
   '+': 'delete',
   id: 'string',
   person: 'string',
   session: optionalText,
   connection: 'string',
+  authnRequestId: optionalText,
   createdAt: 'Date',
   expiresAt: 'Date',
 });
@@ -61,7 +67,9 @@ export function createSessionRepository({ authAdapter }: AuthStorage): PuniSessi
   return {
     async byId(id) {
       const row = await sessions.find({ id });
-      return row && { id: row.id, person: row.userId, expiresAt: row.expiresAt };
+      if (row === undefined) return undefined;
+      const { userId: person, expiresAt, ssoConnection } = row;
+      return { id: row.id, person, expiresAt, ssoConnection };
     },
   };
 }
@@ -70,10 +78,21 @@ export function createLinkIntentRepository({ authAdapter }: AuthStorage): PuniLi
   const table = 'link_intent';
   const intents = storedTableOf({ authAdapter, table, readRow: intentRow });
   return {
-    add: ({ id, person, session, connection, createdAt, expiresAt }) =>
-      intents.add({ id, person, session, connection, createdAt, expiresAt }),
-    byId: (id) => intents.find({ id }),
+    add: ({ authnRequest, ...intent }) => intents.add({ ...intent, authnRequestId: authnRequest }),
+    async byId(id) {
+      const row = await intents.find({ id });
+      if (row === undefined) return undefined;
+      const { authnRequestId: authnRequest, ...intent } = row;
+      return { ...intent, authnRequest };
+    },
     remove: (id) => intents.remove({ id }),
+    async recordAuthnRequest({ id, authnRequest }) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      const where = [{ field: 'id', value: id }];
+      const update = { authnRequestId: authnRequest };
+      const changed = await adapter.updateMany({ model: table, where, update });
+      return changed === 1 ? 'recorded' : 'ended';
+    },
     async spend({ id, connection, now }) {
       const adapter = await getCurrentAdapter(authAdapter);
       const removed = await adapter.deleteMany({

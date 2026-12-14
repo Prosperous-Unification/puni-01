@@ -55,13 +55,27 @@ export function createTestStorePath(): string {
 
 type Body = Readonly<Record<string, unknown>>;
 
-interface TestBrowser {
+interface TestCookie {
+  readonly pair: string;
+  readonly sameSite: string;
+}
+
+export interface PuniTestBrowser {
   readonly ask: (method: string, address: string, body?: Body) => Promise<Response>;
   /** Sends `path` of better-auth. */
   readonly send: (method: string, path: string, body?: Body) => Promise<Response>;
+  /**
+   * Sends a form as a page of the origin `from` does. Where that is another site's, the request has
+   * no cookie but those marked SameSite=None, as a browser sends it.
+   */
+  readonly post: (
+    address: string,
+    fields: URLSearchParams,
+    from: { readonly from: string },
+  ) => Promise<Response>;
   readonly keepCookies: (headers: Headers) => void;
   /** Another tab of it, which from now on keeps cookies of its own. */
-  readonly openTab: () => TestBrowser;
+  readonly openTab: () => PuniTestBrowser;
   /** Makes an account with a password, whose session the later requests carry. */
   readonly signUp: (email: string) => Promise<void>;
 }
@@ -106,21 +120,27 @@ export async function openTestAuth({
   });
   const read = (path: string) => composed.http.handle(new Request(`${url}${path}`));
   /** A browser that keeps the cookies auth gives it, besides those it `has`. */
-  const openBrowser = (has: ReadonlyMap<string, string> = new Map()): TestBrowser => {
+  const openBrowser = (has: ReadonlyMap<string, TestCookie> = new Map()): PuniTestBrowser => {
     const cookies = new Map(has);
     const keepCookies = (headers: Headers) => {
       for (const set of headers.getSetCookie()) {
-        const { name, value } = Bun.Cookie.parse(set);
-        cookies.set(name, `${name}=${value}`);
+        const { name, value, sameSite } = Bun.Cookie.parse(set);
+        cookies.set(name, { pair: `${name}=${value}`, sameSite });
       }
     };
-    const ask: TestBrowser['ask'] = async (method, address, body) => {
+    const cookiesFor = (from: string): { readonly cookie?: string } => {
+      const sent = [...cookies.values()].filter(
+        ({ sameSite }) => from === url || sameSite === 'none',
+      );
+      return sent.length === 0 ? {} : { cookie: sent.map(({ pair }) => pair).join('; ') };
+    };
+    const ask: PuniTestBrowser['ask'] = async (method, address, body) => {
       const response = await composed.http.handle(
         new Request(new URL(address, url).href, {
           method,
           headers: {
             origin: url,
-            cookie: [...cookies.values()].join('; '),
+            ...cookiesFor(url),
             ...(body && { 'content-type': 'application/json' }),
           },
           ...(body && { body: JSON.stringify(body) }),
@@ -129,10 +149,19 @@ export async function openTestAuth({
       keepCookies(response.headers);
       return response;
     };
-    const send: TestBrowser['send'] = (method, path, body) => ask(method, `/api/auth${path}`, body);
+    const post: PuniTestBrowser['post'] = async (address, fields, { from }) => {
+      const headers = { origin: from, ...cookiesFor(from) };
+      const request = new Request(address, { method: 'POST', headers, body: fields });
+      const response = await composed.http.handle(request);
+      keepCookies(response.headers);
+      return response;
+    };
+    const send: PuniTestBrowser['send'] = (method, path, body) =>
+      ask(method, `/api/auth${path}`, body);
     return {
       ask,
       send,
+      post,
       keepCookies,
       openTab: () => openBrowser(cookies),
       signUp: async (email) => {
@@ -145,23 +174,36 @@ export async function openTestAuth({
       },
     };
   };
+  const passwords = new Map<string, string>();
+  /** The password of `person`, whom the first call gives it. */
+  const readPassword = async ({ id }: PuniPerson): Promise<string> => {
+    const known = passwords.get(id);
+    if (known !== undefined) return known;
+    const { internalAdapter, password: hashing } = await composed.auth.$context;
+    const password = randomBytes(16).toString('hex');
+    await internalAdapter.linkAccount({
+      userId: id,
+      providerId: 'credential',
+      accountId: id,
+      password: await hashing.hash(password),
+    });
+    passwords.set(id, password);
+    return password;
+  };
   return {
     ...composed,
     store,
     read,
     openBrowser,
     ...openBrowser(),
-    /** Gives `person`, a row of the store, a password, and signs them in with it in `browser`. */
-    signInWithPassword: async ({ id, email }: PuniPerson, browser = openBrowser()) => {
-      const { internalAdapter, password: hashing } = await composed.auth.$context;
-      const password = randomBytes(16).toString('hex');
-      await internalAdapter.linkAccount({
-        userId: id,
-        providerId: 'credential',
-        accountId: id,
-        password: await hashing.hash(password),
+    readPassword,
+    /** Signs `person`, a row of the store, in by their password in `browser`. */
+    signInWithPassword: async (person: PuniPerson, browser = openBrowser()) => {
+      const password = await readPassword(person);
+      const answer = await browser.send('POST', '/sign-in/email', {
+        email: person.email,
+        password,
       });
-      const answer = await browser.send('POST', '/sign-in/email', { email, password });
       if (!answer.ok) throw new Error(`the sign-in was refused: ${await answer.text()}`);
       return browser;
     },

@@ -9,15 +9,16 @@ import {
   openTestKeycloak,
 } from '@puni-monorepo/user-platform-testing';
 import { openTestAuth } from './auth.test-host';
+import { followFormPage } from './form-page.test-host';
 import { openIdentityProvider } from './identity-provider.test-host';
-import { withLinkIntent } from './sso-sign-in';
+import { startWithIntent } from './sso-round-trip';
 
 type Auth = Awaited<ReturnType<typeof openTestAuth>>;
 type Browser = ReturnType<Auth['openBrowser']>;
 type Realm = Awaited<ReturnType<Awaited<ReturnType<typeof openTestKeycloak>>['createRealm']>>;
 type ProviderPerson = Awaited<ReturnType<Realm['addPerson']>>;
 
-interface RoundTrip {
+export interface PuniTestRoundTrip {
   readonly browser: Browser;
   /** The provider's sign-in page that auth sent the browser to. */
   readonly page: string;
@@ -29,8 +30,9 @@ const origin = 'http://auth.example.test';
 async function readEnd(answer: Response) {
   const location = answer.headers.get('location');
   if (location === null) throw new Error(`no redirect: ${await answer.text()}`);
-  const { pathname, searchParams } = new URL(location, origin);
+  const { href, pathname, searchParams } = new URL(location, origin);
   return {
+    address: href,
     outcome: searchParams.get('error') ?? pathname,
     reason: searchParams.get('error_description'),
   };
@@ -90,27 +92,40 @@ export async function openSsoFlow(dialect: 'sqlite' | 'postgres') {
     organization: string,
     request: Readonly<Record<string, unknown>>,
   ) => browser.ask('POST', `/organizations/${organization}/sso-connections`, request);
-  const readId = async (answer: Response): Promise<string> => {
+  const readConnection = async <Told extends object = object>(answer: Response) => {
     if (!answer.ok) throw new Error(`no registration: ${await answer.text()}`);
-    return ((await answer.json()) as { readonly id: string }).id;
+    return (await answer.json()) as Told & { readonly id: string };
   };
+  const readId = async (answer: Response): Promise<string> => (await readConnection(answer)).id;
   const comeBack = (browser: Browser, address: string) => browser.ask('GET', address).then(readEnd);
 
-  const finish = async ({ browser, page }: RoundTrip, person: ProviderPerson) => {
-    const back = await realm.signIn(page, person);
-    return async () => (await comeBack(browser, back.url)).outcome;
+  /** Brings back what the provider's page sent the browser away with: a link, or a form of its own. */
+  const arrive = async (browser: Browser, back: Request) => {
+    if (back.method === 'GET') return comeBack(browser, back.url);
+    const from = new URL(realm.issuer).origin;
+    const fields = new URLSearchParams(await back.clone().text());
+    const answer = await browser.post(back.url, fields, { from });
+    return readEnd(await followFormPage(browser, answer));
   };
-  const askToLink = (browser: Browser, connection: string) =>
+  const finish = async ({ browser, page }: PuniTestRoundTrip, person: ProviderPerson) => {
+    const back = await realm.signIn(page, person);
+    return async () => (await arrive(browser, back)).outcome;
+  };
+  const askToLink = (browser: Browser, connection: string, callbackUrl = '/linked') =>
     browser.ask('POST', `/sso-connections/${connection}/links`, {
-      callbackUrl: '/linked',
+      callbackUrl,
       errorUrl: '/refused',
     });
-  const startSignIn = async (connection: string): Promise<RoundTrip> => {
+  const startSignIn = async (
+    connection: string,
+    more: Readonly<Record<string, string>> = {},
+  ): Promise<PuniTestRoundTrip> => {
     const browser = auth.openBrowser();
     const answer = await browser.send('POST', '/sign-in/sso', {
       providerId: connection,
       callbackURL: '/welcome',
       errorCallbackURL: '/refused',
+      ...more,
     });
     return { browser, page: await readPage(answer) };
   };
@@ -126,6 +141,15 @@ export async function openSsoFlow(dialect: 'sqlite' | 'postgres') {
       const request = { ...client, domain, discoveryUrl: realm.discoveryUrl };
       return readId(await askToRegister(admin, organization, request));
     },
+    /** As `register`, of a SAML connection, by the address of the realm's metadata. */
+    registerSaml: async (admin: Browser, organization: string, domain: string): Promise<string> => {
+      const request = { metadataUrl: realm.samlMetadataUrl, domain };
+      const { id, entityId, acsUrl } = await readConnection<Record<'entityId' | 'acsUrl', string>>(
+        await askToRegister(admin, organization, request),
+      );
+      await realm.addSamlClient({ entityId, acsUrl });
+      return id;
+    },
     /** As `register`, of a connection to the test's own provider. */
     registerOwn: async (admin: Browser, organization: string, domain: string): Promise<string> => {
       const client = { clientId: randomUUID(), clientSecret: randomUUID() };
@@ -135,28 +159,33 @@ export async function openSsoFlow(dialect: 'sqlite' | 'postgres') {
     startSignIn,
     askToLink,
     /** Starts to link, in the browser of a person signed in, the identity next signed in with. */
-    startLink: async (browser: Browser, connection: string): Promise<RoundTrip> => ({
+    startLink: async (
+      browser: Browser,
+      connection: string,
+      callbackUrl?: string,
+    ): Promise<PuniTestRoundTrip> => ({
       browser,
-      page: await readPage(await askToLink(browser, connection)),
+      page: await readPage(await askToLink(browser, connection, callbackUrl)),
     }),
     /** Starts in `browser` a sign-in that carries `intent`, whoever made it and wherever. */
     startWithIntent: async (
       browser: Browser,
       { connection, intent }: { readonly connection: string; readonly intent: string },
-    ): Promise<RoundTrip> => {
+    ): Promise<PuniTestRoundTrip> => {
       const body = { providerId: connection, callbackURL: '/linked', errorCallbackURL: '/refused' };
-      const { headers, response } = await withLinkIntent(intent, () =>
+      const { started } = await startWithIntent(intent, () =>
         auth.auth.api.signInSSO({ body, returnHeaders: true }),
       );
-      browser.keepCookies(headers);
-      return { browser, page: response.url };
+      browser.keepCookies(started.headers);
+      return { browser, page: started.response.url };
     },
     /** Signs `person` in at the realm, and returns what brings their browser back to auth. */
     finish,
+    arrive,
     signIn: async (connection: string, person: ProviderPerson) => {
       const { browser, page } = await startSignIn(connection);
       const back = await realm.signIn(page, person);
-      return { browser, ...(await comeBack(browser, back.url)) };
+      return { browser, ...(await arrive(browser, back)) };
     },
     /** Signs somebody in through the test's own provider, which says `claims` of them. */
     signInOwn: async (connection: string, claims: Readonly<Record<string, unknown>>) => {
@@ -216,6 +245,8 @@ export async function openSsoFlow(dialect: 'sqlite' | 'postgres') {
     /** The ids of every session there is, in order. */
     readSessions: async (): Promise<readonly unknown[]> =>
       (await auth.readRaw('session', 'id')).sort(),
+    /** The connection that each session is stamped with, or null. */
+    readStamps: () => auth.readRaw('session', 'ssoConnection'),
     /** The ids of the open link intents. */
     readIntents: () => auth.readRaw('link_intent', 'id'),
     /** Has every link intent be one made without a session, as by an email. */
