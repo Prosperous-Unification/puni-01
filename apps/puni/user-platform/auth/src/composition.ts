@@ -12,6 +12,7 @@ import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
 import { authOf, authPath, betterAuthOptionsOf, type PuniAuth } from './better-auth';
 import type { PuniLinkingGuard } from './linking';
+import { assertTrustedOriginsWorded } from './saml-form-page';
 import { readAuthSettings } from './settings';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
@@ -120,7 +121,7 @@ export async function composeAuth(
     // Read here, since a missing key would else show only at the first sign-in.
     await container.resolve('secretStore').get({ path: columnKeyPath });
     const auth = container.resolve('auth');
-    await auth.$context;
+    assertTrustedOriginsWorded((await auth.$context).trustedOrigins);
     const people = container.resolve('people');
     const transactionRunner = container.resolve('transactionRunner');
     const ssoRequests = ssoRequestsOf(auth, settings.url, {

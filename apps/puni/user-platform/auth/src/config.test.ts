@@ -81,6 +81,14 @@ describe('[p20] the settings auth starts with', () => {
     expect(await readRefusal(settings)).toContain('PUNI_AUTH_URL must be the http or https origin');
   });
 
+  test('refuse a trusted origin that would let the form of a SAML sign-in go to any host', async () => {
+    const settings = {
+      ...(await makeSettings()),
+      BETTER_AUTH_TRUSTED_ORIGINS: 'https://app-*.example.test,https://*',
+    };
+    expect(await readRefusal(settings)).toContain('the trusted origin https://* cannot be named');
+  });
+
   test('let it start and answer when all are given, and not on a port in use', async () => {
     const auth = startAuth({ ...(await makeSettings()), PUNI_AUTH_PORT: '0' });
     try {

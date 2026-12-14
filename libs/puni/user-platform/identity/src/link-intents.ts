@@ -51,9 +51,10 @@ async function lockLiveSession(
 
 /**
  * Writes the wish of a session's person to link the identity they next sign in with through
- * `connection`. A link is a way in, so it is an account change, and a session another provider made
- * is refused before anything else. A connection of an organization they are no member of is answered
- * as one that does not exist.
+ * `connection`. A link is a way in, so it is an account change, and a session that an identity
+ * provider made is refused before anything else, unless the provider's organization holds the
+ * verified domain of the person's address. A connection of an organization they are no member of is
+ * answered as one that does not exist.
  */
 export function createLinkIntent(
   ports: PuniLinkStartPorts,
