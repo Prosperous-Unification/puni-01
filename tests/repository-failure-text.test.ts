@@ -73,6 +73,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'reads the login account; writes nothing',
   },
   'libs/puni/shared/adapters/src/node-file-system.repository.ts': { none: passesThrough },
+  'libs/puni/shared/adapters/src/poll-until-answered.repository.ts': {
+    none: 'waits between questions; writes nothing',
+  },
   'libs/puni/shared/adapters/src/round-journal.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/round-slots.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/run-records.repository.ts': 'scrubs',

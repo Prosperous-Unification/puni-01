@@ -74,6 +74,7 @@ export interface PuniBuildHostRequirements {
     pullRequestChecks(
       directory: string,
       head: string,
+      commit: string,
     ): Promise<PuniOrFailure<{ readonly passed: true }> | undefined>;
     mergePullRequest(
       directory: string,
@@ -221,7 +222,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         openPullRequest: (at, head, title) =>
           git.openPullRequest(at, { base: branch, head, title }),
         pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
-        pullRequestChecks: (at, head) => git.pullRequestChecks(at, head),
+        pullRequestChecks: (at, head, commit) => git.pullRequestChecks(at, head, commit),
         mergePullRequest: (at, head, commit) => git.mergePullRequest(at, head, commit),
         agent: async (leaf, attempt, workspace, earlier) => {
           const round = await rounds.perform({

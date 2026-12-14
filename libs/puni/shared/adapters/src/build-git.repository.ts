@@ -34,12 +34,21 @@ export interface PuniBuildHostOperations {
     revision: string,
     command: readonly string[],
   ): Promise<{ readonly passed: boolean; readonly output: string }>;
+  /** The one already open from `head`, as of a build stopped before it merged, is taken again. */
   openPullRequest(
     directory: string,
     pullRequest: { readonly base: string; readonly head: string; readonly title: string },
   ): Promise<string>;
-  /** No check reported yet is still waiting, so a build that may merge needs CI. */
-  pullRequestChecks(directory: string, head: string): Promise<PuniPullRequestChecks>;
+  /**
+   * No check reported yet is still waiting, so a build that may merge needs CI. So is `commit`
+   * until the forge names it as the last of `head`: just after a push it tells the checks of the
+   * commit before.
+   */
+  pullRequestChecks(
+    directory: string,
+    head: string,
+    commit: string,
+  ): Promise<PuniPullRequestChecks>;
   mergePullRequest(
     directory: string,
     head: string,
@@ -257,7 +266,12 @@ export function createBuildGit(): PuniBuildHostOperations {
         runCommand(directory, command, environment, commandTimeLimit),
       );
     },
-    openPullRequest(directory, { base, head, title }) {
+    async openPullRequest(directory, { base, head, title }) {
+      const open = await gh(directory, [
+        ...['pr', 'list', '--head', head, '--base', base, '--state', 'open'],
+        ...['--json', 'url', '--jq', '.[0].url // empty'],
+      ]);
+      if (open !== '') return open;
       return gh(directory, [
         'pr',
         'create',
@@ -271,7 +285,11 @@ export function createBuildGit(): PuniBuildHostOperations {
         title,
       ]);
     },
-    async pullRequestChecks(directory, head) {
+    async pullRequestChecks(directory, head, commit) {
+      const last = await gh(directory, [
+        ...['pr', 'view', head, '--json', 'commits', '--jq', '.commits[-1].oid'],
+      ]);
+      if (last !== commit) return undefined;
       // gh exits 8 while a check is pending and 1 when one failed, with the checks as JSON still.
       const run = await ghRun(directory, [
         'pr',

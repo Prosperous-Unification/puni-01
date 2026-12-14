@@ -113,6 +113,9 @@ describe('createBuildGit', () => {
       [
         '#!/bin/sh',
         'case "$1 $2 $3" in',
+        `  "pr view moving") echo before ;;`,
+        `  "pr view "*) echo pushed ;;`,
+        `  "pr checks moving") echo '[{"name":"gate","bucket":"fail"}]'; exit 1 ;;`,
         `  "pr checks running") echo '[{"name":"gate","bucket":"pending"}]'; exit 8 ;;`,
         `  "pr checks failing") echo '[{"name":"gate","bucket":"fail","description":"3 tests failed","link":"ci/1"}]'; exit 1 ;;`,
         `  "pr checks passing") echo '[{"name":"gate","bucket":"pass"}]' ;;`,
@@ -129,18 +132,55 @@ describe('createBuildGit', () => {
     process.env['PATH'] = `${bin}:${path ?? ''}`;
     try {
       const buildGit = createBuildGit();
-      expect(await buildGit.pullRequestChecks(scratch, 'running')).toBeUndefined();
-      expect(await buildGit.pullRequestChecks(scratch, 'silent')).toBeUndefined();
-      expect(await buildGit.pullRequestChecks(scratch, 'failing')).toEqual({
+      expect(await buildGit.pullRequestChecks(scratch, 'running', 'pushed')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'silent', 'pushed')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'failing', 'pushed')).toEqual({
         failure: 'gate: 3 tests failed: ci/1',
       });
-      expect(await buildGit.pullRequestChecks(scratch, 'skipped')).toBeUndefined();
-      expect(await buildGit.pullRequestChecks(scratch, 'partly')).toBeUndefined();
-      expect(await buildGit.pullRequestChecks(scratch, 'passing')).toEqual({ passed: true });
-      expect(await buildGit.pullRequestChecks(scratch, 'rerun')).toEqual({ passed: true });
+      expect(await buildGit.pullRequestChecks(scratch, 'skipped', 'pushed')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'moving', 'pushed')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'moving', 'before')).toEqual({
+        failure: 'gate',
+      });
+      expect(await buildGit.pullRequestChecks(scratch, 'partly', 'pushed')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'passing', 'pushed')).toEqual({
+        passed: true,
+      });
+      expect(await buildGit.pullRequestChecks(scratch, 'rerun', 'pushed')).toEqual({
+        passed: true,
+      });
       expect(await buildGit.mergePullRequest(scratch, 'passing', 'abc')).toEqual({
         refused: 'the head moved',
       });
+    } finally {
+      process.env['PATH'] = path;
+    }
+  });
+
+  test('[p20] a pull request already open from the head is taken again, and none is opened beside it', async () => {
+    const bin = join(scratch, 'bin');
+    mkdirSync(bin);
+    const gh = join(bin, 'gh');
+    writeFileSync(
+      gh,
+      [
+        '#!/bin/sh',
+        'case "$1 $2 $4" in',
+        `  "pr list open") echo u/3 ;;`,
+        `  "pr list unopened") ;;`,
+        `  "pr create unopened") echo u/4 ;;`,
+        '  *) exit 1 ;;',
+        'esac',
+      ].join('\n'),
+    );
+    chmodSync(gh, 0o755);
+    const path = process.env['PATH'];
+    process.env['PATH'] = `${bin}:${path ?? ''}`;
+    try {
+      const open = (head: string) =>
+        createBuildGit().openPullRequest(scratch, { base: 'main', head, title: 'Leaf 010' });
+      expect(await open('open')).toBe('u/3');
+      expect(await open('unopened')).toBe('u/4');
     } finally {
       process.env['PATH'] = path;
     }

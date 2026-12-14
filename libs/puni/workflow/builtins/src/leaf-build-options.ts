@@ -17,6 +17,7 @@ export interface PuniLeafBuildOptions {
   readonly pullRequestChecks: (
     directory: string,
     branch: string,
+    head: string,
   ) => Promise<PuniOrFailure<{ readonly passed: true }> | undefined>;
   readonly mergePullRequest: (
     directory: string,
