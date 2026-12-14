@@ -4,12 +4,13 @@
   "projectType": "library",
   "tags": ["scope:user-platform", "type:testing"],
   "metadata": {
-    "readWhen": "writing a user-platform test that needs a real store",
-    "readFirst": "src/stores.ts"
+    "readWhen": "writing a user-platform test that needs a store or identity provider",
+    "readFirst": "src/index.ts"
   },
   "sourceRoot": "libs/puni/user-platform/testing/src",
   "targets": {
     "test": {},
+    "test-integration": {},
     "lint": {},
     "typecheck": {},
     "puni-bur-check": {}
