@@ -3,7 +3,8 @@ name: ci
 on:
   push:
     branches: ['**']
-    tags: ['**']
+    # A build/VERSION tag names a commit of main, judged when it was merged, so it starts nothing.
+    tags: ['**', '!build/*']
   pull_request:
   merge_group:
 

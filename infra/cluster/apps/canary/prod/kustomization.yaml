@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: canary-prod
+resources:
+  - ../base
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: canary
+      spec:
+        template:
+          spec:
+            nodeSelector:
+              puni.dev/capability-prod: 'true'
+            containers:
+              - name: canary
+                env:
+                  - name: PUNI_ENVIRONMENT
+                    value: prod
+  - target:
+      kind: Ingress
+      name: canary
+    patch: |-
+      - op: add
+        path: /spec/rules/0/host
+        value: canary.prod.internal
