@@ -56,6 +56,13 @@ const transportImports: readonly Alias[] = [
 const aliases = Object.keys(imported) as Alias[];
 const importerOf = (layer: Layer) => `${partition}/${layer}-importer`;
 const app = 'apps/puni/user-platform/auth';
+/** Apps like `app` but for their layer tags. */
+const mistaggedApps = {
+  untagged: [],
+  'mistagged-adapter': ['layer:adapter'],
+  'two-layers': ['layer:app', 'layer:adapter'],
+} as const;
+const mistaggedApp = (name: string) => `apps/puni/user-platform/${name}`;
 const staticImport = (alias: string) =>
   `import { value } from '@puni-monorepo/${alias}';\nexport const read = value;\n`;
 /** A test that imports `alias` at its top and inside a case, as a leaf's tests of a new export do. */
@@ -83,6 +90,11 @@ for (const alias of aliases) {
   }
   files[`${app}/src/${alias}.ts`] = staticImport(alias);
   files[`${app}/src/transport/${alias}.ts`] = staticImport(alias);
+  for (const name of Object.keys(mistaggedApps)) {
+    files[`${mistaggedApp(name)}/src/${alias}.ts`] = staticImport(alias);
+    files[`${mistaggedApp(name)}/src/${alias}.test.ts`] = staticImport(alias);
+    files[`${mistaggedApp(name)}/src/transport/${alias}.ts`] = staticImport(alias);
+  }
 }
 
 const projects: Readonly<Record<string, Project>> = {
@@ -94,6 +106,12 @@ const projects: Readonly<Record<string, Project>> = {
     ]),
   ),
   'user-platform-auth': { directory: app, tags: ['layer:app'] },
+  ...Object.fromEntries(
+    Object.entries(mistaggedApps).map(([name, tags]) => [
+      `user-platform-${name}`,
+      { directory: mistaggedApp(name), tags },
+    ]),
+  ),
   'shared-importer': { directory: 'libs/puni/shared/importer', tags: ['type:shared'] },
   'dash-pool': { directory: 'libs/puni/dash/pool', tags: ['type:group'] },
   'dash-ops': { directory: 'libs/puni/dash/ops', tags: ['type:group'] },
@@ -245,6 +263,22 @@ describe('[p10] what composes the user-platform partition', () => {
       expect(findingsOf(`${app}/src/${alias}.ts`)).toEqual([]);
     },
   );
+
+  test('an app of the partition without layer:app is refused', () => {
+    const reason = 'imports its libraries only with the tag layer:app';
+    const libraries = aliases.filter((alias) => alias.startsWith('user-platform-'));
+    expect(libraries.length).toBeGreaterThan(0);
+    for (const alias of libraries) {
+      for (const name of Object.keys(mistaggedApps)) {
+        for (const file of [`${alias}.ts`, `${alias}.test.ts`, `transport/${alias}.ts`]) {
+          expect(findingsOf(`${mistaggedApp(name)}/src/${file}`).join('\n')).toContain(reason);
+        }
+      }
+      expect(findingsOf(`${app}/src/${alias}.ts`).join('\n')).not.toContain(reason);
+    }
+    // With its tag the same file passes.
+    expect(findingsOf(`${app}/src/user-platform-store.ts`)).toEqual([]);
+  });
 
   test('an app importing the testing library or another partition is refused', () => {
     expect(findingsOf(`${app}/src/user-platform-testing.ts`).join('\n')).toContain(

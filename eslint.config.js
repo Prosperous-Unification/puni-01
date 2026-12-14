@@ -23,6 +23,7 @@ import { join } from 'node:path';
 const kinds = ['command', 'feature', 'rule', 'resource', 'repository', 'port'];
 const tests = ['**/*.test.ts', '**/*.test-host.ts'];
 const userPlatform = 'libs/puni/user-platform';
+const userPlatformApps = 'apps/puni/user-platform';
 const exempt = [...tests, 'libs/puni/shared/testing/**', `${userPlatform}/testing/**`];
 const sharedFailures = 'libs/puni/shared/failures/**';
 
@@ -104,12 +105,38 @@ function readUserPlatformLibraries() {
   return readdirSync(partition).flatMap((name) => {
     const project = join(partition, name, 'project.json');
     if (!existsSync(project)) return [];
-    const { tags = [] } = JSON.parse(readFileSync(project, 'utf8'));
-    const layer = tags.find((tag) => tag.startsWith('layer:'))?.slice('layer:'.length);
-    return [{ name, layer }];
+    return [{ name, layer: readLayers(project)[0] }];
   });
 }
+
+/** The layers a `project.json` names in its tags. */
+function readLayers(project) {
+  const { tags = [] } = JSON.parse(readFileSync(project, 'utf8'));
+  return tags.flatMap((tag) => (tag.startsWith('layer:') ? [tag.slice('layer:'.length)] : []));
+}
 const userPlatformLibraries = readUserPlatformLibraries();
+
+/**
+ * The partition's apps whose one layer is not `app`. An Nx constraint judges only a tag a project
+ * has, so without this an app that lacks its tag could import any layer unjudged.
+ */
+function findMistaggedApps() {
+  const partition = join(import.meta.dirname, userPlatformApps);
+  // A scratch workspace of a test may have the partition's libraries and no app.
+  if (!existsSync(partition)) return [];
+  return readdirSync(partition, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .filter(({ name }) => {
+      const project = join(partition, name, 'project.json');
+      return !existsSync(project) || readLayers(project).join() !== 'app';
+    })
+    .map(({ name }) => `${userPlatformApps}/${name}`);
+}
+const mistaggedAppImports = {
+  regex: '^@puni-monorepo/user-platform-',
+  message:
+    'an app of the user-platform partition imports its libraries only with the tag layer:app, and no other layer tag, in its project.json',
+};
 
 /** The shared libraries a layer library may import, which no Nx tag tells from the others. */
 function restrictSharedLibraries(names) {
@@ -1522,10 +1549,15 @@ export default tseslint.config(
     rules: { ...restrictImports(intoLibraryFiles, testFiles, testingLibraryImport) },
   },
   {
-    files: ['apps/puni/user-platform/*/src/transport/**/*.ts'],
+    files: [`${userPlatformApps}/*/src/transport/**/*.ts`],
     ignores: tests,
     rules: { ...restrictImports(intoLibraryFiles, testFiles, transportImports) },
   },
+  // Their tests too, and last, so that no other block's imports take the place of these.
+  ...findMistaggedApps().map((app) => ({
+    files: [`${app}/**/*.ts`],
+    rules: { ...restrictImports(intoLibraryFiles, mistaggedAppImports) },
+  })),
   { files: ['apps/puni/cli/src/entrypoint.ts'], rules: { 'no-restricted-syntax': 'off' } },
   {
     // `builder.verifyGraphAtCompileTime() satisfies void;` is di-bag's compile-time graph check:
