@@ -1,6 +1,11 @@
 import { causeList } from '@puni-monorepo/shared-failures';
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
-import type { PuniIntentFacts } from '@puni-monorepo/user-platform-domain';
+import {
+  endedIntent,
+  isIntentOfReturn,
+  type PuniIntentFacts,
+  type PuniReturnFacts,
+} from '@puni-monorepo/user-platform-domain';
 import type {
   PuniClock,
   PuniLinkIntent,
@@ -8,9 +13,9 @@ import type {
   PuniLockPort,
   PuniMembershipRepository,
   PuniSessionRepository,
-  PuniSsoConnectionRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
+import { accountChangeRefusal, type PuniAccountChangePorts, sessionEnded } from './session-stamp';
 
 const intentLifetimeMs = 10 * 60_000;
 
@@ -22,9 +27,8 @@ export interface PuniIntentReadingPorts {
   readonly linkIntents: PuniLinkIntentRepository;
 }
 
-export interface PuniLinkStartPorts extends PuniIntentReadingPorts {
+export interface PuniLinkStartPorts extends PuniIntentReadingPorts, PuniAccountChangePorts {
   readonly transactionRunner: PuniTransactionRunner;
-  readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId'>;
 }
 
 interface PuniLinkStart {
@@ -45,12 +49,20 @@ async function lockLiveSession(
   return found?.person === person && found.expiresAt > clock.now();
 }
 
-function addIntent(
+/**
+ * Writes the wish of a session's person to link the identity they next sign in with through
+ * `connection`. A link is a way in, so it is an account change, and a session another provider made
+ * is refused before anything else. A connection of an organization they are no member of is answered
+ * as one that does not exist.
+ */
+export function createLinkIntent(
   ports: PuniLinkStartPorts,
   { id, person, session, connection }: PuniLinkStart,
 ): Promise<PuniNamedErrorBody | undefined> {
   const { clock, linkIntents, locks, memberships, ssoConnections, transactionRunner } = ports;
   return transactionRunner.run(async () => {
+    const refusal = await accountChangeRefusal(ports, session);
+    if (refusal !== undefined) return refusal;
     const found = await ssoConnections.byId(connection);
     if (found !== undefined) await locks.lock(`organization:${found.organization}`);
     const membership =
@@ -62,9 +74,7 @@ function addIntent(
       };
     }
     await locks.lock(`person:${person}`);
-    if (!(await lockLiveSession(ports, { person, session }))) {
-      return { error: 'session-required', error_description: 'the session has ended' };
-    }
+    if (!(await lockLiveSession(ports, { person, session }))) return sessionEnded;
     const createdAt = clock.now();
     const expiresAt = new Date(createdAt.getTime() + intentLifetimeMs);
     await linkIntents.add({ id, person, session, connection, createdAt, expiresAt });
@@ -72,30 +82,65 @@ function addIntent(
   });
 }
 
+interface PuniStartedSignIn<Started> {
+  readonly started: Started;
+  /** The AuthnRequest the browser leaves with, where the connection speaks SAML. */
+  readonly authnRequest: string | undefined;
+}
+
 /**
- * Lets the person of `session` link the identity they next sign in with through `connection`, and
- * has `startSignIn` begin that sign-in; where it rejects, the intent ends. A connection of an
- * organization they are no member of is answered as one that does not exist.
+ * Makes a link intent and has `startSignIn` begin the sign-in that carries it, whose AuthnRequest is
+ * recorded with it; where the start rejects, the intent ends.
  */
 export async function startLink<Started>(
   ports: PuniLinkStartPorts,
   asked: PuniLinkStart,
-  startSignIn: (intent: string) => Promise<Started>,
+  startSignIn: (intent: string) => Promise<PuniStartedSignIn<Started>>,
 ): Promise<{ readonly started: Started } | { readonly refusal: PuniNamedErrorBody }> {
-  const refusal = await addIntent(ports, asked);
+  const { id } = asked;
+  const refusal = await createLinkIntent(ports, asked);
   if (refusal !== undefined) return { refusal };
   try {
-    return { started: await startSignIn(asked.id) };
+    const { started, authnRequest } = await startSignIn(id);
+    if (authnRequest === undefined) return { started };
+    const recording = await ports.linkIntents.recordAuthnRequest({ id, authnRequest });
+    return recording === 'recorded' ? { started } : { refusal: sessionEnded };
   } catch (cause) {
-    const [removal] = await Promise.allSettled([ports.linkIntents.remove(asked.id)]);
+    const [removal] = await Promise.allSettled([ports.linkIntents.remove(id)]);
     throw removal.status === 'rejected' ? causeList([cause, removal.reason]) : cause;
   }
+}
+
+export interface PuniLinkReturn extends PuniReturnFacts {
+  readonly intent: string;
+}
+
+/**
+ * Why the browser that came back cannot link by the intent, told before its AuthnRequest is spent.
+ * It holds no lock, so `resolveSsoUser` judges the same again where it links.
+ */
+export async function linkReturnRefusal(
+  { linkIntents }: Pick<PuniIntentReadingPorts, 'linkIntents'>,
+  { intent: id, ...returned }: PuniLinkReturn,
+): Promise<PuniNamedErrorBody | undefined> {
+  const intent = await linkIntents.byId(id);
+  if (intent !== undefined) {
+    const { person, session, authnRequest } = intent;
+    // A browser's session lives, so one that is the intent's does too.
+    const facts = {
+      person,
+      authnRequest,
+      session: session === undefined ? undefined : { id: session, isLive: true },
+    };
+    if (isIntentOfReturn(facts, returned)) return undefined;
+  }
+  return { error: endedIntent.error, error_description: endedIntent.reason };
 }
 
 /** What `intent` rests on, under the locks of its person and then its session. */
 export async function lockIntentFacts(
   ports: PuniIntentReadingPorts,
-  { person, session }: PuniLinkIntent,
+  { person, session, authnRequest }: PuniLinkIntent,
   organization: string,
 ): Promise<PuniIntentFacts> {
   await ports.locks.lock(`person:${person}`);
@@ -104,6 +149,7 @@ export async function lockIntentFacts(
   const membership = await ports.memberships.byKey({ organization, person });
   return {
     person,
+    authnRequest,
     isMember: membership !== undefined,
     session: session === undefined ? undefined : { id: session, isLive },
   };

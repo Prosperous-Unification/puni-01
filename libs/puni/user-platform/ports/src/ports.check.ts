@@ -28,6 +28,7 @@ export interface PuniCheckedPorts {
   readonly organizations: Asynchronous<ports.PuniOrganizationRepository>;
   readonly outboundFetch: Asynchronous<ports.PuniOutboundFetch>;
   readonly people: Asynchronous<ports.PuniPersonRepository>;
+  readonly samlRegistrar: Asynchronous<ports.PuniSamlRegistrar>;
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;
   readonly ssoConnections: Asynchronous<ports.PuniSsoConnectionRepository>;

@@ -25,14 +25,17 @@ export {
   type PuniSubProfile,
   subProfileOf,
 } from './principal';
+export { isWithinConfinement, type PuniSsoConfinement } from './sso-confinement';
 export {
   decideSsoLink,
   decideSsoSignIn,
   emailDomainOf,
   endedIntent,
   isEmailDeniedBy,
+  isIntentOfReturn,
   mayManageSso,
   type PuniIntentFacts,
+  type PuniReturnFacts,
   type PuniSsoFacts,
   type PuniSsoResolution,
 } from './sso-sign-in';

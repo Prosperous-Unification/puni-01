@@ -105,14 +105,18 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     expect(await linkedIdentities.personOf({ ...linked, connection: 'other' })).toBeUndefined();
   });
 
-  test('find a session by its id', async () => {
-    const { sessions } = await openStore(dialect);
+  test('find a session by its id, with the connection it was made through', async () => {
+    const { authAdapter, sessions } = await openStore(dialect);
     expect(await sessions.byId('session-1')).toEqual({
       id: 'session-1',
       person: 'ada',
       expiresAt: at('06:00:00'),
     });
     expect(await sessions.byId('token-1')).toBeUndefined();
+    const where = [{ field: 'id', value: 'session-1' }];
+    const update = { ssoConnection: 'connection-1' };
+    await authAdapter.update({ model: 'session', where, update });
+    expect((await sessions.byId('session-1'))?.ssoConnection).toBe('connection-1');
   });
 
   test('spend an intent only at its connection and before it expires', async () => {
@@ -128,6 +132,18 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     expect(await linkIntents.spend(spending)).toBe('spent');
     expect(await linkIntents.spend(spending)).toBe('ended');
     expect(await linkIntents.byId(intent.id)).toBeUndefined();
+  });
+
+  test('record the AuthnRequest of one open intent, and none of one that ended', async () => {
+    const { linkIntents } = await openStore(dialect);
+    await linkIntents.add(intent);
+    await linkIntents.add({ ...intent, id: 'intent-2' });
+    const asked = { id: intent.id, authnRequest: 'request-1' };
+    expect(await linkIntents.recordAuthnRequest(asked)).toBe('recorded');
+    expect(await linkIntents.byId(intent.id)).toEqual({ ...intent, authnRequest: 'request-1' });
+    expect((await linkIntents.byId('intent-2'))?.authnRequest).toBeUndefined();
+    await linkIntents.remove(intent.id);
+    expect(await linkIntents.recordAuthnRequest(asked)).toBe('ended');
   });
 
   test('of two transactions that spend one intent at once, one has spent it', async () => {
