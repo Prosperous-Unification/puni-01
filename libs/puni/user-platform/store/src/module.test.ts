@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects, throws } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 
 async function openStore(given: unknown) {
   // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
@@ -44,8 +45,8 @@ describe('[p10] the store a configuration selects', () => {
 
   test('keeps its rows in the schema puni_auth of PostgreSQL', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { userPlatformSchema } = await import('./lock-tables');
-    expect(userPlatformSchema.schemaName).toBe('puni_auth');
+    const { lock_row } = await import('./tables/postgres');
+    expect(getTableConfig(lock_row).schema).toBe('puni_auth');
   });
 
   test.each([

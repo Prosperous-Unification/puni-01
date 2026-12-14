@@ -48,3 +48,9 @@ export const PuniLockOutsideTransaction = defineException({
   message: ({ key }: { key: string }) =>
     `the lock ${key} was asked for outside a transaction, whose end is what releases it`,
 });
+
+export const PuniTablesNotFormatted = defineException({
+  tag: 'puni/user-platform-store/TablesNotFormatted',
+  message: ({ path, reason }: { path: string; reason: string }) =>
+    `bun fmt refused the text generated for ${path}: ${reason}`,
+});
