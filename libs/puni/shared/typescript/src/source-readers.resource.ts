@@ -52,8 +52,7 @@ function readFile(
   const topLevel = listTopLevel(
     compiler,
     file,
-    docComments.map(({ text }) => text),
-    isJavaScript,
+    isJavaScript ? docComments.map(({ text }) => text) : [],
   );
   const templates = new Map<ts.Node, string[]>();
   if (isJavaScript) {
