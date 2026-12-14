@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -21,6 +23,7 @@ export const user = puniAuth.table('user', {
   image: text('image'),
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull(),
+  signInsEnded: integer('signInsEnded').notNull().default(0),
 });
 
 export const session = puniAuth.table(
@@ -37,6 +40,11 @@ export const session = puniAuth.table(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     activeOrganizationId: text('activeOrganizationId'),
+    ssoConnection: text('ssoConnection'),
+    signInMethod: text('signInMethod'),
+    signInProviderId: text('signInProviderId'),
+    signInAccountId: text('signInAccountId'),
+    reauthenticatedAt: timestamp('reauthenticatedAt', { withTimezone: true }),
   },
   (table) => [index('session_userId_idx').on(table.userId)],
 );
@@ -60,7 +68,10 @@ export const account = puniAuth.table(
     createdAt: timestamp('createdAt', { withTimezone: true }).notNull(),
     updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull(),
   },
-  (table) => [index('account_userId_idx').on(table.userId)],
+  (table) => [
+    index('account_userId_idx').on(table.userId),
+    uniqueIndex('account_providerId_accountId_uidx').on(table.providerId, table.accountId),
+  ],
 );
 
 export const verification = puniAuth.table(
@@ -83,6 +94,7 @@ export const organization = puniAuth.table('organization', {
   logo: text('logo'),
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull(),
   metadata: text('metadata'),
+  dcrAllowed: boolean('dcrAllowed').notNull().default(true),
 });
 
 export const member = puniAuth.table(
@@ -101,6 +113,7 @@ export const member = puniAuth.table(
   (table) => [
     index('member_organizationId_idx').on(table.organizationId),
     index('member_userId_idx').on(table.userId),
+    uniqueIndex('member_organizationId_userId_uidx').on(table.organizationId, table.userId),
   ],
 );
 
@@ -137,6 +150,9 @@ export const ssoProvider = puniAuth.table('ssoProvider', {
   providerId: text('providerId').notNull().unique('ssoProvider_providerId_uidx'),
   organizationId: text('organizationId'),
   domain: text('domain').notNull(),
+  domainVerified: boolean('domainVerified'),
+  externalIdClaim: text('externalIdClaim'),
+  scimConnection: text('scimConnection'),
 });
 
 export const scimManagedConnection = puniAuth.table(
@@ -598,6 +614,8 @@ export const deviceCode = puniAuth.table(
     pollingInterval: integer('pollingInterval'),
     clientId: text('clientId'),
     scope: text('scope'),
+    resources: text('resources').array(),
+    oauthClientId: text('oauthClientId'),
   },
   (table) => [
     uniqueIndex('deviceCode_deviceCode_uidx').on(table.deviceCode),
@@ -606,3 +624,365 @@ export const deviceCode = puniAuth.table(
 );
 
 export const lock_row = puniAuth.table('lock_row', { id: text('id').primaryKey() });
+
+export const principal = puniAuth.table('principal', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+});
+
+export const agent = puniAuth.table(
+  'agent',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    organization: text('organization').notNull(),
+    owner: text('owner'),
+    blueprint: text('blueprint'),
+    implicitPerson: text('implicitPerson'),
+    implicitClient: text('implicitClient'),
+  },
+  (table) => [
+    index('agent_owner_idx').on(table.owner),
+    uniqueIndex('agent_implicit_uidx').on(
+      table.implicitPerson,
+      table.implicitClient,
+      table.organization,
+    ),
+  ],
+);
+
+export const grant = puniAuth.table(
+  'grant',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    organization: text('organization').notNull(),
+    person: text('person').notNull(),
+    session: text('session'),
+    agent: text('agent'),
+    client: text('client'),
+    ssoConnection: text('ssoConnection'),
+    scopes: text('scopes').array().notNull(),
+    targets: text('targets').array().notNull(),
+    audience: text('audience').notNull(),
+    parent: text('parent'),
+    depth: integer('depth').notNull(),
+    authorizedBy: text('authorizedBy'),
+    asThemself: boolean('asThemself').notNull(),
+    consentReference: text('consentReference'),
+    version: integer('version').notNull(),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+    idleUntil: timestamp('idleUntil', { withTimezone: true }).notNull(),
+    state: text('state').notNull(),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp('lastUsedAt', { withTimezone: true }),
+  },
+  (table) => [
+    index('grant_organization_idx').on(table.organization),
+    index('grant_person_idx').on(table.person),
+    index('grant_session_idx').on(table.session),
+    index('grant_agent_idx').on(table.agent),
+    index('grant_parent_idx').on(table.parent),
+    uniqueIndex('grant_active_self_uidx')
+      .on(table.session, table.organization)
+      .where(sql`${table.kind} = 'self' and ${table.state} = 'active'`),
+  ],
+);
+
+export const refresh_family = puniAuth.table(
+  'refresh_family',
+  {
+    id: text('id').primaryKey(),
+    grant: text('grant').notNull(),
+    keyThumbprint: text('keyThumbprint'),
+    codeHash: text('codeHash'),
+    state: text('state').notNull(),
+  },
+  (table) => [
+    index('refresh_family_grant_idx').on(table.grant),
+    index('refresh_family_codeHash_idx').on(table.codeHash),
+  ],
+);
+
+export const refresh_token = puniAuth.table(
+  'refresh_token',
+  {
+    id: text('id').primaryKey(),
+    family: text('family').notNull(),
+    hash: text('hash').notNull().unique('refresh_token_hash_uidx'),
+    spentAt: timestamp('spentAt', { withTimezone: true }),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('refresh_token_family_idx').on(table.family)],
+);
+
+export const organization_domain = puniAuth.table(
+  'organization_domain',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(),
+    challenge: text('challenge').notNull(),
+    state: text('state').notNull(),
+    missingSince: timestamp('missingSince', { withTimezone: true }),
+    discoveryConnection: text('discoveryConnection'),
+  },
+  (table) => [
+    uniqueIndex('organization_domain_organization_domain_uidx').on(
+      table.organization,
+      table.domain,
+    ),
+    uniqueIndex('organization_domain_verified_uidx')
+      .on(table.domain)
+      .where(sql`${table.state} = 'verified'`),
+  ],
+);
+
+export const join_policy = puniAuth.table(
+  'join_policy',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(),
+    mode: text('mode').notNull(),
+    defaultRole: text('defaultRole'),
+  },
+  (table) => [
+    uniqueIndex('join_policy_organization_domain_uidx').on(table.organization, table.domain),
+  ],
+);
+
+export const join_request = puniAuth.table(
+  'join_request',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    person: text('person').notNull(),
+    state: text('state').notNull(),
+    decidedBy: text('decidedBy'),
+    decidedAt: timestamp('decidedAt', { withTimezone: true }),
+  },
+  (table) => [
+    index('join_request_organization_idx').on(table.organization),
+    uniqueIndex('join_request_open_uidx')
+      .on(table.organization, table.person)
+      .where(sql`${table.state} = 'open'`),
+  ],
+);
+
+export const consent_choice = puniAuth.table(
+  'consent_choice',
+  {
+    id: text('id').primaryKey(),
+    person: text('person').notNull(),
+    client: text('client').notNull(),
+    session: text('session').notNull(),
+    requestDigest: text('requestDigest').notNull(),
+    organization: text('organization').notNull(),
+    agent: text('agent'),
+    newAgentName: text('newAgentName'),
+    asThemself: boolean('asThemself').notNull(),
+    scopes: text('scopes').array().notNull(),
+    targets: text('targets').array().notNull(),
+    lifetimeSeconds: integer('lifetimeSeconds').notNull(),
+    state: text('state').notNull(),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('consent_choice_session_idx').on(table.session),
+    index('consent_choice_requestDigest_idx').on(table.requestDigest),
+  ],
+);
+
+export const link_intent = puniAuth.table(
+  'link_intent',
+  {
+    id: text('id').primaryKey(),
+    person: text('person').notNull(),
+    session: text('session'),
+    connection: text('connection').notNull(),
+    oauthState: text('oauthState'),
+    authnRequestId: text('authnRequestId'),
+    createdAt: timestamp('createdAt', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('link_intent_person_idx').on(table.person),
+    index('link_intent_oauthState_idx').on(table.oauthState),
+    index('link_intent_authnRequestId_idx').on(table.authnRequestId),
+  ],
+);
+
+export const device_extension = puniAuth.table('device_extension', {
+  id: text('id').primaryKey(),
+  deviceCode: text('deviceCode').notNull().unique('device_extension_deviceCode_uidx'),
+  agent: text('agent'),
+  newAgentName: text('newAgentName'),
+  organization: text('organization'),
+  scopes: text('scopes').array().notNull(),
+  targets: text('targets').array().notNull(),
+  lifetimeSeconds: integer('lifetimeSeconds').notNull(),
+  hostName: text('hostName'),
+  dpopJkt: text('dpopJkt'),
+  approvingSession: text('approvingSession'),
+});
+
+export const dpop_proof = puniAuth.table(
+  'dpop_proof',
+  {
+    id: text('id').primaryKey(),
+    keyThumbprint: text('keyThumbprint').notNull(),
+    proofId: text('proofId').notNull(),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('dpop_proof_expiresAt_idx').on(table.expiresAt),
+    uniqueIndex('dpop_proof_keyThumbprint_proofId_uidx').on(table.keyThumbprint, table.proofId),
+  ],
+);
+
+export const rollout = puniAuth.table('rollout', {
+  id: text('id').primaryKey(),
+  organization: text('organization')
+    .notNull()
+    .unique('rollout_organization_uidx')
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  state: text('state').notNull().default('off'),
+  graceDate: timestamp('graceDate', { withTimezone: true }),
+  openingAdmin: text('openingAdmin'),
+  openingConnection: text('openingConnection'),
+  openingSignInAt: timestamp('openingSignInAt', { withTimezone: true }),
+});
+
+export const link_prompt = puniAuth.table(
+  'link_prompt',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    person: text('person').notNull(),
+    postponedAt: timestamp('postponedAt', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('link_prompt_organization_person_uidx').on(table.organization, table.person),
+  ],
+);
+
+export const recovery = puniAuth.table(
+  'recovery',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    owner: text('owner').notNull(),
+    session: text('session').notNull(),
+    openedAt: timestamp('openedAt', { withTimezone: true }).notNull(),
+    endsAt: timestamp('endsAt', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('recovery_organization_idx').on(table.organization)],
+);
+
+export const session_policy = puniAuth.table('session_policy', {
+  id: text('id').primaryKey(),
+  organization: text('organization')
+    .notNull()
+    .unique('session_policy_organization_uidx')
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  lifetimeSeconds: integer('lifetimeSeconds').notNull(),
+  idleTimeoutSeconds: integer('idleTimeoutSeconds').notNull(),
+});
+
+export const idp_certificate = puniAuth.table(
+  'idp_certificate',
+  {
+    id: text('id').primaryKey(),
+    connection: text('connection').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    notAfter: timestamp('notAfter', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('idp_certificate_connection_fingerprint_uidx').on(
+      table.connection,
+      table.fingerprint,
+    ),
+  ],
+);
+
+export const activity_log = puniAuth.table(
+  'activity_log',
+  {
+    id: text('id').primaryKey(),
+    organization: text('organization').notNull(),
+    actorKind: text('actorKind').notNull(),
+    actorId: text('actorId'),
+    session: text('session'),
+    action: text('action').notNull(),
+    target: text('target').notNull(),
+    summary: text('summary').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('activity_log_organization_at_idx').on(table.organization, table.at)],
+);
+
+export const rate_counter = puniAuth.table(
+  'rate_counter',
+  {
+    id: text('id').primaryKey(),
+    keyHash: text('keyHash').notNull(),
+    windowStart: timestamp('windowStart', { withTimezone: true }).notNull(),
+    count: integer('count').notNull(),
+  },
+  (table) => [
+    uniqueIndex('rate_counter_keyHash_windowStart_uidx').on(table.keyHash, table.windowStart),
+  ],
+);
+
+export const sign_in_counter = puniAuth.table('sign_in_counter', {
+  id: text('id').primaryKey(),
+  value: integer('value').notNull(),
+});
+
+export const event = puniAuth.table(
+  'event',
+  {
+    id: text('id').primaryKey(),
+    topic: text('topic').notNull(),
+    sequence: bigint('sequence', { mode: 'number' }).notNull(),
+    cursor: bigint('cursor', { mode: 'number' }).notNull().unique('event_cursor_uidx'),
+    kind: text('kind').notNull(),
+    payload: jsonb('payload').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('event_at_idx').on(table.at),
+    uniqueIndex('event_topic_sequence_uidx').on(table.topic, table.sequence),
+  ],
+);
+
+export const feed_topic = puniAuth.table('feed_topic', {
+  id: text('id').primaryKey(),
+  topic: text('topic').notNull().unique('feed_topic_topic_uidx'),
+  lastSequence: bigint('lastSequence', { mode: 'number' }).notNull(),
+  lastPrunedSequence: bigint('lastPrunedSequence', { mode: 'number' }).notNull().default(0),
+});
+
+export const feed_cursor = puniAuth.table('feed_cursor', {
+  id: text('id').primaryKey(),
+  lastCursor: bigint('lastCursor', { mode: 'number' }).notNull(),
+  lastPrunedCursor: bigint('lastPrunedCursor', { mode: 'number' }).notNull().default(0),
+});
+
+export const rateLimit = puniAuth.table('rateLimit', {
+  id: text('id').primaryKey(),
+  key: text('key').notNull().unique('rateLimit_key_uidx'),
+  count: integer('count').notNull(),
+  lastRequest: bigint('lastRequest', { mode: 'number' }).notNull(),
+});

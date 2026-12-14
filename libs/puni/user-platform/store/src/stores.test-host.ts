@@ -2,6 +2,7 @@ import { onTestFinished } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import {
   generateDrizzleJson,
   generateMigration,
@@ -12,6 +13,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { text as pgText } from 'drizzle-orm/pg-core';
 import { sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core';
 import type { PuniLockPort } from '@puni-monorepo/user-platform-ports';
+import { authSchemaOptions } from './auth-schema';
 import { createLockRows } from './lock-rows.repository';
 import {
   createPostgresTransactionRunner,
@@ -180,4 +182,24 @@ async function openPostgresTestStore(): Promise<TestStore> {
  */
 export function openTestStore(dialect: 'sqlite' | 'postgres'): Promise<TestStore> {
   return dialect === 'sqlite' ? openSqliteTestStore() : openPostgresTestStore();
+}
+
+/** An empty store of `dialect`, its rows written and read by better-auth's adapter, as auth's are. */
+export async function openTestRows(dialect: 'sqlite' | 'postgres') {
+  const { database } = await openTestStore(dialect);
+  const adapter = drizzleAdapter(
+    database,
+    dialect === 'sqlite'
+      ? { provider: 'sqlite', schema: sqliteTables }
+      : { provider: 'pg', schema: postgresTables },
+  )(authSchemaOptions({ scimCredentialHashSecret: 'x'.repeat(32) }));
+  return {
+    add: (table: string, row: Readonly<Record<string, unknown>>) =>
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      adapter.create({ model: table, data: { ...row }, forceAllowId: 'id' in row }),
+    find: (table: string, field: string, value: string) =>
+      adapter.findOne({ model: table, where: [{ field, value }] }),
+    remove: (table: string, id: string) =>
+      adapter.delete({ model: table, where: [{ field: 'id', value: id }] }),
+  };
 }

@@ -1,7 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import type { BetterAuthOptions } from 'better-auth';
 import { type DBFieldAttribute, getSchema } from 'better-auth/db';
-import { authSchemaOptions } from './auth-schema';
+import {
+  authSchemaOptions,
+  conditionalUniqueIndexes,
+  type PuniConditionalUniqueIndex,
+} from './auth-schema';
 import { PuniTablesNotFormatted } from './failures';
 
 type Dialect = 'sqlite' | 'postgres';
@@ -89,6 +93,17 @@ function columnText(
   return `${name}: ${parts.join('.')}`;
 }
 
+const conditionalIndexes: Readonly<Record<string, readonly PuniConditionalUniqueIndex[]>> =
+  conditionalUniqueIndexes;
+
+function conditionalIndexText({ name, columns, where = [] }: PuniConditionalUniqueIndex): string {
+  const on = columns.map((key) => `table.${key}`).join(', ');
+  // Literals, since drizzle-kit writes a comparison's value as a parameter, which no index can have.
+  const conditions = where.map(([key, value]) => `\${table.${key}} = '${value}'`);
+  const condition = conditions.length === 0 ? '' : `.where(sql\`${conditions.join(' and ')}\`)`;
+  return `uniqueIndex('${name}').on(${on})${condition}`;
+}
+
 function tableText(dialect: Dialect, name: string, { fields, indexes = [] }: Table): string {
   const columns = Object.entries(fields).map(([key, field]) =>
     columnText(dialect, name, key, field),
@@ -101,6 +116,7 @@ function tableText(dialect: Dialect, name: string, { fields, indexes = [] }: Tab
       const on = index.columns.map((key) => `table.${key}`).join(', ');
       return `${index.unique === true ? 'uniqueIndex' : 'index'}('${index.name}').on(${on})`;
     }),
+    ...(conditionalIndexes[name] ?? []).map(conditionalIndexText),
   ];
   const body = `{ ${["id: text('id').primaryKey()", ...columns].join(',\n')} }`;
   const extra = made.length === 0 ? '' : `, (table) => [${made.join(',\n')}]`;
@@ -140,7 +156,10 @@ export async function generateTables({
   );
   const body = [preamble, ...tables].join('\n\n');
   const used = drizzleFunctions.filter((name) => new RegExp(`\\b${name}\\(`, 'u').test(body));
-  const imports = `import { ${used.join(', ')} } from '${library}';`;
+  const imports = [
+    ...(body.includes('sql`') ? ["import { sql } from 'drizzle-orm';"] : []),
+    `import { ${used.join(', ')} } from '${library}';`,
+  ].join('\n');
   const formatted = await formattedText(path, `${imports}\n\n${body}`);
   const lines = formatted.split('\n').filter((line) => line.trim() !== '').length;
   if (lines <= lineLimit) return formatted;
