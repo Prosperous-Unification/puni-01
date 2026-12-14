@@ -2,13 +2,16 @@ import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
 import {
   accountChangeRefusal,
+  linkingGuardHook,
   linkReturnRefusal,
+  removeIfEnded,
   resolveSsoUser,
 } from '@puni-monorepo/user-platform-identity';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
 import { authOf, authPath, betterAuthOptionsOf, type PuniAuth } from './better-auth';
+import type { PuniLinkingGuard } from './linking';
 import { readAuthSettings } from './settings';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
@@ -52,6 +55,20 @@ export async function composeAuth(
       return session && accountChangeRefusal(ssoResolverPorts(), session.id);
     },
   };
+  const linkingGuardPorts = () => ({
+    ...ssoResolverPorts(),
+    transactionRunner: container.resolve('transactionRunner'),
+    grants: container.resolve('grants'),
+    signInCounter: container.resolve('signInCounter'),
+    waysIn: container.resolve('waysIn'),
+  });
+  const linkingGuard: PuniLinkingGuard = {
+    authAdapter: () => container.resolve('authAdapter'),
+    findPerson: (id) => container.resolve('people').byId(id),
+    readSignInNumber: () => container.resolve('signInCounter').read(),
+    judgeLink: (link) => linkingGuardHook(linkingGuardPorts())(link),
+    removeIfEnded: (request, written) => removeIfEnded(linkingGuardPorts(), request, written),
+  };
   const container = DiBag.createBuilder()
     .withInstalledModules([storeModule, storeRepositoryModule, secretsModule])
     .withServices({
@@ -72,7 +89,7 @@ export async function composeAuth(
         lifetime: shared,
       }),
       authOptions: DiBag.providerWithLifetime({
-        provider: () => betterAuthOptionsOf(settings, ssoResolver),
+        provider: () => betterAuthOptionsOf(settings, ssoResolver, linkingGuard),
         lifetime: shared,
       }),
       authAdapter: DiBag.providerWithLifetime({
@@ -118,6 +135,7 @@ export async function composeAuth(
       transactionRunner,
       sessions: container.resolve('sessions'),
       ssoConnections: container.resolve('ssoConnections'),
+      signInCounter: container.resolve('signInCounter'),
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),

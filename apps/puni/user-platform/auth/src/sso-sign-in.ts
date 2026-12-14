@@ -141,7 +141,10 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
             isEmailDeniedBy([signIn.providerClaims, signIn.verifiedIdTokenClaims]),
           browserSession: request && (await readSession(request.headers)),
         });
-        if (request !== undefined) request.connection = signIn.providerId;
+        if (request !== undefined) {
+          request.connection = signIn.providerId;
+          request.linkedPerson = resolution.outcome === 'link' ? resolution.person : undefined;
+        }
         return answerOf(resolution);
       } catch (cause) {
         // The plugin tells neither the log nor the browser what failed.

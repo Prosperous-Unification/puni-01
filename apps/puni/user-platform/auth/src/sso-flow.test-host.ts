@@ -70,14 +70,18 @@ export function readLog(): () => string {
 
 /**
  * Auth on an empty store of `dialect` with the rows of flow 1, a realm of Keycloak and a provider
- * of the test's own, which only the safe fetch reaches, all until the running test ends.
+ * of the test's own, which only the safe fetch reaches, all until the running test ends. `more` are
+ * settings of auth.
  */
-export async function openSsoFlow(dialect: 'sqlite' | 'postgres') {
+export async function openSsoFlow(
+  dialect: 'sqlite' | 'postgres',
+  more: Readonly<Record<string, string>> = {},
+) {
   const { createRealm, testHosts: keycloakHosts } = await openTestKeycloak();
   const provider = await openIdentityProvider();
   const testHosts = new Map([...keycloakHosts, ...provider.testHosts]);
   const outbound = { dnsResolver: createTestDnsResolver({}), testHosts };
-  const auth = await openTestAuth({ dialect, outbound });
+  const auth = await openTestAuth({ dialect, more, outbound });
   const uninstall = installSafeFetch(outbound);
   const realm = await createRealm();
   onTestFinished(async () => {

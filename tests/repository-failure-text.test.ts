@@ -136,11 +136,17 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
     none: 'writes people, organizations and memberships, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/sign-in-counter.repository.ts': {
+    none: 'writes the sign-in counter, its number on a person and that an address is verified',
+  },
   'libs/puni/user-platform/store/src/repositories/sso.repository.ts': {
     none: 'writes link intents and that a domain is verified; no column of theirs holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/transaction-runner.repository.ts': {
     none: 'starts transactions; what is written in one is its caller’s',
+  },
+  'libs/puni/user-platform/store/src/repositories/ways-in.repository.ts': {
+    none: 'lists and removes rows; writes no text',
   },
   'libs/puni/user-platform/store/src/sqlite-transaction.repository.ts': { none: passesThrough },
   'libs/puni/user-platform/dns/src/system-resolver.repository.ts': {
