@@ -2,23 +2,33 @@ import { onTestFinished } from 'bun:test';
 import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
 import { sql } from 'drizzle-orm';
+import { emptyPostgresSchema } from '@puni-monorepo/shared-testing';
 import { authSchemaOptions } from '../auth-schema';
 import type { PuniStoreConfig } from '../contract';
 import { storeModule, storeRepositoryModule } from '../index';
 import { migrateUserPlatformStore } from '../migrate.repository';
-import { createPostgresTransactionRunner } from '../postgres-transaction.repository';
 import { createStorePath } from '../stores.test-host';
 
-/** The configuration of a store with nothing in it, not even a schema. */
+/** The configuration of a migrated store with no row in it. */
 async function makeEmptyStore(dialect: 'sqlite' | 'postgres'): Promise<PuniStoreConfig> {
-  if (dialect === 'sqlite') return { dialect, file: createStorePath() };
+  if (dialect === 'sqlite') {
+    const storeConfig = { dialect, file: createStorePath() };
+    await migrateUserPlatformStore({ storeConfig });
+    return storeConfig;
+  }
   const url = process.env['PUNI_TEST_POSTGRES_URL'];
   if (url === undefined) throw new Error('PUNI_TEST_POSTGRES_URL names no database to test on');
-  const transactions = createPostgresTransactionRunner({ url });
-  await transactions.database.execute(sql`drop schema if exists puni_auth cascade`);
-  await transactions.database.execute(sql`drop table if exists drizzle.puni_auth_migration`);
-  await transactions.close();
-  return { dialect, url };
+  const storeConfig = { dialect, url };
+  await emptyPostgresSchema({
+    url,
+    schema: 'puni_auth',
+    kind: 'migrated',
+    make: async (client) => {
+      await client.query('drop table if exists drizzle.puni_auth_migration');
+      await migrateUserPlatformStore({ storeConfig });
+    },
+  });
+  return storeConfig;
 }
 
 export const testSchemaOptions = authSchemaOptions({ scimCredentialHashSecret: 'x'.repeat(32) });
@@ -37,7 +47,6 @@ export async function openComposedStore(
     for (const close of closings) await close();
   });
   const storeConfig = await makeEmptyStore(dialect);
-  await migrateUserPlatformStore({ storeConfig });
   const container = DiBag.createBuilder()
     .withInstalledModules([storeModule, storeRepositoryModule])
     .withServices({

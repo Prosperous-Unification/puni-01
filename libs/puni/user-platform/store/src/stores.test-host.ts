@@ -12,6 +12,7 @@ import {
 import { type SQL, sql } from 'drizzle-orm';
 import { text as pgText } from 'drizzle-orm/pg-core';
 import { sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core';
+import { emptyPostgresSchema } from '@puni-monorepo/shared-testing';
 import type { PuniLockPort } from '@puni-monorepo/user-platform-ports';
 import { authSchemaOptions } from './auth-schema';
 import { createLockRows } from './lock-rows.repository';
@@ -148,14 +149,15 @@ async function openSqliteTestStore(): Promise<TestStore> {
 async function openPostgresTestStore(): Promise<TestStore> {
   const url = process.env['PUNI_TEST_POSTGRES_URL'];
   if (url === undefined) throw new Error('PUNI_TEST_POSTGRES_URL names no database to test on');
+  await emptyPostgresSchema({
+    url,
+    schema: postgresTables.puniAuth.schemaName,
+    kind: 'generated',
+    make: async (client) => client.query((await creations.postgres()).join('\n')),
+  });
   const transactions = createPostgresTransactionRunner({ url });
   cleanUpAfterTest(() => transactions.close());
   const { database } = transactions;
-  const statements = await creations.postgres();
-  await transactions.run(async (transaction) => {
-    await transaction.execute(sql`drop schema if exists ${postgresTables.puniAuth} cascade`);
-    for (const statement of statements) await transaction.execute(sql.raw(statement));
-  });
   return {
     database,
     notes: postgresNotes(database),

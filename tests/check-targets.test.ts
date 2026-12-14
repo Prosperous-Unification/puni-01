@@ -618,6 +618,7 @@ describe('[p20] the postgres part', () => {
     const paths = child.stdout.toString().trim().split(' ').slice(2);
     expect(paths).toEqual([
       'libs/puni/shared/testing/src/run-stores-contract.test.ts',
+      'libs/puni/shared/testing/src/empty-postgres-schema.test.ts',
       'libs/puni/user-platform/store/src',
       'libs/puni/user-platform/testing/src/stores.test.ts',
     ]);

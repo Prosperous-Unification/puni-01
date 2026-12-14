@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DiBag } from 'di-bag';
 import { Client } from 'pg';
 import type { BetterAuthOptions, DBAdapter } from 'better-auth';
+import { emptyPostgresSchema } from '@puni-monorepo/shared-testing';
 import {
   authSchemaOptions,
   migrateUserPlatformStore,
@@ -72,11 +73,12 @@ async function openConnections(
   }
 }
 
-/** An empty place for a store: a file of its own, or the emptied database the tests are given. */
-async function makeEmptyPlace(dialect: 'sqlite' | 'postgres') {
+/** An empty migrated store: a file of its own, or the emptied database the tests are given. */
+async function makeEmptyStore(dialect: 'sqlite' | 'postgres') {
   if (dialect === 'sqlite') {
     const directory = mkdtempSync(join(tmpdir(), 'puni-user-platform-'));
     const storeConfig: StoreConfig = { dialect, file: join(directory, 'store.sqlite') };
+    await migrateUserPlatformStore({ storeConfig });
     const remove = () => {
       rmSync(directory, { recursive: true });
     };
@@ -85,14 +87,15 @@ async function makeEmptyPlace(dialect: 'sqlite' | 'postgres') {
   const url = process.env['PUNI_TEST_POSTGRES_URL'];
   if (url === undefined || url === '') throw new PuniTestDatabaseUnnamed({ details: {} });
   const storeConfig: StoreConfig = { dialect, url };
-  const client = new Client({ connectionString: url });
-  await client.connect();
-  try {
-    await client.query('drop schema if exists puni_auth cascade');
-    await client.query('drop table if exists drizzle.puni_auth_migration');
-  } finally {
-    await client.end();
-  }
+  await emptyPostgresSchema({
+    url,
+    schema: 'puni_auth',
+    kind: 'migrated',
+    make: async (client) => {
+      await client.query('drop table if exists drizzle.puni_auth_migration');
+      await migrateUserPlatformStore({ storeConfig });
+    },
+  });
   return { storeConfig, remove: () => undefined };
 }
 
@@ -103,8 +106,7 @@ async function makeEmptyPlace(dialect: 'sqlite' | 'postgres') {
  * wrapper, so a column that holds a secret is not written through them.
  */
 export async function openTestStore(dialect: 'sqlite' | 'postgres') {
-  const { storeConfig, remove } = await makeEmptyPlace(dialect);
-  await migrateUserPlatformStore({ storeConfig });
+  const { storeConfig, remove } = await makeEmptyStore(dialect);
   const container = openContainer(storeConfig);
   return {
     storeConfig,

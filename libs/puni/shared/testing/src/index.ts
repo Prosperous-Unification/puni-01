@@ -1,5 +1,6 @@
 export { testEnv, testEnvServices } from './call-env';
 export { closeAfterEach } from './containers';
+export { emptyPostgresSchema } from './empty-postgres-schema';
 export { PuniFixtureGitFailed } from './failures';
 export { memoryHome, type PuniMemoryTree } from './memory-file-system';
 export { type PuniMemoryHost, type PuniMemoryHostOptions, createMemoryHost } from './memory-host';
