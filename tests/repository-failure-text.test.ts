@@ -140,7 +140,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'writes the sign-in counter, its number on a person and that an address is verified',
   },
   'libs/puni/user-platform/store/src/repositories/sso.repository.ts': {
-    none: 'writes link intents and that a domain is verified; no column of theirs holds failure text',
+    none: 'writes link intents, that a domain is verified and the revisions by which it holds a SCIM link; no column of theirs holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/transaction-runner.repository.ts': {
     none: 'starts transactions; what is written in one is its caller’s',

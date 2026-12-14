@@ -397,17 +397,23 @@ describeOnEachDialect('joining a social sign-in to an account', (dialect) => {
         () => 'made',
         () => 'refused',
       );
-      // SQLite has the sign-up wait for the sign-in's transaction, which so makes the account first.
-      if (dialect === 'postgres') await signingUp;
+      await flow.waitUntilBlocked();
       gate.release();
-      const { outcome } = await joining;
-      if (dialect === 'sqlite') {
-        expect([outcome, await signingUp]).toEqual(['/welcome', 'refused']);
-        return;
-      }
-      expect(await signingUp).toBe('made');
-      expect(outcome).toBe('sso-account-not-linked');
-      expect(await sso.readLinked(connection)).toEqual({});
+      expect([(await joining).outcome, await signingUp]).toEqual(['/welcome', 'refused']);
+      if (dialect === 'sqlite') return;
+
+      // Written past the lock of its address, which every request of auth takes.
+      const unlocked = `unlocked@${domain}`;
+      const second = createGate();
+      flow.holdNext('findAccountOwnerByKey', second.pass);
+      const claims = { sub: randomUUID(), email: unlocked, name: 'Ada' };
+      const refused = sso.signInOwn(connection, claims);
+      await second.reached;
+      const person = { id: randomUUID(), name: 'Ada', email: unlocked, emailVerified: true };
+      await auth.store.people.add(person);
+      second.release();
+      expect((await refused).outcome).toBe('sso-account-not-linked');
+      expect(Object.values(await sso.readLinked(connection))).not.toContain(person.id);
     },
     startTimeoutMs,
   );

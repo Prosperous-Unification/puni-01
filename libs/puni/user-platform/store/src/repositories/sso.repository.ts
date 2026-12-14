@@ -1,8 +1,11 @@
+import { acquireActiveSCIMUserLink } from '@better-auth/scim';
 import { type } from 'arktype';
 import { type DBAdapter, getCurrentAdapter } from 'better-auth';
+import { isAPIError } from 'better-auth/api';
 import type {
   PuniLinkedIdentityRepository,
   PuniLinkIntentRepository,
+  PuniScimLinkRepository,
   PuniSessionRepository,
   PuniSsoConnectionRepository,
 } from '@puni-monorepo/user-platform-ports';
@@ -12,7 +15,13 @@ interface AuthStorage {
   readonly authAdapter: DBAdapter;
 }
 
-const connectionRow = type({ providerId: 'string', organizationId: 'string' });
+const connectionRow = type({
+  '+': 'delete',
+  providerId: 'string',
+  organizationId: 'string',
+  externalIdClaim: optionalText,
+  scimConnection: optionalText,
+});
 const accountRow = type({ userId: 'string' });
 const sessionRow = type({
   id: 'string',
@@ -43,7 +52,9 @@ export function createSsoConnectionRepository({
   return {
     async byId(id) {
       const row = await connections.find({ providerId: id });
-      return row && { id: row.providerId, organization: row.organizationId };
+      if (row === undefined) return undefined;
+      const { providerId, organizationId: organization, externalIdClaim, scimConnection } = row;
+      return { id: providerId, organization, externalIdClaim, scimConnection };
     },
     countOfPerson: async (person) => (await connections.list({ userId: person })).length,
     // It changes nothing, but holds the row, which the SSO plugin takes by the same update.
@@ -60,6 +71,24 @@ export function createLinkedIdentityRepository({
   return {
     personOf: async ({ connection, subject }) =>
       (await accounts.find({ providerId: connection, accountId: subject }))?.userId,
+  };
+}
+
+export function createScimLinkRepository({ authAdapter }: AuthStorage): PuniScimLinkRepository {
+  return {
+    async acquire({ scimConnection: connectionId, externalId }) {
+      const database = await getCurrentAdapter(authAdapter);
+      try {
+        const link = await acquireActiveSCIMUserLink({ connectionId, externalId }, { database });
+        return link === null
+          ? { outcome: 'missing' }
+          : { outcome: 'acquired', person: link.userId };
+      } catch (cause) {
+        // The plugin says in no other way that a SCIM request came in between.
+        if (isAPIError(cause) && cause.status === 'CONFLICT') return { outcome: 'changed' };
+        throw cause;
+      }
+    },
   };
 }
 

@@ -140,6 +140,8 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
           connection: signIn.providerId,
           subject: signIn.accountKey.accountId,
           email: signIn.providerUser.email,
+          signedClaims:
+            signIn.protocol === 'oidc' ? signIn.verifiedIdTokenClaims : signIn.providerAttributes,
           // The plugin's own `emailVerified` is false too where the provider says nothing.
           isEmailDenied:
             signIn.protocol === 'oidc' &&

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import { getAuthTables } from 'better-auth/db';
 
 /** PostgreSQL too where a database the tests may empty is given. */
@@ -76,5 +77,35 @@ describe('[p10] the better-auth the app mounts', () => {
     } finally {
       await close();
     }
+  });
+
+  test("fails a test whose auth asks an address off this machine, although auth's answer is a refusal", async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { openTestAuth } = await import('./auth.test-host');
+    const { addFlow1Fixtures, createTestDnsResolver, runWithoutPublicCalls } =
+      // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+      await import('@puni-monorepo/user-platform-testing');
+    const addresses = new Map([['idp.puni.dev', ['2606:4700::1111']]]);
+    const auth = await openTestAuth({
+      outbound: { dnsResolver: createTestDnsResolver({ addresses }) },
+    });
+    const { organization, domain, admin } = (await addFlow1Fixtures(auth.store)).automatic;
+    const browser = await auth.signInWithPassword(admin);
+    let status: number | undefined;
+    const register = async () => {
+      const answer = await browser.ask(
+        'POST',
+        `/organizations/${organization.id}/sso-connections`,
+        {
+          clientId: 'client',
+          clientSecret: 'hunter2',
+          domain,
+          discoveryUrl: 'https://idp.puni.dev/.well-known/openid-configuration',
+        },
+      );
+      ({ status } = answer);
+    };
+    await rejects(runWithoutPublicCalls(register), /the request to idp\.puni\.dev/u);
+    expect(status).toBeGreaterThanOrEqual(400);
   });
 });

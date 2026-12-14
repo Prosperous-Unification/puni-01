@@ -1,6 +1,6 @@
 import { accessCatalogue, type PuniOrganizationRole } from './catalogue';
 
-interface PuniNamedRefusal {
+export interface PuniNamedRefusal {
   readonly outcome: 'refused';
   readonly error: string;
   readonly reason: string;
@@ -42,11 +42,13 @@ export interface PuniSsoFacts extends PuniReturnFacts {
   readonly isEmailDenied: boolean;
   /** The person the provider's subject is already linked to. */
   readonly linkedPerson: string | undefined;
+  /** Where the subject is not linked: whom the organization's directory provisioned as it. */
+  readonly provisionedPerson: string | undefined;
   /** The person whose account has the reported address. */
   readonly addressOwner: string | undefined;
 }
 
-function refuse(error: string, reason: string): PuniNamedRefusal {
+export function refuse(error: string, reason: string): PuniNamedRefusal {
   return { outcome: 'refused', error, reason };
 }
 
@@ -63,6 +65,16 @@ export function isEmailDeniedBy(claims: readonly Readonly<Record<string, unknown
   });
 }
 
+/** What the provider calls the person in `claim`, where that is one text. */
+export function externalIdOf(
+  signedClaims: Readonly<Record<string, unknown>>,
+  claim: string,
+): string | undefined {
+  const said = signedClaims[claim];
+  const value: unknown = Array.isArray(said) && said.length === 1 ? said[0] : said;
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
 function refuseOutsideDomains({ domainHolder, organization }: PuniSsoFacts) {
   if (domainHolder === organization) return undefined;
   return refuse(
@@ -76,10 +88,11 @@ function refuseOutsideDomains({ domainHolder, organization }: PuniSsoFacts) {
  * for its address alone: whoever runs the provider could report any address, and so take it over.
  */
 export function decideSsoSignIn(facts: PuniSsoFacts): PuniSsoResolution {
-  const { linkedPerson, isEmailDenied, addressOwner } = facts;
+  const { linkedPerson, provisionedPerson, isEmailDenied, addressOwner } = facts;
   const outside = refuseOutsideDomains(facts);
   if (outside !== undefined) return outside;
-  if (linkedPerson !== undefined) return { outcome: 'link', person: linkedPerson };
+  const person = linkedPerson ?? provisionedPerson;
+  if (person !== undefined) return { outcome: 'link', person };
   if (isEmailDenied) {
     return refuse(
       'sso-email-not-verified',
@@ -113,19 +126,25 @@ export const endedIntent = refuse(
   'the link was used, has expired, or lost its session or membership: start it again',
 );
 
+/** What a sign-in comes to while SCIM changes the account it would be linked to. */
+export const changedProvisioning = refuse(
+  'sso-provisioning-changed',
+  "the organization's directory changed the account at this moment: sign in again",
+);
+
 /** Whom a sign-in that carries a link intent is for, if it then spends the intent; a refusal spends none. */
 export function decideSsoLink(
   facts: PuniSsoFacts,
   intent: PuniIntentFacts | undefined,
 ): Exclude<PuniSsoResolution, { readonly outcome: 'create' }> {
-  const { linkedPerson, addressOwner } = facts;
+  const { linkedPerson, provisionedPerson, addressOwner } = facts;
   const outside = refuseOutsideDomains(facts);
   if (outside !== undefined) return outside;
   if (intent === undefined || !intent.isMember || !isIntentOfReturn(intent, facts)) {
     return endedIntent;
   }
   const { person } = intent;
-  if (linkedPerson !== undefined && linkedPerson !== person) {
+  if ((linkedPerson ?? provisionedPerson ?? person) !== person) {
     return refuse(
       'sso-identity-linked-elsewhere',
       'this identity is already linked to another account: sign in with it, or link another one',

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 /** PostgreSQL too where a database the tests may empty is given, as in the gate's postgres part. */
 const dialects =
@@ -46,6 +47,52 @@ async function openStore(dialect: 'sqlite' | 'postgres') {
   return store;
 }
 
+/** The SCIM plugin's unique key of a row, of which it exports no function. */
+const keyOf = (...parts: readonly string[]) =>
+  createHash('sha256').update(JSON.stringify(parts)).digest('base64url');
+
+const provisioned = { scimConnection: 'scim-1', externalId: 'external-1' };
+
+/** The rows by which the SCIM plugin knows Ada as the active user `provisioned`. */
+async function addProvisioned(
+  authAdapter: Awaited<ReturnType<typeof openStore>>['authAdapter'],
+): Promise<void> {
+  const { scimConnection: connectionId, externalId } = provisioned;
+  const times = { createdAt: at('05:00:00'), updatedAt: at('05:00:00') };
+  // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+  const create = (model: string, data: object) => authAdapter.create({ model, data });
+  await create('scimConnectionBinding', {
+    ...times,
+    connectionId,
+    connectionKey: keyOf('scim-connection', connectionId),
+    provisioningDomainId: 'first',
+    decommissionStatus: 'active',
+    decommissionReconciledUserCount: 0,
+    decommissionBatchCount: 0,
+    decommissionRevision: 0,
+  });
+  await create('scimSubject', { ...times, userId: 'ada', revision: 0 });
+  await create('scimUser', {
+    ...times,
+    connectionId,
+    provisioningDomainId: 'first',
+    userId: 'ada',
+    connectionUserKey: 'user-key',
+    userName: 'ada@a.example',
+    userNameKey: 'name-key',
+    primaryEmail: 'ada@a.example',
+    workEmailValueIndex: '',
+    emailValueIndex: '',
+    displayName: 'Ada',
+    formattedName: 'Ada',
+    serializedEmails: '[]',
+    externalId,
+    externalIdKey: keyOf('scim-user-external-id', connectionId, externalId),
+    active: true,
+    orderKey: 'order-1',
+  });
+}
+
 describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
   test('find a connection by the id its callback names, and mark only its domain verified', async () => {
     const { ssoConnections, authAdapter } = await openStore(dialect);
@@ -72,6 +119,46 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     });
     expect(await ssoConnections.countOfPerson('ada')).toBe(2);
     expect(await ssoConnections.countOfPerson('eve')).toBe(0);
+  });
+
+  test('find with a connection its external id claim and the directory it is paired with', async () => {
+    const { ssoConnections, authAdapter } = await openStore(dialect);
+    const pairing = { externalIdClaim: 'employee', scimConnection: 'scim-1' };
+    const where = [{ field: 'providerId', value: 'connection-1' }];
+    await authAdapter.update({ model: 'ssoProvider', where, update: pairing });
+    expect(await ssoConnections.byId('connection-1')).toEqual({
+      id: 'connection-1',
+      organization: 'first',
+      ...pairing,
+    });
+  });
+
+  test('acquire the link of a person the directory has active, under both halves of its name', async () => {
+    const { scimLinks, transactionRunner, authAdapter } = await openStore(dialect);
+    await addProvisioned(authAdapter);
+    const acquire = (changes: object = {}) =>
+      transactionRunner.run(() => scimLinks.acquire({ ...provisioned, ...changes }));
+    expect(await acquire()).toEqual({ outcome: 'acquired', person: 'ada' });
+    expect(await acquire({ externalId: 'other' })).toEqual({ outcome: 'missing' });
+    expect(await acquire({ scimConnection: 'other' })).toEqual({ outcome: 'missing' });
+    const where = [{ field: 'externalId', value: provisioned.externalId }];
+    await authAdapter.update({ model: 'scimUser', where, update: { active: false } });
+    expect(await acquire()).toEqual({ outcome: 'missing' });
+  });
+
+  test('of two that acquire one link at once, the second waits and is told that it changed', async () => {
+    const { scimLinks, openConnections, transactionRunner, authAdapter } = await openStore(dialect);
+    await addProvisioned(authAdapter);
+    await openConnections(2);
+    const acquire = () =>
+      transactionRunner.run(async () => {
+        const { outcome } = await scimLinks.acquire(provisioned);
+        await Bun.sleep(50);
+        return outcome;
+      });
+    // SQLite runs the transactions one after the other.
+    const second = dialect === 'sqlite' ? 'acquired' : 'changed';
+    expect((await Promise.all([acquire(), acquire()])).sort()).toEqual(['acquired', second]);
   });
 
   test('hold a connection until the transaction that locked it ends, and refuse to lock a missing one', async () => {
