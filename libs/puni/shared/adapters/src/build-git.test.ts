@@ -104,7 +104,7 @@ describe('createBuildGit', () => {
     expect(beats).toBeGreaterThan(5);
   });
 
-  test("[p20] a pull request's checks are read from gh: still running, failed with what CI said, or passed; a merge gh refuses says why", async () => {
+  test("[p20] a pull request's checks are read from gh: still running or only skipped, failed with what CI said, or passed; a merge gh refuses says why", async () => {
     const bin = join(scratch, 'bin');
     mkdirSync(bin);
     const gh = join(bin, 'gh');
@@ -116,6 +116,9 @@ describe('createBuildGit', () => {
         `  "pr checks running") echo '[{"name":"gate","bucket":"pending"}]'; exit 8 ;;`,
         `  "pr checks failing") echo '[{"name":"gate","bucket":"fail","description":"3 tests failed","link":"ci/1"}]'; exit 1 ;;`,
         `  "pr checks passing") echo '[{"name":"gate","bucket":"pass"}]' ;;`,
+        `  "pr checks skipped") echo '[{"name":"gate","bucket":"skipping"}]' ;;`,
+        `  "pr checks rerun") echo '[{"name":"gate","bucket":"skipping"},{"name":"gate","bucket":"pass"}]' ;;`,
+        `  "pr checks partly") echo '[{"name":"gate","bucket":"pass"},{"name":"lint","bucket":"skipping"}]' ;;`,
         `  "pr checks silent") echo 'no required checks reported on the silent branch' >&2; exit 1 ;;`,
         `  "pr merge passing") echo 'the head moved' >&2; exit 1 ;;`,
         'esac',
@@ -131,7 +134,10 @@ describe('createBuildGit', () => {
       expect(await buildGit.pullRequestChecks(scratch, 'failing')).toEqual({
         failure: 'gate: 3 tests failed: ci/1',
       });
+      expect(await buildGit.pullRequestChecks(scratch, 'skipped')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'partly')).toBeUndefined();
       expect(await buildGit.pullRequestChecks(scratch, 'passing')).toEqual({ passed: true });
+      expect(await buildGit.pullRequestChecks(scratch, 'rerun')).toEqual({ passed: true });
       expect(await buildGit.mergePullRequest(scratch, 'passing', 'abc')).toEqual({
         refused: 'the head moved',
       });

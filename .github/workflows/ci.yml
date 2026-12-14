@@ -226,7 +226,10 @@ jobs:
 
   # The check main requires: it passes only when every part passed, and the integration job too where
   # it is needed.
+  # GitHub takes a skipped job for a passed check of its name, so where a branch's push skips this
+  # one it is not named as the required check, which only the pull request's own run may answer.
   gate:
+    name: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'gate (branch push)' || 'gate' }}
     if: always() && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     needs: [part, integration-needed, integration]
     runs-on: ubuntu-latest
