@@ -115,6 +115,27 @@ function confinementFailure(
   }
 }
 
+/** The partitions whose pull requests the gate job holds until gate:integration passed. */
+const integrationPartitions = ['user-platform'];
+
+/**
+ * Whether the integration job must run: always on main and in the merge queue, and on a pull request
+ * when Nx finds a project of those partitions affected.
+ */
+function needsIntegration(): boolean {
+  if (required('GITHUB_EVENT_NAME') !== 'pull_request') return true;
+  verifyCommit(required('NX_BASE'));
+  const projects = integrationPartitions.flatMap((partition) => [
+    `libs/puni/${partition}/*`,
+    `apps/puni/${partition}/*`,
+  ]);
+  const show = ['bunx', '--no-install', 'nx', 'show', 'projects', '--affected', '--json'];
+  const shown = run([...show, `--projects=${projects.join(',')}`], { quiet: true }).toString();
+  const affected: unknown = JSON.parse(shown);
+  if (!Array.isArray(affected)) throw new Error(`nx show projects printed no list: ${shown}`);
+  return affected.length > 0;
+}
+
 async function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
   switch (task) {
@@ -174,6 +195,17 @@ async function dispatch() {
       if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
       break;
     }
+    case 'integration-needed': {
+      const needed = String(needsIntegration());
+      appendFileSync(required('GITHUB_OUTPUT'), `needed=${needed}\n`);
+      console.log(`gate:integration needed: ${needed}`);
+      break;
+    }
+    case 'chromium': {
+      const install = ['playwright', 'install', '--with-deps', '--only-shell', 'chromium'];
+      run(['bunx', '--no-install', ...install]);
+      break;
+    }
     case 'start':
       if (required('GATE_PART') === 'postgres') {
         save('PUNI_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres');
@@ -199,6 +231,18 @@ async function dispatch() {
       const parts = required('PARTS');
       if (parts !== 'success')
         throw new Error(`the gate parts ended ${parts}; the failed part's job names the failure`);
+      const needed = Bun.env['INTEGRATION_NEEDED'];
+      if (needed !== 'true' && needed !== 'false') {
+        throw new Error(
+          'the integration-needed job did not say whether gate:integration must run; its log names the failure',
+        );
+      }
+      const integration = required('INTEGRATION');
+      if (integration !== (needed === 'true' ? 'success' : 'skipped')) {
+        throw new Error(
+          `the integration job ended ${integration}, needed: ${needed}; its dialect's job names the failure`,
+        );
+      }
       break;
     }
     default:

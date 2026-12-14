@@ -16,6 +16,11 @@
       "{workspaceRoot}/**/.gitattributes",
       "{workspaceRoot}/.bun-version"
     ],
+    "integrationGate": [
+      "{workspaceRoot}/.github/workflows/ci.yml",
+      "{workspaceRoot}/scripts/ci.ts",
+      "{workspaceRoot}/scripts/workspace.ts"
+    ],
     "checkerSource": [
       "{projectRoot}/package.json",
       "{projectRoot}/src/**/*.ts",
@@ -35,7 +40,33 @@
       "executor": "nx:run-commands",
       "inputs": ["default", "^production"],
       "options": {
-        "command": "bun test src --timeout=20000",
+        "command": "bun test src --timeout=20000 --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/*.browser.test.ts'",
+        "cwd": "{projectRoot}",
+        "env": {
+          "CLAUDECODE": "0",
+          "AGENT": "0"
+        }
+      }
+    },
+    "test-integration": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "inputs": ["default", "^production", "integrationGate"],
+      "options": {
+        "command": "bun test .integration.test.ts --timeout=60000",
+        "cwd": "{projectRoot}",
+        "env": {
+          "CLAUDECODE": "0",
+          "AGENT": "0"
+        }
+      }
+    },
+    "test-browser": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "inputs": ["default", "^production", "integrationGate"],
+      "options": {
+        "command": "bun test .browser.test.ts --timeout=60000",
         "cwd": "{projectRoot}",
         "env": {
           "CLAUDECODE": "0",
