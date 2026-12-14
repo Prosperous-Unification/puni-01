@@ -306,8 +306,13 @@ export function createBuildGit(): PuniBuildHostOperations {
         );
         return { failure: said.join('; ') };
       }
-      const pending = checks.length === 0 || checks.some((check) => check['bucket'] === 'pending');
-      return pending ? undefined : { passed: true };
+      const isPending = checks.some((check) => check['bucket'] === 'pending');
+      const passed = new Set(
+        checks.filter((check) => check['bucket'] === 'pass').map((check) => check['name']),
+      );
+      // A branch's push skips the checks its pull request runs, so a skipped one has yet to pass.
+      const hasPassed = checks.length > 0 && checks.every((check) => passed.has(check['name']));
+      return hasPassed && !isPending ? { passed: true } : undefined;
     },
     async mergePullRequest(directory, head, commit) {
       const run = await ghRun(directory, [

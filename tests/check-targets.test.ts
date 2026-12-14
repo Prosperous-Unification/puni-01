@@ -337,6 +337,10 @@ else console.log(await Bun.stdin.text());`,
     expect(field(workflow, 'jobs', 'gate', 'if')).toBe(
       "always() && (github.event_name != 'push' || github.ref == 'refs/heads/main')",
     );
+    // Where that skips it, its name is not the required check's, which GitHub would take as passed.
+    expect(field(workflow, 'jobs', 'gate', 'name')).toBe(
+      "${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'gate (branch push)' || 'gate' }}",
+    );
     for (const [ending, exitCode] of [
       ['success', 0],
       ['failure', 1],
