@@ -108,6 +108,8 @@ describe('puni-bur-check targets', () => {
       'puni-bur-check',
       'puni-bur-links',
       'lint-shared',
+      'lint-burokrat',
+      'lint-user-platform',
       'lint-rest',
     ]);
   });
@@ -313,6 +315,8 @@ else console.log(await Bun.stdin.text());`,
       ['build', 72],
       ['lint', 90],
       ['lint-shared', 90],
+      ['lint-burokrat', 90],
+      ['lint-user-platform', 90],
       ['test', 72],
       ['test-cli-1', 72],
       ['test-cli-2', 72],
@@ -1125,22 +1129,31 @@ else {
  * Before ESLint, the lint part runs Bun's own `bun lint` over the same `eslint.config.js`: it
  * finds most breaches in about a second. ESLint still judges every rule, so a Bun without
  * `bun lint`, or a rule `bun lint` cannot run, leaves the verdict to ESLint alone. ESLint runs
- * in two parts that together are the whole repository, so each CI job stays short, under Nx so that its module-boundary rule has the project
- * graph: one process builds the shared type information once, where a run per project builds it
+ * in parts that together are the whole repository, so each CI job stays short, under Nx so that
+ * its module-boundary rule has the project graph: one process builds the shared type information once, where a run per project builds it
  * per project. Each project's own `lint` target stays, to re-run one project alone.
  */
 describe('[p20] the fast lint step', () => {
-  test('the lint part runs it, then ESLint over the shared libraries and over all the rest, on any change', () => {
+  test('the lint part runs it, then ESLint over each large part and over all the rest, on any change', () => {
     const scripts = field(readJson('package.json'), 'scripts');
-    expect(field(scripts, 'gate')).toContain('gate:lint:rest gate:lint:shared');
+    expect(field(scripts, 'gate')).toContain(
+      'gate:lint:rest gate:lint:shared gate:lint:burokrat gate:lint:user-platform',
+    );
     expect(field(scripts, 'gate:lint:rest')).toBe(
       'bun scripts/workspace.ts gate gate:lint:fast gate:lint:eslint',
     );
     expect(field(scripts, 'gate:lint:eslint')).toBe('nx run workspace:lint-rest');
-    expect(field(scripts, 'gate:lint:shared')).toBe('nx run workspace:lint-shared');
+    for (const part of ['shared', 'burokrat', 'user-platform']) {
+      expect(field(scripts, `gate:lint:${part}`)).toBe(`nx run workspace:lint-${part}`);
+    }
     for (const [target, files] of [
       ['lint-shared', 'libs/puni/shared'],
-      ['lint-rest', ". --ignore-pattern 'libs/puni/shared/**'"],
+      ['lint-burokrat', 'libs/puni/burokrat'],
+      ['lint-user-platform', "'{apps,libs}/puni/user-platform/**'"],
+      [
+        'lint-rest',
+        ". --ignore-pattern 'libs/puni/{shared,burokrat}/**' --ignore-pattern '{apps,libs}/puni/user-platform/**'",
+      ],
     ] as const) {
       expect(field(readJson('project.json'), 'targets', target)).toEqual({
         cache: true,

@@ -75,6 +75,14 @@ jobs:
             budget: 90
             whole: bun run gate:lint:shared
             affected: bun run gate:lint:shared
+          - part: lint-burokrat
+            budget: 90
+            whole: bun run gate:lint:burokrat
+            affected: bun run gate:lint:burokrat
+          - part: lint-user-platform
+            budget: 90
+            whole: bun run gate:lint:user-platform
+            affected: bun run gate:lint:user-platform
           - part: test
             budget: 72
             whole: bun run gate:test:rest
