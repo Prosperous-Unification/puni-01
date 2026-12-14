@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import type { PuniLockPort } from '@puni-monorepo/user-platform-ports';
 import { PuniLockOutsideTransaction } from './failures';
-import { lockTables } from './lock-tables';
 import type { PuniStoreTransactions } from './running-transaction';
+import { lock_row as postgresLocks } from './tables/postgres';
+import { lock_row as sqliteLocks } from './tables/sqlite';
 
 export function createLockRows({
   storeTransactions,
@@ -12,7 +13,7 @@ export function createLockRows({
     'dialect' | 'runningTransaction'
   >;
 }): PuniLockPort {
-  const table = lockTables[storeTransactions.dialect];
+  const table = storeTransactions.dialect === 'sqlite' ? sqliteLocks : postgresLocks;
   return {
     async lock(key) {
       const transaction = storeTransactions.runningTransaction();
