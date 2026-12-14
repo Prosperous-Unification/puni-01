@@ -4,6 +4,18 @@ import { generateTables } from './generate-tables.repository';
 import { createLockRows } from './lock-rows.repository';
 import { migrateUserPlatformStore } from './migrate.repository';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
+import { betterAuthDatabaseOf } from './repositories/better-auth-database.repository';
+import {
+  createDomainClaimRepository,
+  createJoinPolicyRepository,
+} from './repositories/domains.repository';
+import { createAgentRepository, createGrantRepository } from './repositories/grants.repository';
+import {
+  createMembershipRepository,
+  createOrganizationRepository,
+  createPersonRepository,
+} from './repositories/people.repository';
+import { createTransactionRunner } from './repositories/transaction-runner.repository';
 import { createSqliteTransactionRunner } from './sqlite-transaction.repository';
 
 const shared = 'singleton:one-per-container-tree';
@@ -21,6 +33,10 @@ export const storeModule = DiBag.createBuilder()
       }),
       lifetime: shared,
     }),
+    betterAuthDatabase: DiBag.providerWithLifetime({
+      provider: betterAuthDatabaseOf,
+      lifetime: shared,
+    }),
     storeLocks: DiBag.providerWithLifetime({ provider: createLockRows, lifetime: shared }),
     tableGenerator: DiBag.providerWithLifetime({
       provider: () => generateTables,
@@ -32,6 +48,52 @@ export const storeModule = DiBag.createBuilder()
     }),
   })
   .buildModule({
-    exportedServiceKeys: ['storeTransactions', 'storeLocks'],
+    exportedServiceKeys: ['storeTransactions', 'storeLocks', 'betterAuthDatabase'],
     moduleLabel: 'puni-user-platform-store',
+  });
+
+/**
+ * The repository ports and the TransactionRunner port, over `storeModule` and `authAdapter`. Its
+ * host makes `authAdapter` with `betterAuthDatabase`, wraps it where it must, and gives better-auth
+ * the same one, so that a write of either is part of the other's transaction. A transaction is
+ * begun by `transactionRunner`, never by `storeTransactions`, which better-auth does not see.
+ */
+export const storeRepositoryModule = DiBag.createBuilder()
+  .withServices({
+    transactionRunner: DiBag.providerWithLifetime({
+      provider: createTransactionRunner,
+      lifetime: shared,
+    }),
+    people: DiBag.providerWithLifetime({ provider: createPersonRepository, lifetime: shared }),
+    organizations: DiBag.providerWithLifetime({
+      provider: createOrganizationRepository,
+      lifetime: shared,
+    }),
+    memberships: DiBag.providerWithLifetime({
+      provider: createMembershipRepository,
+      lifetime: shared,
+    }),
+    domainClaims: DiBag.providerWithLifetime({
+      provider: createDomainClaimRepository,
+      lifetime: shared,
+    }),
+    joinPolicies: DiBag.providerWithLifetime({
+      provider: createJoinPolicyRepository,
+      lifetime: shared,
+    }),
+    agents: DiBag.providerWithLifetime({ provider: createAgentRepository, lifetime: shared }),
+    grants: DiBag.providerWithLifetime({ provider: createGrantRepository, lifetime: shared }),
+  })
+  .buildModule({
+    exportedServiceKeys: [
+      'transactionRunner',
+      'people',
+      'organizations',
+      'memberships',
+      'domainClaims',
+      'joinPolicies',
+      'agents',
+      'grants',
+    ],
+    moduleLabel: 'puni-user-platform-repositories',
   });

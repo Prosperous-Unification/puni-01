@@ -270,6 +270,7 @@ async function dispatch(): Promise<number> {
         '--timeout=20000',
         'libs/puni/shared/testing/src/run-stores-contract.test.ts',
         'libs/puni/user-platform/store/src',
+        'libs/puni/user-platform/testing/src/stores.test.ts',
       ]);
     case 'gate:integration':
       return testIntegration(args);
