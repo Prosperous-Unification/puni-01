@@ -27,13 +27,27 @@ export interface PuniOidcConnection extends PuniSsoConnection {
   readonly tokenEndpointAuthentication: 'client_secret_basic' | 'client_secret_post';
 }
 
-export interface PuniOidcRegistrar {
+/** A SAML identity provider, as its metadata describes it. */
+export interface PuniSamlConnection extends PuniSsoConnection {
+  readonly domain: string;
+  /** The provider's own entity id. */
+  readonly entityId: string;
+  /** Takes an AuthnRequest by the HTTP-Redirect binding. */
+  readonly signInUrl: string;
+  /** Those it may sign with, each in base64 without its PEM lines. */
+  readonly signingCertificates: readonly string[];
+}
+
+interface PuniSsoRegistrar<Connection> {
   /**
    * Rejects where the person who asks may not register it, and leaves its domain unverified. It is
    * called before a transaction and refuses to run in one.
    */
-  register(connection: PuniOidcConnection): Promise<void>;
+  register(connection: Connection): Promise<void>;
 }
+
+export type PuniOidcRegistrar = PuniSsoRegistrar<PuniOidcConnection>;
+export type PuniSamlRegistrar = PuniSsoRegistrar<PuniSamlConnection>;
 
 /** Who a connection's identity provider says signed in. */
 export interface PuniLinkedIdentity {
@@ -52,6 +66,8 @@ export interface PuniLinkIntent {
   /** The session it was made from, with which it ends. */
   readonly session?: string | undefined;
   readonly connection: string;
+  /** The SAML AuthnRequest its sign-in began with; an OIDC one has none. */
+  readonly authnRequest?: string | undefined;
   readonly createdAt: Date;
   readonly expiresAt: Date;
 }
@@ -60,6 +76,11 @@ export interface PuniLinkIntentRepository {
   add(intent: PuniLinkIntent): Promise<void>;
   byId(id: string): Promise<PuniLinkIntent | undefined>;
   remove(id: string): Promise<void>;
+  /** Ties it to the sign-in begun for it, in one write; `ended` where it is no longer there. */
+  recordAuthnRequest(asked: {
+    readonly id: string;
+    readonly authnRequest: string;
+  }): Promise<'recorded' | 'ended'>;
   /** Removes it in one write if it is of `connection` and open at `now`: of two calls, one `spent` it. */
   spend(asked: {
     readonly id: string;

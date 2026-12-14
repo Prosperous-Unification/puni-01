@@ -4,15 +4,16 @@ import { type PuniLinkStartPorts, startLink } from '@puni-monorepo/user-platform
 import {
   type PuniSsoRegistrationPorts,
   registerOidcConnection,
+  registerSamlConnection,
 } from '@puni-monorepo/user-platform-organizations';
-import type { PuniOidcRegistrar } from '@puni-monorepo/user-platform-ports';
+import type { PuniOidcRegistrar, PuniSamlRegistrar } from '@puni-monorepo/user-platform-ports';
 import { authPath, type PuniAuth } from './better-auth';
 import { logFailure } from './log-failure';
-import { withLinkIntent } from './sso-sign-in';
+import { startWithIntent } from './sso-round-trip';
 import type { PuniSsoRequests } from './transport/sso-routes';
 
 /** How long an identity provider may take to answer all that its registration asks. */
-const discoveryTimeoutMs = 15_000;
+const providerTimeoutMs = 15_000;
 
 /** The session the request with `headers` carries, as the database has it now. */
 export async function readSessionOf(auth: PuniAuth, headers: Headers) {
@@ -38,11 +39,38 @@ function oidcRegistrarOf(auth: PuniAuth, headers: Headers): PuniOidcRegistrar {
   };
 }
 
+/** What an identity provider is told of auth, for the connection `id`. */
+function samlAddressesOf(url: string, id: string) {
+  const base = `${url}${authPath}/sso/saml2/sp`;
+  return { entityId: `${base}/metadata?providerId=${id}`, acsUrl: `${base}/acs/${id}` };
+}
+
+function samlRegistrarOf(auth: PuniAuth, headers: Headers, url: string): PuniSamlRegistrar {
+  return {
+    async register({ id, organization, domain, entityId, signInUrl, signingCertificates }) {
+      const Binding = 'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect';
+      const samlConfig = {
+        entryPoint: signInUrl,
+        idpMetadata: {
+          entityID: entityId,
+          cert: [...signingCertificates],
+          singleSignOnService: [{ Binding, Location: signInUrl }],
+        },
+        wantAssertionsSigned: true,
+      };
+      // Of SAML, the plugin's issuer is the service provider, so auth itself.
+      const { entityId: issuer } = samlAddressesOf(url, id);
+      const body = { providerId: id, organizationId: organization, domain, issuer, samlConfig };
+      await auth.api.registerSSOProvider({ headers, body });
+    },
+  };
+}
+
 /** What auth's SSO routes ask, answered by better-auth and the services of the platform. */
 export function ssoRequestsOf(
   auth: PuniAuth,
   url: string,
-  ports: PuniLinkStartPorts & Omit<PuniSsoRegistrationPorts, 'oidcRegistrar' | 'logFailure'>,
+  ports: PuniLinkStartPorts & Omit<PuniSsoRegistrationPorts, 'logFailure'>,
 ): PuniSsoRequests {
   return {
     async readSession(headers) {
@@ -52,16 +80,28 @@ export function ssoRequestsOf(
     isTrusted: async (address) =>
       (await auth.$context).isTrustedOrigin(address, { allowRelativePaths: true }),
     async registerConnection({ person, headers }, request) {
-      const signal = AbortSignal.timeout(discoveryTimeoutMs);
+      const asked = {
+        id: randomUUID(),
+        person,
+        signal: AbortSignal.timeout(providerTimeoutMs),
+      };
+      const { domain } = request;
       try {
-        const answer = await registerOidcConnection(
-          { ...ports, logFailure, oidcRegistrar: oidcRegistrarOf(auth, headers) },
-          { ...request, id: randomUUID(), person, signal },
+        if ('discoveryUrl' in request) {
+          const answer = await registerOidcConnection(
+            { ...ports, logFailure, oidcRegistrar: oidcRegistrarOf(auth, headers) },
+            { ...request, ...asked },
+          );
+          if ('refusal' in answer) return answer;
+          const redirectUri = `${url}${authPath}/sso/callback/${asked.id}`;
+          return { connection: { ...answer.connection, domain, redirectUri } };
+        }
+        const answer = await registerSamlConnection(
+          { ...ports, logFailure, samlRegistrar: samlRegistrarOf(auth, headers, url) },
+          { ...request, ...asked },
         );
         if ('refusal' in answer) return answer;
-        const { id, domainVerified } = answer.connection;
-        const redirectUri = `${url}${authPath}/sso/callback/${id}`;
-        return { connection: { id, domain: request.domain, domainVerified, redirectUri } };
+        return { connection: { ...answer.connection, domain, ...samlAddressesOf(url, asked.id) } };
       } catch (cause) {
         if (!isAPIError(cause)) throw cause;
         const reason = `better-auth refused the connection: ${cause.message}`;
@@ -75,7 +115,7 @@ export function ssoRequestsOf(
           ports,
           { id: randomUUID(), person, session, connection },
           (intent) =>
-            withLinkIntent(intent, () =>
+            startWithIntent(intent, () =>
               auth.api.signInSSO({ headers, body, returnHeaders: true }),
             ),
         );

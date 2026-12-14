@@ -19,9 +19,21 @@ export interface PuniIntentFacts {
   readonly isMember: boolean;
   /** The session it was made from, where it was made from one. */
   readonly session: { readonly id: string; readonly isLive: boolean } | undefined;
+  /** The SAML AuthnRequest it was sent out with. */
+  readonly authnRequest: string | undefined;
 }
 
-export interface PuniSsoFacts {
+/** How a browser comes back from an identity provider. */
+export interface PuniReturnFacts {
+  /** The live session of the browser. */
+  readonly browserSession: { readonly id: string; readonly person: string } | undefined;
+  /** Whether the browser shows the cookie auth gave the one that left for the provider. */
+  readonly isStartingBrowser: boolean;
+  /** The SAML AuthnRequest that the provider's checked response answers. */
+  readonly authnRequest?: string | undefined;
+}
+
+export interface PuniSsoFacts extends PuniReturnFacts {
   /** The organization of the connection the sign-in came through. */
   readonly organization: string;
   /** The organization that holds the domain of the reported address, verified now. */
@@ -32,8 +44,6 @@ export interface PuniSsoFacts {
   readonly linkedPerson: string | undefined;
   /** The person whose account has the reported address. */
   readonly addressOwner: string | undefined;
-  /** The live session of the browser that came back. */
-  readonly browserSession: { readonly id: string; readonly person: string } | undefined;
 }
 
 function refuse(error: string, reason: string): PuniNamedRefusal {
@@ -83,13 +93,18 @@ export function decideSsoSignIn(facts: PuniSsoFacts): PuniSsoResolution {
   );
 }
 
-/** An intent follows its person and not the browser, where somebody else may have signed in since. */
-function isBrowserOf(
-  { person, session }: PuniIntentFacts,
-  browserSession: PuniSsoFacts['browserSession'],
+/**
+ * Whether a return is of the round trip the intent went out with, in a browser still its person's:
+ * an intent follows its person and not the browser, where somebody else may have signed in since.
+ */
+export function isIntentOfReturn(
+  intent: Omit<PuniIntentFacts, 'isMember'>,
+  { browserSession, isStartingBrowser, authnRequest }: PuniReturnFacts,
 ): boolean {
+  const { person, session } = intent;
+  if (intent.authnRequest !== authnRequest) return false;
   if (session !== undefined) return session.isLive && browserSession?.id === session.id;
-  return browserSession === undefined || browserSession.person === person;
+  return isStartingBrowser && (browserSession === undefined || browserSession.person === person);
 }
 
 /** Also what a sign-in comes to whose intent another one spent first. */
@@ -103,10 +118,10 @@ export function decideSsoLink(
   facts: PuniSsoFacts,
   intent: PuniIntentFacts | undefined,
 ): Exclude<PuniSsoResolution, { readonly outcome: 'create' }> {
-  const { linkedPerson, addressOwner, browserSession } = facts;
+  const { linkedPerson, addressOwner } = facts;
   const outside = refuseOutsideDomains(facts);
   if (outside !== undefined) return outside;
-  if (intent === undefined || !intent.isMember || !isBrowserOf(intent, browserSession)) {
+  if (intent === undefined || !intent.isMember || !isIntentOfReturn(intent, facts)) {
     return endedIntent;
   }
   const { person } = intent;

@@ -7,21 +7,22 @@ import {
 } from 'better-auth';
 import { hashedClientSecrets, hashedVerifications } from '@puni-monorepo/user-platform-secrets';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
-import { accountChangeHook } from './account-changes';
+import { accountChangeHookOf } from './account-changes';
 import { organizationScopeHook } from './organization-scope';
+import { samlReturnHook } from './saml-form-page';
 import type { PuniAuthSettings } from './settings';
 import {
   linkIntentHook,
   providerFailureHook,
   type PuniSsoResolver,
+  ssoDatabaseHooksOf,
   ssoPluginOf,
-  verifiedSsoUsers,
 } from './sso-sign-in';
 
 /**
  * The routes better-auth and its plugins mount that answer 404, because each would go round a rule
  * auth keeps on a route of its own. A path is compared whole, so one with a parameter cannot be
- * listed; auth's own calls of a listed endpoint still work. `src/route-classification.test.ts`
+ * listed; auth's own calls of a listed endpoint still work. `src/own-routes.test.ts`
  * fails on a mounted route that is neither here, nor guarded, nor exempt for a stated reason.
  */
 export const disabledPaths = [
@@ -66,13 +67,19 @@ export const disabledPaths = [
 
 export const authPath = '/api/auth';
 
-const guards = {
-  id: 'puni-auth-guards',
-  hooks: {
-    before: [organizationScopeHook, accountChangeHook, linkIntentHook],
-    after: [providerFailureHook],
-  },
-} satisfies BetterAuthPlugin;
+const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver) =>
+  ({
+    id: 'puni-auth-guards',
+    hooks: {
+      before: [
+        organizationScopeHook,
+        accountChangeHookOf(accountChangeRefusal),
+        linkIntentHook,
+        samlReturnHook,
+      ],
+      after: [providerFailureHook],
+    },
+  }) satisfies BetterAuthPlugin;
 
 function socialProvidersOf({ google, github, microsoft }: PuniAuthSettings['socialClients']) {
   return {
@@ -106,9 +113,9 @@ export function betterAuthOptionsOf(
     socialProviders: socialProvidersOf(socialClients),
     // Off, since nothing removes what an earlier holder of a never-verified address left there.
     account: { accountLinking: { enabled: false } },
-    databaseHooks: verifiedSsoUsers,
+    databaseHooks: ssoDatabaseHooksOf(ssoResolver),
     plugins: [
-      guards,
+      guardsOf(ssoResolver),
       ...plugins.map((plugin) => {
         if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
         return plugin.id === 'oauth-provider'

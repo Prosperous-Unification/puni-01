@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import type { PuniOidcConnection } from '@puni-monorepo/user-platform-ports';
-import type { PuniOidcRegistration, PuniSsoRegistrationPorts } from './index';
+import type {
+  PuniOidcConnection,
+  PuniOidcRegistrar,
+  PuniSamlConnection,
+  PuniSamlRegistrar,
+} from '@puni-monorepo/user-platform-ports';
+import type { PuniOidcRegistration, PuniSamlRegistration, PuniSsoRegistrationPorts } from './index';
 
 const issuer = 'https://idp.example.test/realms/first';
 const discoveryUrl = `${issuer}/.well-known/openid-configuration`;
@@ -46,8 +51,18 @@ function openMemory({
 }: World = {}) {
   const steps: string[] = [];
   const logged: string[] = [];
-  const registered: PuniOidcConnection[] = [];
-  const ports: PuniSsoRegistrationPorts = {
+  const registered: (PuniOidcConnection | PuniSamlConnection)[] = [];
+  const registrar = {
+    register: (connection: PuniOidcConnection | PuniSamlConnection) => {
+      steps.push(`register ${connection.id}`);
+      registered.push(connection);
+      return Promise.resolve();
+    },
+  };
+  const ports: PuniSsoRegistrationPorts & {
+    readonly oidcRegistrar: PuniOidcRegistrar;
+    readonly samlRegistrar: PuniSamlRegistrar;
+  } = {
     testHosts,
     outboundFetch: {
       fetch: (url, { method = 'GET', redirect } = {}) => {
@@ -97,13 +112,8 @@ function openMemory({
         return Promise.resolve();
       },
     },
-    oidcRegistrar: {
-      register: (connection) => {
-        steps.push(`register ${connection.id}`);
-        registered.push(connection);
-        return Promise.resolve();
-      },
-    },
+    oidcRegistrar: registrar,
+    samlRegistrar: registrar,
   };
   return {
     steps,
@@ -113,6 +123,11 @@ function openMemory({
       // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
       const { registerOidcConnection } = await import('./index');
       return registerOidcConnection(ports, { ...asked, ...changes });
+    },
+    registerSaml: async (request: PuniSamlRegistration) => {
+      // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+      const { registerSamlConnection } = await import('./index');
+      return registerSamlConnection(ports, request);
     },
   };
 }
@@ -273,5 +288,99 @@ describe('[p10] the registration of an OIDC provider', () => {
     expect(steps).toEqual([]);
     const testHosts = new Map([['idp.example.test', '127.0.0.1']]);
     expect(await openMemory({ answer, testHosts }).register(plain)).toHaveProperty('connection');
+  });
+});
+
+describe('[p10] the registration of a SAML provider', () => {
+  const metadataUrl = 'https://idp.example.test/metadata';
+  const signInUrl = 'https://idp.example.test/sso';
+  const binding = 'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect';
+  const metadataOf = (location: string) =>
+    `<EntityDescriptor entityID="idp"><IDPSSODescriptor><KeyDescriptor><X509Certificate>AAAA</X509Certificate></KeyDescriptor><SingleSignOnService Binding="${binding}" Location="${location}"/></IDPSSODescriptor></EntityDescriptor>`;
+  const metadataXml = metadataOf(signInUrl);
+  const { id, organization, person, domain, signal } = asked;
+  const common = { id, organization, person, domain, signal };
+  const connection = {
+    id,
+    organization,
+    domain,
+    entityId: 'idp',
+    signInUrl,
+    signingCertificates: ['AAAA'],
+  };
+
+  test('registers what its metadata says, given or fetched before the transaction', async () => {
+    const answer = () => new Response(metadataXml);
+    const written = [
+      'register connection-1',
+      'begin',
+      'lock connection connection-1',
+      'lock organization:first',
+      'lock domain:people.example',
+      'verify connection-1',
+    ];
+    for (const [metadata, asking] of [
+      [{ metadataUrl }, [`GET ${metadataUrl} error`]],
+      [{ metadataXml }, []],
+    ] as const) {
+      const { registerSaml, registered, steps } = openMemory({ answer });
+      expect(await registerSaml({ ...common, ...metadata })).toEqual({
+        connection: { id, domainVerified: true },
+      });
+      expect(registered).toEqual([connection]);
+      expect(steps).toEqual([...asking, ...written]);
+    }
+  });
+
+  test('is refused to a member, and asks nothing', async () => {
+    const { registerSaml, steps } = openMemory({ role: 'member' });
+    expect(await registerSaml({ ...common, metadataUrl })).toMatchObject({
+      refusal: { error: 'not-permitted' },
+    });
+    expect(steps).toEqual([]);
+  });
+
+  test.each([
+    [{ metadataUrl: 'http://idp.example.test/' }, {}, 'the metadata URL must be an https URL'],
+    [{ metadataUrl }, { privateHosts: ['idp.example.test'] }, 'the SAML metadata cannot be read'],
+    [
+      { metadataUrl },
+      { answer: () => new Response('gone', { status: 404 }) },
+      'the metadata URL answered 404',
+    ],
+    [{ metadataUrl }, { answer: () => new Response('<html>') }, 'the SAML metadata must have'],
+    ...['http://idp.example.test/sso', 'javascript:alert(1)', 'data:text/html,1'].map(
+      (location) =>
+        [
+          { metadataXml: metadataOf(location) },
+          {},
+          "the metadata's sign-in URL must be an https URL",
+        ] as const,
+    ),
+  ] as const)('is refused by name for %j', async (metadata, world: World, reason) => {
+    const { registerSaml, registered } = openMemory(world);
+    expect(await registerSaml({ ...common, ...metadata })).toEqual({
+      refusal: {
+        error: 'sso-provider-refused',
+        error_description: expect.stringContaining(reason) as string,
+      },
+    });
+    expect(registered).toEqual([]);
+  });
+
+  test('asks a provider by plain http only at a test host, and tells only the log why it failed', async () => {
+    const plain = { ...common, metadataUrl: metadataUrl.replace('https:', 'http:') };
+    const testHosts = new Map([['idp.example.test', '127.0.0.1']]);
+    const answer = () => new Response(metadataOf(signInUrl.replace('https:', 'http:')));
+    expect(await openMemory({ answer, testHosts }).registerSaml(plain)).toHaveProperty(
+      'connection',
+    );
+    const failing = openMemory({ privateHosts: ['idp.example.test'] });
+    expect(JSON.stringify(await failing.registerSaml({ ...common, metadataUrl }))).not.toContain(
+      'not public',
+    );
+    expect(failing.logged).toEqual([
+      'the SAML metadata at idp.example.test cannot be read: Error: a request to idp.example.test is refused: not public',
+    ]);
   });
 });
