@@ -35,7 +35,7 @@ export function createEnvironmentSecretStore({
 }): PuniSecretStore {
   const newestVersionOf = (prefix: string): number => {
     const versions = Object.entries(environment)
-      .filter(([variable, value]) => variable.startsWith(prefix) && value !== '')
+      .filter(([variable, value]) => variable.startsWith(prefix) && (value ?? '') !== '')
       .map(([variable]) => variable.slice(prefix.length))
       .filter((version) => /^[1-9]\d*$/u.test(version));
     return Math.max(0, ...versions.map(Number));
