@@ -102,6 +102,8 @@ export function createGrantRepository({
       }
       return ancestors;
     },
+    activeOfPerson: (person) => grants.list({ person, state: 'active' }),
+    activeChildrenOf: (parents) => grants.list({ parent: parents, state: 'active' }),
     replace: (grant) => grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant)),
   };
 }

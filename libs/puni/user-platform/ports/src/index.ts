@@ -33,6 +33,7 @@ export type {
   PuniStoredSecret,
 } from './secret-store.port';
 export type { PuniSession, PuniSessionRepository } from './sessions.port';
+export type { PuniSignInCounter, PuniSignInsEnd } from './sign-in-counter.port';
 export type {
   PuniLinkedIdentity,
   PuniLinkedIdentityRepository,
@@ -50,3 +51,4 @@ export type {
   PuniJwksSource,
 } from './token-verification.port';
 export type { PuniLockPort, PuniTransactionRunner } from './transactions.port';
+export type { PuniWaysInRepository } from './ways-in.port';

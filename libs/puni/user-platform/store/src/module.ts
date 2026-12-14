@@ -15,6 +15,7 @@ import {
   createOrganizationRepository,
   createPersonRepository,
 } from './repositories/people.repository';
+import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
   createLinkedIdentityRepository,
   createLinkIntentRepository,
@@ -22,6 +23,7 @@ import {
   createSsoConnectionRepository,
 } from './repositories/sso.repository';
 import { createTransactionRunner } from './repositories/transaction-runner.repository';
+import { createWaysInRepository } from './repositories/ways-in.repository';
 import { createSqliteTransactionRunner } from './sqlite-transaction.repository';
 
 const shared = 'singleton:one-per-container-tree';
@@ -102,6 +104,8 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createLinkIntentRepository,
       lifetime: shared,
     }),
+    signInCounter: DiBag.providerWithLifetime({ provider: createSignInCounter, lifetime: shared }),
+    waysIn: DiBag.providerWithLifetime({ provider: createWaysInRepository, lifetime: shared }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -117,6 +121,8 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'ssoConnections',
       'linkedIdentities',
       'linkIntents',
+      'signInCounter',
+      'waysIn',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });

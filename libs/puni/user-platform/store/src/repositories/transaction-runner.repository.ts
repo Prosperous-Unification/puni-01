@@ -6,30 +6,54 @@ import type { PuniStoreTransactions } from '../running-transaction';
 
 type RunWithTransaction = <T>(adapter: DBAdapter, work: () => Promise<T>) => Promise<T>;
 
-function hasRunWithTransaction(
-  loaded: unknown,
-): loaded is { readonly runWithTransaction: RunWithTransaction } {
+/** What better-auth keeps of its running transaction. */
+interface AdapterContext {
+  readonly adapter: DBTransactionAdapter;
+  readonly pendingHooks: unknown[];
+}
+
+interface AdapterStorage {
+  getStore(): AdapterContext | undefined;
+  run<T>(context: AdapterContext, work: () => Promise<T>): Promise<T>;
+}
+
+interface TransactionCore {
+  readonly runWithTransaction: RunWithTransaction;
+  readonly getCurrentDBAdapterAsyncLocalStorage: () => Promise<AdapterStorage>;
+}
+
+function isTransactionCore(loaded: unknown): loaded is TransactionCore {
   return (
     typeof loaded === 'object' &&
     loaded !== null &&
     'runWithTransaction' in loaded &&
-    typeof loaded.runWithTransaction === 'function'
+    typeof loaded.runWithTransaction === 'function' &&
+    'getCurrentDBAdapterAsyncLocalStorage' in loaded &&
+    typeof loaded.getCurrentDBAdapterAsyncLocalStorage === 'function'
   );
 }
 
-/** better-auth exports its `getCurrentAdapter` but not this, so it is loaded from its own core. */
-export function loadRunWithTransaction(): RunWithTransaction {
+/** better-auth exports its `getCurrentAdapter` but not these, so they are loaded from its own core. */
+function loadTransactionCore(): TransactionCore {
   const core = '@better-auth/core/context';
   const betterAuth = createRequire(import.meta.url).resolve('better-auth');
   const loaded: unknown = createRequire(betterAuth)(core);
-  if (hasRunWithTransaction(loaded)) return loaded.runWithTransaction;
-  throw new PuniBetterAuthUnusable({ details: { problem: `${core} has no runWithTransaction` } });
+  if (isTransactionCore(loaded)) return loaded;
+  const problem = `${core} has no runWithTransaction or no getCurrentDBAdapterAsyncLocalStorage`;
+  throw new PuniBetterAuthUnusable({ details: { problem } });
+}
+
+export function loadRunWithTransaction(): RunWithTransaction {
+  return loadTransactionCore().runWithTransaction;
 }
 
 /**
  * Makes better-auth's transactions and the store's one. `authAdapter` is the one better-auth runs
- * on, wrappers included, since all that writes inside a run goes through it. What better-auth
- * queued in a nested run to do after the commit is done even where that run rolled back.
+ * on, wrappers included, since all that writes inside a run goes through it.
+ *
+ * better-auth keeps one list of what to do after the commit, for the outermost transaction. A nested
+ * run here has a list of its own, which joins the one around it only where the run succeeds, so no
+ * hook acts on a write that was rolled back.
  */
 export function createTransactionRunner({
   storeTransactions,
@@ -41,12 +65,20 @@ export function createTransactionRunner({
   >;
   readonly authAdapter: DBAdapter;
 }): PuniTransactionRunner<DBTransactionAdapter> {
-  const runWithTransaction = loadRunWithTransaction();
+  const { runWithTransaction, getCurrentDBAdapterAsyncLocalStorage } = loadTransactionCore();
   return {
     async run(work) {
       const workOnCurrent = async () => work(await getCurrentAdapter(authAdapter));
       if (storeTransactions.runningTransaction() !== undefined) {
-        return storeTransactions.run(workOnCurrent);
+        const storage = await getCurrentDBAdapterAsyncLocalStorage();
+        const around = storage.getStore();
+        if (around === undefined) throw new PuniAuthAdapterOutsideStore({ details: {} });
+        const pendingHooks: unknown[] = [];
+        const value = await storeTransactions.run(() =>
+          storage.run({ ...around, pendingHooks }, workOnCurrent),
+        );
+        around.pendingHooks.push(...pendingHooks);
+        return value;
       }
       return runWithTransaction(authAdapter, async () => {
         // Without one, each write of the work would commit by itself.

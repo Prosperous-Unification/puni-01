@@ -223,6 +223,18 @@ describe.each(dialects)('[p10] the repositories of grants and agents: %s', (dial
     expect(await grants.ancestorsOf('grant_none')).toEqual([]);
   });
 
+  test('list the active grants of a person, and those right below some of any person', async () => {
+    const { grants } = await openStore(dialect);
+    const child = { ...root, id: 'grant_child', parent: root.id, depth: 1, person: 'bob' } as const;
+    const leaf = { ...root, id: 'grant_leaf', parent: child.id, depth: 2 } as const;
+    const ended = { ...leaf, id: 'grant_ended', state: 'revoked' } as const;
+    for (const grant of [root, selfGrant, child, leaf, ended]) await grants.add(grant);
+    const idsOf = (listed: readonly PuniGrant[]) => listed.map(({ id }) => id).toSorted();
+    expect(idsOf(await grants.activeOfPerson('ada'))).toEqual([leaf.id, root.id, selfGrant.id]);
+    expect(idsOf(await grants.activeChildrenOf([root.id, child.id]))).toEqual([child.id, leaf.id]);
+    expect(await grants.activeChildrenOf([leaf.id])).toEqual([]);
+  });
+
   test('cut a chain short where an ancestor is gone or rows close a circle, which the domain refuses', async () => {
     const { grants } = await openStore(dialect);
     const orphan = { ...root, id: 'grant_orphan', parent: 'grant_gone', depth: 1 } as const;

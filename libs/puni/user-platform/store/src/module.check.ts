@@ -12,8 +12,10 @@ import type {
   PuniOrganizationRepository,
   PuniPersonRepository,
   PuniSessionRepository,
+  PuniSignInCounter,
   PuniSsoConnectionRepository,
   PuniTransactionRunner,
+  PuniWaysInRepository,
 } from '@puni-monorepo/user-platform-ports';
 import { authSchemaOptions } from './auth-schema';
 import type { PuniStoreConfig } from './contract';
@@ -35,6 +37,8 @@ interface Ports {
   readonly ssoConnections: PuniSsoConnectionRepository;
   readonly linkedIdentities: PuniLinkedIdentityRepository;
   readonly linkIntents: PuniLinkIntentRepository;
+  readonly signInCounter: PuniSignInCounter;
+  readonly waysIn: PuniWaysInRepository;
 }
 
 type BetterAuthDatabase = (options: ReturnType<typeof authSchemaOptions>) => DBAdapter;

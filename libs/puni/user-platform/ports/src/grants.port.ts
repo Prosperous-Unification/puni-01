@@ -5,6 +5,8 @@ export interface PuniGrantRepository {
   byId(id: PuniGrantId): Promise<PuniGrant | undefined>;
   /** From the grant's parent to the root. */
   ancestorsOf(id: PuniGrantId): Promise<readonly PuniGrant[]>;
+  activeOfPerson(person: string): Promise<readonly PuniGrant[]>;
+  activeChildrenOf(parents: readonly PuniGrantId[]): Promise<readonly PuniGrant[]>;
   /** `stale`, and no write, unless the stored version is the one just before `grant.version`. */
   replace(grant: PuniGrant): Promise<'replaced' | 'stale'>;
 }
