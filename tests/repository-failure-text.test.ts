@@ -110,6 +110,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/lock-rows.repository.ts': {
     none: 'writes the key of a lock and nothing else',
   },
+  'libs/puni/user-platform/store/src/migrate.repository.ts': {
+    none: 'writes the names and hashes of the migrations it applies; its refusals are thrown',
+  },
   'libs/puni/user-platform/store/src/postgres-transaction.repository.ts': { none: passesThrough },
   'libs/puni/user-platform/store/src/sqlite-transaction.repository.ts': { none: passesThrough },
 };

@@ -54,3 +54,21 @@ export const PuniTablesNotFormatted = defineException({
   message: ({ path, reason }: { path: string; reason: string }) =>
     `bun fmt refused the text generated for ${path}: ${reason}`,
 });
+
+export const PuniMigrationsRefused = defineException({
+  tag: 'puni/user-platform-store/MigrationsRefused',
+  message: ({ problems }: { problems: readonly string[] }) =>
+    `the store's migrations are refused: ${problems.join('; ')}`,
+});
+
+export const PuniAppliedMigrationDiffers = defineException({
+  tag: 'puni/user-platform-store/AppliedMigrationDiffers',
+  message: ({ name }: { name: string }) =>
+    `the database has the migration ${name}, which is not the next one here or not the same: run the migrate step of the version that applied it, and change a database by a new migration, never by editing one`,
+});
+
+export const PuniMigrateCommandRefused = defineException({
+  tag: 'puni/user-platform-store/MigrateCommandRefused',
+  message: ({ reason }: { reason: string }) =>
+    `the migrate step cannot start: ${reason}; it takes roll-back or no argument, and the store's dialect, file and url from PUNI_STORE_DIALECT, PUNI_STORE_FILE and PUNI_STORE_URL`,
+});

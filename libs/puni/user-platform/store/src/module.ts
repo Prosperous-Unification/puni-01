@@ -2,6 +2,7 @@ import { DiBag } from 'di-bag';
 import type { PuniStoreConfig } from './contract';
 import { generateTables } from './generate-tables.repository';
 import { createLockRows } from './lock-rows.repository';
+import { migrateUserPlatformStore } from './migrate.repository';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
 import { createSqliteTransactionRunner } from './sqlite-transaction.repository';
 
@@ -23,6 +24,10 @@ export const storeModule = DiBag.createBuilder()
     storeLocks: DiBag.providerWithLifetime({ provider: createLockRows, lifetime: shared }),
     tableGenerator: DiBag.providerWithLifetime({
       provider: () => generateTables,
+      lifetime: shared,
+    }),
+    storeMigrator: DiBag.providerWithLifetime({
+      provider: () => migrateUserPlatformStore,
       lifetime: shared,
     }),
   })
