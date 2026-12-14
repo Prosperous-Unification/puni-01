@@ -1,14 +1,36 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { ESLint } from 'eslint';
+import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
+import configuration from '../eslint.config.js';
 
 const root = new URL('../', import.meta.url).pathname;
 
-/** The repository's ESLint configuration, without the type-checked rules a virtual file cannot feed. */
+const namingRule = '@typescript-eslint/naming-convention';
+
+/**
+ * The naming rule as the configuration sets it for each path. `disableTypeChecked` turns it off,
+ * though the selectors used there read no types.
+ */
+const namingBlocks = configuration.flatMap(({ files, ignores, rules }) => {
+  const naming = rules?.[namingRule];
+  return naming === undefined || files === undefined
+    ? []
+    : [{ files, ...(ignores === undefined ? {} : { ignores }), rules: { [namingRule]: naming } }];
+});
+
+/**
+ * The repository's ESLint configuration, without the type-checked rules a virtual file cannot feed.
+ * It is handed over as imported above, so that ESLint does not evaluate the file a second time.
+ */
 const eslint = new ESLint({
   cwd: root,
-  overrideConfig: [{ files: ['**/*.ts'], ...tseslint.configs.disableTypeChecked }],
+  overrideConfigFile: true,
+  overrideConfig: [
+    ...(configuration as Linter.Config[]),
+    { files: ['**/*.{ts,tsx}'], ...tseslint.configs.disableTypeChecked },
+    ...namingBlocks,
+  ],
 });
 
 /** Loading the configuration takes longer than bun's default limit when a case runs alone. */
@@ -20,10 +42,17 @@ interface Constraint {
   readonly notDependOnLibsWithTags?: readonly string[];
 }
 
-/** The tag constraints the module-boundary rule puts on the file at `path`, which need not exist. */
-async function readConstraints(path: string): Promise<readonly Constraint[]> {
+/** Every rule the configuration sets for the file at `path`, which need not exist. */
+async function readRules(path: string): Promise<Readonly<Record<string, unknown>>> {
   const config: unknown = await eslint.calculateConfigForFile(join(root, path));
-  const { rules = {} } = config as { rules?: Record<string, unknown> };
+  const { rules } = config as { rules?: Record<string, unknown> };
+  if (rules === undefined) throw new Error(`eslint has no rules for ${path}`);
+  return rules;
+}
+
+/** The tag constraints the module-boundary rule puts on the file at `path`. */
+async function readConstraints(path: string): Promise<readonly Constraint[]> {
+  const rules = await readRules(path);
   const [, options] = rules['@nx/enforce-module-boundaries'] as [
     unknown,
     { depConstraints: readonly Constraint[] },
@@ -49,14 +78,23 @@ function allowsImport(
     );
 }
 
-/** What the import patterns say of a file at `path` that imports `alias`. */
-async function findImportRefusals(path: string, alias: string): Promise<readonly string[]> {
-  const source = `export { value } from '@puni-monorepo/${alias}';\n`;
+/** What `rule` says of `source` as the file at `path`, and any error that kept it from being read. */
+async function findRefusals(
+  path: string,
+  source: string,
+  rule: string,
+): Promise<readonly string[]> {
   const [report] = await eslint.lintText(source, { filePath: join(root, path) });
   if (report === undefined) throw new Error(`eslint reported nothing of ${path}`);
   return report.messages
-    .filter(({ ruleId }) => ruleId === null || ruleId === 'no-restricted-imports')
+    .filter(({ ruleId }) => ruleId === null || ruleId === rule)
     .map(({ message }) => message);
+}
+
+/** What the import patterns say of a file at `path` that imports `alias`. */
+function findImportRefusals(path: string, alias: string): Promise<readonly string[]> {
+  const source = `export { value } from '@puni-monorepo/${alias}';\n`;
+  return findRefusals(path, source, 'no-restricted-imports');
 }
 
 const uiLibrary = ['scope:ui', 'type:lib'];
@@ -137,6 +175,98 @@ test(
     expect(await findImportRefusals('libs/puni/ui/testing/src/page.ts', 'shared-testing')).toEqual(
       [],
     );
+  },
+  configurationTimeout,
+);
+
+test(
+  '[p20] a .tsx file is judged by the rules of the .ts file of its name',
+  async () => {
+    // One name of each block: the kinds, the wiring names and the files with an exception.
+    for (const file of [
+      ...['sample', 'sample.command', 'sample.feature', 'sample.rule', 'sample.resource'],
+      ...['sample.repository', 'sample.port', 'sample.test', 'sample.test-host', 'contract'],
+      ...['failures', 'group', 'index', 'module', 'module.check'],
+    ].flatMap((name) => [`libs/puni/shared/sample/src/${name}`, `${kit}/${name}`])) {
+      expect([file, await readRules(`${file}.tsx`)]).toEqual([file, await readRules(`${file}.ts`)]);
+    }
+    for (const file of [
+      'libs/puni/shared/adapters/src/index',
+      'libs/puni/shared/adapters/src/module',
+      'libs/puni/shared/typescript/src/module',
+      'apps/puni/cli/src/composition.check',
+      'apps/puni/user-platform/auth/src/transport/sample',
+      'tests/sample.test',
+    ]) {
+      expect([file, await readRules(`${file}.tsx`)]).toEqual([file, await readRules(`${file}.ts`)]);
+    }
+
+    const runtimeImport = "export { readFileSync } from 'node:fs';\n";
+    for (const file of ['libs/puni/dash/sample/src/sample', `${kit}/button`]) {
+      for (const path of [`${file}.ts`, `${file}.tsx`]) {
+        expect([path, await findRefusals(path, runtimeImport, 'no-restricted-imports')]).toEqual([
+          path,
+          [expect.stringContaining('only .repository.ts files and the app reach the runtime')],
+        ]);
+      }
+    }
+    const contract = 'libs/puni/shared/sample/src/contract.tsx';
+    expect(await findImportRefusals(contract, 'shared-ports')).toEqual([]);
+  },
+  configurationTimeout,
+);
+
+test(
+  '[p20] an exported component without the Puni prefix is refused',
+  async () => {
+    const component = (name: string) => `export function ${name}() {\n  return <b>on</b>;\n}\n`;
+    for (const path of [`${kit}/button.tsx`, 'apps/puni/sample/src/page.tsx']) {
+      const judge = (name: string) => findRefusals(path, component(name), namingRule);
+      expect([path, await judge('Button')]).toEqual([
+        path,
+        [expect.stringMatching(/`Button` must have one of the following prefixes: Puni/u)],
+      ]);
+      expect([path, await judge('PuniButton')]).toEqual([path, []]);
+      expect([path, await judge('renderButton')]).toEqual([path, []]);
+    }
+  },
+  configurationTimeout,
+);
+
+test(
+  '[p20] the kit-internal alias is refused outside the kit',
+  async () => {
+    const importing = (alias: string) => `import { cn } from '@puni-monorepo/${alias}';\ncn();\n`;
+    const judge = (path: string, source: string) =>
+      findRefusals(path, source, 'puni/kit-internal-alias');
+    const refusal = [
+      'only libs/puni/ui/kit uses the alias of its own files; import @puni-monorepo/ui-kit',
+    ];
+    for (const path of [
+      'apps/puni/sample/src/page.tsx',
+      'libs/puni/ui/icons/src/icon.tsx',
+      'libs/puni/shared/nx/src/graph.ts',
+      'libs/puni/shared/nx/src/graph.test.ts',
+      'libs/puni/shared/nx/src/graph.js',
+      'tests/sample.test.ts',
+      'scripts/sample.ts',
+      'scripts/sample.js',
+    ]) {
+      expect([path, await judge(path, importing('ui-kit/lib/cn'))]).toEqual([path, refusal]);
+      expect([path, await judge(path, importing('ui-kit'))]).toEqual([path, []]);
+    }
+    for (const source of [
+      "export { cn } from '@puni-monorepo/ui-kit/lib/cn';\n",
+      "export * from '@puni-monorepo/ui-kit/lib/cn';\n",
+      "export const cn = import('@puni-monorepo/ui-kit/lib/cn');\n",
+      "export type PuniCn = import('@puni-monorepo/ui-kit/lib/cn').PuniCn;\n",
+      "import cn = require('@puni-monorepo/ui-kit/lib/cn');\ncn();\n",
+    ]) {
+      expect([source, await judge('tests/sample.test.ts', source)]).toEqual([source, refusal]);
+    }
+    for (const path of [`${kit}/button.tsx`, `${kit}/button.test.ts`]) {
+      expect([path, await judge(path, importing('ui-kit/lib/cn'))]).toEqual([path, []]);
+    }
   },
   configurationTimeout,
 );

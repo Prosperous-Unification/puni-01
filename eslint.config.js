@@ -21,7 +21,7 @@ import { join } from 'node:path';
  * repositories of its `layer:adapter` libraries reach the runtime and the clock.
  */
 const kinds = ['command', 'feature', 'rule', 'resource', 'repository', 'port'];
-const tests = ['**/*.test.ts', '**/*.test-host.ts'];
+const tests = ['**/*.test.{ts,tsx}', '**/*.test-host.{ts,tsx}'];
 const userPlatform = 'libs/puni/user-platform';
 const userPlatformApps = 'apps/puni/user-platform';
 const ui = 'libs/puni/ui';
@@ -56,7 +56,7 @@ const forbiddenByWiring = {
 
 /** A specifier naming a file of one of `names`, with or without an extension. */
 function kindSpecifier(names) {
-  return `\\.(${names.join('|')})(\\.[cm]?[jt]s)?$`;
+  return `\\.(${names.join('|')})(\\.[cm]?[jt]sx?)?$`;
 }
 
 /**
@@ -64,7 +64,7 @@ function kindSpecifier(names) {
  * the kind rules by being registered; it may also import the wiring at its source root.
  */
 const unsuffixedModuleImport = {
-  regex: `^\\.{1,2}/(?!(?:[^/]+/)*[^/]+${kindSpecifier(['command', 'feature', 'rule', 'resource', 'repository'])})(?!(?:contract|failures|group|index)(?:\\.[cm]?[jt]s)?$)`,
+  regex: `^\\.{1,2}/(?!(?:[^/]+/)*[^/]+${kindSpecifier(['command', 'feature', 'rule', 'resource', 'repository'])})(?!(?:contract|failures|group|index)(?:\\.[cm]?[jt]sx?)?$)`,
   message:
     'module.ts registers only .command, .feature, .rule, .resource and .repository files; give the file its kind',
 };
@@ -74,7 +74,7 @@ const intoLibraryFiles = {
   message: 'import another library through its @puni-monorepo/* alias, never its files',
 };
 const testFiles = {
-  regex: '\\.test(-host)?(\\.[cm]?[jt]s)?$',
+  regex: '\\.test(-host)?(\\.[cm]?[jt]sx?)?$',
   message: 'only tests import tests and test hosts',
 };
 const runtimeModules = builtinModules
@@ -391,7 +391,7 @@ const everyLibrary = {
   portsByKind: true,
   forbiddenByWiring,
   repositoriesReachRuntime: true,
-  wiringExempt: ['libs/puni/shared/adapters/src/index.ts'],
+  wiringExempt: ['libs/puni/shared/adapters/src/index.{ts,tsx}'],
 };
 
 const layerLibrary = {
@@ -481,13 +481,13 @@ function libraryBlock(kind, judged) {
   const ignores =
     kind === 'domain'
       ? [
-          ...kinds.map((name) => `**/*.${name}.ts`),
+          ...kinds.map((name) => `**/*.${name}.{ts,tsx}`),
           ...Object.keys(forbiddenByWiring).flatMap((name) => wiringFiles(name, judged)),
           ...exempt,
         ]
       : exempt;
   return {
-    files: libraries.map((library) => `${library}/src/**/*${suffix}.ts`),
+    files: libraries.map((library) => `${library}/src/**/*${suffix}.{ts,tsx}`),
     ignores,
     rules: {
       ...restrictImports(
@@ -503,7 +503,7 @@ function libraryBlock(kind, judged) {
 }
 
 function wiringFiles(name, { libraries }) {
-  return libraries.map((library) => `${library}/src/${name}.ts`);
+  return libraries.map((library) => `${library}/src/${name}.{ts,tsx}`);
 }
 
 /** The block of the wiring file `name` at each library's `src/` root. */
@@ -557,7 +557,7 @@ const toolLoadingPlugins = ['libs/puni/shared/typescript'];
 const compilerMessage =
   'only a type:plugin library imports the TypeScript compiler; reach it through its interface';
 const compilerImports = {
-  files: ['libs/**/*.ts', 'apps/**/*.ts', 'tests/**/*.ts'],
+  files: ['libs/**/*.{ts,tsx}', 'apps/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}'],
   ignores: pluginLibraries.map((library) => `${library}/**`),
   rules: {
     '@typescript-eslint/no-restricted-imports': [
@@ -1137,6 +1137,37 @@ export const failureLibraryImportsRule = {
   },
 };
 
+/**
+ * `@puni-monorepo/ui-kit/*` names the files inside libs/puni/ui/kit, which the shadcn CLI writes
+ * into the components it adds there; every other file imports the kit by its own alias. A rule of
+ * its own, because a file has one list of refused imports and each later block replaces it.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const kitInternalAliasRule = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const judge = (node) => {
+      const source = node.type === 'TSExternalModuleReference' ? node.expression : node.source;
+      if (source?.type !== 'Literal' || typeof source.value !== 'string') return;
+      if (!source.value.startsWith('@puni-monorepo/ui-kit/')) return;
+      context.report({
+        node,
+        message:
+          'only libs/puni/ui/kit uses the alias of its own files; import @puni-monorepo/ui-kit',
+      });
+    };
+    return {
+      ImportDeclaration: judge,
+      ExportNamedDeclaration: judge,
+      ExportAllDeclaration: judge,
+      ImportExpression: judge,
+      TSImportType: judge,
+      TSExternalModuleReference: judge,
+    };
+  },
+};
+
 /** The numeric literals `node` returns as it is, or as a branch of `?:`, `&&` or `||`. */
 function returnedNumbers(node) {
   if (node === null || node === undefined) return [];
@@ -1169,7 +1200,7 @@ function namesExitCode(type) {
 export const exitCodeFromTableRule = {
   meta: { type: 'problem', schema: [] },
   create(context) {
-    const commandFile = context.filename.endsWith('.command.ts');
+    const commandFile = /\.command\.tsx?$/u.test(context.filename);
     const functions = [];
     const judged = (fn) => commandFile || namesExitCode(fn.returnType?.typeAnnotation);
     const refuse = (returned) => {
@@ -1393,6 +1424,7 @@ const puniPlugin = {
     'host-through-ports': hostThroughPortsRule,
     'caught-through-failures': caughtThroughFailuresRule,
     'failure-library-imports': failureLibraryImportsRule,
+    'kit-internal-alias': kitInternalAliasRule,
     'exit-code-from-table': exitCodeFromTableRule,
     'scrubbed-writes': scrubbedWritesRule,
   },
@@ -1411,7 +1443,7 @@ export default tseslint.config(
   {
     // A switch over a union names every member, so a member added later is a type error at each
     // switch that would otherwise fall through to a default it was never meant for.
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/switch-exhaustiveness-check': [
         'error',
@@ -1432,16 +1464,16 @@ export default tseslint.config(
       'jsdoc/require-returns-description': 'error',
     },
   },
-  { files: ['**/*.ts'], rules: { 'jsdoc/no-types': 'error' } },
+  { files: ['**/*.{ts,tsx}'], rules: { 'jsdoc/no-types': 'error' } },
   {
     // JSDoc holds only what a name, a type or a test cannot say (tests/jsdoc-share.test.ts),
     // so no rule asks for it on every export; only declarations in a library's index.ts need it.
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     ignores: tests,
     rules: { 'jsdoc/informative-docs': 'error' },
   },
   {
-    files: ['**/src/index.ts'],
+    files: ['**/src/index.{ts,tsx}'],
     rules: {
       'jsdoc/require-jsdoc': [
         'error',
@@ -1459,17 +1491,24 @@ export default tseslint.config(
     },
   },
   {
-    // Every type, interface, class and enum puni exports, and every exported value named like
-    // one (an exception, a schema, a graph annotation), starts with `Puni`, so that in a file that
-    // also uses LangGraph, arktype or another library, puni's own names are never taken for the
-    // library's. Plain camelCase functions and values keep their names.
-    files: ['libs/**/*.ts', 'apps/**/*.ts'],
+    // Every type, interface, class and enum puni exports, and every exported value or function
+    // named like one (an exception, a schema, a graph annotation, a React component), starts with
+    // `Puni`, so that in a file that also uses LangGraph, arktype or another library, puni's own
+    // names are never taken for the library's. Plain camelCase functions and values keep their names.
+    files: ['libs/**/*.{ts,tsx}', 'apps/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',
         { selector: 'typeLike', modifiers: ['exported'], format: ['PascalCase'], prefix: ['Puni'] },
         {
           selector: 'variable',
+          modifiers: ['exported'],
+          filter: { regex: '^[A-Z]', match: true },
+          format: ['PascalCase'],
+          prefix: ['Puni'],
+        },
+        {
+          selector: 'function',
           modifiers: ['exported'],
           filter: { regex: '^[A-Z]', match: true },
           format: ['PascalCase'],
@@ -1482,7 +1521,7 @@ export default tseslint.config(
     // A test host's exported types also say what kind of stand-in they are, so a test never takes
     // one for a production type: `PuniTest…` for a host or what it returns, `PuniFake…` for a
     // stand-in that answers in a tool's place, `PuniFixture…` for prepared data.
-    files: ['libs/**/*.test-host.ts', 'apps/**/*.test-host.ts'],
+    files: ['libs/**/*.test-host.{ts,tsx}', 'apps/**/*.test-host.{ts,tsx}'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',
@@ -1499,11 +1538,18 @@ export default tseslint.config(
           format: ['PascalCase'],
           prefix: ['PuniTest', 'PuniFake', 'PuniFixture'],
         },
+        {
+          selector: 'function',
+          modifiers: ['exported'],
+          filter: { regex: '^[A-Z]', match: true },
+          format: ['PascalCase'],
+          prefix: ['PuniTest', 'PuniFake', 'PuniFixture'],
+        },
       ],
     },
   },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     plugins: { '@nx': nx },
     rules: {
       ...restrictImports(intoLibraryFiles, testFiles),
@@ -1519,16 +1565,16 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     ignores: tests,
     rules: {
       'max-lines': ['error', { max: 400, skipComments: true, skipBlankLines: true }],
       '@typescript-eslint/no-unsafe-type-assertion': 'error',
     },
   },
-  { files: ['libs/**/*.ts'], ignores: tests, rules: { 'no-console': 'error' } },
+  { files: ['libs/**/*.{ts,tsx}'], ignores: tests, rules: { 'no-console': 'error' } },
   {
-    files: ['libs/**/*.ts', 'apps/**/*.ts'],
+    files: ['libs/**/*.{ts,tsx}', 'apps/**/*.{ts,tsx}'],
     ignores: exempt,
     plugins: { puni: puniPlugin },
     rules: {
@@ -1540,13 +1586,13 @@ export default tseslint.config(
   {
     // Tests and the testing library may construct a plain Error, though no class of theirs
     // extends one; only the failures library does both.
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     ignores: [sharedFailures],
     plugins: { puni: puniPlugin },
     rules: { 'puni/named-failure': ['error', { constructors: false }] },
   },
   {
-    files: ['libs/**/*.ts', 'apps/**/*.ts'],
+    files: ['libs/**/*.{ts,tsx}', 'apps/**/*.{ts,tsx}'],
     ignores: [...exempt, sharedFailures],
     plugins: { puni: puniPlugin },
     rules: {
@@ -1555,17 +1601,23 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     plugins: { puni: puniPlugin },
     rules: { 'puni/failure-library-imports': 'error' },
   },
   {
-    files: ['**/src/failures.ts'],
+    files: ['**/src/failures.{ts,tsx}'],
     rules: { 'puni/failure-library-imports': ['error', { allowed: ['application-exception'] }] },
   },
   { files: [sharedFailures], rules: { 'puni/failure-library-imports': 'off' } },
   {
-    files: ['**/*.test.ts'],
+    // No `files`: whatever ESLint reads is judged, a .js file too.
+    ignores: [`${ui}/kit/**`],
+    plugins: { puni: puniPlugin },
+    rules: { 'puni/kit-internal-alias': 'error' },
+  },
+  {
+    files: ['**/*.test.{ts,tsx}'],
     plugins: { puni: puniPlugin },
     rules: { 'puni/test-priority': 'error' },
   },
@@ -1578,25 +1630,25 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/**/*.ts'],
+    files: ['apps/**/*.{ts,tsx}'],
     ignores: tests,
     rules: { ...restrictImports(intoLibraryFiles, testFiles, testingLibraryImport) },
   },
   {
-    files: [`${userPlatformApps}/*/src/transport/**/*.ts`],
+    files: [`${userPlatformApps}/*/src/transport/**/*.{ts,tsx}`],
     ignores: tests,
     rules: { ...restrictImports(intoLibraryFiles, testFiles, transportImports) },
   },
   // Their tests too, and last, so that no other block's imports take the place of these.
   ...findMistaggedApps().map((app) => ({
-    files: [`${app}/**/*.ts`],
+    files: [`${app}/**/*.{ts,tsx}`],
     rules: { ...restrictImports(intoLibraryFiles, mistaggedAppImports) },
   })),
   { files: ['apps/puni/cli/src/entrypoint.ts'], rules: { 'no-restricted-syntax': 'off' } },
   {
     // `builder.verifyGraphAtCompileTime() satisfies void;` is di-bag's compile-time graph check:
     // the statement exists only for its type, which these two rules read as a mistake.
-    files: ['**/module.check.ts', '**/composition.check.ts'],
+    files: ['**/module.check.{ts,tsx}', '**/composition.check.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-confusing-void-expression': 'off',
       '@typescript-eslint/no-invalid-void-type': 'off',
@@ -1608,8 +1660,8 @@ export default tseslint.config(
     // Repositories live in the adapters library, and in a plugin library the one that loads its
     // tool, so their module.ts files are the ones that register them.
     files: [
-      'libs/puni/shared/adapters/src/module.ts',
-      ...toolLoadingPlugins.map((library) => `${library}/src/module.ts`),
+      'libs/puni/shared/adapters/src/module.{ts,tsx}',
+      ...toolLoadingPlugins.map((library) => `${library}/src/module.{ts,tsx}`),
     ],
     rules: {
       ...restrictImports(
@@ -1619,7 +1671,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['libs/puni/shared/*/src/contract.ts'],
+    files: ['libs/puni/shared/*/src/contract.{ts,tsx}'],
     rules: {
       ...restrictImports(
         ...libraryImports(forbidKinds('contract.ts', forbiddenByWiring.contract), {

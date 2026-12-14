@@ -126,6 +126,7 @@ describe('puni-bur-check targets', () => {
     expect(readStrings(field(nx, 'namedInputs', 'production'))).toEqual([
       'default',
       '!{projectRoot}/**/*.test.ts',
+      '!{projectRoot}/**/*.test.tsx',
       '!{projectRoot}/**/*.test-host.ts',
     ]);
   });
@@ -786,13 +787,54 @@ describe('[p10] the integration job', () => {
 
 /**
  * An integration test reads services and a browser test Chromium, which no gate part has. A file
- * of either kind in a project without the target would run nowhere, and one its project's `test`
- * target does not leave out would run in the gate.
+ * of either kind in a project without the target would run nowhere, and one that its project's
+ * `test` target, or a shard of it such as `test-1`, does not leave out would run in the gate.
  */
 describe('[p20] integration and browser tests', () => {
   interface TestProject {
     readonly path: string;
     readonly targets: unknown;
+  }
+
+  /**
+   * The commands `target` names, where Nx reads them: `command` beside the options, which it takes
+   * before `options.command`, then that one, then `options.commands`.
+   */
+  function listOwnCommands(target: unknown): readonly string[] {
+    const command = field(target, 'command') ?? field(target, 'options', 'command');
+    if (command !== undefined) return [[command].flat().map(String).join(' ')];
+    const commands = field(target, 'options', 'commands');
+    if (!Array.isArray(commands)) return [];
+    return commands.map((entry: unknown) => String(field(entry, 'command') ?? entry));
+  }
+
+  /** The commands `target` runs, as it is and under each of its configurations. */
+  function listCommands(target: unknown): readonly string[] {
+    const configurations = Object.values(field(target, 'configurations') ?? {});
+    return [target, ...configurations.map((options: unknown) => ({ options }))].flatMap(
+      listOwnCommands,
+    );
+  }
+
+  /** The targets of `targets` that the gate may run and whose `bun test` would run a `suffix` file. */
+  function findTargetsRunning(suffix: string, targets: unknown): readonly string[] {
+    const { test: ownTest, ...others } = (targets ?? {}) as Readonly<Record<string, unknown>>;
+    const testDefault = field(nx, 'targetDefaults', 'test');
+    const test = [
+      ...(listOwnCommands(ownTest).length === 0 ? listOwnCommands(testDefault) : []),
+      ...listCommands(ownTest),
+    ];
+    const runs = Object.entries(others)
+      .filter(([name]) => name !== 'test-integration' && name !== 'test-browser')
+      .map(([name, target]) => ({
+        name,
+        commands: listCommands(target).filter((command) => /\bbun test\b/u.test(command)),
+      }));
+    return [{ name: 'test', commands: test }, ...runs]
+      .filter(({ commands }) =>
+        commands.some((command) => !command.includes(`--path-ignore-patterns='**/*${suffix}'`)),
+      )
+      .map(({ name }) => name);
   }
 
   /** What is wrong with how `projects` run the integration and browser tests among `files`. */
@@ -806,16 +848,13 @@ describe('[p20] integration and browser tests', () => {
       const owner = projects.find(({ path }) => file.startsWith(`${dirname(path)}/`));
       if (owner === undefined) return [`${file}: no project holds it`];
       const target = `test-${kind}`;
-      const command =
-        field(owner.targets, 'test', 'options', 'command') ??
-        field(nx, 'targetDefaults', 'test', 'options', 'command');
       return [
         ...(field(owner.targets, target) === undefined
           ? [`${file}: ${owner.path} declares no ${target} target`]
           : []),
-        ...(String(command).includes(`--path-ignore-patterns='**/*${suffix}'`)
-          ? []
-          : [`${file}: the test target of ${owner.path} does not leave it out`]),
+        ...findTargetsRunning(suffix, owner.targets).map(
+          (name) => `${file}: the ${name} target of ${owner.path} does not leave it out`,
+        ),
       ];
     });
   }
@@ -838,8 +877,25 @@ describe('[p20] integration and browser tests', () => {
     expect(judge({ test: {}, 'test-integration': {} })).toEqual([
       `${file}: ${fe} declares no test-browser target`,
     ]);
-    expect(judge({ test: { options: { command: 'bun test src' } }, 'test-browser': {} })).toEqual([
-      `${file}: the test target of ${fe} does not leave it out`,
+    const command = 'bun test src';
+    const leavingOut = `${command} --path-ignore-patterns='**/*.browser.test.ts'`;
+    const placements: Readonly<Record<string, (run: string) => unknown>> = {
+      command: (run) => ({ command: run }),
+      'options.command': (run) => ({ options: { command: run } }),
+      'options.commands': (run) => ({ options: { commands: [run] } }),
+      'options.commands as objects': (run) => ({ options: { commands: [{ command: run }] } }),
+      'a configuration': (run) => ({ configurations: { smoke: { command: run } } }),
+    };
+    for (const [placement, makeTarget] of Object.entries(placements)) {
+      const judgeTest = (run: string) => judge({ test: makeTarget(run), 'test-browser': {} });
+      expect([placement, judgeTest(command)]).toEqual([
+        placement,
+        [`${file}: the test target of ${fe} does not leave it out`],
+      ]);
+      expect([placement, judgeTest(leavingOut)]).toEqual([placement, []]);
+    }
+    expect(judge({ test: {}, 'test-1': { command }, 'test-browser': { command } })).toEqual([
+      `${file}: the test-1 target of ${fe} does not leave it out`,
     ]);
     expect(judgeSeparateTests([file], [])).toEqual([`${file}: no project holds it`]);
   });
