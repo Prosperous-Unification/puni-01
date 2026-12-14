@@ -261,7 +261,7 @@ async function dispatch(): Promise<number> {
     case 'test-postgres':
       if (!Bun.env['PUNI_TEST_POSTGRES_URL']) {
         throw new Error(
-          'PUNI_TEST_POSTGRES_URL: set PUNI_TEST_POSTGRES_URL to a PostgreSQL database the run stores contract may empty',
+          'PUNI_TEST_POSTGRES_URL: set PUNI_TEST_POSTGRES_URL to a PostgreSQL database its tests may empty',
         );
       }
       return run([
@@ -269,6 +269,7 @@ async function dispatch(): Promise<number> {
         'test',
         '--timeout=20000',
         'libs/puni/shared/testing/src/run-stores-contract.test.ts',
+        'libs/puni/user-platform/store/src',
       ]);
     case 'gate:integration':
       return testIntegration(args);

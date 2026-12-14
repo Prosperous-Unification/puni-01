@@ -564,8 +564,9 @@ describe('[p20] the Bun version check', () => {
 });
 
 /**
- * The postgres part runs the run stores contract, the round journal's with it, against a
- * PostgreSQL service no other part starts, pinned by digest as the actions are.
+ * The postgres part runs the run stores contract, the round journal's with it, and every test of
+ * the user platform's store, against a PostgreSQL service no other part starts, pinned by digest
+ * as the actions are.
  */
 describe('[p20] the postgres part', () => {
   const parts = field(workflow, 'jobs', 'part', 'strategy', 'matrix', 'include');
@@ -605,6 +606,21 @@ describe('[p20] the postgres part', () => {
     }
   });
 
+  test('runs the run stores contract and the whole store library, so a later store test is in it', () => {
+    const bin = scratchDirectories.createDirectory('puni-postgres-step-');
+    writeBunStub(join(bin, 'bun'), "console.log(Bun.argv.slice(2).join(' '));");
+    const child = Bun.spawnSync(workspaceArgs('gate:test:postgres'), {
+      env: { PATH: bin, PUNI_TEST_POSTGRES_URL: 'postgres://postgres@127.0.0.1:1/none' },
+    });
+    expect(child.exitCode).toBe(0);
+    const paths = child.stdout.toString().trim().split(' ').slice(2);
+    expect(paths).toEqual([
+      'libs/puni/shared/testing/src/run-stores-contract.test.ts',
+      'libs/puni/user-platform/store/src',
+    ]);
+    expect(paths.filter((path) => !existsSync(join(root, path)))).toEqual([]);
+  });
+
   test('without PUNI_TEST_POSTGRES_URL it fails, naming it', () => {
     const child = Bun.spawnSync(workspaceArgs('gate:test:postgres'), {
       env: { PATH: '/usr/bin:/bin' },
@@ -612,7 +628,7 @@ describe('[p20] the postgres part', () => {
     });
     expect(child.exitCode).not.toBe(0);
     expect(child.stderr.toString()).toContain(
-      'PUNI_TEST_POSTGRES_URL: set PUNI_TEST_POSTGRES_URL to a PostgreSQL database the run stores contract may empty',
+      'PUNI_TEST_POSTGRES_URL: set PUNI_TEST_POSTGRES_URL to a PostgreSQL database its tests may empty',
     );
   });
 });
