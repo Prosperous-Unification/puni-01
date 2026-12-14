@@ -2,12 +2,17 @@ import { onTestFinished } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+  generateDrizzleJson,
+  generateMigration,
+  generateSQLiteDrizzleJson,
+  generateSQLiteMigration,
+} from 'drizzle-kit/api';
 import { type SQL, sql } from 'drizzle-orm';
 import { text as pgText } from 'drizzle-orm/pg-core';
 import { sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core';
 import type { PuniLockPort } from '@puni-monorepo/user-platform-ports';
 import { createLockRows } from './lock-rows.repository';
-import { lockTables, userPlatformSchema } from './lock-tables';
 import {
   createPostgresTransactionRunner,
   type PuniPostgresDatabase,
@@ -16,6 +21,8 @@ import {
   createSqliteTransactionRunner,
   type PuniSqliteDatabase,
 } from './sqlite-transaction.repository';
+import * as postgresTables from './tables/postgres';
+import * as sqliteTables from './tables/sqlite';
 
 /** One table of notes, read and written through one database object of either dialect. */
 interface TestNotes {
@@ -28,7 +35,9 @@ interface TestNotes {
 }
 
 interface TestStore {
-  /** Through the database object for use outside a transaction. */
+  /** The database object for use outside a transaction, for a library that takes one. */
+  readonly database: PuniSqliteDatabase | PuniPostgresDatabase;
+  /** Through `database`. */
   readonly notes: TestNotes;
   readonly locks: PuniLockPort;
   readonly run: <T>(work: (notes: TestNotes) => Promise<T>) => Promise<T>;
@@ -42,7 +51,7 @@ interface TestStore {
 
 const noteTables = {
   sqlite: sqliteTable('note', { id: sqliteText('id').primaryKey() }),
-  postgres: userPlatformSchema.table('note', { id: pgText('id').primaryKey() }),
+  postgres: postgresTables.puniAuth.table('note', { id: pgText('id').primaryKey() }),
 };
 
 function sqliteNotes(database: PuniSqliteDatabase): TestNotes {
@@ -77,10 +86,19 @@ function postgresNotes(database: PuniPostgresDatabase): TestNotes {
   };
 }
 
-const tablesOf = (dialect: 'sqlite' | 'postgres') => [
-  sql`create table ${noteTables[dialect]} (id text primary key)`,
-  sql`create table ${lockTables[dialect]} (id text primary key)`,
-];
+/** The statements that make the generated tables and the table of notes in an empty database. */
+const creations = {
+  sqlite: async () =>
+    generateSQLiteMigration(
+      await generateSQLiteDrizzleJson({}),
+      await generateSQLiteDrizzleJson({ ...sqliteTables, note: noteTables.sqlite }),
+    ),
+  postgres: () =>
+    generateMigration(
+      generateDrizzleJson({}),
+      generateDrizzleJson({ ...postgresTables, note: noteTables.postgres }),
+    ),
+};
 
 const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -112,8 +130,12 @@ export function openSqliteTransactions(file = createStorePath()) {
 
 async function openSqliteTestStore(): Promise<TestStore> {
   const transactions = openSqliteTransactions();
-  for (const table of tablesOf('sqlite')) await transactions.database.run(table);
+  const statements = await creations.sqlite();
+  await transactions.run(async (transaction) => {
+    for (const statement of statements) await transaction.run(sql.raw(statement));
+  });
   return {
+    database: transactions.database,
     notes: sqliteNotes(transactions.database),
     locks: createLockRows({ storeTransactions: transactions }),
     run: (work) => transactions.run((transaction) => work(sqliteNotes(transaction))),
@@ -127,10 +149,13 @@ async function openPostgresTestStore(): Promise<TestStore> {
   const transactions = createPostgresTransactionRunner({ url });
   cleanUpAfterTest(() => transactions.close());
   const { database } = transactions;
-  await database.execute(sql`drop schema if exists ${userPlatformSchema} cascade`);
-  await database.execute(sql`create schema ${userPlatformSchema}`);
-  for (const table of tablesOf('postgres')) await database.execute(table);
+  const statements = await creations.postgres();
+  await transactions.run(async (transaction) => {
+    await transaction.execute(sql`drop schema if exists ${postgresTables.puniAuth} cascade`);
+    for (const statement of statements) await transaction.execute(sql.raw(statement));
+  });
   return {
+    database,
     notes: postgresNotes(database),
     locks: createLockRows({ storeTransactions: transactions }),
     run: (work) => transactions.run((transaction) => work(postgresNotes(transaction))),
