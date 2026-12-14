@@ -56,13 +56,19 @@ export class PuniRunningTransaction<Database> {
     this.#mark = parent === undefined ? { innermost: this } : parent.#mark;
   }
 
-  /** The innermost transaction still running where the call is made. */
+  /**
+   * The transaction the call is made in, or undefined where every one around it has ended. Work
+   * left over from a nested one is refused: in the one around it, it would outlive a rollback.
+   */
   static current<Database>(
     context: PuniTransactionContext<Database>,
   ): PuniRunningTransaction<Database> | undefined {
-    let transaction = context.getStore();
-    while (transaction !== undefined && !transaction.#isRunning) transaction = transaction.#parent;
-    return transaction;
+    const transaction = context.getStore();
+    if (transaction === undefined || transaction.#isRunning) return transaction;
+    let around = transaction.#parent;
+    while (around !== undefined && !around.#isRunning) around = around.#parent;
+    if (around !== undefined) throw transaction.#describeEnd();
+    return undefined;
   }
 
   /** False too once a transaction around this one has ended, and this one with it. */

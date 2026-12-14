@@ -2,7 +2,7 @@ const quoted = /'(?:[^']|'')*'|"(?:[^"]|"")*"/gu;
 
 /** Text that may write or lock, or where a quote may end elsewhere than `quoted` finds it. */
 const beyondPlainSelect =
-  /--|\/\*|\$(?!\d)|(?<![a-z_])(?:e''|into|for\s+(?:update|no\s+key|share|key\s+share))|;(?!\s*$)/iu;
+  /--|\/\*|\$(?!\d)|(?<![a-z_])(?:e''|into(?![a-z\d_])|for\s+(?:update|no\s+key|share|key\s+share))|;(?!\s*$)/iu;
 
 /**
  * Whether `text` is one select that locks no row, the only statement the store takes for a read.

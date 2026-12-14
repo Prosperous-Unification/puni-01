@@ -315,6 +315,38 @@ describe.each(dialects)('[p10] the transactions of a store: %s', (dialect) => {
     );
     expect(await notes.ids()).toEqual([]);
   });
+
+  test('work left over from a nested transaction that has ended writes, locks and begins nothing', async () => {
+    const { run, notes, locks } = await openStore(dialect);
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { PuniTransactionEnded } = await import('./failures');
+    const isEnd = (refusal: Error) =>
+      refusal instanceof PuniTransactionEnded || refusal.cause instanceof PuniTransactionEnded;
+    for (const end of ['commits', 'rolls back']) {
+      await run(async (transaction) => {
+        const ended = Promise.withResolvers<undefined>();
+        const late: Promise<void>[] = [];
+        const nested = run((inner) => {
+          const attempts = {
+            nested: () => inner.add(`${end}: nested handle`),
+            parent: () => transaction.add(`${end}: parent handle`),
+            outer: () => notes.add(`${end}: outer handle`),
+            lock: () => locks.lock('late'),
+            begin: () => run((begun) => begun.add(`${end}: begun`)),
+          };
+          for (const attempt of Object.values(attempts)) {
+            late.push(ended.promise.then(() => rejects(attempt, isEnd)));
+          }
+          return end === 'commits' ? Promise.resolve() : Promise.reject(failure);
+        });
+        await Promise.allSettled([nested]);
+        ended.resolve(undefined);
+        await Promise.all(late);
+        await transaction.add(`${end}: then`);
+      });
+    }
+    expect(await notes.ids()).toEqual(['commits: then', 'rolls back: then']);
+  });
 });
 
 const postgres = dialects.filter((dialect) => dialect === 'postgres');

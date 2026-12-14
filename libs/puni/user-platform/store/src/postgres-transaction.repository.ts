@@ -53,7 +53,7 @@ export function createPostgresTransactionRunner({
         }),
       ),
       {
-        transaction: <T>(work: (nested: PuniPostgresDatabase) => Promise<T>) =>
+        transaction: async <T>(work: (nested: PuniPostgresDatabase) => Promise<T>) =>
           (PuniRunningTransaction.current(context) ?? transaction).nest(work),
       },
     );
@@ -88,7 +88,7 @@ export function createPostgresTransactionRunner({
     }
   };
 
-  const run = <T>(work: (transaction: PuniPostgresDatabase) => Promise<T>): Promise<T> =>
+  const run = async <T>(work: (transaction: PuniPostgresDatabase) => Promise<T>): Promise<T> =>
     PuniRunningTransaction.current(context)?.nest(work) ?? transact(work);
 
   // Such a write would commit by itself, or wait for the very transaction it is sent from.
