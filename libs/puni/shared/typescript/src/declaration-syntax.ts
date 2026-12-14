@@ -62,3 +62,21 @@ export function unwrap(
     return inner;
   }
 }
+
+/** The value itself, whatever type is asserted of it; {@link unwrap} stops at the asserted type. */
+export function assertedValueOf(
+  compiler: PuniTypescriptModule,
+  expression: ts.Expression,
+): ts.Expression {
+  let current = expression;
+  while (
+    compiler.isParenthesizedExpression(current) ||
+    compiler.isAsExpression(current) ||
+    compiler.isSatisfiesExpression(current) ||
+    compiler.isNonNullExpression(current) ||
+    compiler.isTypeAssertionExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
