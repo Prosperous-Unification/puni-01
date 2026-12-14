@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-dns",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:adapter"],
+  "metadata": {
+    "readWhen": "changing how the user platform looks up addresses and TXT records",
+    "readFirst": "src/system-resolver.repository.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/dns/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

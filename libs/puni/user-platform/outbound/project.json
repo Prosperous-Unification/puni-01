@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-outbound",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:adapter"],
+  "metadata": {
+    "readWhen": "changing which addresses the user platform's services may connect to",
+    "readFirst": "src/safe-fetch.repository.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/outbound/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}
