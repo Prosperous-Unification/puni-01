@@ -43,6 +43,7 @@ export type {
   PuniOidcRegistrar,
   PuniSamlConnection,
   PuniSamlRegistrar,
+  PuniScimLinkRepository,
   PuniSsoConnectionRepository,
 } from './sso.port';
 export type {

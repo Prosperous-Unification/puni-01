@@ -4,8 +4,15 @@ interface PuniSsoConnection {
   readonly organization: string;
 }
 
+/** With both of these, an identity is also found by the person its directory provisioned. */
+interface PuniScimPairing {
+  /** The claim or attribute that holds what the directory calls `externalId`. */
+  readonly externalIdClaim?: string | undefined;
+  readonly scimConnection?: string | undefined;
+}
+
 export interface PuniSsoConnectionRepository {
-  byId(id: string): Promise<PuniSsoConnection | undefined>;
+  byId(id: string): Promise<(PuniSsoConnection & PuniScimPairing) | undefined>;
   /** How many `person` has registered, in whichever organizations. */
   countOfPerson(person: string): Promise<number>;
   /** Holds the connection as a sign-in through it does, until the running transaction ends. */
@@ -59,6 +66,25 @@ export interface PuniLinkedIdentity {
 
 export interface PuniLinkedIdentityRepository {
   personOf(identity: PuniLinkedIdentity): Promise<string | undefined>;
+}
+
+interface PuniScimIdentity {
+  readonly scimConnection: string;
+  readonly externalId: string;
+}
+
+/** Tells the person whom a SCIM connection has provisioned, and not deactivated, as an identity. */
+export interface PuniScimLinkRepository {
+  /**
+   * Keeps SCIM from changing the identity until the running transaction ends; `changed` where it did
+   * so while this was asked, and a new transaction then finds what it is now.
+   */
+  acquire(
+    identity: PuniScimIdentity,
+  ): Promise<
+    | { readonly outcome: 'acquired'; readonly person: string }
+    | { readonly outcome: 'missing' | 'changed' }
+  >;
 }
 
 /** A person's wish to sign in through `connection` from now on, good for one sign-in there. */

@@ -224,23 +224,29 @@ export async function openLinkingFlow(auth: Auth, dialect: 'sqlite' | 'postgres'
         spy.mockRestore();
       };
     },
-    /** Has the next call of `method` of better-auth's store wait in `pass` first. */
+    /** Has the next call of `method` of better-auth's store wait in `pass`, before it or once done. */
     holdNext: (
-      method: 'createSession' | 'linkAccount' | 'findAccountOwnerByKey',
+      method:
+        | 'createSession'
+        | 'linkAccount'
+        | 'findAccountOwnerByKey'
+        | 'createUser'
+        | 'updateUser'
+        | 'deleteUserSessions',
       pass: () => Promise<void>,
+      { once = 'called' }: { readonly once?: 'called' | 'done' } = {},
     ) => {
       const original = internalAdapter[method].bind(internalAdapter) as (
         ...given: unknown[]
       ) => Promise<unknown>;
-      let isHeld = false;
       const spy = spyOn(internalAdapter, method).mockImplementation((async (
         ...given: unknown[]
       ) => {
-        if (!isHeld) {
-          isHeld = true;
-          await pass();
-        }
-        return original(...given);
+        spy.mockRestore();
+        if (once === 'called') await pass();
+        const answer = await original(...given);
+        if (once === 'done') await pass();
+        return answer;
       }) as never);
       onTestFinished(() => {
         spy.mockRestore();

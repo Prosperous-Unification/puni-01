@@ -57,4 +57,26 @@ test('keycloak', () => openTestKeycloak());
       );
     },
   );
+
+  test('is left to its owner unless that process is known to be gone', async () => {
+    const { isOwnerGone, readOwner } = await loadServices();
+    const own = await readOwner();
+    const [boot = '', namespace = '', id = '', started = ''] = own.split(' ');
+    expect(id).toBe(String(process.pid));
+    const ended = Bun.spawn(['true']);
+    await ended.exited;
+    const isGone = {
+      [own]: false,
+      [[boot, namespace, id, `${started}1`].join(' ')]: true,
+      [[boot, namespace, String(ended.pid), started].join(' ')]: true,
+      [[crypto.randomUUID(), namespace, id, '1'].join(' ')]: false,
+      [[boot, 'pid:[1]', id, '1'].join(' ')]: false,
+      [[boot, namespace, '../1', '1'].join(' ')]: false,
+      [[boot, namespace, id].join(' ')]: false,
+      '': false,
+    };
+    for (const [owner, expected] of Object.entries(isGone)) {
+      expect([owner, await isOwnerGone(owner)]).toEqual([owner, expected]);
+    }
+  });
 });
