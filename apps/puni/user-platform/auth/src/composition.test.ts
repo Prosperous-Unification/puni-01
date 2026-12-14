@@ -63,10 +63,10 @@ describe('[p10] the better-auth the app mounts', () => {
 
   test('is not ready on a store with no tables, though alive', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { createTestStorePath, makeTestSettings } = await import('./auth.test-host');
+    const { createTestStorePath, makeTestSettings, noOutbound } = await import('./auth.test-host');
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { composeAuth } = await import('./composition');
-    const { http, close } = await composeAuth(makeTestSettings(createTestStorePath()));
+    const { http, close } = await composeAuth(makeTestSettings(createTestStorePath()), noOutbound);
     try {
       const read = (path: string) => http.handle(new Request(`http://auth.example.test${path}`));
       expect((await read('/health')).status).toBe(200);

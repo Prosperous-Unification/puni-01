@@ -136,6 +136,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
     none: 'writes people, organizations and memberships, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/sso.repository.ts': {
+    none: 'writes link intents and that a domain is verified; no column of theirs holds failure text',
+  },
   'libs/puni/user-platform/store/src/repositories/transaction-runner.repository.ts': {
     none: 'starts transactions; what is written in one is its caller’s',
   },

@@ -1,8 +1,13 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
+import { createSystemDnsResolver } from '@puni-monorepo/user-platform-dns';
+import { installSafeFetch } from '@puni-monorepo/user-platform-outbound';
 import { composeAuth } from './composition';
 
 try {
-  const { http, port } = await composeAuth(process.env);
+  const outbound = { dnsResolver: createSystemDnsResolver() };
+  // better-auth and its plugins fetch with the global one.
+  installSafeFetch(outbound);
+  const { http, port } = await composeAuth(process.env, outbound);
   // Elysia lets processes share a port by default, so a second auth would answer unseen.
   http.listen({ port, reusePort: false });
   process.stdout.write(`auth: listening on port ${String(http.server?.port)}\n`);

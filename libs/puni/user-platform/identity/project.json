@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-identity",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:application"],
+  "metadata": {
+    "readWhen": "changing whom a sign-in through an organization's identity provider signs in",
+    "readFirst": "src/sso-resolver.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/identity/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

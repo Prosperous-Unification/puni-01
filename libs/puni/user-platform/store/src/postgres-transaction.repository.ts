@@ -1,12 +1,37 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
-import { PuniTransactionNotCommitted, PuniWriteRefused } from './failures';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import { PuniStoreUnconnected, PuniTransactionNotCommitted } from './failures';
 import { PuniRunningTransaction, type PuniStoreTransactions } from './running-transaction';
-import { isPlainSelect } from './statement-text';
 
 export interface PuniPostgresDatabase extends Omit<NodePgDatabase, 'transaction'> {
   transaction<T>(work: (transaction: PuniPostgresDatabase) => Promise<T>): Promise<T>;
+}
+
+type ConnectCallback = (
+  failure: Error | undefined,
+  client: PoolClient | undefined,
+  done: (release?: boolean | Error) => void,
+) => void;
+
+/** Names the failure to get a connection, for `query` too, which connects by a callback. */
+class NamingPool extends Pool {
+  override connect(): Promise<PoolClient>;
+  override connect(callback: ConnectCallback): void;
+  override connect(callback?: ConnectCallback): Promise<PoolClient> | undefined {
+    const nameFailure = (cause: unknown) =>
+      new PuniStoreUnconnected({ details: { reason: describeCause(cause) }, cause });
+    if (callback === undefined) {
+      return super.connect().catch((cause: unknown) => {
+        throw nameFailure(cause);
+      });
+    }
+    super.connect((failure, client, done) => {
+      callback(failure && nameFailure(failure), client, done);
+    });
+    return undefined;
+  }
 }
 
 /** `client`, but a statement sent through it passes `assertMaySend` first. */
@@ -28,16 +53,24 @@ function guardQueries<Client extends Pool | PoolClient>(
 
 /**
  * Transactions overlap here, each on a connection of the pool, and see what others commit between
- * two of their statements: work that must not overlap takes a lock row first. Writes are refused
- * where the SQLite runner refuses them, but for a select that calls a writing function, which
- * `isPlainSelect` takes for a read.
+ * two of their statements: work that must not overlap takes a lock row first. Reads and writes are
+ * refused where the SQLite runner refuses them, but for a select that calls a writing function,
+ * which `isPlainSelect` takes for a read: a read through `database` inside a transaction would wait
+ * for a second connection, which other transactions may hold while they wait for this one. What
+ * gets no connection within `connectionLimitMs` fails by name, be the pool used up or the server
+ * silent.
  */
 export function createPostgresTransactionRunner({
   url,
+  connectionLimitMs = 10_000,
 }: {
   readonly url: string;
+  readonly connectionLimitMs?: number;
 }): PuniStoreTransactions<'postgres', PuniPostgresDatabase> {
-  const pool = new Pool({ connectionString: url });
+  const pool = new NamingPool({
+    connectionString: url,
+    connectionTimeoutMillis: connectionLimitMs,
+  });
   // A connection that breaks leaves the pool, or fails its transaction's next statement, by itself;
   // an unheard error event, of the pool or of a connection it has lent, ends the process.
   pool.on('error', () => undefined);
@@ -91,10 +124,8 @@ export function createPostgresTransactionRunner({
   const run = async <T>(work: (transaction: PuniPostgresDatabase) => Promise<T>): Promise<T> =>
     PuniRunningTransaction.current(context)?.nest(work) ?? transact(work);
 
-  // Such a write would commit by itself, or wait for the very transaction it is sent from.
   const guardedPool = guardQueries(pool, (text) => {
-    if (isPlainSelect(text) || PuniRunningTransaction.current(context) === undefined) return;
-    throw new PuniWriteRefused({ details: { through: 'database' } });
+    PuniRunningTransaction.assertOutside(context, text);
   });
 
   return {

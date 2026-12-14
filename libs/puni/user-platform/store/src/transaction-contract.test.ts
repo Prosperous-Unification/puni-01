@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { sql } from 'drizzle-orm';
 
 /** PostgreSQL too where a database the tests may empty is given, as in the gate's postgres part. */
@@ -25,12 +26,13 @@ async function createRefusalCheck() {
 describe.each(dialects)('[p10] the transactions of a store: %s', (dialect) => {
   test('work that resolves commits, and returns its value', async () => {
     const { run, notes } = await openStore(dialect);
+    const askOutside = AsyncLocalStorage.snapshot();
     const returned = await run(async (transaction) => {
       await transaction.add('a');
       await Bun.sleep(1);
       await transaction.add('b');
       expect(await transaction.ids()).toEqual(['a', 'b']);
-      expect(await notes.ids()).toEqual([]);
+      expect(await askOutside(() => notes.ids())).toEqual([]);
       return 'done';
     });
     expect(returned).toBe('done');
@@ -120,6 +122,7 @@ describe.each(dialects)('[p10] the transactions of a store: %s', (dialect) => {
     const { run, notes } = store;
     await store.openConnections(2);
 
+    const askOutside = AsyncLocalStorage.snapshot();
     const steps: string[] = [];
     const bothWrote = Promise.withResolvers<undefined>();
     const write = (name: string, end: () => void) =>
@@ -131,7 +134,7 @@ describe.each(dialects)('[p10] the transactions of a store: %s', (dialect) => {
         if (dialect === 'postgres') await bothWrote.promise;
         else await Bun.sleep(5);
         expect(await transaction.ids()).toEqual([`${name}1`]);
-        expect(await notes.ids()).toEqual([]);
+        expect(await askOutside(() => notes.ids())).toEqual([]);
         await transaction.add(`${name}2`);
         steps.push(name);
         if (steps.length === 3) await Bun.sleep(5);
@@ -223,10 +226,11 @@ describe.each(dialects)('[p10] the transactions of a store: %s', (dialect) => {
   test('a write through the outer handle from inside a transaction is refused, nested or not', async () => {
     const { run, notes } = await openStore(dialect);
     const isRefusal = await createRefusalCheck();
+    const askOutside = AsyncLocalStorage.snapshot();
     const write = async (name: string) => {
       await rejects(notes.add(name), isRefusal);
       await rejects(notes.send(sql`with one as (select 1) select * from one`), isRefusal);
-      expect(await notes.ids()).toEqual([]);
+      expect(await askOutside(() => notes.ids())).toEqual([]);
     };
     await run(async (transaction) => {
       await write('outer');
@@ -235,6 +239,44 @@ describe.each(dialects)('[p10] the transactions of a store: %s', (dialect) => {
     });
     await notes.add('after');
     expect(await notes.ids()).toEqual(['after', 'inner']);
+  });
+
+  test('a read through the outer handle from inside a transaction is refused by name, nested or not', async () => {
+    const { run, notes } = await openStore(dialect);
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { PuniReadRefused } = await import('./failures');
+    const refuseRead = () =>
+      rejects(notes.ids(), (refusal: Error) => refusal.cause instanceof PuniReadRefused);
+    await run(async (transaction) => {
+      await transaction.add('a');
+      await refuseRead();
+      await run(refuseRead);
+      await notes.transaction(refuseRead);
+      await refuseRead();
+      expect(await transaction.ids()).toEqual(['a']);
+    });
+    expect(await notes.ids()).toEqual(['a']);
+  });
+
+  test('while a transaction is open, a read from outside it is answered, and one left over from it after its end', async () => {
+    const { run, notes } = await openStore(dialect);
+    await notes.add('before');
+    const wrote = Promise.withResolvers<undefined>();
+    const answered = Promise.withResolvers<undefined>();
+    const ended = Promise.withResolvers<undefined>();
+    const late: Promise<readonly string[]>[] = [];
+    const running = run(async (transaction) => {
+      await transaction.add('inside');
+      late.push(ended.promise.then(() => notes.ids()));
+      wrote.resolve(undefined);
+      await answered.promise;
+    });
+    await wrote.promise;
+    expect(await notes.ids()).toEqual(['before']);
+    answered.resolve(undefined);
+    await running;
+    ended.resolve(undefined);
+    expect(await Promise.all(late)).toEqual([['before', 'inside']]);
   });
 
   test('work that leaves a nested transaction running is rolled back whole', async () => {
@@ -316,7 +358,7 @@ describe.each(dialects)('[p10] the transactions of a store: %s', (dialect) => {
     expect(await notes.ids()).toEqual([]);
   });
 
-  test('work left over from a nested transaction that has ended writes, locks and begins nothing', async () => {
+  test('work left over from a nested transaction that has ended reads, writes, locks and begins nothing', async () => {
     const { run, notes, locks } = await openStore(dialect);
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { PuniTransactionEnded } = await import('./failures');
@@ -331,6 +373,7 @@ describe.each(dialects)('[p10] the transactions of a store: %s', (dialect) => {
             nested: () => inner.add(`${end}: nested handle`),
             parent: () => transaction.add(`${end}: parent handle`),
             outer: () => notes.add(`${end}: outer handle`),
+            read: () => notes.ids(),
             lock: () => locks.lock('late'),
             begin: () => run((begun) => begun.add(`${end}: begun`)),
           };
