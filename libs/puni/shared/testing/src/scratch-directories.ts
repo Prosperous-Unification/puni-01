@@ -1,5 +1,5 @@
 import { afterAll, afterEach } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import {
@@ -81,6 +81,14 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+/** Links are left alone, since a directory they name may lie outside the scratch root. */
+function makeDirectoriesWritable(directory: string): void {
+  chmodSync(directory, 0o700);
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) makeDirectoriesWritable(join(directory, entry.name));
+  }
+}
+
 function removeScratchRoot(path: string): void {
   const temporaryDirectory = resolveTemporaryDirectory();
   const resolved = isAbsolute(path) ? resolveParentKeepingFinalComponent(path) : path;
@@ -90,7 +98,14 @@ function removeScratchRoot(path: string): void {
     const reason = `it is not a scratch root of this process or of a process that has ended, directly in ${temporaryDirectory}`;
     throw new PuniScratchRemovalRefused({ details: { path, reason } });
   }
-  rmSync(resolved, { recursive: true, force: true });
+  try {
+    rmSync(resolved, { recursive: true, force: true });
+  } catch (cause) {
+    if (errnoOf(cause) !== 'EACCES') throw cause;
+    // A test killed before it gave back the access it had taken away left such a directory.
+    makeDirectoriesWritable(resolved);
+    rmSync(resolved, { recursive: true, force: true });
+  }
 }
 
 let staleScratchRootsSwept = false;
