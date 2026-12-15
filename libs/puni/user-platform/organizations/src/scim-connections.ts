@@ -10,7 +10,7 @@ import type {
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import { type PuniActivityLogPorts, recordActivity } from './activity-log';
-import { liveSelfGrantOf, type PuniLiveSelfGrantPorts } from './selection';
+import { admitBySelfGrant, type PuniLiveSelfGrantPorts } from './selection';
 
 export interface PuniScimManagementPorts extends PuniActivityLogPorts, PuniLiveSelfGrantPorts {
   readonly transactionRunner: PuniTransactionRunner;
@@ -57,7 +57,7 @@ async function actorRefusal(
   ports: PuniScimManagementPorts,
   { organization, person, session }: PuniScimActor,
 ): Promise<PuniRefused | undefined> {
-  const grant = await liveSelfGrantOf(ports, { session, organization });
+  const grant = await admitBySelfGrant(ports, { session, organization });
   if (grant?.person !== person) return refuse('self-grant-required');
   const member = await ports.memberships.byKey({ organization, person });
   return mayManageScim(member?.role) ? undefined : refuse('not-permitted');

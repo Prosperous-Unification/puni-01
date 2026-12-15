@@ -8,6 +8,7 @@ import type {
   PuniLinkIntentRepository,
   PuniScimLinkRepository,
   PuniSessionRepository,
+  PuniSignedInSessionRepository,
   PuniSsoConnectionRepository,
   PuniSsoConnectionSettings,
 } from '@puni-monorepo/user-platform-ports';
@@ -59,6 +60,7 @@ const certificateRow = type({
 const sessionRow = type({
   id: 'string',
   userId: 'string',
+  createdAt: 'Date',
   expiresAt: 'Date',
   ssoConnection: optionalText,
 });
@@ -192,15 +194,30 @@ export function createScimLinkRepository({ authAdapter }: AuthStorage): PuniScim
   };
 }
 
-export function createSessionRepository({ authAdapter }: AuthStorage): PuniSessionRepository {
+/** better-auth's sessions, with the time of the sign-in that made each. */
+export function createSessionRepository({
+  authAdapter,
+}: AuthStorage): PuniSessionRepository & PuniSignedInSessionRepository {
   const sessions = storedTableOf({ authAdapter, table: 'session', readRow: sessionRow });
+  const signedInSessionOf = async (id: string) => {
+    const row = await sessions.find({ id });
+    if (row === undefined) return undefined;
+    const { userId: person, createdAt: signedInAt, expiresAt, ssoConnection } = row;
+    return { id: row.id, person, signedInAt, expiresAt, ssoConnection };
+  };
   return {
     async byId(id) {
-      const row = await sessions.find({ id });
-      if (row === undefined) return undefined;
-      const { userId: person, expiresAt, ssoConnection } = row;
-      return { id: row.id, person, expiresAt, ssoConnection };
+      const found = await signedInSessionOf(id);
+      return (
+        found && {
+          id,
+          person: found.person,
+          expiresAt: found.expiresAt,
+          ssoConnection: found.ssoConnection,
+        }
+      );
     },
+    signedInSessionOf,
   };
 }
 

@@ -57,6 +57,10 @@ function openPorts({
     grantOf(`self-${person}`, { kind: 'self', person, session: `session-${person}` }),
   );
   const stored = [...ownGrants, ...grants];
+  const clock = { now };
+  const settings = { idleTimeoutSeconds: 86_400 };
+  const lastUses = new Map(stored.map(({ id }) => [id, now]));
+  const indexOf = (id: string) => stored.findIndex((grant) => grant.id === id);
   const isSame = (one: PuniMembership) => (other: PuniMembership) =>
     one.organization === other.organization && one.person === other.person;
   const ports: PuniMembershipPorts = {
@@ -67,7 +71,7 @@ function openPorts({
         return Promise.resolve();
       },
     },
-    clock: { now: () => now },
+    clock: { now: () => clock.now },
     organizations: {
       byId: (id) =>
         Promise.resolve(organizations.includes(id) ? { id, name: id, slug: id } : undefined),
@@ -107,8 +111,55 @@ function openPorts({
         return Promise.resolve('accepted');
       },
     },
-    sessions: { byId: (id) => Promise.resolve(sessions.get(id)) },
+    sessions: {
+      signedInSessionOf: (id) => {
+        const session = sessions.get(id);
+        return Promise.resolve(session && { ...session, signedInAt: now });
+      },
+    },
+    // As identity's effectiveSelfGrantExpiry, with no lifetime short of the session's expiry.
+    selfGrantBounds: ({ session, lastUse, now: at }) => {
+      const idleMs = settings.idleTimeoutSeconds * 1000;
+      const usedIdleUntil = new Date(at.getTime() + idleMs);
+      const idleEnds = lastUse ? [lastUse.at.getTime() + idleMs, lastUse.idleUntil.getTime()] : [];
+      return Promise.resolve({
+        expiresAt: session.expiresAt,
+        idleUntil: new Date(Math.min(usedIdleUntil.getTime(), ...idleEnds)),
+        usedIdleUntil,
+        unusedSince: new Date(at.getTime() - idleMs),
+      });
+    },
     grants: {
+      useOf: (id) => {
+        const lastUsedAt = lastUses.get(id);
+        return Promise.resolve(lastUsedAt && { madeAt: now, lastUsedAt });
+      },
+      recordUse: ({ id, at, idleUntil, expiresAt }) => {
+        const grant = stored[indexOf(id)];
+        if (grant?.state !== 'active' || grant.expiresAt <= at || grant.idleUntil <= at) {
+          return Promise.resolve('idle');
+        }
+        lastUses.set(id, at);
+        const used = { ...grant, idleUntil: idleUntil ?? grant.idleUntil };
+        stored.splice(indexOf(id), 1, { ...used, expiresAt: expiresAt ?? grant.expiresAt });
+        return Promise.resolve('recorded');
+      },
+      endSelfGrant: ({ id, at }) => {
+        const grant = stored[indexOf(id)];
+        if (grant?.state === 'active') {
+          const ended = { state: 'revoked', expiresAt: at, idleUntil: at } as const;
+          stored.splice(indexOf(id), 1, { ...grant, ...ended, version: grant.version + 1 });
+        }
+        return Promise.resolve();
+      },
+      lapse: ({ id, at, unusedSince }) => {
+        const grant = stored[indexOf(id)];
+        const lastUse = lastUses.get(id) ?? now;
+        const isIdle = grant && (grant.idleUntil <= at || lastUse <= unusedSince);
+        if (grant?.state !== 'active' || !isIdle) return Promise.resolve('live');
+        stored.splice(indexOf(id), 1, { ...grant, state: 'revoked', version: grant.version + 1 });
+        return Promise.resolve('lapsed');
+      },
       activeOfPerson: (person) =>
         Promise.resolve(stored.filter((each) => each.person === person && each.state === 'active')),
       activeOfOrganization: (id) =>
@@ -155,6 +206,9 @@ function openPorts({
     ports,
     locks,
     activity,
+    clock,
+    settings,
+    lastUses,
     members,
     connections,
     invitations,
@@ -212,6 +266,44 @@ describe('[p10] the membership path', () => {
         at: now,
       },
     ]);
+  });
+
+  test("judges the asker's self grant by the organization's idle timeout as it is now, and records the change as its use", async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({ members: [...owners] });
+    const minutesOn = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+    const promote = { kind: 'change-role', organization, person: 'bob', by: ada } as const;
+    opened.clock.now = minutesOn(60);
+    expect(await changeMembership(opened.ports, { ...promote, role: 'admin' })).toMatchObject({
+      membership: { role: 'admin' },
+    });
+    expect(opened.lastUses.get('grant_self-ada')).toEqual(minutesOn(60));
+    // Shortened to half an hour: the next change, 45 minutes after that use, finds it lapsed.
+    opened.settings.idleTimeoutSeconds = 1800;
+    opened.clock.now = minutesOn(105);
+    expect(await changeMembership(opened.ports, { ...promote, role: 'owner' })).toMatchObject({
+      refusal: { error: 'self-grant-required' },
+    });
+    expect(opened.readGrant('self-ada')?.state).toBe('revoked');
+    expect(opened.members.find(({ person }) => person === 'bob')?.role).toBe('admin');
+  });
+
+  test('refuses a change by a self grant past its stored idle deadline, though a longer idle timeout came after it', async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({ members: [...owners] });
+    const minutesOn = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+    const change = { kind: 'change-role', organization, person: 'bob', by: ada } as const;
+    opened.settings.idleTimeoutSeconds = 1800;
+    opened.clock.now = minutesOn(10);
+    expect(await changeMembership(opened.ports, { ...change, role: 'admin' })).toMatchObject({
+      membership: { role: 'admin' },
+    });
+    opened.settings.idleTimeoutSeconds = 86_400;
+    opened.clock.now = minutesOn(50);
+    expect(await changeMembership(opened.ports, { ...change, role: 'owner' })).toMatchObject({
+      refusal: { error: 'self-grant-required' },
+    });
+    expect(opened.readGrant('self-ada')?.state).toBe('revoked');
   });
 
   test('takes the organization, then the session, before it reads; a deletion takes each connection before both', async () => {

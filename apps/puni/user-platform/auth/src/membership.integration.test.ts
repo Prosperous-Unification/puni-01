@@ -17,7 +17,7 @@ const statusesOf = (answers: readonly { readonly status: number }[]) =>
 describeOnEachDialect("auth's membership path and organization selection", (dialect) => {
   test("[p10] a selection makes one self grant per session and organization, with the session's SSO connection, live while the session row lives", async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { liveSelfGrantOf } = await import('@puni-monorepo/user-platform-organizations');
+    const { admitBySelfGrant } = await import('@puni-monorepo/user-platform-organizations');
     const flow = await openFlow(dialect);
     const { member, admin } = flow.fixtures.automatic;
     const browser = await flow.auth.signInWithPassword(member);
@@ -45,9 +45,9 @@ describeOnEachDialect("auth's membership path and organization selection", (dial
 
     const [grant] = await flow.readSelfGrants(admin);
     const key = { session: String(grant?.session), organization: flow.organization.id };
-    expect((await liveSelfGrantOf(flow.membershipPorts, key))?.id).toBe(grant?.id);
+    expect((await admitBySelfGrant(flow.membershipPorts, key))?.id).toBe(grant?.id);
     await viaSso.send('POST', '/sign-out');
-    expect(await liveSelfGrantOf(flow.membershipPorts, key)).toBeUndefined();
+    expect(await admitBySelfGrant(flow.membershipPorts, key)).toBeUndefined();
     expect(flow.errorOf(await flow.select(viaSso))).toBe('session-required');
   });
 
@@ -326,25 +326,26 @@ describeOnEachDialect("auth's membership path and organization selection", (dial
 
   test('[p10] a session renewed since its selection gets its self grant renewed by the next selection, never an expired one', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { liveSelfGrantOf } = await import('@puni-monorepo/user-platform-organizations');
+    const { admitBySelfGrant } = await import('@puni-monorepo/user-platform-organizations');
     const flow = await openFlow(dialect);
     const { owner, member } = flow.fixtures.automatic;
     const byOwner = await flow.signInAndSelect(owner);
     const [grant] = await flow.readSelfGrants(owner);
     if (grant === undefined) throw new Error('the selection made no self grant');
-    // As after the session's renewal: its row outlives the expiry the grant took from it.
+    // As after the session's renewal: its row outlives the expiry the grant took from it, while
+    // the grant's idle deadline, which a renewal does not move, is still ahead.
     const past = new Date(Date.now() - 1000);
-    const stale = { ...grant, expiresAt: past, idleUntil: past, version: grant.version + 1 };
+    const stale = { ...grant, expiresAt: past, version: grant.version + 1 };
     expect(await flow.auth.store.grants.replace(stale)).toBe('replaced');
     const key = { session: String(grant.session), organization: flow.organization.id };
-    expect(await liveSelfGrantOf(flow.membershipPorts, key)).toBeUndefined();
+    expect(await admitBySelfGrant(flow.membershipPorts, key)).toBeUndefined();
     expect(flow.errorOf(await flow.remove(byOwner, member))).toBe('self-grant-required');
 
     const selected = await flow.select(byOwner);
     expect(selected).toMatchObject({ status: 200, body: { grant: grant.id } });
     const { expiresAt } = selected.body as { readonly expiresAt: string };
     expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
-    expect((await liveSelfGrantOf(flow.membershipPorts, key))?.id).toBe(grant.id);
+    expect((await admitBySelfGrant(flow.membershipPorts, key))?.id).toBe(grant.id);
     expect(await flow.readSelfGrants(owner)).toHaveLength(1);
     expect((await flow.remove(byOwner, member)).status).toBe(204);
   });

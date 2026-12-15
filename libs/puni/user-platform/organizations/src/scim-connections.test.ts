@@ -71,14 +71,27 @@ function openPorts({
       },
     },
     sessions: {
-      byId: (id) => step('read session', { id, person: id.slice(8), expiresAt: later }),
+      signedInSessionOf: (id) =>
+        step('read session', { id, person: id.slice(8), expiresAt: later, signedInAt: now }),
     },
+    // Every check of the actor is a use of the self grant, judged under the session policy.
+    selfGrantBounds: () =>
+      step('bound self grant', {
+        expiresAt: later,
+        idleUntil: later,
+        usedIdleUntil: later,
+        unusedSince: now,
+      }),
     grants: {
       activeSelfGrantOf: ({ session }) =>
         step(
           'read self grant',
           selfGrants.find((grant) => grant.session === session),
         ),
+      useOf: () => step('read self grant use', { madeAt: now, lastUsedAt: now }),
+      recordUse: () => step('use self grant', 'recorded' as const),
+      lapse: () => step('lapse self grant', 'live' as const),
+      endSelfGrant: () => step('end self grant', undefined),
     },
     memberships: {
       byKey: ({ person }) =>
@@ -124,7 +137,14 @@ async function loadManagement() {
   };
 }
 
-const checks = ['read self grant', 'read session', 'read membership'];
+const checks = [
+  'read self grant',
+  'read session',
+  'read self grant use',
+  'bound self grant',
+  'use self grant',
+  'read membership',
+];
 
 describe('[p10] the SCIM connections of an organization', () => {
   test('are created under the organization, taken before anything is read', async () => {

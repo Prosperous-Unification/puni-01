@@ -13,6 +13,8 @@ import type {
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
+  PuniSelfGrantEndRepository,
+  PuniSelfGrantHistoryRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import { PuniStoredRowMissing } from '../failures';
@@ -52,7 +54,13 @@ const grantRow = type({
   state: "'active' | 'revoked'",
 });
 
-const useRow = type({ '+': 'delete', createdAt: 'Date', lastUsedAt: 'Date | null' });
+const useRow = type({
+  '+': 'delete',
+  createdAt: 'Date',
+  lastUsedAt: 'Date | null',
+  idleUntil: 'Date',
+});
+const lastUseOf = ({ createdAt, lastUsedAt }: typeof useRow.infer) => lastUsedAt ?? createdAt;
 
 /** Lists every column, so that one a change of `PuniGrant` adds is not left out unnoticed. */
 function grantColumnsOf(grant: PuniGrant) {
@@ -78,12 +86,19 @@ function grantColumnsOf(grant: PuniGrant) {
   } satisfies Record<Exclude<keyof PuniGrant, 'id' | 'version'>, unknown>;
 }
 
-/** Grants, by an organization too, with the conditional writes of their last use and lapse. */
+/**
+ * Grants, by an organization too, with the conditional writes of their last use and lapse and of a
+ * self grant's end, and the last use of a session's self grants in an organization.
+ */
 export function createGrantRepository({
   authAdapter,
 }: {
   readonly authAdapter: DBAdapter;
-}): PuniGrantRepository & PuniOrganizationGrantRepository & PuniGrantUseRepository {
+}): PuniGrantRepository &
+  PuniOrganizationGrantRepository &
+  PuniGrantUseRepository &
+  PuniSelfGrantHistoryRepository &
+  PuniSelfGrantEndRepository {
   const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
   const uses = storedTableOf({ authAdapter, table: 'grant', readRow: useRow });
   const byId = (id: PuniGrantId): Promise<PuniGrant | undefined> => grants.find({ id });
@@ -121,7 +136,12 @@ export function createGrantRepository({
     replace: (grant) => grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant)),
     async useOf(id) {
       const row = await uses.find({ id });
-      return row && { madeAt: row.createdAt, lastUsedAt: row.lastUsedAt ?? row.createdAt };
+      return row && { madeAt: row.createdAt, lastUsedAt: lastUseOf(row) };
+    },
+    async lastSelfGrantUseOf({ session, organization }) {
+      const rows = await uses.list({ kind: 'self', session, organization });
+      const latest = rows.toSorted((one, other) => +lastUseOf(other) - +lastUseOf(one))[0];
+      return latest && { at: lastUseOf(latest), idleUntil: latest.idleUntil };
     },
     async recordUse({ id, at, idleUntil, expiresAt }) {
       const adapter = await getCurrentAdapter(authAdapter);
@@ -162,6 +182,18 @@ export function createGrantRepository({
         set: { state: 'revoked' },
       });
       return lapsed === null ? 'live' : 'lapsed';
+    },
+    async endSelfGrant({ id, at }) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      await adapter.incrementOne<unknown>({
+        model: 'grant',
+        where: [
+          { field: 'id', value: id },
+          { field: 'state', value: 'active' },
+        ],
+        increment: { version: 1 },
+        set: { state: 'revoked', expiresAt: at, idleUntil: at },
+      });
     },
   };
 }

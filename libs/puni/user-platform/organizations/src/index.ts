@@ -30,8 +30,8 @@ export {
 } from './scim-connections';
 export {
   admitBySelfGrant,
-  liveSelfGrantOf,
   type PuniSelectionPorts,
+  type PuniSelfGrantBoundsOf,
   selectOrganization,
 } from './selection';
 export {

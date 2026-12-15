@@ -46,6 +46,12 @@ export {
   readScimPairingRequest,
 } from './scim';
 export {
+  type PuniSessionPolicyBody,
+  readSessionPolicyRequest,
+  selfGrantLapsed,
+  sessionLifetimeEnded,
+} from './session-policy';
+export {
   type PuniOidcConnectionRequest,
   type PuniOidcConnectionUpdate,
   type PuniSamlConnectionRequest,
