@@ -8,6 +8,7 @@ const tokenRequest = type({
   '+': 'delete',
   grant_type: 'string > 0',
   'code?': optionalText,
+  'device_code?': optionalText,
   'code_verifier?': optionalText,
   'redirect_uri?': optionalText,
   'refresh_token?': optionalText,
@@ -19,9 +20,10 @@ export type PuniTokenRequest = typeof tokenRequest.infer;
 
 export interface PuniTokenResponseBody {
   readonly access_token: string;
-  readonly token_type: 'Bearer';
+  /** `DPoP` for a token bound to the key of the proof that came with the request (RFC 9449 5). */
+  readonly token_type: 'Bearer' | 'DPoP';
   readonly expires_in: number;
-  readonly refresh_token: string;
+  readonly refresh_token?: string | undefined;
   readonly scope: string;
 }
 

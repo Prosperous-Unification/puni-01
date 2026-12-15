@@ -19,7 +19,7 @@ import { optionalText, storedTableOf } from './stored-table';
 const grantId = type('string').narrow(
   (id, context): id is PuniGrantId => id.startsWith('grant_') || context.mustBe('a grant id'),
 );
-const targets = type('string[]').narrow(
+export const storedTargets = type('string[]').narrow(
   (texts, context): texts is PuniTarget[] =>
     texts.every((text) => targetOf(text).problem === undefined) || context.mustBe('targets'),
 );
@@ -35,7 +35,7 @@ const grantRow = type({
   client: optionalText,
   ssoConnection: optionalText,
   scopes: 'string[]',
-  targets,
+  targets: storedTargets,
   audience: 'string',
   parent: type('null')
     .pipe(() => undefined)

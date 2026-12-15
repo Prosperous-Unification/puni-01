@@ -7,9 +7,12 @@ import {
 } from 'better-auth';
 import { jwt } from 'better-auth/plugins';
 import { accessCatalogue } from '@puni-monorepo/user-platform-domain';
+import { deviceCodeGrantType } from '@puni-monorepo/user-platform-issuance';
+import type { PuniDeviceExtensionRepository } from '@puni-monorepo/user-platform-ports';
 import { hashedClientSecrets, hashedVerifications } from '@puni-monorepo/user-platform-secrets';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import { accountChangeHookOf } from './account-changes';
+import { deviceRequestPluginOf } from './device-requests';
 import { refuseEndedSessionOf, signInNumberHookOf } from './ended-sign-ins';
 import { PuniOAuthProviderUnmounted } from './failures';
 import {
@@ -89,7 +92,7 @@ export const authPath = '/api/auth';
 export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_access'];
 
 /** Those auth's own token endpoint redeems, so that oauth-provider registers no client for another. */
-const grantTypes = ['authorization_code', 'refresh_token'] as const;
+const grantTypes = ['authorization_code', 'refresh_token', deviceCodeGrantType] as const;
 
 const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniLinkingGuard) =>
   ({
@@ -161,6 +164,7 @@ export function betterAuthOptionsOf(
   scimResolver: PuniScimResolver,
   linkingGuard: PuniLinkingGuard,
   tokenEndpoint: PuniTokenEndpoint,
+  deviceExtensions: () => PuniDeviceExtensionRepository,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
     scimCredentialHashSecret: scimHashSecret,
@@ -196,6 +200,7 @@ export function betterAuthOptionsOf(
     plugins: [
       guardsOf(ssoResolver, linkingGuard),
       ...mounted,
+      deviceRequestPluginOf(deviceExtensions),
       tokenEndpointPluginOf(tokenEndpoint, {
         oauthOptions: oauth.options,
         jwtOptions: signing.options,

@@ -6,6 +6,10 @@ import { migrateUserPlatformStore } from './migrate.repository';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
 import { betterAuthDatabaseOf } from './repositories/better-auth-database.repository';
 import {
+  createDeviceExtensionRepository,
+  createDpopProofRepository,
+} from './repositories/device.repository';
+import {
   createDomainClaimRepository,
   createJoinPolicyRepository,
 } from './repositories/domains.repository';
@@ -105,6 +109,14 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createRefreshTokenRepository,
       lifetime: shared,
     }),
+    deviceExtensions: DiBag.providerWithLifetime({
+      provider: createDeviceExtensionRepository,
+      lifetime: shared,
+    }),
+    dpopProofs: DiBag.providerWithLifetime({
+      provider: createDpopProofRepository,
+      lifetime: shared,
+    }),
     sessions: DiBag.providerWithLifetime({ provider: createSessionRepository, lifetime: shared }),
     ssoConnections: DiBag.providerWithLifetime({
       provider: createSsoConnectionRepository,
@@ -134,6 +146,8 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'grants',
       'consentedGrants',
       'refreshTokens',
+      'deviceExtensions',
+      'dpopProofs',
       'sessions',
       'ssoConnections',
       'linkedIdentities',
