@@ -102,7 +102,7 @@ describeOnEachDialect('the secrets auth stores', (dialect) => {
       });
       const oauthClient = (await made.json()) as { client_id: string; client_secret: string };
       expect(oauthClient.client_secret).toBeString();
-      // The device flow's leaf lets a client ask for the grant; this row stands for one that did.
+      // This row stands for a client that asked for the device grant too.
       const { adapter } = await auth.auth.$context;
       await adapter.updateMany({
         model: 'oauthClient',
@@ -113,6 +113,8 @@ describeOnEachDialect('the secrets auth stores', (dialect) => {
         client_id: oauthClient.client_id,
         client_secret: oauthClient.client_secret,
         scope: 'mcp:read',
+        dpop_jkt: sha256('a device key'),
+        new_agent_name: 'Scribe',
       });
       expect(device.status).toBe(200);
       const { device_code: deviceCode } = (await device.json()) as { device_code: string };
@@ -142,6 +144,9 @@ describeOnEachDialect('the secrets auth stores', (dialect) => {
       expect(keys.length).toBeGreaterThan(0);
       expect(keys.every(({ privateKey }) => isEnvelopeOf(privateKey))).toBe(true);
       expect(await readRawRowsOf(store, 'deviceCode', ['deviceCode'])).toEqual([
+        { deviceCode: `sha256:${sha256(deviceCode)}` },
+      ]);
+      expect(await readRawRowsOf(store, 'device_extension', ['deviceCode'])).toEqual([
         { deviceCode: `sha256:${sha256(deviceCode)}` },
       ]);
       expect(await readRawRowsOf(store, 'oauthClient', ['clientSecret'])).toEqual([

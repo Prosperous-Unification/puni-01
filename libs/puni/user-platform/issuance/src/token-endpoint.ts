@@ -4,6 +4,13 @@ import type {
   PuniTokenResponseBody,
 } from '@puni-monorepo/user-platform-contracts';
 import { redeemCode } from './authorization-code';
+import {
+  deviceCodeGrantType,
+  type PuniDeviceGrantContext,
+  type PuniDeviceIssuancePorts,
+  type PuniDeviceRequestPorts,
+  redeemDeviceGrant,
+} from './device';
 import { PuniTokenRefused } from './failures';
 import type { PuniGrantHandler, PuniIssuancePorts, PuniTokenRequestPorts } from './grant-context';
 import { refresh } from './refresh-token';
@@ -12,18 +19,39 @@ import { createGrantTypeRegistry } from './registry';
 export type PuniTokenAnswer =
   { readonly token: PuniTokenResponseBody } | { readonly refusal: PuniNamedErrorBody };
 
+export type PuniTokenEndpointPorts = PuniIssuancePorts & PuniDeviceIssuancePorts;
+export type PuniTokenEndpointRequestPorts = PuniTokenRequestPorts & PuniDeviceRequestPorts;
+
+interface PuniGrantRedemption {
+  readonly redeem:
+    | PuniGrantHandler
+    | ((
+        context: PuniDeviceGrantContext,
+        request: PuniTokenRequest,
+      ) => Promise<PuniTokenResponseBody>);
+  /** `handler-begins-its-own` where the redemption first writes through the outer adapter. */
+  readonly transaction: 'one-around-the-handler' | 'handler-begins-its-own';
+}
+
 /**
  * Auth's token endpoint, which replaces oauth-provider's: a grant type it has no handler for, as
  * client_credentials, is refused before the client is asked for, as oauth-provider refuses it.
  */
-export function createTokenEndpoint(ports: PuniIssuancePorts) {
-  const registry = createGrantTypeRegistry<PuniGrantHandler>();
-  registry.register('authorization_code', redeemCode);
-  registry.register('refresh_token', refresh);
+export function createTokenEndpoint(ports: PuniTokenEndpointPorts) {
+  const registry = createGrantTypeRegistry<PuniGrantRedemption>();
+  registry.register('authorization_code', {
+    redeem: redeemCode,
+    transaction: 'one-around-the-handler',
+  });
+  registry.register('refresh_token', { redeem: refresh, transaction: 'one-around-the-handler' });
+  registry.register(deviceCodeGrantType, {
+    redeem: redeemDeviceGrant,
+    transaction: 'handler-begins-its-own',
+  });
   return {
     grantTypes: registry.grantTypes,
     async answer(
-      { clientAuthenticator, ...requestPorts }: PuniTokenRequestPorts,
+      { clientAuthenticator, ...requestPorts }: PuniTokenEndpointRequestPorts,
       request: PuniTokenRequest,
     ): Promise<PuniTokenAnswer> {
       const handler = registry.handlerOf(request.grant_type);
@@ -34,8 +62,14 @@ export function createTokenEndpoint(ports: PuniIssuancePorts) {
       // oauth-provider reads the client through the store's outer handle, so not in the transaction.
       const { client } = await clientAuthenticator.authenticate();
       const context = { ...ports, ...requestPorts, client };
+      const redeem = () => handler.redeem(context, request);
       try {
-        return { token: await ports.transactionRunner.run(() => handler(context, request)) };
+        return {
+          token:
+            handler.transaction === 'one-around-the-handler'
+              ? await ports.transactionRunner.run(redeem)
+              : await redeem(),
+        };
       } catch (cause) {
         if (cause instanceof PuniTokenRefused) return { refusal: cause.details };
         throw cause;

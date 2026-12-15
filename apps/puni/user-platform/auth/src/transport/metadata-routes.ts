@@ -1,4 +1,5 @@
 import { Elysia } from 'elysia';
+import { deviceCodeGrantType, dpopSigningAlgorithms } from '@puni-monorepo/user-platform-issuance';
 
 /** RFC 8414's place for an issuer without a path, which auth's issuer is. */
 const metadataPath = '/.well-known/oauth-authorization-server';
@@ -26,6 +27,9 @@ export function authorizationServerMetadataOf({
     issuer: url,
     authorization_endpoint: endpoint('/oauth2/authorize'),
     token_endpoint: endpoint(tokenPath),
+    ...(grantTypes.includes(deviceCodeGrantType) && {
+      device_authorization_endpoint: endpoint('/device/code'),
+    }),
     jwks_uri: endpoint('/jwks'),
     scopes_supported: scopes,
     response_types_supported: ['code'],
@@ -33,6 +37,7 @@ export function authorizationServerMetadataOf({
     grant_types_supported: grantTypes,
     token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
     code_challenge_methods_supported: ['S256'],
+    dpop_signing_alg_values_supported: dpopSigningAlgorithms,
   };
 }
 

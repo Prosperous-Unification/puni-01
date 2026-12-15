@@ -295,7 +295,12 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
     expect(await (await asked('http://forwarding.example.test')).json()).toEqual(document);
     expect(document).toMatchObject({
       issuer: 'http://auth.example.test',
-      grant_types_supported: ['authorization_code', 'refresh_token'],
+      grant_types_supported: [
+        'authorization_code',
+        'refresh_token',
+        'urn:ietf:params:oauth:grant-type:device_code',
+      ],
+      dpop_signing_alg_values_supported: ['EdDSA', 'ES256', 'ES512', 'PS256', 'RS256'],
       response_types_supported: ['code'],
       code_challenge_methods_supported: ['S256'],
     });
@@ -305,6 +310,7 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
     );
     expect(addresses.map(([name]) => name).sort()).toEqual([
       'authorization_endpoint',
+      'device_authorization_endpoint',
       'jwks_uri',
       'token_endpoint',
     ]);
@@ -315,7 +321,7 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
       ]);
       const path = new URL(String(address)).pathname.slice('/api/auth'.length);
       expect(disabledPaths as readonly string[]).not.toContain(path);
-      const method = name === 'token_endpoint' ? 'POST' : 'GET';
+      const method = name === 'token_endpoint' || name.startsWith('device_') ? 'POST' : 'GET';
       const { status } = await flow.ask(
         method,
         String(address),
