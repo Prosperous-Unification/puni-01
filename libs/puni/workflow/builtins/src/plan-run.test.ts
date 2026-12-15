@@ -41,6 +41,12 @@ const begun: PuniPlanRunState = {
   followed: undefined,
   shown: undefined,
   merges: undefined,
+  understanding: undefined,
+  assumed: undefined,
+  shows: undefined,
+  mockupRound: undefined,
+  change: undefined,
+  approval: undefined,
   commit: 'c'.repeat(40),
   run: {
     id: 'run-1',
@@ -79,6 +85,9 @@ const kettle = (point: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   resolution: { outcome: 'chosen', option: 'k1', effect: 'none', reason: 'Cheaper.', by: 'owner' },
   ...point,
 });
+
+/** The person who says the yes. */
+const by = { kind: 'person', id: 'owner' } as const;
 
 /** Settings that plan together with the person: an interview, then decided for them by bars. */
 const together = settingsOf({
@@ -122,9 +131,23 @@ const cases: readonly (readonly [PuniPlanStageReason, Partial<PuniPlanRunState>]
   ['unscored-points', { points: [kettle({ impact: undefined })] }],
   ['answers-to-follow', { points: [kettle()], settings: together }],
   [
+    'change-to-follow',
+    { points: [kettle()], settings: together, followed: 0, change: 'Say which tea.' },
+  ],
+  [
     'questions-to-ask',
     { points: [kettle({ resolution: undefined })], settings: together, followed: 0 },
   ],
+  [
+    'mockup-to-make',
+    {
+      points: [kettle()],
+      settings: together,
+      followed: 0,
+      shows: [{ kind: 'screen', name: 'Brew' }],
+    },
+  ],
+  ['yes-awaited', { points: [kettle()], settings: together, followed: 0 }],
   ['owner-has-points', { points: [kettle({ resolution: undefined })] }],
   [
     'delegated-points',
@@ -299,8 +322,24 @@ describe('[p20] where a run of plan goes next', () => {
       'answers-to-follow',
     );
     const asked = { ...interview, asked: 1, followed: 1, shown: ['f-1'] };
-    expect([nextStage(asked), isDelegated(asked)]).toEqual(['delegated-points', true]);
-    expect(isDelegated({ ...asked, followed: 0 })).toBe(false);
+    expect([nextStage(asked), isDelegated(asked)]).toEqual(['yes-awaited', false]);
+    const approved = { ...asked, approval: { by, at: begun.run?.startedAt ?? '', digest: 'e' } };
+    expect([nextStage(approved), isDelegated(approved)]).toEqual(['delegated-points', true]);
+    expect(isDelegated({ ...approved, followed: 0 })).toBe(true);
+  });
+
+  test('makes a mockup round where follow names something to show, and another for each change asked', () => {
+    const shows = [{ kind: 'screen', name: 'Brew' }] as const;
+    const interview = { ...begun, points: [kettle()], settings: together, followed: 0, shows };
+    expect(nextStage(interview)).toBe('mockup-to-make');
+    const mockup = { files: [], digest: 'e'.repeat(64), round: 1 };
+    expect(nextStage({ ...interview, mockupRound: mockup })).toBe('yes-awaited');
+    expect(nextStage({ ...interview, mockupRound: mockup, change: 'A cup.' })).toBe(
+      'mockup-to-make',
+    );
+    expect(nextStage({ ...interview, shows: [], mockupRound: mockup, change: 'A cup.' })).toBe(
+      'change-to-follow',
+    );
   });
 
   test('is drawn from the node route, each step under the reasons that lead to it', () => {
@@ -325,6 +364,22 @@ describe('[p20] where a run of plan goes next', () => {
 });
 
 describe('[p20] a run made together, after its interview', () => {
+  test('after the yes a new question is never asked, though rounds are left', () => {
+    const rounds = settingsOf({ ...together.values, ask: { rounds: { small: 6, normal: 6 } } });
+    const found = kettle({ impact: 60, confidence: 55, recommended: 'k1', resolution: undefined });
+    const interview = { ...begun, settings: rounds, asked: 1, followed: 1, shown: [] };
+    const open = { ...interview, points: [found] };
+    expect(nextStage(open)).toBe('questions-to-ask');
+    const approval = { by, at: '2031-01-01T01:00:00.000Z', digest: 'e'.repeat(64) };
+    const approved = { ...open, approval };
+    expect([nextStage(approved), isDelegated(approved)]).toEqual(['delegated-points', true]);
+    const settled = { ...approved, points: delegatedPoints(approved.points) };
+    expect(nextStage(settled)).toBe('no-draft');
+    expect(nextStage({ ...approved, followed: 0, change: 'Another cup.' })).toBe(
+      'delegated-points',
+    );
+  });
+
   test('a point found after the interview is never asked, though rounds are left, and only an important and unsure one waits for the person', () => {
     const rounds = settingsOf({ ...together.values, ask: { rounds: { small: 6, normal: 6 } } });
     const found = (impact: number) =>
