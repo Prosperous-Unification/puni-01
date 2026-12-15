@@ -3,7 +3,8 @@ import { describeValue, isRecord, requireOnlyKeys } from '@puni-monorepo/shared-
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { PuniCaseFileInvalid } from './failures';
 import { readRoles } from './case-roles';
-import { scenarioArgumentPattern } from './infra-test-scenarios';
+import type { PuniTestVmSize } from './contract';
+import { readTestVmSize, scenarioArgumentPattern } from './infra-test-scenarios';
 import type { PuniNodeType } from './nodes';
 
 /** `common`: roles every playbook runs (guard, base, the collector), judged on each node. */
@@ -116,6 +117,8 @@ export interface PuniCaseFile {
   readonly scenarios: readonly PuniScenario[];
   /** A script under `tests/` run as root on a fresh test VM before its first apply. */
   readonly prepare?: string;
+  /** The type's own test VM size; left out, the VM is of every type's size. */
+  readonly vm?: PuniTestVmSize;
 }
 
 /** The keys each kind's probe holds, those after `?` optional. */
@@ -435,9 +438,10 @@ export function readCaseFile(file: string, source: string, type: PuniCaseScope):
     return refuse(`is not valid YAML: ${describeCause(cause).split('\n')[0] ?? ''}`);
   }
   const top = record(parsed, 'the file', refuse);
-  keysOf(top, ['cases', 'roles', 'inventory', 'scenarios?', 'prepare?'], '', refuse);
+  keysOf(top, ['cases', 'roles', 'inventory', 'scenarios?', 'prepare?', 'vm?'], '', refuse);
   if (type === 'common' && 'prepare' in top)
     refuse("prepare is a type's own: the common file holds none");
+  if (type === 'common' && 'vm' in top) refuse("vm is a type's own: the common file holds none");
   const listed = top['cases'];
   if (!Array.isArray(listed)) return refuse(`cases is ${describeValue(listed)}; expected a list`);
   if (listed.length === 0) return refuse('cases is empty; a case file holds at least one case');
@@ -462,5 +466,6 @@ export function readCaseFile(file: string, source: string, type: PuniCaseScope):
       readScenario(entry, `scenarios[${String(index)}]`, refuse),
     ),
     ...('prepare' in top ? { prepare: text(top['prepare'], 'prepare', refuse) } : {}),
+    ...('vm' in top ? { vm: readTestVmSize(top['vm'], refuse) } : {}),
   };
 }

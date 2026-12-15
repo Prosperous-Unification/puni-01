@@ -143,13 +143,21 @@ export interface PuniNodeInventoryResource {
 }
 
 /** Each runs under QEMU with KVM inside a container, so nothing is installed on this machine. */
+/** A type's test VM size, `vm` in its own case file; a host with less free memory refuses it. */
+export interface PuniTestVmSize {
+  readonly memoryGiB: number;
+  readonly processors: number;
+  readonly diskGiB: number;
+}
+
 export interface PuniTestVmsResource {
   directory(): string;
   /**
    * A VM with no disk yet is a new machine, so SSH first forgets any host key it knew for that
-   * port.
+   * port. It is of `size`, every type's by default, and refused by name before it starts
+   * (PuniTestVmHostShort) where this host has less memory free.
    */
-  up(ansible: string, name: string, port: number): void;
+  up(ansible: string, name: string, port: number, size?: PuniTestVmSize): void;
   down(name: string): void;
   downAll(): readonly string[];
   /** The VMs that are up. */
@@ -209,6 +217,12 @@ export interface PuniConvergeControllerResource {
   treeOf(cwd: string, commit: string): string;
   /** The files under `infra/ansible` that differ between two commits, by their path there. */
   changedSince(cwd: string, base: string, commit: string): readonly string[];
+  /** Runs `work` on a removed-after tree of `commit`, `infra/cluster` beside its `infra/ansible`. */
+  withTestedTree<Value>(
+    cwd: string,
+    commit: string,
+    work: (ansible: string) => Promise<Value>,
+  ): Promise<Value>;
   /**
    * Why a live apply of a real node at `commit` is refused for want of a passing
    * `puni dash ops vm test` of its type at that tree; undefined when one stands, or for a test VM.

@@ -1,0 +1,13 @@
+---
+# The locked Argo CD, from infra/ansible/versions.json: its version, the address and checksum of
+# its makers' full install, and each image that install names with the locked reference, by digest,
+# it runs instead. An older lock is a converge of an older commit.
+argocd_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).argocd }}"
+# Where the ApplicationSet platform reads the release files of the platform units, the revision it
+# reads them at, and the cluster it delivers them to. puni-01 is public: Argo CD reads it without a
+# login and reads nothing else.
+argocd_repository: https://github.com/Prosperous-Unification/puni-01.git
+argocd_revision: main
+argocd_destination: https://kubernetes.default.svc
+# Seconds a converge waits for the definitions and every workload of Argo CD to roll out.
+argocd_timeout: 600

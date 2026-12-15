@@ -154,8 +154,11 @@ export async function testNodeTypes(
         },
         verify: (name, vars) => verify({ node: name, inventory: 'test-vms', vars }, env, commit),
         probe: (name, vars) => probe({ node: name, inventory: 'test-vms', vars }, env, commit),
+        // From a tree of the tested commit, where the scenario finds the units it releases.
         runScript: (path, args, what) =>
-          infraTestRecords.runScript(ansible, path, args, `${type}-${what}`),
+          convergeController.withTestedTree(root, commit, (tested) =>
+            infraTestRecords.runScript(tested, path, args, `${type}-${what}`),
+          ),
         progress: progress.write,
         pause: (seconds) => infraTestRecords.pause(seconds),
       },
@@ -164,6 +167,7 @@ export async function testNodeTypes(
         ...{ name: testVmNameOf(type), port: testVmPortOf(type), ansible },
         keep: input.keep,
         only: quickly?.only,
+        size: caseFileOf(type).vm,
       },
     );
     // infra/ansible changed while the test ran: the stamp would name a tree it did not test.
