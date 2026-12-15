@@ -1,10 +1,12 @@
 import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
 import { Elysia } from 'elysia';
+import { userPlatformEmailModule } from '@puni-monorepo/user-platform-email';
 import {
   accountChangeRefusal,
   linkingGuardHook,
   linkReturnRefusal,
+  passwordChangeRefusal,
   removeIfEnded,
   resolveScimUser,
   resolveSsoUser,
@@ -13,10 +15,17 @@ import {
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
-import type { PuniDeviceExtensionRepository } from '@puni-monorepo/user-platform-ports';
+import type {
+  PuniClock,
+  PuniConsentChoiceRepository,
+  PuniDeviceExtensionRepository,
+} from '@puni-monorepo/user-platform-ports';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
+import { accountMailOf } from './account-mail';
+import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
+import { consentChoiceRequestsOf } from './consent-choices';
 import type { PuniLinkingGuard } from './linking';
 import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
@@ -27,6 +36,8 @@ import { readSessionOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
 import type { PuniSsoResolver } from './sso-sign-in';
 import { type PuniTokenEndpoint, tokenPath } from './token-endpoint';
+import { createAccountRoutes } from './transport/account-routes';
+import { createConsentRoutes } from './transport/consent-routes';
 import { createHttpApp } from './transport/http-app';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
@@ -87,7 +98,9 @@ export async function composeAuth(
     readSignInNumber: () => container.resolve('signInCounter').read(),
     judgeLink: (link) => linkingGuardHook(linkingGuardPorts())(link),
     removeIfEnded: (request, written) => removeIfEnded(linkingGuardPorts(), request, written),
+    passwordChangeRefusal: (request) => passwordChangeRefusal(linkingGuardPorts(), request),
   };
+  const accountMail = accountMailOf(settings.url, () => container.resolve('emailSender'));
   // Made once the container is, since better-auth's options are there before the ports it reads.
   let issuance: ReturnType<typeof createTokenEndpoint> | undefined;
   const issuanceOf = () =>
@@ -98,6 +111,7 @@ export async function composeAuth(
       grants: container.resolve('grants'),
       agents: container.resolve('agents'),
       consentedGrants: container.resolve('consentedGrants'),
+      consentChoices: container.resolve('consentChoices'),
       refreshTokens: container.resolve('refreshTokens'),
       deviceExtensions: container.resolve('deviceExtensions'),
       dpopProofs: container.resolve('dpopProofs'),
@@ -107,12 +121,27 @@ export async function composeAuth(
     }));
   const deviceExtensions = (): PuniDeviceExtensionRepository =>
     container.resolve('deviceExtensions');
+  const consentReferences = (): {
+    readonly clock: PuniClock;
+    readonly consentChoices: PuniConsentChoiceRepository;
+  } => ({ clock: container.resolve('clock'), consentChoices: container.resolve('consentChoices') });
   const tokenEndpoint: PuniTokenEndpoint = {
     answer: (ports, request) => issuanceOf().answer(ports, request),
+    readKeySet: () => container.resolve('auth').api.getJwks(),
   };
+  const outboundFetch = createSafeFetch(outbound);
   const container = DiBag.createBuilder()
-    .withInstalledModules([storeModule, storeRepositoryModule, secretsModule])
+    .withInstalledModules([
+      storeModule,
+      storeRepositoryModule,
+      secretsModule,
+      userPlatformEmailModule,
+    ])
     .withServices({
+      emailSettings: DiBag.providerWithLifetime({
+        provider: () => settings.email,
+        lifetime: shared,
+      }),
       storeConfig: DiBag.providerWithLifetime({
         provider: () => settings.storeConfig,
         lifetime: shared,
@@ -131,14 +160,13 @@ export async function composeAuth(
       }),
       authOptions: DiBag.providerWithLifetime({
         provider: () =>
-          betterAuthOptionsOf(
-            settings,
-            ssoResolver,
-            scimResolver,
-            linkingGuard,
+          betterAuthOptionsOf(settings, ssoResolver, scimResolver, linkingGuard, accountMail, {
             tokenEndpoint,
             deviceExtensions,
-          ),
+            consentReferences,
+            fetchClientMetadata: (input: string | URL | Request, init?: RequestInit) =>
+              outboundFetch.fetch(new URL(input instanceof Request ? input.url : input), init),
+          }),
         lifetime: shared,
       }),
       authAdapter: DiBag.providerWithLifetime({
@@ -176,7 +204,7 @@ export async function composeAuth(
       ...ssoResolverPorts(),
       ssoConnections: container.resolve('ssoConnections'),
       transactionRunner,
-      outboundFetch: createSafeFetch(outbound),
+      outboundFetch,
       testHosts: outbound.testHosts,
     });
     const membershipPorts = {
@@ -196,6 +224,10 @@ export async function composeAuth(
       signInCounter: container.resolve('signInCounter'),
       readSignInNumber: linkingGuard.readSignInNumber,
     });
+    const accountRequests = accountRequestsOf(auth, {
+      ...linkingGuardPorts(),
+      readSignInNumber: linkingGuard.readSignInNumber,
+    });
     return {
       auth,
       transactionRunner,
@@ -211,6 +243,16 @@ export async function composeAuth(
           .use(createSsoRoutes(ssoRequests))
           .use(createPasskeyRoutes(passkeyRequests))
           .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
+          .use(createAccountRoutes(accountRequests))
+          .use(
+            createConsentRoutes(
+              consentChoiceRequestsOf(auth, {
+                ...membershipPorts,
+                agents: container.resolve('agents'),
+                consentChoices: container.resolve('consentChoices'),
+              }),
+            ),
+          )
           .use(
             createMetadataRoutes(
               authorizationServerMetadataOf({

@@ -38,6 +38,8 @@ export function authorizationServerMetadataOf({
     token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
     code_challenge_methods_supported: ['S256'],
     dpop_signing_alg_values_supported: dpopSigningAlgorithms,
+    // A client may name the address of its metadata document as its id (@better-auth/cimd).
+    client_id_metadata_document_supported: true,
   };
 }
 

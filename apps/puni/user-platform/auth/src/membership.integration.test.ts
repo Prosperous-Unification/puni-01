@@ -221,11 +221,12 @@ describeOnEachDialect("auth's membership path and organization selection", (dial
     });
 
     const unverified = await flow.addMember('member', flow.fixtures.inviteOnly.organization.id);
+    // Signed in first, since the password of an unverified account signs nobody in.
+    const byUnverified = await flow.auth.signInWithPassword(unverified);
     const { adapter } = await flow.auth.auth.$context;
     const where = [{ field: 'id', value: unverified.id }];
     await adapter.updateMany({ model: 'user', where, update: { emailVerified: false } });
     const second = await flow.addInvitation(unverified.email);
-    const byUnverified = await flow.auth.signInWithPassword(unverified);
     expect(flow.errorOf(await flow.accept(byUnverified, second))).toBe('email-not-verified');
     expect(await flow.readMembership(unverified)).toBeUndefined();
   });
@@ -351,10 +352,11 @@ describeOnEachDialect("auth's membership path and organization selection", (dial
   test('[p10] an account whose email address is not verified creates no organization', async () => {
     const flow = await openFlow(dialect);
     const person = await flow.addPerson();
+    // Signed in first, since the password of an unverified account signs nobody in.
+    const browser = await flow.auth.signInWithPassword(person);
     const { adapter } = await flow.auth.auth.$context;
     const where = [{ field: 'id', value: person.id }];
     await adapter.updateMany({ model: 'user', where, update: { emailVerified: false } });
-    const browser = await flow.auth.signInWithPassword(person);
     const slug = `unverified-${crypto.randomUUID().slice(0, 8)}`;
     const answer = await flow.create(browser, { name: 'Unverified', slug });
     expect(answer).toMatchObject({ status: 403, body: { error: 'email-not-verified' } });

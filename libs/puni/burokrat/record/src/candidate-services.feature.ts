@@ -11,6 +11,7 @@ import { judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
   hasStatus,
+  isMockupFilePath,
   listSuperseded,
   recordNameOf,
   readRecordData,
@@ -86,11 +87,22 @@ function judgeRunId(run: string): void {
   }
 }
 
-function judgeRequest({
-  document,
-  body,
-  predecessors,
-}: PuniRecordFileInput): PuniPlanningRecordKind {
+/** Refused before anything is written, so a filing writes nowhere but where its mockup goes. */
+function judgeFiles({ files = [] }: PuniRecordFileInput): void {
+  const paths = files.map(({ path }) => path);
+  const strange = paths.find((path) => !isMockupFilePath(path));
+  if (strange !== undefined) {
+    refuseCall(
+      `${JSON.stringify(strange)} is no file of a mockup: dash/mockups/, a digest of 64 hex characters, then plain segments`,
+    );
+  }
+  const twice = paths.find((path, index) => paths.indexOf(path) !== index);
+  if (twice !== undefined) refuseCall(`the file ${twice} is given twice`);
+}
+
+function judgeRequest(request: PuniRecordFileInput): PuniPlanningRecordKind {
+  const { document, body, predecessors } = request;
+  judgeFiles(request);
   const kind = kindOf(document);
   if (kind === undefined) return refuseCall(`${document.schema} is the data of no planning record`);
   const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
@@ -181,6 +193,13 @@ export function createCandidateServices({
       return [moved.from, moved.path];
     });
 
+  /** The paths of a mockup's files, written where they are named. */
+  const writeFiles = (worktree: string, { files = [] }: PuniRecordFileInput): readonly string[] =>
+    files.map(({ path, text }) => {
+      candidateGit.writeFile(worktree, path, text);
+      return path;
+    });
+
   const file = (
     root: string,
     request: PuniRecordFileInput,
@@ -244,8 +263,11 @@ export function createCandidateServices({
       supersedes: replaced.length === 0 ? undefined : replaced.join(', '),
     });
     const places = replaced.map((name) => recordsCatalog.locate(files, name)?.path ?? name);
-    const completed = isDead || isConflict ? [] : completeIdeas(files, request, author);
-    const commit = candidateGit.commit(files.root, [path, ...places, ...completed], `file ${path}`);
+    const isKept = !isDead && !isConflict;
+    const completed = isKept ? completeIdeas(files, request, author) : [];
+    const mockup = isKept ? writeFiles(files.root, request) : [];
+    const paths = [path, ...places, ...completed, ...mockup];
+    const commit = candidateGit.commit(files.root, paths, `file ${path}`);
     return {
       outcome: isConflict || document.outcome === 'conflict' ? 'conflict' : 'filed',
       conflicts,

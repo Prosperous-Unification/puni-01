@@ -28,22 +28,36 @@ export interface PuniCleanupRequest {
   readonly keeps: 'nothing' | 'password';
   /** Whether what asks for the cleanup has itself proven the person's address. */
   readonly marksVerified: boolean;
+  /** Has the cleanup refused, once it holds the person, where their sign-ins ended since. */
+  readonly begunWith?: Pick<PuniRequestOfPerson, 'signInNumber'>;
 }
 
 /** `cleaned` too where nothing was left to remove. */
 type PuniCleanup =
   | { readonly outcome: 'cleaned'; readonly signInNumber: number }
-  | { readonly outcome: 'already-verified' };
+  | { readonly outcome: 'already-verified' }
+  | { readonly outcome: 'refused'; readonly refusal: PuniNamedErrorBody };
 
 /** The social providers whose proof of an address joins the account that has it. */
 const joiningProviders: readonly string[] = ['google', 'github'];
 
-const inOrder = (ids: Iterable<string>) => [...new Set(ids)].sort();
+export const inOrder = (ids: Iterable<string>) => [...new Set(ids)].sort();
 
-/** The person's active grants, and every active one below them. */
-async function readGrantTrees({ grants }: PuniLinkingGuardPorts, person: string) {
+/**
+ * The person's active grants, or those of them made from a session `madeFrom` names, and every
+ * active one below them, with the roots of their trees.
+ */
+export async function readGrantTrees(
+  { grants }: Pick<PuniLinkingGuardPorts, 'grants'>,
+  person: string,
+  madeFrom?: readonly string[],
+) {
   const found = new Map<string, PuniGrant>();
-  let next = await grants.activeOfPerson(person);
+  const ofPerson = await grants.activeOfPerson(person);
+  let next =
+    madeFrom === undefined
+      ? ofPerson
+      : ofPerson.filter(({ session }) => session !== undefined && madeFrom.includes(session));
   while (next.length > 0) {
     for (const grant of next) found.set(grant.id, grant);
     const children = await grants.activeChildrenOf(next.map(({ id }) => id));
@@ -59,8 +73,9 @@ async function readGrantTrees({ grants }: PuniLinkingGuardPorts, person: string)
 
 type GrantTrees = Awaited<ReturnType<typeof readGrantTrees>>;
 
-async function readOrganizations(
-  { memberships }: PuniLinkingGuardPorts,
+/** Each organization the person is a member of or holds one of `grants` in. */
+export async function readOrganizations(
+  { memberships }: Pick<PuniLinkingGuardPorts, 'memberships'>,
   person: string,
   { grants }: GrantTrees,
 ): Promise<readonly string[]> {
@@ -68,7 +83,10 @@ async function readOrganizations(
   return inOrder([...joined, ...grants].map(({ organization }) => organization));
 }
 
-async function revokeGrants({ grants }: PuniLinkingGuardPorts, trees: GrantTrees): Promise<void> {
+export async function revokeGrants(
+  { grants }: Pick<PuniLinkingGuardPorts, 'grants'>,
+  trees: Pick<GrantTrees, 'grants'>,
+): Promise<void> {
   for (const grant of trees.grants) {
     const revoked = { ...grant, state: 'revoked', version: grant.version + 1 } as const;
     if ((await grants.replace(revoked)) === 'stale') {
@@ -77,15 +95,59 @@ async function revokeGrants({ grants }: PuniLinkingGuardPorts, trees: GrantTrees
   }
 }
 
+/** The keys a cleanup holds, beside the person's. */
+export interface PuniHeldKeys {
+  readonly organizations: readonly string[];
+  readonly roots: readonly string[];
+  readonly sessions: readonly string[];
+}
+
+export const isWithin = (found: readonly string[], held: readonly string[]) =>
+  found.every((key) => held.includes(key));
+
+/**
+ * Revokes all of the person's grants and removes their passkeys, sessions and accounts but, where
+ * it `keeps` it, their password. It reads them again under the locks `held`, and rolls back where
+ * one came that it holds no lock of.
+ */
+export async function removeEarlierWaysIn(
+  ports: PuniLinkingGuardPorts,
+  { person, keeps }: Pick<PuniCleanupRequest, 'person' | 'keeps'>,
+  held: PuniHeldKeys,
+): Promise<void> {
+  const { waysIn } = ports;
+  const trees = await readGrantTrees(ports, person);
+  const joined = await readOrganizations(ports, person, trees);
+  // A session written after this read is taken back by its own request, which waits for the person.
+  const { accounts, passkeys, sessions } = await waysIn.ofPerson(person);
+  const isHeld =
+    isWithin(joined, held.organizations) &&
+    isWithin(trees.roots, held.roots) &&
+    isWithin(sessions, held.sessions);
+  if (!isHeld) throw new PuniCleanupUndone({ details: { because: 'more-to-lock' } });
+  await revokeGrants(ports, trees);
+  const removed = accounts.filter(
+    ({ provider }) => keeps === 'nothing' || provider !== 'credential',
+  );
+  await waysIn.remove('passkeys', passkeys);
+  await waysIn.remove(
+    'accounts',
+    removed.map(({ id }) => id),
+  );
+  await waysIn.remove('sessions', sessions);
+}
+
 /** Begins with the locks of the organizations, so it rolls back, and frees them, to take more. */
 async function cleanOnce(
   ports: PuniLinkingGuardPorts,
-  { person, keeps, marksVerified }: PuniCleanupRequest,
+  { person, keeps, marksVerified, begunWith }: PuniCleanupRequest,
 ): Promise<PuniCleanup> {
   const { locks, people, signInCounter, waysIn } = ports;
   const organizations = await readOrganizations(ports, person, await readGrantTrees(ports, person));
   for (const organization of organizations) await locks.lock(`organization:${organization}`);
   await locks.lock(`person:${person}`);
+  const refusal = begunWith && (await endedSignInRefusal(ports, { person, ...begunWith }));
+  if (refusal !== undefined) return { outcome: 'refused', refusal };
 
   if ((await people.byId(person))?.emailVerified !== false) return { outcome: 'already-verified' };
   const before = { ...(await waysIn.ofPerson(person)), ...(await readGrantTrees(ports, person)) };
@@ -102,30 +164,11 @@ async function cleanOnce(
   for (const session of inOrder(before.sessions)) await locks.lock(`session:${session}`);
   for (const root of before.roots) await locks.lock(`grant-tree:${root}`);
 
+  const held = { organizations, roots: before.roots, sessions: before.sessions };
   const signInNumber = await endSignIns(
     ports,
     { person, among: 'never-verified', marksVerified },
-    async () => {
-      const trees = await readGrantTrees(ports, person);
-      const joined = await readOrganizations(ports, person, trees);
-      // A session written after this read is taken back by its own request, which waits for the person.
-      const { accounts, passkeys, sessions } = await waysIn.ofPerson(person);
-      const isHeld =
-        joined.every((organization) => organizations.includes(organization)) &&
-        trees.roots.every((root) => before.roots.includes(root)) &&
-        sessions.every((session) => before.sessions.includes(session));
-      if (!isHeld) throw new PuniCleanupUndone({ details: { because: 'more-to-lock' } });
-      await revokeGrants(ports, trees);
-      const removed = accounts.filter(
-        ({ provider }) => keeps === 'nothing' || provider !== 'credential',
-      );
-      await waysIn.remove('passkeys', passkeys);
-      await waysIn.remove(
-        'accounts',
-        removed.map(({ id }) => id),
-      );
-      await waysIn.remove('sessions', sessions);
-    },
+    () => removeEarlierWaysIn(ports, { person, keeps }, held),
   );
   if (signInNumber === undefined) {
     throw new PuniCleanupUndone({ details: { because: 'already-verified' } });

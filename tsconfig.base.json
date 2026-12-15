@@ -88,6 +88,7 @@
       "@puni-monorepo/user-platform-secrets": ["./libs/puni/user-platform/secrets/src/index.ts"],
       "@puni-monorepo/user-platform-testing": ["./libs/puni/user-platform/testing/src/index.ts"],
       "@puni-monorepo/user-platform-dns": ["./libs/puni/user-platform/dns/src/index.ts"],
+      "@puni-monorepo/user-platform-email": ["./libs/puni/user-platform/email/src/index.ts"],
       "@puni-monorepo/user-platform-outbound": ["./libs/puni/user-platform/outbound/src/index.ts"]
     }
   }

@@ -1,3 +1,4 @@
+export { passwordChangeRefusal, resetPassword, verifyAddress } from './accounts';
 export { type PuniRequestOfPerson, removeIfEnded } from './ended-sign-ins';
 export { PuniSsoConnectionMissing } from './failures';
 export {
@@ -6,7 +7,7 @@ export {
   type PuniLinkReturn,
   startLink,
 } from './link-intents';
-export { linkingGuardHook } from './linking-guard';
+export { linkingGuardHook, type PuniLinkingGuardPorts } from './linking-guard';
 export {
   type PuniPasskeyRegistrationPorts,
   type PuniPluginAnswer,

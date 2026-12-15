@@ -127,6 +127,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/better-auth-database.repository.ts': {
     none: "builds better-auth's adapter over the store; writes nothing itself",
   },
+  'libs/puni/user-platform/store/src/repositories/consent-choices.repository.ts': {
+    none: 'writes consent choices, none of whose columns holds failure text',
+  },
   'libs/puni/user-platform/store/src/repositories/device.repository.ts': {
     none: 'writes device extensions and the uses of DPoP proofs, none of whose columns holds failure text',
   },
@@ -157,6 +160,12 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/sqlite-transaction.repository.ts': { none: passesThrough },
   'libs/puni/user-platform/dns/src/system-resolver.repository.ts': {
     none: 'asks DNS; writes nothing',
+  },
+  'libs/puni/user-platform/email/src/file-outbox.repository.ts': {
+    none: 'writes the messages it is handed as files; a refusal leaves as a thrown failure',
+  },
+  'libs/puni/user-platform/email/src/smtp.repository.ts': {
+    none: 'hands the messages it is handed to an SMTP server; a failure leaves thrown',
   },
   'libs/puni/user-platform/outbound/src/safe-fetch.repository.ts': {
     none: "sends its callers' requests; a refusal leaves as a thrown failure",

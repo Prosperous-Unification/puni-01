@@ -73,7 +73,10 @@ export const verifyReplySchema = type({
   noticed: pointCandidateSchema.array(),
 });
 
-/** `held` overrules a verifier that found its change missing: the owner holds the draft as it is. */
+/**
+ * `held` overrules a verifier that found its change missing: the owner holds the draft as it is.
+ * `said` is whose answer it is: the owner's own `words`, or a `reading` of them, which is a delegate's.
+ */
 export const ownerDecisionSchema = type({
   '+': 'reject',
   point: text,
@@ -81,6 +84,7 @@ export const ownerDecisionSchema = type({
   'option?': 'string',
   'text?': 'string',
   reason: text,
+  'said?': "'words' | 'reading'",
 });
 
 export const relationReplySchema = type({

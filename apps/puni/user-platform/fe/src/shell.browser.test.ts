@@ -59,7 +59,7 @@ test(
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { openTestBrowser, openTestOrigin, runOnEachDialect } = await import('./shell.test-host');
     await runOnEachDialect(async (dialect) => {
-      const { origin, close } = await openTestOrigin(dialect);
+      const { origin, readLinkTokenTo, close } = await openTestOrigin(dialect);
       const browser = await openTestBrowser();
       const pageErrors: string[] = [];
       const openPage = async () => {
@@ -81,6 +81,8 @@ test(
           status: 200,
           body: { user: { email } },
         });
+        const verify = { method: 'POST', body: { token: await readLinkTokenTo(email), password } };
+        expect((await askFromPage(page, '/verify-email', verify)).status).toBe(200);
         await page.context().clearCookies();
 
         await page.goto(`${origin}/sign-in`);

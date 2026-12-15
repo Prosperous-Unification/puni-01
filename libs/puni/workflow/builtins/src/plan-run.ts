@@ -61,6 +61,7 @@ import {
   stampOf,
 } from './reply-round';
 import type { PuniPlanDueIdea } from './plan-ideas';
+import { togetherChannels, togetherStage } from './together-state';
 
 export interface PuniPlanSdk {
   readonly burokrat: PuniClosingSdk['burokrat'] & {
@@ -121,6 +122,7 @@ export const PuniPlanRunStateAnnotation = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
   ...closingChannels,
+  ...togetherChannels,
   commit: lastValueChannel<string>(),
   run: lastValueChannel<PuniRunLink>(),
   settings: lastValueChannel<PuniResolvedPlanningSettings<PuniPlanSettings>>(),
@@ -151,10 +153,11 @@ export type PuniPlanRunTask = PuniGraphTask<
 >;
 
 /** Raised when a route or a judge changes what a run in flight would do. */
-export const planRunRevision = 12;
+export const planRunRevision = 14;
 
+/** A run made together decides for the person only once its interview has nothing left to do. */
 export const isDelegated = (state: PuniPlanRunState): boolean =>
-  valuesOf(state).autonomy?.mode === 'delegate';
+  valuesOf(state).autonomy?.mode === 'delegate' && togetherStage(state) === undefined;
 
 /** Reads the run's state, never the clock, so a replay routes as the first pass did. */
 export function isBudgetSpent(state: PuniPlanRunState): boolean {
@@ -207,8 +210,11 @@ export function settledPlanPoints(
   });
 }
 
+/** Why a run goes where {@link stageRoutes} sends it; `answers-to-follow` and `questions-to-ask` come only from the interview of a run made together. */
 export type PuniPlanStageReason =
   | 'unscored-points'
+  | 'answers-to-follow'
+  | 'questions-to-ask'
   | 'owner-has-points'
   | 'delegated-points'
   | 'no-draft'
@@ -221,6 +227,8 @@ export type PuniPlanStageReason =
 
 export const stageRoutes: Readonly<Record<PuniPlanStageReason, string>> = {
   'unscored-points': 'score',
+  'answers-to-follow': 'follow',
+  'questions-to-ask': 'ask',
   'owner-has-points': 'ask',
   'delegated-points': 'delegate',
   'no-draft': 'draft',
@@ -239,6 +247,8 @@ export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
   const { points, proposal, passes } = state;
   const size = sizeNow(state);
   if (points.some(({ impact }) => impact === undefined)) return 'unscored-points';
+  const together = togetherStage(state);
+  if (together !== undefined) return together;
   const delegated = isDelegated(state);
   if (delegated && points.some(needsOwner)) return 'delegated-points';
   const values = valuesOf(state);

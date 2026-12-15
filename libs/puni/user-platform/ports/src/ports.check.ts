@@ -13,6 +13,8 @@ export interface PuniCheckedPorts {
   readonly authorizationCodes: Asynchronous<ports.PuniAuthorizationCodeRepository>;
   readonly clientAuthenticator: Asynchronous<ports.PuniClientAuthenticator>;
   readonly consentedGrants: Asynchronous<ports.PuniConsentedGrantRepository>;
+  readonly consentChoices: Asynchronous<ports.PuniConsentChoiceRepository>;
+  readonly subjectTokens: Asynchronous<ports.PuniSubjectTokenVerifier>;
   readonly challengeVerifier: Asynchronous<ports.PuniChallengeVerifier>;
   readonly deviceCodeRedeemer: Asynchronous<ports.PuniDeviceCodeRedeemer>;
   readonly deviceExtensions: Asynchronous<ports.PuniDeviceExtensionRepository>;

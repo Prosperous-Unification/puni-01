@@ -5,6 +5,7 @@ import { createLockRows } from './lock-rows.repository';
 import { migrateUserPlatformStore } from './migrate.repository';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
 import { betterAuthDatabaseOf } from './repositories/better-auth-database.repository';
+import { createConsentChoiceRepository } from './repositories/consent-choices.repository';
 import {
   createDeviceExtensionRepository,
   createDpopProofRepository,
@@ -110,6 +111,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createConsentedGrantRepository,
       lifetime: shared,
     }),
+    consentChoices: DiBag.providerWithLifetime({
+      provider: createConsentChoiceRepository,
+      lifetime: shared,
+    }),
     refreshTokens: DiBag.providerWithLifetime({
       provider: createRefreshTokenRepository,
       lifetime: shared,
@@ -151,6 +156,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'agents',
       'grants',
       'consentedGrants',
+      'consentChoices',
       'refreshTokens',
       'deviceExtensions',
       'dpopProofs',
