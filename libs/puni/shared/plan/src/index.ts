@@ -34,3 +34,4 @@ export {
 export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './contract';
 export { type PuniLeafChecks, type PuniTakenLeaf, takeLeaf } from './leaf-take';
 export type { PuniPlanDraftWork } from './tree-checks';
+export { mockupDigest, mockupProblem, mockupReplySchema, type PuniMockup } from './mockup';
