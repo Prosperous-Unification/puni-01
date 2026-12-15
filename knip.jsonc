@@ -9,6 +9,8 @@
     "apps/puni/cli/src/package-workflow.ts",
     // The auth app, started by path.
     "apps/puni/user-platform/auth/src/main.ts",
+    // The canary, which its image starts by path.
+    "apps/puni/canary/src/main.ts",
     "{apps,libs,tests}/**/*.test.{ts,tsx}",
     // Type-only checks of each module's dependency graph, read by typecheck alone.
     "{apps,libs,tests}/**/*.check.{ts,tsx}",

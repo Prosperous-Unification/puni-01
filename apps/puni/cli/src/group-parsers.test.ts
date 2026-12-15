@@ -365,7 +365,17 @@ describe('[p20] dashParser', () => {
     ['', { kind: 'help', path: [] }],
     ['ops', { kind: 'help', path: ['ops'] }],
     ...(
-      ['run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'] as const
+      [
+        'run',
+        'progress',
+        'resources',
+        'release',
+        'ci',
+        'admission',
+        'authority',
+        'mcp',
+        'pool',
+      ] as const
     ).map((group) => [group, { kind: 'help', path: [group] }] as const),
     ['ops node ssh n1', { kind: 'dash ops node ssh', node: 'n1', command: [] }],
     [
@@ -489,6 +499,7 @@ describe('[p20] dashParser', () => {
     ],
     ['resources remove p', { kind: 'dash resources remove', name: 'p', force: false }],
     ['resources remove p --force', { kind: 'dash resources remove', name: 'p', force: true }],
+    ['ci version', { kind: 'dash ci version' }],
   ] as const)('%j parses to %j', (line, value) => {
     expect(parse(dashParser, line.split(' ').filter(Boolean))).toEqual({ success: true, value });
   });
@@ -523,6 +534,8 @@ describe('[p20] dashParser', () => {
     'resources remove',
     'resources remove p --hard',
     'release plan',
+    'ci stray',
+    'ci version --dirty',
     'admission submit',
     'authority inspect',
     'mcp token',

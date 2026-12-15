@@ -69,6 +69,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
         exec: bind('dash resources exec'),
         remove: bind('dash resources remove'),
       },
+      ci: { version: bind('dash ci version') },
     },
     burokrat: {
       check: bind('burokrat check'),

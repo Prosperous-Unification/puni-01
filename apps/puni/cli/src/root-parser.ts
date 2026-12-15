@@ -19,6 +19,7 @@ import { skillsParser } from '@puni-monorepo/burokrat-skills';
 import { wikiParser } from '@puni-monorepo/burokrat-wiki';
 import { admissionParser } from '@puni-monorepo/dash-admission';
 import { authorityParser } from '@puni-monorepo/dash-authority';
+import { dashCiParser } from '@puni-monorepo/dash-ci';
 import { mcpParser } from '@puni-monorepo/dash-mcp';
 import { opsParser } from '@puni-monorepo/dash-ops';
 import { poolParser } from '@puni-monorepo/dash-pool';
@@ -74,6 +75,9 @@ export const dashParser = map(
         brief: message`Manage disposable worktrees and the commands run in them.`,
       }),
       command('release', releaseParser, { brief: message`Plan and run releases of a product.` }),
+      command('ci', dashCiParser, {
+        brief: message`Run what CI runs, on the cluster and on GitHub.`,
+      }),
       command('admission', admissionParser, {
         brief: message`Submit candidates for admission and run their checks.`,
       }),

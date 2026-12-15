@@ -167,7 +167,18 @@ describe('readInvocation', () => {
     ['b skills', ['install', 'route']],
     [
       'd',
-      ['ops', 'run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'],
+      [
+        'ops',
+        'run',
+        'progress',
+        'resources',
+        'release',
+        'ci',
+        'admission',
+        'authority',
+        'mcp',
+        'pool',
+      ],
     ],
     ['n', ['plan', 'research', 'idea', 'progress']],
   ])('[p30] %s --help lists %j', (line, names) => {
@@ -380,6 +391,11 @@ describe('[p20] listCommands', () => {
         brief: 'Remove a disposable worktree and its branch.',
       },
       { path: 'puni dash release', brief: 'Plan and run releases of a product.' },
+      { path: 'puni dash ci', brief: 'Run what CI runs, on the cluster and on GitHub.' },
+      {
+        path: 'puni dash ci version',
+        brief: 'Print the version of the commit checked out, marked when its tree has changes.',
+      },
       {
         path: 'puni dash admission',
         brief: 'Submit candidates for admission and run their checks.',

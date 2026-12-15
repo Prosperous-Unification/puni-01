@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-canary",
+  "projectType": "application",
+  "tags": ["scope:canary", "type:app"],
+  "metadata": {
+    "readWhen": "changing the canary: its routes, its settings, how its version is put in and its image",
+    "readFirst": "src/canary.ts"
+  },
+  "sourceRoot": "apps/puni/canary/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/dist/apps/puni/canary"],
+      "options": {
+        "command": "bun apps/puni/canary/src/build.ts dist/apps/puni/canary"
+      }
+    },
+    "puni-bur-check": {}
+  }
+}
