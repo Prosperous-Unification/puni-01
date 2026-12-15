@@ -1,14 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { isAPIError } from 'better-auth/api';
 import { type PuniLinkStartPorts, startLink } from '@puni-monorepo/user-platform-identity';
+import type { PuniSsoConnectionBody } from '@puni-monorepo/user-platform-contracts';
 import {
-  type PuniSsoRegistrationPorts,
-  registerOidcConnection,
-  registerSamlConnection,
+  deleteSsoConnection,
+  nameDiscoveryConnection,
+  type PuniSsoManagementPorts,
+  registerSsoConnection,
+  updateSsoConnection,
 } from '@puni-monorepo/user-platform-organizations';
 import type { PuniOidcRegistrar, PuniSamlRegistrar } from '@puni-monorepo/user-platform-ports';
 import { authPath, type PuniAuth } from './better-auth';
 import { logFailure } from './log-failure';
+import { connectionChangerOf } from './sso-changes';
 import { startWithIntent } from './sso-round-trip';
 import type { PuniSsoRequests } from './transport/sso-routes';
 
@@ -66,12 +70,27 @@ function samlRegistrarOf(auth: PuniAuth, headers: Headers, url: string): PuniSam
   };
 }
 
+/** What the provider of a connection is told of auth: where it sends people back to. */
+function addressesOf(url: string, id: string, protocol: 'oidc' | 'saml') {
+  return protocol === 'oidc'
+    ? { redirectUri: `${url}${authPath}/sso/callback/${id}` }
+    : samlAddressesOf(url, id);
+}
+
+/** A refusal of better-auth's, whose text names no secret of the request. */
+function refusalOf(cause: unknown, what: string) {
+  if (!isAPIError(cause)) throw cause;
+  const error = cause.status === 'NOT_FOUND' ? 'sso-connection-not-found' : 'sso-provider-refused';
+  return { refusal: { error, error_description: `${what}: ${cause.message}` } };
+}
+
 /** What auth's SSO routes ask, answered by better-auth and the services of the platform. */
 export function ssoRequestsOf(
   auth: PuniAuth,
   url: string,
-  ports: PuniLinkStartPorts & Omit<PuniSsoRegistrationPorts, 'logFailure'>,
+  ports: PuniLinkStartPorts & Omit<PuniSsoManagementPorts, 'logFailure'>,
 ): PuniSsoRequests {
+  const managing = { ...ports, logFailure };
   return {
     async readSession(headers) {
       const found = await readSessionOf(auth, headers);
@@ -79,33 +98,68 @@ export function ssoRequestsOf(
     },
     isTrusted: async (address) =>
       (await auth.$context).isTrustedOrigin(address, { allowRelativePaths: true }),
-    async registerConnection({ person, headers }, request) {
-      const asked = {
-        id: randomUUID(),
-        person,
-        signal: AbortSignal.timeout(providerTimeoutMs),
+    async registerConnection({ person, session, headers }, request) {
+      const id = randomUUID();
+      const signal = AbortSignal.timeout(providerTimeoutMs);
+      const registrars = {
+        oidcRegistrar: oidcRegistrarOf(auth, headers),
+        samlRegistrar: samlRegistrarOf(auth, headers, url),
       };
-      const { domain } = request;
       try {
-        if ('discoveryUrl' in request) {
-          const answer = await registerOidcConnection(
-            { ...ports, logFailure, oidcRegistrar: oidcRegistrarOf(auth, headers) },
-            { ...request, ...asked },
-          );
-          if ('refusal' in answer) return answer;
-          const redirectUri = `${url}${authPath}/sso/callback/${asked.id}`;
-          return { connection: { ...answer.connection, domain, redirectUri } };
-        }
-        const answer = await registerSamlConnection(
-          { ...ports, logFailure, samlRegistrar: samlRegistrarOf(auth, headers, url) },
-          { ...request, ...asked },
+        const answer = await registerSsoConnection(
+          { ...managing, ...registrars },
+          { ...request, id, person, session, signal },
         );
         if ('refusal' in answer) return answer;
-        return { connection: { ...answer.connection, domain, ...samlAddressesOf(url, asked.id) } };
+        const protocol = 'discoveryUrl' in request ? 'oidc' : 'saml';
+        const connection: PuniSsoConnectionBody = {
+          ...answer.connection,
+          domain: request.domain,
+          ...addressesOf(url, id, protocol),
+        };
+        return { connection };
+      } catch (cause) {
+        return refusalOf(cause, 'better-auth refused the connection');
+      }
+    },
+    async updateConnection({ person, session, headers }, request) {
+      const signal = AbortSignal.timeout(providerTimeoutMs);
+      const ssoConnectionChanger = connectionChangerOf(auth, headers);
+      try {
+        const answer = await updateSsoConnection(
+          { ...managing, ssoConnectionChanger },
+          { ...request, person, session, signal },
+        );
+        if ('refusal' in answer) return answer;
+        const { protocol, ...connection } = answer.connection;
+        return { connection: { ...connection, ...addressesOf(url, connection.id, protocol) } };
+      } catch (cause) {
+        return refusalOf(cause, 'better-auth refused the change');
+      }
+    },
+    async deleteConnection({ person, session, headers }, request) {
+      const ssoConnectionChanger = connectionChangerOf(auth, headers);
+      try {
+        return await deleteSsoConnection(
+          { ...managing, ssoConnectionChanger },
+          { ...request, person, session },
+        );
+      } catch (cause) {
+        return refusalOf(cause, 'better-auth refused the deletion');
+      }
+    },
+    nameDiscoveryConnection: ({ person, session }, request) =>
+      nameDiscoveryConnection(managing, { ...request, person, session }),
+    async startSignIn({ connection, callbackUrl, errorUrl }, headers) {
+      const body = { providerId: connection, callbackURL: callbackUrl, errorCallbackURL: errorUrl };
+      try {
+        const started = await auth.api.signInSSO({ headers, body, returnHeaders: true });
+        return { url: started.response.url, cookies: started.headers.getSetCookie() };
       } catch (cause) {
         if (!isAPIError(cause)) throw cause;
-        const reason = `better-auth refused the connection: ${cause.message}`;
-        return { refusal: { error: 'sso-provider-refused', error_description: reason } };
+        const reason = `the connection signs nobody in: ${cause.message}`;
+        const refusal = { error: 'sso-connection-unusable', error_description: reason };
+        return { refusal, status: cause.statusCode };
       }
     },
     async startLink({ person, session, headers }, { connection, callbackUrl, errorUrl }) {

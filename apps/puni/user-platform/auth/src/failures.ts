@@ -41,3 +41,15 @@ export const PuniOAuthProviderUnmounted = defineException({
   message: () =>
     "the store's options mount no oauth-provider, whose authorize, consent and client check auth's token endpoint rests on",
 });
+
+export const PuniConnectionChangeUnguarded = defineException({
+  tag: 'puni/user-platform-auth/ConnectionChangeUnguarded',
+  message: ({ connection, action }: { connection: string; action: string }) =>
+    `the SSO plugin was to ${action} the connection ${connection} outside auth's own route, whose guard alone may let it: call it through connectionChangerOf`,
+});
+
+export const PuniStoredOidcSettingsUnreadable = defineException({
+  tag: 'puni/user-platform-auth/StoredOidcSettingsUnreadable',
+  message: ({ connection, problem }: { connection: string; problem: string }) =>
+    `the stored OIDC settings of the connection ${connection} are not in the shape the SSO plugin 1.7.30 writes, so the installed plugin is another: ${problem}`,
+});

@@ -24,6 +24,7 @@ import type {
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
 import { accountMailOf } from './account-mail';
+import { certificateReader } from './certificate-reader';
 import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { consentChoiceRequestsOf } from './consent-choices';
@@ -208,8 +209,11 @@ export async function composeAuth(
     const transactionRunner = container.resolve('transactionRunner');
     const ssoRequests = ssoRequestsOf(auth, settings.url, {
       ...ssoResolverPorts(),
-      ssoConnections: container.resolve('ssoConnections'),
       transactionRunner,
+      organizations: container.resolve('organizations'),
+      rollouts: container.resolve('rollouts'),
+      idpCertificates: container.resolve('idpCertificates'),
+      certificateReader,
       outboundFetch,
       testHosts: outbound.testHosts,
     });

@@ -85,9 +85,12 @@ export const disabledPaths = [
   '/organization/update-member-role',
   '/organization/delete',
   '/organization/set-active',
-  // A connection's issuer, endpoints and domain are checked by auth.
+  // A connection's issuer, endpoints and domain are checked by auth, which deletes one under its
+  // guard, and starts a sign-in by the connection's id alone.
   '/sso/register',
   '/sso/update-provider',
+  '/sso/delete-provider',
+  '/sign-in/sso',
   '/sso/request-domain-verification',
   '/sso/verify-domain',
   // Auth's own endpoints issue, introspect and revoke tokens from grants, and approve devices.

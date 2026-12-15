@@ -20,10 +20,14 @@ export { type PuniPasskeyRegistrationRequest, readPasskeyRegistrationRequest } f
 export { type PuniSamlProviderMetadata, readSamlProviderMetadata } from './saml-metadata';
 export {
   type PuniOidcConnectionRequest,
+  type PuniOidcConnectionUpdate,
   type PuniSamlConnectionRequest,
+  type PuniSamlConnectionUpdate,
   type PuniSsoConnectionBody,
   type PuniSsoLinkRequest,
+  readDiscoveryConnectionRequest,
   readSsoConnectionRequest,
+  readSsoConnectionUpdate,
   readSsoLinkRequest,
 } from './sso';
 export {

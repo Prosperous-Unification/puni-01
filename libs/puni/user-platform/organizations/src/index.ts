@@ -8,7 +8,15 @@ export {
   type PuniMembershipChange,
   type PuniMembershipPorts,
 } from './membership';
+export { readCertificates } from './certificates';
 export { liveSelfGrantOf, type PuniSelectionPorts, selectOrganization } from './selection';
+export {
+  deleteSsoConnection,
+  nameDiscoveryConnection,
+  type PuniSsoManagementPorts,
+  registerSsoConnection,
+  updateSsoConnection,
+} from './sso-connections';
 export {
   connectionsPerPerson,
   type PuniOidcRegistration,

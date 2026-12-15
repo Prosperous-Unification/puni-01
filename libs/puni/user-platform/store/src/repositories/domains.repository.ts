@@ -20,6 +20,7 @@ const claimRow = type({
   challenge: 'string',
   state: "'pending' | 'verified' | 'lapsed'",
   missingSince: type('Date | null').pipe((since) => since ?? undefined),
+  discoveryConnection: type('string | null').pipe((connection) => connection ?? undefined),
 });
 
 const policyKey = { '+': 'delete', organization: 'string', domain: 'string' } as const;
@@ -46,6 +47,14 @@ export function createDomainClaimRepository({
     verifiedClaims: () => claims.list({ state: 'verified' }),
     replace: ({ organization, domain, challenge, state, missingSince }) =>
       claims.replace({ organization, domain }, { challenge, state, missingSince }),
+    nameDiscoveryConnection: ({ organization, domain, connection }) =>
+      claims.replace({ organization, domain }, { discoveryConnection: connection }),
+    async forgetDiscoveryConnection(connection) {
+      await claims.replaceMatching(
+        { discoveryConnection: connection },
+        { discoveryConnection: undefined },
+      );
+    },
   };
 }
 

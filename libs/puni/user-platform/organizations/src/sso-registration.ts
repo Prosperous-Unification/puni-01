@@ -8,6 +8,8 @@ import {
 } from '@puni-monorepo/user-platform-contracts';
 import { mayManageSso } from '@puni-monorepo/user-platform-domain';
 import type {
+  PuniCertificateFacts,
+  PuniCertificateReader,
   PuniDomainClaimRepository,
   PuniLockPort,
   PuniMembershipRepository,
@@ -16,9 +18,14 @@ import type {
   PuniSsoConnectionRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
+import { readCertificates } from './certificates';
 import { discoverOidcProvider, type PuniDiscoveryPorts } from './oidc-discovery';
 
-export interface PuniSsoRegistrationPorts extends PuniDiscoveryPorts {
+export interface PuniSamlDescriptionPorts extends PuniDiscoveryPorts {
+  readonly certificateReader: PuniCertificateReader;
+}
+
+export interface PuniSsoRegistrationPorts extends PuniSamlDescriptionPorts {
   readonly transactionRunner: PuniTransactionRunner;
   readonly locks: PuniLockPort;
   readonly memberships: Pick<PuniMembershipRepository, 'byKey'>;
@@ -34,14 +41,24 @@ interface PuniRegistration {
   readonly id: string;
   readonly organization: string;
   readonly person: string;
+  readonly session?: string | undefined;
   /** Ends the calls to the provider. */
   readonly signal: AbortSignal;
 }
 
+/** Writes, in the registration's transaction, what auth keeps beside the connection. */
+interface PuniRegistrationRecord<Provider> {
+  readonly recordRegistration?: ((provider: Provider) => Promise<void>) | undefined;
+}
+
+export type PuniSamlProvider = PuniSamlProviderMetadata & {
+  readonly certificates: readonly PuniCertificateFacts[];
+};
+
 export type PuniOidcRegistration = PuniRegistration & PuniOidcConnectionRequest;
 export type PuniSamlRegistration = PuniRegistration & PuniSamlConnectionRequest;
 
-type PuniRegistrationAnswer =
+export type PuniRegistrationAnswer =
   | { readonly connection: { readonly id: string; readonly domainVerified: boolean } }
   | { readonly refusal: PuniNamedErrorBody };
 
@@ -55,14 +72,14 @@ const tooMany: PuniRegistrationAnswer = {
   },
 };
 
-const notPermitted: PuniRegistrationAnswer = {
+export const notPermitted = {
   refusal: {
     error: 'not-permitted',
-    error_description: 'only an owner or admin of the organization registers its identity provider',
+    error_description: 'only an owner or admin of the organization manages its identity providers',
   },
-};
+} as const;
 
-const refuseProvider = (problem: string): PuniRegistrationAnswer => ({
+export const refuseProvider = (problem: string) => ({
   refusal: { error: 'sso-provider-refused', error_description: problem },
 });
 
@@ -78,6 +95,7 @@ async function registerConnection<Provider>(
   { id, organization, person, domain }: Omit<PuniRegistration, 'signal'> & { domain: string },
   describeProvider: () => Promise<PuniValueOrProblem<Provider>>,
   register: (provider: Provider) => Promise<void>,
+  { recordRegistration }: PuniRegistrationRecord<Provider>,
 ): Promise<PuniRegistrationAnswer> {
   const { domainClaims, locks, memberships, ssoConnections } = ports;
   const isPermitted = async () =>
@@ -104,14 +122,19 @@ async function registerConnection<Provider>(
     const claim = await domainClaims.verifiedClaimOf(domain);
     const domainVerified = claim?.organization === organization;
     if (domainVerified) await ssoConnections.markDomainVerified(id);
+    await recordRegistration?.(provider);
     return { connection: { id, domainVerified } };
   });
 }
 
-/** Registers, as the person who asks, the OIDC provider that a discovery URL describes. */
+/**
+ * Registers, as the person who asks, the OIDC provider that a discovery URL describes; `record`
+ * writes in the registration's transaction.
+ */
 export function registerOidcConnection(
   ports: PuniSsoRegistrationPorts & { readonly oidcRegistrar: PuniOidcRegistrar },
   { id, organization, person, signal, ...request }: PuniOidcRegistration,
+  record: PuniRegistrationRecord<unknown> = {},
 ): Promise<PuniRegistrationAnswer> {
   const { clientId, clientSecret, discoveryUrl, domain } = request;
   return registerConnection(
@@ -128,6 +151,7 @@ export function registerOidcConnection(
         clientId,
         clientSecret,
       }),
+    record,
   );
 }
 
@@ -155,31 +179,49 @@ async function fetchMetadata(
 }
 
 /** The browser goes to the sign-in URL, so one of another scheme would be a script of auth's site. */
-async function describeSamlProvider(
-  ports: PuniDiscoveryPorts,
-  request: PuniSamlConnectionRequest,
+export async function describeSamlProvider(
+  ports: PuniSamlDescriptionPorts,
+  request: { readonly metadataUrl: string } | { readonly metadataXml: string },
   signal: AbortSignal,
-): Promise<PuniValueOrProblem<PuniSamlProviderMetadata>> {
+): Promise<PuniValueOrProblem<PuniSamlProvider>> {
   const metadata =
     'metadataUrl' in request
       ? await fetchMetadata(ports, request.metadataUrl, signal)
       : { value: request.metadataXml };
   if (metadata.value === undefined) return metadata;
-  const provider = readSamlProviderMetadata(metadata.value);
-  if (provider.value === undefined || isSecure(provider.value.signInUrl, ports)) return provider;
-  return { problem: "the metadata's sign-in URL must be an https URL" };
+  const { value: provider, problem } = readSamlProviderMetadata(metadata.value);
+  if (provider === undefined) return { problem };
+  if (!isSecure(provider.signInUrl, ports)) {
+    return { problem: "the metadata's sign-in URL must be an https URL" };
+  }
+  const certificates = readCertificates(ports, provider.signingCertificates);
+  if (certificates.value === undefined) return { problem: certificates.problem };
+  return { value: { ...provider, certificates: certificates.value } };
 }
 
-/** Registers, as the person who asks, the SAML provider that its metadata describes. */
+/**
+ * Registers, as the person who asks, the SAML provider that its metadata describes, refusing a
+ * signing certificate it cannot read; `record` writes in the registration's transaction.
+ */
 export function registerSamlConnection(
   ports: PuniSsoRegistrationPorts & { readonly samlRegistrar: PuniSamlRegistrar },
   { id, organization, person, signal, ...request }: PuniSamlRegistration,
+  record: PuniRegistrationRecord<PuniSamlProvider> = {},
 ): Promise<PuniRegistrationAnswer> {
   const { domain } = request;
   return registerConnection(
     ports,
     { id, organization, person, domain },
     () => describeSamlProvider(ports, request, signal),
-    (provider) => ports.samlRegistrar.register({ ...provider, id, organization, domain }),
+    ({ entityId, signInUrl, signingCertificates }) =>
+      ports.samlRegistrar.register({
+        entityId,
+        signInUrl,
+        signingCertificates,
+        id,
+        organization,
+        domain,
+      }),
+    record,
   );
 }

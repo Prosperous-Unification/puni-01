@@ -42,3 +42,9 @@ export const PuniDomainChecksFailed = defineException({
   message: ({ domains }: { domains: readonly string[] }) =>
     `the daily check could not check the verified domains ${domains.join(', ')}; the others were checked`,
 });
+
+export const PuniSsoChangeRefused = defineException({
+  tag: 'puni/user-platform-organizations/SsoChangeRefused',
+  message: ({ error }: { error: string }) =>
+    `auth refused the change of an SSO connection as ${error}, so the SSO plugin writes nothing of it`,
+});

@@ -31,6 +31,8 @@ const disabled = [
   'POST /organization/leave',
   'POST /sso/register',
   'POST /sso/update-provider',
+  'POST /sso/delete-provider',
+  'POST /sign-in/sso',
   'POST /sso/request-domain-verification',
   'POST /sso/verify-domain',
   'POST /passkey/verify-registration',
@@ -68,14 +70,12 @@ const organizationScoped = [
   'POST /organization/has-permission',
   'GET /sso/providers',
   'GET /sso/get-provider',
-  'POST /sso/delete-provider',
 ] as const;
 
 /** The mounted routes that are neither disabled nor guarded, each with its reason. */
 const exemptions: Readonly<Record<string, string>> = {
   'POST /sign-in/social': 'starts a sign-in',
   'POST /sign-in/email': 'is a sign-in',
-  'POST /sign-in/sso': 'starts a sign-in',
   'POST /sign-up/email': 'makes an account, so there is none to guard',
   'GET /callback/:id': protocol,
   'POST /callback/:id': protocol,
@@ -164,6 +164,9 @@ const ownClasses = {
   /** Each asks the origin, the session, and the membership or live self grant of its person there. */
   organizationScoped: [
     'POST /organizations/:organization/sso-connections',
+    'PATCH /organizations/:organization/sso-connections/:connection',
+    'DELETE /organizations/:organization/sso-connections/:connection',
+    'PUT /organizations/:organization/domains/:domain/discovery-connection',
     'POST /organizations/:organization/domains',
     'POST /organizations/:organization/domains/:domain/verification',
     'POST /organizations/:organization/selection',
@@ -176,6 +179,8 @@ const ownClasses = {
   /** Each asks the origin and the session; the invitation names the person it is for. */
   invitations: ['POST /organizations/:organization/invitations/:invitation/acceptance'],
   exemptions: [
+    // Starts a sign-in through a connection named by its id, as better-auth's disabled route did.
+    'POST /sso-connections/:connection/sign-ins',
     // Read nothing of anybody.
     'GET /health',
     'GET /ready',

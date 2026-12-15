@@ -13,6 +13,8 @@ export interface PuniDomainClaim extends PuniDomainClaimKey {
   readonly state: 'pending' | 'verified' | 'lapsed';
   /** When a check first missed the record of a verified domain; absent while it is found. */
   readonly missingSince?: Date | undefined;
+  /** The connection that home realm discovery sends people at the domain to, where one is named. */
+  readonly discoveryConnection?: string | undefined;
 }
 
 export interface PuniDomainClaimRepository {
@@ -25,6 +27,11 @@ export interface PuniDomainClaimRepository {
   verifiedClaims(): Promise<readonly PuniDomainClaim[]>;
   /** Rejects when it would verify a domain that another organization holds. */
   replace(claim: PuniDomainClaim): Promise<void>;
+  nameDiscoveryConnection(
+    named: PuniDomainClaimKey & { readonly connection: string },
+  ): Promise<void>;
+  /** Names no connection where `connection` was named. */
+  forgetDiscoveryConnection(connection: string): Promise<void>;
 }
 
 /** How an account with a verified email at the domain joins the organization that holds it. */

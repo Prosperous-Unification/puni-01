@@ -30,13 +30,13 @@ export async function openIdentityProvider() {
     const signature = await crypto.subtle.sign(algorithm, keys.privateKey, Buffer.from(signed));
     return `${signed}.${Buffer.from(signature).toString('base64url')}`;
   };
-  const answerDiscovery = (issuer: string, padding = '') =>
+  const answerDiscovery = (issuer: string, { padding = '', hasUserInfo = true } = {}) =>
     Response.json({
       issuer,
       authorization_endpoint: `${issuer}/authorize`,
       token_endpoint: `${issuer}/token`,
       jwks_uri: `${issuer}/keys`,
-      userinfo_endpoint: `${issuer}/userinfo`,
+      ...(hasUserInfo && { userinfo_endpoint: `${issuer}/userinfo` }),
       padding,
     });
   const answerToken = async (request: Request): Promise<Response> => {
@@ -51,8 +51,12 @@ export async function openIdentityProvider() {
     port: 0,
     routes: {
       '/.well-known/openid-configuration': ({ url }) => answerDiscovery(new URL(url).origin),
+      '/other/.well-known/openid-configuration': ({ url }) =>
+        answerDiscovery(`${new URL(url).origin}/other`),
       '/long/.well-known/openid-configuration': ({ url }) =>
-        answerDiscovery(`${new URL(url).origin}/long`, 'x'.repeat(1024 * 1024)),
+        answerDiscovery(`${new URL(url).origin}/long`, { padding: 'x'.repeat(1024 * 1024) }),
+      '/plain/.well-known/openid-configuration': ({ url }) =>
+        answerDiscovery(`${new URL(url).origin}/plain`, { hasUserInfo: false }),
       '/keys': () => Response.json({ keys: [{ ...publicKey, kid: keyId, alg: 'RS256' }] }),
       '/token': { POST: answerToken },
       '/userinfo': ({ headers }) => {
@@ -68,6 +72,10 @@ export async function openIdentityProvider() {
   return {
     testHosts: new Map([[host, '127.0.0.1']]),
     discoveryUrl: `${issuer}/.well-known/openid-configuration`,
+    /** Of another issuer at the same host, as a provider that moved would answer. */
+    otherDiscoveryUrl: `${issuer}/other/.well-known/openid-configuration`,
+    /** Of another issuer, which has no UserInfo endpoint: it is optional. */
+    plainDiscoveryUrl: `${issuer}/plain/.well-known/openid-configuration`,
     /** Of a document longer than any the safe fetch takes. */
     longDiscoveryUrl: `${issuer}/long/.well-known/openid-configuration`,
     /** Signs somebody in at `page`, where auth sent them, and returns where they come back to it. */
