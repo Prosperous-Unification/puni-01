@@ -176,6 +176,9 @@ const ownClasses = {
     'GET /.well-known/oauth-authorization-server',
     // Hands the request to better-auth, whose routes are the ones above.
     'ALL /api/auth/*',
+    // Take back a mailed token, which proves the address; each guards what it ends itself.
+    'POST /verify-email',
+    'POST /reset-password',
   ],
 } as const;
 
@@ -350,11 +353,9 @@ describe('[p10] the routes better-auth and its plugins mount', () => {
 
   test("refuse a confined session a passkey on auth's own call of the disabled endpoint too", async () => {
     const routes = await openRoutes();
-    const answer = await routes.send('POST', '/sign-up/email', {
-      name: 'Ada',
-      email: 'ada@people.example',
-      password: 'correct horse battery',
-    });
+    const person = await routes.signUpVerified({ name: 'Ada', email: 'ada@people.example' });
+    const password = await routes.readPassword(person);
+    const answer = await routes.send('POST', '/sign-in/email', { email: person.email, password });
     const cookie = answer.headers
       .getSetCookie()
       .map((set) => set.split(';')[0])

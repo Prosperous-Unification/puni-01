@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-email",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:adapter"],
+  "metadata": {
+    "readWhen": "changing how auth sends mail: the file outbox or SMTP",
+    "readFirst": "src/file-outbox.repository.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/email/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

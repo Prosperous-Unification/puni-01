@@ -53,6 +53,19 @@ describe.each(dialects)('[p10] the composed auth app: %s', (dialect) => {
 });
 
 describe('[p10] the better-auth the app mounts', () => {
+  test('signs nobody in at sign-up or by an unverified address, ends every session at a reset, and has cookieCache and changeEmail off', async () => {
+    const { auth } = await openAuth();
+    const { emailAndPassword, emailVerification, session, user } = auth.options;
+    expect(emailAndPassword).toMatchObject({
+      enabled: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+    });
+    expect(emailVerification).toMatchObject({ sendOnSignUp: true });
+    expect(session.cookieCache.enabled).toBe(false);
+    expect(user.changeEmail.enabled).toBe(false);
+  });
+
   test('has every table of the store and no other', async () => {
     const { auth } = await openAuth();
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists

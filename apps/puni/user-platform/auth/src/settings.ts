@@ -1,5 +1,8 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { type } from 'arktype';
 import { readUserPlatformConfig } from '@puni-monorepo/user-platform-config';
+import type { PuniEmailSettings } from '@puni-monorepo/user-platform-email';
 import { readStoreConfig } from '@puni-monorepo/user-platform-store';
 
 /** The id and then the secret of the client registered by hand with each social provider. */
@@ -25,6 +28,10 @@ const declaredSettings = type({
   'PUNI_AUTH_GITHUB_CLIENT_SECRET?': 'string',
   'PUNI_AUTH_MICROSOFT_CLIENT_ID?': 'string',
   'PUNI_AUTH_MICROSOFT_CLIENT_SECRET?': 'string',
+  PUNI_EMAIL_TRANSPORT: "'outbox' | 'smtp' = 'outbox'",
+  'PUNI_EMAIL_OUTBOX?': 'string',
+  'PUNI_EMAIL_SMTP_URL?': type(/^smtps?:\/\/\S+$/u).describe('an smtp: or smtps: address'),
+  'PUNI_EMAIL_FROM?': 'string.email',
 });
 type DeclaredSettings = typeof declaredSettings.infer;
 
@@ -38,7 +45,13 @@ function settingsAskedFor(given: DeclaredSettings): readonly (readonly [string, 
     ...(given[id] === undefined ? [] : [[secret, id] as const]),
     ...(given[secret] === undefined ? [] : [[id, secret] as const]),
   ]);
-  return [ofStore, ...ofClients];
+  const ofEmail =
+    given.PUNI_EMAIL_TRANSPORT === 'smtp'
+      ? (['PUNI_EMAIL_SMTP_URL', 'PUNI_EMAIL_FROM'] as const).map(
+          (name) => [name, 'the email transport smtp'] as const,
+        )
+      : [];
+  return [ofStore, ...ofClients, ...ofEmail];
 }
 
 const settings = declaredSettings.narrow((given, context) => {
@@ -58,6 +71,17 @@ function readSocialClient(given: DeclaredSettings, name: keyof typeof socialClie
     : { clientId, clientSecret };
 }
 
+/** Mail is written to an outbox, a directory nothing delivers from, unless SMTP is named. */
+function readEmailSettings(given: DeclaredSettings): PuniEmailSettings {
+  const url = given.PUNI_EMAIL_SMTP_URL;
+  const from = given.PUNI_EMAIL_FROM;
+  if (given.PUNI_EMAIL_TRANSPORT === 'smtp' && url !== undefined && from !== undefined) {
+    return { transport: 'smtp', url, from };
+  }
+  const directory = given.PUNI_EMAIL_OUTBOX ?? join(tmpdir(), 'puni-auth-outbox');
+  return { transport: 'outbox', directory };
+}
+
 export function readAuthSettings(variables: Readonly<Record<string, string | undefined>>) {
   const given = readUserPlatformConfig(settings, variables);
   return {
@@ -75,6 +99,7 @@ export function readAuthSettings(variables: Readonly<Record<string, string | und
       github: readSocialClient(given, 'github'),
       microsoft: readSocialClient(given, 'microsoft'),
     },
+    email: readEmailSettings(given),
   };
 }
 

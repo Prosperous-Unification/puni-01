@@ -161,6 +161,12 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/dns/src/system-resolver.repository.ts': {
     none: 'asks DNS; writes nothing',
   },
+  'libs/puni/user-platform/email/src/file-outbox.repository.ts': {
+    none: 'writes the messages it is handed as files; a refusal leaves as a thrown failure',
+  },
+  'libs/puni/user-platform/email/src/smtp.repository.ts': {
+    none: 'hands the messages it is handed to an SMTP server; a failure leaves thrown',
+  },
   'libs/puni/user-platform/outbound/src/safe-fetch.repository.ts': {
     none: "sends its callers' requests; a refusal leaves as a thrown failure",
   },

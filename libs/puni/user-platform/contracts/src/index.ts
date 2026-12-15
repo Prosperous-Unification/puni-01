@@ -1,3 +1,9 @@
+export {
+  type PuniEmailVerificationRequest,
+  type PuniPasswordResetRequest,
+  readEmailVerificationRequest,
+  readPasswordResetRequest,
+} from './account';
 export { type PuniConsentAnswerBody, readConsentChoiceRequest } from './consent-choice';
 export { readDeviceRequest } from './device-request';
 export {

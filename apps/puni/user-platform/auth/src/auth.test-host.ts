@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'bun:test';
 import { sql } from 'drizzle-orm';
+import { makeSignature } from 'better-auth/crypto';
 import { getAuthTables } from 'better-auth/db';
+import { readFileOutbox } from '@puni-monorepo/user-platform-email';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import type { PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { joinOrganization } from '@puni-monorepo/user-platform-organizations';
@@ -61,6 +63,14 @@ export function createTestStorePath(): string {
   return join(directory, 'store.sqlite');
 }
 
+/** The last mail sent to `to` in `outbox`, with the token of its link. */
+async function readMail(outbox: string, to: string) {
+  const sent = (await readFileOutbox(outbox)).filter((message) => message.to === to).at(-1);
+  if (sent === undefined) throw new Error(`no mail was sent to ${to}`);
+  const link = /https?:\/\/\S+/u.exec(sent.text)?.[0] ?? '';
+  return { ...sent, link, token: new URL(link).searchParams.get('token') ?? '' };
+}
+
 type Body = Readonly<Record<string, unknown>>;
 
 interface TestCookie {
@@ -84,7 +94,7 @@ export interface PuniTestBrowser {
   readonly keepCookies: (headers: Headers) => void;
   /** Another tab of it, which from now on keeps cookies of its own. */
   readonly openTab: () => PuniTestBrowser;
-  /** Makes an account with a password, whose session the later requests carry. */
+  /** Makes a verified account with a password and signs in, so later requests carry its session. */
   readonly signUp: (email: string) => Promise<void>;
 }
 
@@ -112,10 +122,12 @@ export async function openTestAuth({
   readonly outbound?: PuniSafeFetchOptions;
   readonly more?: Readonly<Record<string, string>>;
 } = {}) {
-  const store = await openTestStore(dialect);
-  const { storeConfig, transactions } = store;
+  const opened = await openTestStore(dialect);
+  const { storeConfig, transactions } = opened;
+  const outbox = join(createTestStorePath(), '..', 'outbox');
   const settings = {
     ...makeTestSettings(''),
+    PUNI_EMAIL_OUTBOX: outbox,
     ...(storeConfig.dialect === 'postgres'
       ? { PUNI_STORE_DIALECT: 'postgres', PUNI_STORE_URL: storeConfig.url }
       : { PUNI_STORE_FILE: storeConfig.file }),
@@ -124,7 +136,7 @@ export async function openTestAuth({
   const composed = await composeAuth(settings, { transport: sendWithinMachine, ...outbound });
   onTestFinished(async () => {
     await composed.close();
-    await store.close();
+    await opened.close();
   });
   const read = (path: string) => composed.http.handle(new Request(`${url}${path}`));
   /** A browser that keeps the cookies auth gives it, besides those it `has`. */
@@ -173,12 +185,14 @@ export async function openTestAuth({
       keepCookies,
       openTab: () => openBrowser(cookies),
       signUp: async (email) => {
-        const answer = await send('POST', '/sign-up/email', {
-          name: 'Ada',
-          email,
-          password: randomBytes(16).toString('hex'),
-        });
+        const password = randomBytes(16).toString('hex');
+        const answer = await send('POST', '/sign-up/email', { name: 'Ada', email, password });
         if (!answer.ok) throw new Error(`the sign-up was refused: ${await answer.text()}`);
+        const { token } = await readMail(outbox, email);
+        const verified = await ask('POST', '/verify-email', { token, password });
+        if (!verified.ok) throw new Error(`the verification was refused: ${await verified.text()}`);
+        const signedIn = await send('POST', '/sign-in/email', { email, password });
+        if (!signedIn.ok) throw new Error(`the sign-in was refused: ${await signedIn.text()}`);
       },
     };
   };
@@ -198,9 +212,52 @@ export async function openTestAuth({
     passwords.set(id, password);
     return password;
   };
+  /** An account made as a person makes one: signed up, and verified by the mailed link and password. */
+  const signUpVerified = async ({ name, email }: Pick<PuniPerson, 'name' | 'email'>) => {
+    const password = randomBytes(16).toString('hex');
+    const browser = openBrowser();
+    const answer = await browser.send('POST', '/sign-up/email', { name, email, password });
+    if (!answer.ok) throw new Error(`the sign-up was refused: ${await answer.text()}`);
+    const { token } = await readMail(outbox, email);
+    const verified = await browser.ask('POST', '/verify-email', { token, password });
+    if (!verified.ok) throw new Error(`the verification was refused: ${await verified.text()}`);
+    const person = await opened.people.byEmail(email);
+    if (person === undefined) throw new Error(`the sign-up of ${email} made no person`);
+    passwords.set(person.id, password);
+    return person;
+  };
+  /**
+   * Writes a session of `person` as a fixture row and gives `browser` its cookie, for an account
+   * whose password signs nobody in because its address is not verified.
+   */
+  const addSessionIn = async (browser: PuniTestBrowser, person: string) => {
+    const { adapter, authCookies, secret } = await composed.auth.$context;
+    const token = randomBytes(32).toString('base64url');
+    const now = new Date();
+    await adapter.create({
+      model: 'session',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      data: {
+        token,
+        userId: person,
+        expiresAt: new Date(now.getTime() + 86_400_000),
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+    const signed = encodeURIComponent(`${token}.${await makeSignature(token, secret)}`);
+    const { name } = authCookies.sessionToken;
+    browser.keepCookies(new Headers({ 'set-cookie': `${name}=${signed}; Path=/; SameSite=Lax` }));
+  };
+  /** The store, whose flow 1 fixtures auth signs up and verifies. */
+  const store = { ...opened, signUpVerified };
   return {
     ...composed,
     store,
+    outbox,
+    readMail: (to: string) => readMail(outbox, to),
+    signUpVerified,
+    addSessionIn,
     read,
     openBrowser,
     ...openBrowser(),

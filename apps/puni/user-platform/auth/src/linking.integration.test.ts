@@ -122,7 +122,7 @@ describeOnEachDialect('joining a social sign-in to an account', (dialect) => {
 
   test('[p10] a cleanup that fails is undone whole, links nothing and is logged', async () => {
     const flow = await openFlow(dialect);
-    const { browser, signInAgain } = await flow.signUp(email);
+    const { browser, person, password } = await flow.signUp(email);
     const { transactionRunner } = flow.auth;
     const run = transactionRunner.run.bind(transactionRunner);
     const spy = spyOn(transactionRunner, 'run').mockImplementationOnce((work) =>
@@ -138,7 +138,10 @@ describeOnEachDialect('joining a social sign-in to an account', (dialect) => {
     expect(await flow.readAccounts()).toEqual(['credential']);
     expect((await flow.findPerson(email)).emailVerified).toBe(false);
     expect(await flow.isSignedIn(browser)).toBe(true);
-    expect(await signInAgain()).toBe(true);
+    // Its password signs nobody in until the address is verified, so its kept hash shows it stays.
+    const { internalAdapter, password: hashing } = await flow.auth.auth.$context;
+    const hash = (await internalAdapter.findCredentialAccount(person.id))?.password ?? '';
+    expect(await hashing.verify({ hash, password })).toBe(true);
   });
 
   test('[p10] auth does not start where the guard is not in its place', async () => {
@@ -155,7 +158,7 @@ describeOnEachDialect('joining a social sign-in to an account', (dialect) => {
           ...options,
           databaseHooks: {
             ...options.databaseHooks,
-            account: { create: create as typeof account.create },
+            account: { ...account, create: create as typeof account.create },
           },
         },
         options.database(),

@@ -82,12 +82,17 @@ export async function openLinkingFlow(auth: Auth, dialect: 'sqlite' | 'postgres'
     if (person === undefined) throw new Error(`nobody has the address ${email}`);
     return person;
   };
-  const addAccount = async (person: string, providerId: string) => {
+  /** Links the account `accountId` of `providerId` to `person`, as a link made earlier did. */
+  const addAccount = async (
+    person: string,
+    providerId: string,
+    accountId: string = randomUUID(),
+  ) => {
     const times = { createdAt: new Date(), updatedAt: new Date() };
     await adapter.create({
       model: 'account',
       // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-      data: { userId: person, providerId, accountId: randomUUID(), ...times },
+      data: { userId: person, providerId, accountId, ...times },
     });
   };
   return {
@@ -95,15 +100,25 @@ export async function openLinkingFlow(auth: Auth, dialect: 'sqlite' | 'postgres'
     signIn,
     findPerson,
     addAccount,
-    /** An account that somebody has made with a password, the browser signed in to it. */
+    /**
+     * An account that somebody has made with a password and not verified, the browser holding a
+     * session of it that is a fixture row, since neither the sign-up nor its password make one.
+     */
     signUp: async (email: string) => {
       const password = randomBytes(16).toString('hex');
       const browser = auth.openBrowser();
       const answer = await browser.send('POST', '/sign-up/email', { name: 'Ada', email, password });
       if (!answer.ok) throw new Error(`the sign-up was refused: ${await answer.text()}`);
+      // A sign-up for a taken address answers alike, and makes nothing.
+      const person = await findPerson(email);
+      const credential = await internalAdapter.findCredentialAccount(person.id);
+      if (typeof credential?.password !== 'string') {
+        throw new Error(`the sign-up of ${email} made no account`);
+      }
+      await auth.addSessionIn(browser, person.id);
       const signInAgain = async () =>
         (await auth.openBrowser().send('POST', '/sign-in/email', { email, password })).ok;
-      return { browser, person: await findPerson(email), signInAgain };
+      return { browser, password, person, signInAgain };
     },
     addPasskey: async (person: string) => {
       await adapter.create({

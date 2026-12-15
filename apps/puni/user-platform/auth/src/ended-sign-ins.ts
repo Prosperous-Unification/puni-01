@@ -29,6 +29,10 @@ export interface PuniEndedSignIns {
     request: PuniRequestOfPerson,
     written: { readonly kind: 'sessions' | 'accounts'; readonly id: string },
   ) => Promise<PuniNamedErrorBody | undefined>;
+  /** Holds the person until the running transaction ends, and says why the change may not write. */
+  readonly passwordChangeRefusal: (
+    request: PuniRequestOfPerson,
+  ) => Promise<PuniNamedErrorBody | undefined>;
 }
 
 /** Keeps the number the request began with, also where auth calls such a route for it later. */
@@ -47,6 +51,36 @@ export function refuseEndedSessionOf({ removeIfEnded }: PuniEndedSignIns) {
   return async ({ id, userId: person }: { readonly id: string; readonly userId: string }) => {
     const signInNumber = requestAnswered()?.signInNumber;
     const refusal = await removeIfEnded({ person, signInNumber }, { kind: 'sessions', id });
+    if (refusal !== undefined) throw refusalOf(refusal);
+  };
+}
+
+const sessionRequired: PuniNamedErrorBody = {
+  error: 'session-required',
+  error_description: 'sign in first',
+};
+
+interface HookContext {
+  readonly path?: string | undefined;
+  readonly context: { readonly session?: { readonly user: { readonly id: string } } | null };
+}
+
+/**
+ * Of `/change-password`, which reads the session and the old hash first and writes later, in its own
+ * transaction: before its first write there, the session's delete with revokeOtherSessions and the
+ * account's update otherwise, it holds the person and is refused where a reset ended the sign-ins
+ * meanwhile. Holding the person before the sessions keeps a change and a reset from waiting for each
+ * other.
+ */
+export function refuseEndedPasswordChangeOf({ passwordChangeRefusal }: PuniEndedSignIns) {
+  return async (_row: unknown, context: HookContext | null): Promise<void> => {
+    if (context?.path !== '/change-password') return;
+    const person = context.context.session?.user.id;
+    const signInNumber = requestAnswered()?.signInNumber;
+    const refusal =
+      person === undefined
+        ? sessionRequired
+        : await passwordChangeRefusal({ person, signInNumber });
     if (refusal !== undefined) throw refusalOf(refusal);
   };
 }
