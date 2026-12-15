@@ -1,0 +1,44 @@
+---
+# k3s's documented way to turn encryption on in a cluster that began without it: `enable` first,
+# then the setting and a restart, then a key (encrypt-secrets.yml). Started with the setting but
+# without `enable`, k3s makes a key as a new cluster does, and reports encryption on while the
+# Secrets it had stay readable in the datastore.
+#
+# Whether the cluster was ever prepared is read from its files, never asked of the server: one that
+# runs without the setting says it has no encryption even when it has keys, and `enable` would then
+# write over them, and no Secret could be read again.
+- name: Read whether the cluster exists and whether it was prepared for encryption
+  ansible.builtin.stat:
+    path: '/var/lib/rancher/k3s/server/{{ item }}'
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop:
+    - db/state.db
+    - cred/encryption-config.json
+  register: k3s_server_cluster_files
+
+# A preview shows the setting it would write, in the next task's diff.
+- name: Prepare the running cluster, under the settings it has
+  when:
+    - not ansible_check_mode
+    - k3s_server_cluster_files.results[0].stat.exists
+    - not k3s_server_cluster_files.results[1].stat.exists
+  block:
+    - name: Refuse to start k3s once guard's change is reverted
+      ansible.builtin.include_tasks: '{{ role_path }}/../guard/tasks/applying.yml'
+
+    - name: Start k3s, which prepares the cluster itself
+      ansible.builtin.systemd_service:
+        name: k3s
+        state: started
+
+    - name: Prepare the cluster for a key
+      ansible.builtin.command:
+        argv: [/usr/local/bin/k3s, secrets-encrypt, enable]
+      register: k3s_server_prepared
+      # The server refuses until its own controllers are up, shortly after systemd calls it started.
+      until: k3s_server_prepared.rc == 0
+      retries: 24
+      delay: 5
+      changed_when: true
