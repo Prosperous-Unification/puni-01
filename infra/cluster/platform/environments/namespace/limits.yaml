@@ -1,0 +1,32 @@
+# What the app may take in this environment; the environment's component sets the amounts, which
+# add up within its label's share in placement.json. A pod beyond it is not made.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+spec:
+  hard:
+    limits.cpu: '0'
+    limits.memory: '0'
+    # What containers write outside a claim lies on the server's own disk, which every app uses.
+    limits.ephemeral-storage: '0'
+    pods: '10'
+---
+# A container that names no limit gets these, and none may write more than 1 GiB outside a claim.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: container
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 250m
+        memory: 256Mi
+        ephemeral-storage: 256Mi
+      defaultRequest:
+        cpu: 10m
+        memory: 32Mi
+        ephemeral-storage: 32Mi
+      max:
+        ephemeral-storage: 1Gi

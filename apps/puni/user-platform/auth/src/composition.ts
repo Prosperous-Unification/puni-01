@@ -45,6 +45,7 @@ import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } fr
 import { clientIpOf, judgedHeadersOf } from './caller-address';
 import { consentChoiceRequestsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
+import { introspectionEndpointOf, introspectionPath } from './introspection-endpoint';
 import { joinPolicyRequestsOf } from './join-policy-requests';
 import { logFailure } from './log-failure';
 import { linkedMethodRequestsOf } from './linked-method-requests';
@@ -230,6 +231,8 @@ export async function composeAuth(
     signUpChallengeRefusal: (token, ip) =>
       signUpChallengeRefusal({ challengeVerifier }, { token, ip }),
   };
+  const { readKeySet } = tokenEndpoint;
+  const introspectionEndpoint = introspectionEndpointOf(settings, readKeySet, () => container);
   const outboundFetch = createSafeFetch(outbound);
   const container = DiBag.createBuilder()
     .withInstalledModules([
@@ -267,6 +270,7 @@ export async function composeAuth(
             accountMail,
             {
               tokenEndpoint,
+              introspectionEndpoint,
               deviceExtensions,
               consentReferences,
               fetchClientMetadata: (input: string | URL | Request, init?: RequestInit) =>
@@ -392,6 +396,7 @@ export async function composeAuth(
                 url: settings.url,
                 authPath,
                 tokenPath,
+                introspectionPath,
                 grantTypes: issuanceOf().grantTypes(),
                 scopes: issuedScopes,
               }),

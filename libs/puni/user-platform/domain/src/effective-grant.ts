@@ -18,12 +18,22 @@ export interface PuniEffectiveGrant {
   readonly targets: readonly PuniTarget[];
 }
 
-/** An ancestor left out would widen the grant, so a chain with a gap is a problem. */
-function findChainGap(chain: readonly PuniGrant[]): string | undefined {
-  for (const [index, { id, parent }] of chain.entries()) {
-    const next = chain[index + 1]?.id;
-    if (parent !== next) {
-      return `the chain breaks at ${id}: its parent is ${parent ?? 'none'}, but ${next ?? 'none'} follows`;
+/**
+ * An ancestor left out would widen the grant, so a chain with a gap is a problem. A parent of
+ * another organization or person cannot widen it, but is a broken chain all the same.
+ */
+function findChainBreak(chain: readonly PuniGrant[]): string | undefined {
+  for (const [index, child] of chain.entries()) {
+    const parent = chain[index + 1];
+    if (child.parent !== parent?.id) {
+      return `the chain breaks at ${child.id}: its parent is ${child.parent ?? 'none'}, but ${parent?.id ?? 'none'} follows`;
+    }
+    if (parent === undefined) continue;
+    if (parent.organization !== child.organization) {
+      return `the chain breaks at ${child.id}: its parent ${parent.id} is of the organization ${parent.organization}, not ${child.organization}`;
+    }
+    if (parent.person !== child.person) {
+      return `the chain breaks at ${child.id}: its parent ${parent.id} is of another person, ${parent.person}, not ${child.person}`;
     }
   }
   return undefined;
@@ -37,8 +47,8 @@ export function effectiveGrantOf(
   context: PuniAccessContext,
 ): PuniValueOrProblem<PuniEffectiveGrant> {
   const chain = [context.grant, ...context.ancestors];
-  const gap = findChainGap(chain);
-  if (gap !== undefined) return { problem: gap };
+  const broken = findChainBreak(chain);
+  if (broken !== undefined) return { problem: broken };
   const organization = organizationTargetOf(context.grant.organization);
   if (organization.problem !== undefined) return organization;
 

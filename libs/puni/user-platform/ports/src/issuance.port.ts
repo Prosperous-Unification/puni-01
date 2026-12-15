@@ -96,6 +96,11 @@ export interface PuniRefreshTokenRepository {
   revokeFamiliesOfGrants(grants: readonly PuniGrantId[]): Promise<void>;
 }
 
+/** What introspection reads of the families an access token comes from. */
+export interface PuniGrantFamilyRepository {
+  familiesOfGrant(grant: PuniGrantId): Promise<readonly PuniRefreshFamily[]>;
+}
+
 export interface PuniRefreshTokenState {
   readonly family: PuniRefreshFamily;
   readonly spentAt?: Date | undefined;
@@ -114,6 +119,8 @@ export interface PuniAccessTokenClaims {
   readonly org_id: string;
   readonly puni_grant: PuniGrantId;
   readonly puni_fence: number;
+  /** The bearer refresh family the token was issued with; a bound token is judged by its key. */
+  readonly puni_family?: string | undefined;
   /** Advisory: the person a delegation acts for. */
   readonly act?: { readonly sub: string } | undefined;
   readonly cnf?: { readonly jkt: string } | undefined;

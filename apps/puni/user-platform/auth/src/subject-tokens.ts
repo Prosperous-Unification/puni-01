@@ -21,6 +21,7 @@ const accessTokenClaims = type({
   org_id: 'string',
   puni_grant: grantId,
   puni_fence: 'number',
+  'puni_family?': 'string',
   'act?': { sub: 'string' },
   'cnf?': { jkt: 'string' },
 });

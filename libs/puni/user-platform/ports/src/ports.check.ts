@@ -24,6 +24,7 @@ export interface PuniCheckedPorts {
   readonly emailSender: Asynchronous<ports.PuniEmailSender>;
   readonly eventFeed: Asynchronous<ports.PuniEventFeed>;
   readonly grants: Asynchronous<ports.PuniGrantRepository>;
+  readonly grantFamilies: Asynchronous<ports.PuniGrantFamilyRepository>;
   readonly grantUses: Asynchronous<ports.PuniGrantUseRepository>;
   readonly introspectionClient: Asynchronous<ports.PuniIntrospectionClient>;
   readonly invitations: Asynchronous<ports.PuniInvitationRepository>;

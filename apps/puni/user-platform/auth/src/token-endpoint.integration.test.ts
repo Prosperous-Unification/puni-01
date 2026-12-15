@@ -315,6 +315,7 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
     expect(addresses.map(([name]) => name).sort()).toEqual([
       'authorization_endpoint',
       'device_authorization_endpoint',
+      'introspection_endpoint',
       'jwks_uri',
       'token_endpoint',
     ]);
@@ -325,7 +326,8 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
       ]);
       const path = new URL(String(address)).pathname.slice('/api/auth'.length);
       expect(disabledPaths as readonly string[]).not.toContain(path);
-      const method = name === 'token_endpoint' || name.startsWith('device_') ? 'POST' : 'GET';
+      const isPosted = ['token_endpoint', 'introspection_endpoint'].includes(name);
+      const method = isPosted || name.startsWith('device_') ? 'POST' : 'GET';
       const { status } = await flow.ask(
         method,
         String(address),

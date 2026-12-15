@@ -27,6 +27,17 @@ smallest app; copy it to begin.
 A namespace that a platform unit makes names its role in the label `puni.dev/placement`. The quotas of
 a role's namespaces add up to at most its share in `infra/cluster/placement.json`.
 
+## Its environments come first
+
+`infra/cluster/platform/environments` makes each `APP-ENVIRONMENT` with its quota, limits, the
+restricted pod policy, a network policy that lets in Traefik alone, and the account `delivery`. So a
+new app starts with its directory under that unit's `apps`, as canary's, and a release of the unit.
+The gate refuses an app whose overlay or release file names an environment the unit does not make.
+
+There the cluster refuses what the gate refuses, as dev0 runs unjudged branches: see the unit's
+`admission.yaml`. A pod names its environment's priority class or none. A cluster-wide kind, another
+namespace and a claim are refused only as `delivery`, which Argo CD does not yet act as.
+
 ## What judges it
 
 `tests/cluster-units.test.ts` renders every unit in each environment and refuses one that breaks
