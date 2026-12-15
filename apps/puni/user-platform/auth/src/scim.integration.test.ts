@@ -151,6 +151,13 @@ describeOnEachDialect('a person a directory provisions by SCIM', (dialect) => {
   test('[p10] is refused by name while an SSO sign-in makes their account, and linked once a member', async () => {
     const flow = await openFlow(dialect);
     const { social } = flow;
+    // The account the sign-in makes stays no member, as at a domain without automatic join.
+    const { organization, domain } = flow;
+    await flow.auth.store.joinPolicies.set({
+      organization: organization.id,
+      domain,
+      mode: 'invite-only',
+    });
     const connection = await flow.registerPaired('oidc');
     const colleague = await flow.addColleague();
     const addresses = await flow.readAddresses();
@@ -180,6 +187,13 @@ describeOnEachDialect('a person a directory provisions by SCIM', (dialect) => {
 
   test('[p10] is refused by name where an SSO sign-in made their account before the creation began to write', async () => {
     const flow = await openFlow(dialect);
+    // The account the sign-in makes stays no member, as at a domain without automatic join.
+    const { organization, domain } = flow;
+    await flow.auth.store.joinPolicies.set({
+      organization: organization.id,
+      domain,
+      mode: 'invite-only',
+    });
     const connection = await flow.registerPaired('oidc');
     const colleague = await flow.addColleague();
     const addresses = await flow.readAddresses();

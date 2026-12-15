@@ -75,6 +75,22 @@ describe('[p10] the fixtures of flow 1', () => {
     expect(fixtures.inviteOnly.joinPolicy.mode).toBe('invite-only');
   });
 
+  test('are join policies their owner set by the path of its route, each in the activity log', async () => {
+    const { store, fixtures } = await openFixtures();
+    for (const { organization, domain, owner, joinPolicy } of [
+      fixtures.automatic,
+      fixtures.inviteOnly,
+    ]) {
+      const logged = (await store.organizations.activityOf(organization.id)).filter(
+        ({ action }) => action === 'join-policy.set',
+      );
+      expect(logged.map(({ actor, target }) => [actor, target])).toEqual([
+        [{ kind: 'person', id: owner.id }, `domain:${domain}`],
+      ]);
+      expect(logged[0]?.summary).toContain(joinPolicy.mode);
+    }
+  });
+
   test('are domains their owner proved by the TXT record at the challenge name, against a test resolver', async () => {
     const { store, fixtures } = await openFixtures();
     for (const { organization, domain, owner } of [fixtures.automatic, fixtures.inviteOnly]) {

@@ -2,6 +2,15 @@ export { recordActivity } from './activity-log';
 export { checkVerifiedDomains } from './daily-job';
 export { claimDomain, type PuniDomainPorts, recheckDomain, verifyDomain } from './domains';
 export {
+  applyJoinPolicy,
+  decideJoinRequest,
+  domainHolderOf,
+  openJoinRequestsOf,
+  type PuniJoinPolicyPorts,
+  requestToJoin,
+  setJoinPolicy,
+} from './join-policy';
+export {
   changeMembership,
   createOrganization,
   joinOrganization,

@@ -14,7 +14,11 @@ import {
   takenAddressRefusal,
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
-import { checkVerifiedDomains } from '@puni-monorepo/user-platform-organizations';
+import {
+  applyJoinPolicy,
+  checkVerifiedDomains,
+  domainHolderOf,
+} from '@puni-monorepo/user-platform-organizations';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import type {
   PuniClock,
@@ -28,6 +32,7 @@ import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { consentChoiceRequestsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
+import { joinPolicyRequestsOf } from './join-policy-requests';
 import { logFailure } from './log-failure';
 import { linkedMethodRequestsOf } from './linked-method-requests';
 import type { PuniLinkingGuard } from './linking';
@@ -44,6 +49,7 @@ import { createAccountRoutes } from './transport/account-routes';
 import { createConsentRoutes } from './transport/consent-routes';
 import { createDomainRoutes } from './transport/domain-routes';
 import { createHttpApp } from './transport/http-app';
+import { createJoinPolicyRoutes } from './transport/join-policy-routes';
 import { createLinkedMethodRoutes } from './transport/linked-method-routes';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
@@ -98,7 +104,31 @@ export async function composeAuth(
     signInCounter: container.resolve('signInCounter'),
     waysIn: container.resolve('waysIn'),
   });
+  const joinPolicyPorts = () => ({
+    ...ssoResolverPorts(),
+    transactionRunner: container.resolve('transactionRunner'),
+    organizations: container.resolve('organizations'),
+    joinPolicies: container.resolve('joinPolicies'),
+    joinRequests: container.resolve('joinRequests'),
+    ids: { unique: () => crypto.randomUUID() },
+  });
+  const addressProofPorts = () => ({
+    ...linkingGuardPorts(),
+    applyJoinPolicy: (join: { readonly person: string; readonly organization: string }) =>
+      applyJoinPolicy(joinPolicyPorts(), join),
+  });
   const linkingGuard: PuniLinkingGuard = {
+    lockDomainHolder: async (address) => {
+      const holder = await domainHolderOf(joinPolicyPorts(), address);
+      if (holder !== undefined)
+        await container.resolve('storeLocks').lock(`organization:${holder}`);
+    },
+    joinByPolicy: async (person) => {
+      const found = await container.resolve('people').byId(person);
+      const holder = found && (await domainHolderOf(joinPolicyPorts(), found.email));
+      if (holder !== undefined)
+        await applyJoinPolicy(joinPolicyPorts(), { person, organization: holder });
+    },
     authAdapter: () => container.resolve('authAdapter'),
     findPerson: (id) => container.resolve('people').byId(id),
     readSignInNumber: () => container.resolve('signInCounter').read(),
@@ -232,7 +262,7 @@ export async function composeAuth(
       readSignInNumber: linkingGuard.readSignInNumber,
     });
     const accountRequests = accountRequestsOf(auth, {
-      ...linkingGuardPorts(),
+      ...addressProofPorts(),
       readSignInNumber: linkingGuard.readSignInNumber,
     });
     const linkedMethodRequests = linkedMethodRequestsOf(auth, {
@@ -247,6 +277,7 @@ export async function composeAuth(
       ssoConnections: container.resolve('ssoConnections'),
       signInCounter: container.resolve('signInCounter'),
       membershipPorts,
+      joinPolicyPorts: joinPolicyPorts(),
       checkDomains: () => checkVerifiedDomains(domainPorts),
       http: createHttpApp({
         authPath,
@@ -259,6 +290,7 @@ export async function composeAuth(
           .use(createAccountRoutes(accountRequests))
           .use(createLinkedMethodRoutes(linkedMethodRequests))
           .use(createDomainRoutes(domainRequestsOf(auth, domainPorts)))
+          .use(createJoinPolicyRoutes(joinPolicyRequestsOf(auth, joinPolicyPorts())))
           .use(
             createConsentRoutes(
               consentChoiceRequestsOf(auth, {

@@ -51,12 +51,9 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
     expect(session).toMatchObject({ user: { id: person?.id, email: colleague.email } });
     expect(await flow.readLinked(connection)).toEqual({ [colleague.subject]: person?.id ?? '' });
 
-    // The sign-in itself joins no organization; the row stands for the join policy that will.
+    // The account joins by the automatic join policy of the domain, not by the plugin.
     const readOrganizations = async () =>
       (await (await browser.send('GET', '/organization/list')).json()) as { readonly id: string }[];
-    expect(await readOrganizations()).toEqual([]);
-    const membership = { organization: organization.id, person: person?.id ?? '' };
-    await auth.join({ ...membership, role: 'member' });
     expect((await readOrganizations()).map(({ id }) => id)).toEqual([organization.id]);
 
     const others = await auth.signInWithPassword(fixtures.inviteOnly.admin);

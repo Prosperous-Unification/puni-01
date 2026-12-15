@@ -6,7 +6,14 @@ export {
 } from './account';
 export { type PuniConsentAnswerBody, readConsentChoiceRequest } from './consent-choice';
 export { readDeviceRequest } from './device-request';
-export { type PuniDomainClaimBody, readDomainClaimRequest } from './domains';
+export {
+  type PuniDomainClaimBody,
+  type PuniJoinPolicyBody,
+  type PuniJoinPolicyRequest,
+  type PuniJoinRequestBody,
+  readDomainClaimRequest,
+  readJoinPolicyRequest,
+} from './domains';
 export type { PuniUnlinkedBody } from './linked-methods';
 export {
   type PuniMembershipBody,

@@ -12,6 +12,7 @@ export {
   isChallengeFound,
   isLapseDue,
   lapseDays,
+  mayDecideJoinRequests,
   mayManageDomains,
   txtStringBytes,
 } from './domains';
