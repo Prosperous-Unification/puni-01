@@ -1,7 +1,10 @@
 import { PuniPublicCallRefused, PuniPublicCallsMade } from './failures';
 import { addFetchLayer } from './fetch-layers';
-import { isLocalHost, isReservedName } from './local-hosts';
+import { isLocalHost, isLoopbackAddress, isReservedName } from './local-hosts';
 import { refusePublicLookups } from './public-lookups';
+
+/** How each guard in force refuses a target and records it. */
+const guards = new Set<(target: string) => Error>();
 
 /**
  * Refuses each `fetch` and DNS lookup of this process that would leave the machine, until `restore`:
@@ -16,6 +19,7 @@ export function refusePublicCalls() {
     refused.push(target);
     return new PuniPublicCallRefused({ details: { target } });
   };
+  guards.add(refuse);
   const removeLayer = addFetchLayer('refusing', ({ url, sender }) => {
     const { hostname, host } = url;
     const isHttp = url.protocol === 'http:' || url.protocol === 'https:';
@@ -31,10 +35,29 @@ export function refusePublicCalls() {
       if (calls.length > 0) throw new PuniPublicCallsMade({ details: { calls }, cause });
     },
     restore: (): void => {
+      guards.delete(refuse);
       restoreLookups();
       removeLayer();
     },
   };
+}
+
+/** Unlike `isLocalHost`, not a service the environment names elsewhere. */
+function isThisMachine({ hostname }: URL): boolean {
+  return hostname === 'localhost' || isLoopbackAddress(hostname.replace(/^\[|\]$/gu, ''));
+}
+
+/**
+ * The `transport` for each safe fetch a test composes, since that sends by `Bun.fetch`, which no
+ * guard can replace. It refuses an address off this machine before it sends, and the guard of
+ * `refusePublicCalls` in force counts that among its refusals.
+ */
+export async function sendWithinMachine(url: URL, init: BunFetchRequestInit): Promise<Response> {
+  if (isThisMachine(url)) return Bun.fetch(url, { ...init, redirect: 'manual' });
+  // The safe fetch puts the address in the URL, and the host it stands for in this header.
+  const target = `the request to ${new Headers(init.headers).get('host') ?? url.host}`;
+  const [failure] = [...guards].map((refuse) => refuse(target));
+  throw failure ?? new PuniPublicCallRefused({ details: { target } });
 }
 
 /** Runs `work` under the guard of `refusePublicCalls`, and rejects where it refused anything. */

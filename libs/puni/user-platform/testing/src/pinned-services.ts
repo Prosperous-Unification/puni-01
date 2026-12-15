@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { readFile, readlink } from 'node:fs/promises';
 import { type } from 'arktype';
 import { Client } from 'pg';
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { describeCause, errnoOf } from '@puni-monorepo/shared-failures';
 import { PuniDockerMissing, PuniPinnedServiceRefused, PuniTestServiceNotStarted } from './failures';
 import { serviceVariables } from './local-hosts';
 
@@ -71,6 +72,70 @@ async function requireDocker(name: PuniTestService): Promise<void> {
   if (version.exitCode !== 0) refuse(`its daemon does not answer (${version.stderr})`);
 }
 
+/** On each container started here: the process it was started for. */
+export const ownerLabel = 'puni.test-process';
+
+/** The id of a process and when it started, which no other process has until the machine restarts. */
+async function readProcess(id: string): Promise<string | undefined> {
+  try {
+    const stat = await readFile(`/proc/${id}/stat`, 'utf8');
+    // After the name in parentheses, which may itself hold spaces, the start is the 20th field.
+    const started = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? '';
+    return `${stat.split(' ', 1)[0] ?? ''} ${started}`;
+  } catch (cause) {
+    if (['ENOENT', 'ESRCH'].includes(errnoOf(cause) ?? '')) return undefined;
+    throw cause;
+  }
+}
+
+/** What a process id and its start time are told by: this start of the machine, and the namespace. */
+async function readProcessScope(): Promise<string> {
+  const boot = await readFile('/proc/sys/kernel/random/boot_id', 'utf8');
+  return `${boot.trim()} ${await readlink('/proc/self/ns/pid')}`;
+}
+
+export async function readOwner(): Promise<string> {
+  return `${await readProcessScope()} ${(await readProcess('self')) ?? ''}`;
+}
+
+/** Whether `owner` is a process that could be seen here if it still ran, and is not. */
+export async function isOwnerGone(owner: string): Promise<boolean> {
+  const scope = `${await readProcessScope()} `;
+  if (!owner.startsWith(scope)) return false;
+  const started = owner.slice(scope.length);
+  const id = /^(\d+) \d+$/u.exec(started)?.[1];
+  return id !== undefined && (await readProcess(id)) !== started;
+}
+
+/** Another start may be removing the same container, or have done so. */
+const removedElsewhere =
+  /^Error(?: response from daemon)?: (?:No such container|removal of container \S+ is already in progress)/u;
+
+/** Removes the containers of processes that ended together with the helper below, or before it. */
+async function removeLeftContainers(name: PuniTestService): Promise<void> {
+  const refuse = (reason: string): never => {
+    throw new PuniTestServiceNotStarted({ details: { service: name, reason } });
+  };
+  const format = `{{.ID}} {{.Label "${ownerLabel}"}}`;
+  const filter = `label=${ownerLabel}`;
+  const listed = await runDocker([
+    'ps',
+    '--all',
+    '--no-trunc',
+    '--filter',
+    filter,
+    '--format',
+    format,
+  ]);
+  if (listed.exitCode !== 0) refuse(listed.stderr);
+  for (const line of listed.stdout.split('\n').filter((each) => each !== '')) {
+    const [container = ''] = line.split(' ', 1);
+    if (!(await isOwnerGone(line.slice(container.length + 1)))) continue;
+    const { exitCode, stderr } = await runDocker(['rm', '--force', '--volumes', container]);
+    if (exitCode !== 0 && !removedElsewhere.test(stderr)) refuse(stderr);
+  }
+}
+
 /** Removes the container once this process is gone, however it ended. */
 function removeWithThisProcess(container: string): void {
   const script = 'cat > /dev/null; docker rm --force --volumes "$0"';
@@ -124,6 +189,7 @@ async function waitUntilReady(name: PuniTestService, container: string, url: URL
 async function startService(name: PuniTestService): Promise<void> {
   await requireDocker(name);
   const pinned = await pinnedServiceOf(name, randomUUID());
+  await removeLeftContainers(name);
   const container = `puni-test-${name}-${randomUUID()}`;
   removeWithThisProcess(container);
   const started = await runDocker([
@@ -131,6 +197,8 @@ async function startService(name: PuniTestService): Promise<void> {
     '--detach',
     '--name',
     container,
+    '--label',
+    `${ownerLabel}=${await readOwner()}`,
     '--publish',
     `127.0.0.1::${pinned.containerPort}`,
     ...pinned.settings.flatMap((setting) => ['--env', setting]),

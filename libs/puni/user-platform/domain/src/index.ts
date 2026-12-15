@@ -25,12 +25,15 @@ export {
   type PuniSubProfile,
   subProfileOf,
 } from './principal';
+export { decideScimUser, type PuniScimResolution } from './scim-user';
 export { isWithinConfinement, type PuniSsoConfinement } from './sso-confinement';
 export {
+  changedProvisioning,
   decideSsoLink,
   decideSsoSignIn,
   emailDomainOf,
   endedIntent,
+  externalIdOf,
   isEmailDeniedBy,
   isIntentOfReturn,
   mayManageSso,

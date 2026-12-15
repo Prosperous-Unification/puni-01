@@ -8,13 +8,20 @@ import { getAuthTables } from 'better-auth/db';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import type { PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import type { PuniPerson } from '@puni-monorepo/user-platform-ports';
-import { createTestDnsResolver, openTestStore } from '@puni-monorepo/user-platform-testing';
+import {
+  createTestDnsResolver,
+  openTestStore,
+  sendWithinMachine,
+} from '@puni-monorepo/user-platform-testing';
 import { composeAuth } from './composition';
 
 const url = 'http://auth.example.test';
 
 /** Reaches no host. */
-export const noOutbound: PuniSafeFetchOptions = { dnsResolver: createTestDnsResolver({}) };
+export const noOutbound: PuniSafeFetchOptions = {
+  dnsResolver: createTestDnsResolver({}),
+  transport: sendWithinMachine,
+};
 
 /** The tables the store has, as better-auth describes them. */
 export const storeTables = getAuthTables(
@@ -113,7 +120,7 @@ export async function openTestAuth({
       : { PUNI_STORE_FILE: storeConfig.file }),
     ...more,
   };
-  const composed = await composeAuth(settings, outbound);
+  const composed = await composeAuth(settings, { transport: sendWithinMachine, ...outbound });
   onTestFinished(async () => {
     await composed.close();
     await store.close();

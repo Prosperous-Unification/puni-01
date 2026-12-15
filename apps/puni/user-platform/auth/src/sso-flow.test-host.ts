@@ -7,6 +7,7 @@ import {
   addFlow1Fixtures,
   createTestDnsResolver,
   openTestKeycloak,
+  sendWithinMachine,
 } from '@puni-monorepo/user-platform-testing';
 import { openTestAuth } from './auth.test-host';
 import { followFormPage } from './form-page.test-host';
@@ -80,7 +81,11 @@ export async function openSsoFlow(
   const { createRealm, testHosts: keycloakHosts } = await openTestKeycloak();
   const provider = await openIdentityProvider();
   const testHosts = new Map([...keycloakHosts, ...provider.testHosts]);
-  const outbound = { dnsResolver: createTestDnsResolver({}), testHosts };
+  const outbound = {
+    dnsResolver: createTestDnsResolver({}),
+    testHosts,
+    transport: sendWithinMachine,
+  };
   const auth = await openTestAuth({ dialect, more, outbound });
   const uninstall = installSafeFetch(outbound);
   const realm = await createRealm();

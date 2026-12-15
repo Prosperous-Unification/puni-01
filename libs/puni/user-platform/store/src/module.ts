@@ -19,6 +19,7 @@ import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
   createLinkedIdentityRepository,
   createLinkIntentRepository,
+  createScimLinkRepository,
   createSessionRepository,
   createSsoConnectionRepository,
 } from './repositories/sso.repository';
@@ -100,6 +101,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createLinkedIdentityRepository,
       lifetime: shared,
     }),
+    scimLinks: DiBag.providerWithLifetime({ provider: createScimLinkRepository, lifetime: shared }),
     linkIntents: DiBag.providerWithLifetime({
       provider: createLinkIntentRepository,
       lifetime: shared,
@@ -120,6 +122,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'sessions',
       'ssoConnections',
       'linkedIdentities',
+      'scimLinks',
       'linkIntents',
       'signInCounter',
       'waysIn',
