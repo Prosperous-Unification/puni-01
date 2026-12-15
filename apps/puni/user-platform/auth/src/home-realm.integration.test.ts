@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { describeOnEachDialect } from '@puni-monorepo/user-platform-testing';
 
-async function openFlow(dialect: 'sqlite' | 'postgres') {
+async function openFlow(dialect: 'sqlite' | 'postgres', isNamingDiscovery = true) {
   // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
   const { openHomeRealmFlow, readAnswer } = await import('./home-realm.test-host');
-  const flow = await openHomeRealmFlow(dialect);
+  const flow = await openHomeRealmFlow(dialect, isNamingDiscovery);
   const { automatic, inviteOnly } = flow.fixtures;
   return {
     ...flow,
@@ -65,6 +65,42 @@ describeOnEachDialect('the email-first lookup and enforced SSO at sign-in', (dia
     expect(Math.abs(knownMs - unknownMs)).toBeLessThan(
       Math.max(25, 2 * Math.min(knownMs, unknownMs)),
     );
+  });
+
+  test("[p10] where no connection is named for discovery, the lookup and the link-only sign-in take the organization's only active one", async () => {
+    const flow = await openFlow(dialect, false);
+    const { automatic, connections, lookUp, readAnswer } = flow;
+    await flow.enforce();
+    expect(await readAnswer(await lookUp(automatic.member.email))).toEqual({
+      status: 200,
+      body: { signIn: 'sso', connection: connections.automatic, rollout: 'enforced' },
+    });
+    const { browser, page } = await flow.startByPassword(automatic.member);
+    const claims = flow.claimsOf(automatic.member.email);
+    expect(await flow.comeBack(browser, page, claims)).toBe('/linked');
+    expect(await flow.readSignedIn(browser)).toBe(automatic.member.email);
+    expect(await flow.readLinked(connections.automatic)).toEqual({
+      [claims.sub]: automatic.member.id,
+    });
+  });
+
+  test('[p10] where no connection is named and two are active at the domain, the enforced lookup refuses by name and a password sign-in stays refused', async () => {
+    const flow = await openFlow(dialect, false);
+    const { auth, automatic, lookUp, readAnswer } = flow;
+    await flow.addAutomaticConnection();
+    await flow.enforce();
+    expect(await readAnswer(await lookUp(automatic.member.email))).toEqual({
+      status: 200,
+      body: { signIn: 'none', ...named('sso-connection-undecided') },
+    });
+    const byPassword = await auth.openBrowser().send('POST', '/sign-in/email', {
+      email: automatic.member.email,
+      password: await auth.readPassword(automatic.member),
+    });
+    expect(await readAnswer(byPassword)).toMatchObject({
+      status: 403,
+      body: { code: 'sso-required' },
+    });
   });
 
   test('[p10] under enforcement, password, social and ID-token sign-ins and sign-ups at the domain are refused everywhere', async () => {

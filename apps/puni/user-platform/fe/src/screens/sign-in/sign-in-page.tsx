@@ -136,6 +136,9 @@ export function PuniSignInPage() {
     <PuniCard title="Sign in" description="Enter your email address to see how you sign in.">
       <PuniSignInNotices isRefused={isRefused} />
       {refusal !== undefined && <PuniAlert variant="destructive" title={refusal} />}
+      {answer?.signIn === 'none' && (
+        <PuniAlert variant="destructive" title={answer.error_description} />
+      )}
       <form className="flex flex-col gap-4" onSubmit={submit}>
         <PuniField label="Email">
           {(id) => (
