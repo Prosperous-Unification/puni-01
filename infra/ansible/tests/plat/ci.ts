@@ -5,8 +5,8 @@ import {
   allRunning,
   applyOnVm,
   at,
+  awaitDelivery,
   deliverUnit,
-  isDelivered,
   jsonOnVm,
   kubectl,
   nodeAddresses,
@@ -80,7 +80,10 @@ function ciPod(placement: Placement, change: (spec: Spec) => void): unknown {
   return { apiVersion: 'v1', kind: 'Pod', metadata: { name: 'outside', namespace: ci }, spec };
 }
 
-/** What a step of the fence prints, one line for each thing it tries. */
+/**
+ * What a step of the fence prints, one line for each thing it tries. A process is the executor's
+ * when its command is argoexec, as the shell running this script holds those words too.
+ */
 const probeScript = `
 for target in "$@"; do
   if wget -qO /dev/null -T 4 "http://$target/"; then echo "reach $target answered"; else echo "reach $target refused"; fi
@@ -91,7 +94,7 @@ for path in /version /api/v1/namespaces/ci/pods; do
   echo "api $path \${status:-none}"
 done
 echo "accounts $(find / -xdev -path '*serviceaccount*' 2>/dev/null | grep -c .)"
-echo "executor $(for f in /proc/[0-9]*/cmdline; do tr '\\0' ' ' < "$f"; echo; done 2>/dev/null | grep -c 'argoexec wait')"
+echo "executor $(for f in /proc/[0-9]*/cmdline; do tr '\\0' ' ' < "$f"; echo; done 2>/dev/null | grep -c '^[^ ]*argoexec wait')"
 `;
 
 /**
@@ -361,8 +364,8 @@ async function prove(vm: string, image: string): Promise<number> {
     // In the order of a release on the real server: CI binds the roles of Argo Workflows.
     for (const unit of units) {
       deliverUnit(vm, unit);
-      const delivered = await until(600, () => isDelivered(vm, unit));
-      check(`Argo CD syncs the unit ${unit}, and it is healthy`, delivered);
+      const unsynced = await awaitDelivery(vm, unit, 600);
+      check(`Argo CD syncs the unit ${unit}, and it is healthy`, unsynced === '', unsynced);
     }
     await proveFence(vm, placement, check);
     proveRefusals(vm, placement, check);

@@ -313,13 +313,41 @@ export function deliverUnit(vm: string, unit: string): void {
   });
 }
 
-/** Whether the scenario's Application of `unit` is synced and healthy. */
-export function isDelivered(vm: string, unit: string): boolean {
-  const child = testVmRoot(vm, [
-    ...['/usr/local/bin/k3s', 'kubectl', '--namespace', 'argocd', 'get', 'application'],
-    ...[scenarioApplication(unit), '-o', 'jsonpath={.status.sync.status} {.status.health.status}'],
-  ]);
-  return child.exitCode === 0 && child.stdout.toString().trim() === 'Synced Healthy';
+/**
+ * Waits up to `seconds` for the scenario's Application of `unit` to be synced and healthy; empty
+ * then, else what it says of its sync, health, last operation and conditions. Argo CD's first read
+ * of a remote just made can outlast its deadline and is retried only minutes later, so it is asked
+ * to refresh again each time it has taken the last ask, which it does by dropping the annotation.
+ */
+export async function awaitDelivery(vm: string, unit: string, seconds: number): Promise<string> {
+  const refresh = 'argocd.argoproj.io/refresh';
+  const application = () =>
+    jsonOnVm(vm, '--namespace', 'argocd', 'get', 'application', scenarioApplication(unit));
+  const said = (found: unknown) => {
+    const status = (...keys: string[]) => String(at(found, 'status', ...keys));
+    const conditions = at(found, 'status', 'conditions');
+    return [
+      `${status('sync', 'status')} ${status('health', 'status')}`,
+      `operation ${status('operationState', 'phase')}: ${status('operationState', 'message')}`,
+      ...(Array.isArray(conditions) ? (conditions as unknown[]) : []).map(
+        (condition) => `${String(at(condition, 'type'))}: ${String(at(condition, 'message'))}`,
+      ),
+    ].join('; ');
+  };
+  let last = '';
+  const synced = await until(seconds, () => {
+    const found = application();
+    last = said(found);
+    if (last.startsWith('Synced Healthy;')) return true;
+    if (at(found, 'metadata', 'annotations', refresh) === undefined) {
+      kubectl(
+        ...[vm, '--namespace', 'argocd', 'annotate', 'application', scenarioApplication(unit)],
+        ...['--overwrite', `${refresh}=normal`],
+      );
+    }
+    return false;
+  });
+  return synced ? '' : last;
 }
 
 /** Deletes the scenario's Applications of `units`, last first, and with them what each made. */
