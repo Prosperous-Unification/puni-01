@@ -8,6 +8,7 @@ import {
   realpathSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,6 +73,12 @@ function runChildTest(file: string, temporaryDirectory: string, cwd = dirname(fi
     timeout: 20_000,
   });
   return { code: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
+}
+
+/** Sets the times of `path` back by `hours`, as if nothing had changed in it since. */
+function makeQuietForHours(path: string, hours: number): void {
+  const then = new Date(Date.now() - hours * 3_600_000);
+  utimesSync(path, then, then);
 }
 
 /** Reads `stream` until a `SCRATCH_ROOT=` line arrives and returns the path it names. */
@@ -258,7 +265,7 @@ describe('[p30] a test process using the owners', () => {
     expect(child.signalCode).toBe('SIGTERM');
   });
 
-  test('the next process sweeps the roots of ended processes and keeps those of live ones', () => {
+  test('the next process sweeps the roots of ended processes and keeps those of live ones, or changed within the hour', () => {
     const temporaryDirectory = scratchDirectories.createDirectory('tmp-');
     const sleeper = Bun.spawn(['sleep', '20']);
     try {
@@ -268,9 +275,12 @@ describe('[p30] a test process using the owners', () => {
         `puni-test-${String(sleeper.pid)}-sleepr`,
         'puni-test-1-initpd',
         'puni-test-notapid',
+        // Its process may live in another PID namespace, such as a sandbox's, which sees no other.
+        `puni-test-${String(findEndedPid())}-recnt0`,
       ];
       for (const name of [ended, ...live]) mkdirSync(join(temporaryDirectory, name));
       writeFileSync(join(temporaryDirectory, ended, 'left.md'), 'left by a killed run\n');
+      makeQuietForHours(join(temporaryDirectory, ended), 2);
       const run = runChildTest(writeChildTest('sweeping', holdingChild), temporaryDirectory);
       expect(run.code).toBe(0);
       expect(readdirSync(temporaryDirectory).sort()).toEqual([...live].sort());
@@ -288,6 +298,7 @@ describe('[p30] a test process using the owners', () => {
     symlinkSync(outside, join(locked, 'link'));
     chmodSync(join(locked, 'inner'), 0o000);
     chmodSync(locked, 0o000);
+    makeQuietForHours(dirname(locked), 2);
     const run = runChildTest(writeChildTest('unlocking', holdingChild), temporaryDirectory);
     expect([run.code, readdirSync(temporaryDirectory)]).toEqual([0, []]);
     expect(statSync(outside).mode & 0o777).toBe(0o500);
