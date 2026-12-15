@@ -17,6 +17,13 @@ import {
 } from './linking';
 import { organizationScopeHook } from './organization-scope';
 import { samlReturnHook } from './saml-form-page';
+import {
+  isCreatedByScim,
+  type PuniScimResolver,
+  refuseTakenAddressOf,
+  scimPluginOf,
+  takenAddressHook,
+} from './scim-provisioning';
 import type { PuniAuthSettings } from './settings';
 import {
   linkIntentHook,
@@ -85,7 +92,7 @@ const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniL
         linkIntentHook,
         samlReturnHook,
       ],
-      after: [providerFailureHook],
+      after: [providerFailureHook, takenAddressHook],
     },
   }) satisfies BetterAuthPlugin;
 
@@ -98,14 +105,22 @@ function socialProvidersOf({ google, github, microsoft }: PuniAuthSettings['soci
 }
 
 /** `databaseHooks` of better-auth, of which each row takes one function at each moment. */
-function databaseHooksOf(ssoResolver: PuniSsoResolver, linkingGuard: PuniLinkingGuard) {
+function databaseHooksOf(
+  ssoResolver: PuniSsoResolver,
+  scimResolver: PuniScimResolver,
+  linkingGuard: PuniLinkingGuard,
+) {
+  const refuseTakenAddress = refuseTakenAddressOf(scimResolver);
   const { user, session, verification } = ssoDatabaseHooksOf(ssoResolver);
   const { notePerson, guardLink, refuseEndedLink } = linkingHooksOf(linkingGuard);
   return {
     user: {
       create: {
         before: async (person, context) => {
+          await refuseTakenAddress(person, context);
           await notePerson(person);
+          // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
+          if (isCreatedByScim(context)) return { data: { emailVerified: true } };
           return user.create.before(person, context);
         },
       },
@@ -127,6 +142,7 @@ export function betterAuthOptionsOf(
     socialClients,
   }: Pick<PuniAuthSettings, 'url' | 'secret' | 'scimHashSecret' | 'socialClients'>,
   ssoResolver: PuniSsoResolver,
+  scimResolver: PuniScimResolver,
   linkingGuard: PuniLinkingGuard,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
@@ -142,11 +158,12 @@ export function betterAuthOptionsOf(
     emailAndPassword: { enabled: true },
     socialProviders: socialProvidersOf(socialClients),
     account: { accountLinking },
-    databaseHooks: databaseHooksOf(ssoResolver, linkingGuard),
+    databaseHooks: databaseHooksOf(ssoResolver, scimResolver, linkingGuard),
     plugins: [
       guardsOf(ssoResolver, linkingGuard),
       ...plugins.map((plugin) => {
         if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
+        if (plugin.id === 'scim') return scimPluginOf(plugin, scimResolver);
         return plugin.id === 'oauth-provider'
           ? oauthProvider({ ...plugin.options, ...hashedClientSecrets })
           : plugin;

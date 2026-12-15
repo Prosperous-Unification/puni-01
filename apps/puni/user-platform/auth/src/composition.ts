@@ -5,7 +5,9 @@ import {
   linkingGuardHook,
   linkReturnRefusal,
   removeIfEnded,
+  resolveScimUser,
   resolveSsoUser,
+  takenAddressRefusal,
 } from '@puni-monorepo/user-platform-identity';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
@@ -13,6 +15,7 @@ import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform
 import { authOf, authPath, betterAuthOptionsOf, type PuniAuth } from './better-auth';
 import type { PuniLinkingGuard } from './linking';
 import { assertTrustedOriginsWorded } from './saml-form-page';
+import type { PuniScimResolver } from './scim-provisioning';
 import { readAuthSettings } from './settings';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
@@ -45,6 +48,7 @@ export async function composeAuth(
     sessions: container.resolve('sessions'),
     ssoConnections: container.resolve('ssoConnections'),
     linkedIdentities: container.resolve('linkedIdentities'),
+    scimLinks: container.resolve('scimLinks'),
     linkIntents: container.resolve('linkIntents'),
   });
   const ssoResolver: PuniSsoResolver = {
@@ -55,6 +59,10 @@ export async function composeAuth(
       const session = await readSessionOf(container.resolve('auth'), headers);
       return session && accountChangeRefusal(ssoResolverPorts(), session.id);
     },
+  };
+  const scimResolver: PuniScimResolver = {
+    resolveScimUser: (user) => resolveScimUser(ssoResolverPorts(), user),
+    takenAddressRefusal: (email) => takenAddressRefusal(ssoResolverPorts(), email),
   };
   const linkingGuardPorts = () => ({
     ...ssoResolverPorts(),
@@ -90,7 +98,7 @@ export async function composeAuth(
         lifetime: shared,
       }),
       authOptions: DiBag.providerWithLifetime({
-        provider: () => betterAuthOptionsOf(settings, ssoResolver, linkingGuard),
+        provider: () => betterAuthOptionsOf(settings, ssoResolver, scimResolver, linkingGuard),
         lifetime: shared,
       }),
       authAdapter: DiBag.providerWithLifetime({

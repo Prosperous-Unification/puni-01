@@ -26,6 +26,7 @@ const newcomer: PuniSsoSignIn = {
   connection: 'connection-1',
   subject: 'subject-1',
   email: 'New@People.example',
+  signedClaims: { sub: 'subject-1', employee: 'external-1' },
   isEmailDenied: false,
   browserSession: undefined,
   isStartingBrowser: true,
@@ -45,6 +46,10 @@ interface World {
   readonly intents?: readonly PuniLinkIntent[];
   /** Which organization holds each domain. */
   readonly domains?: Readonly<Record<string, string>>;
+  /** What `connection-1` says of its directory. */
+  readonly pairing?: { readonly externalIdClaim?: string; readonly scimConnection?: string };
+  /** Who is provisioned under each external id of `scim-1`, or `changed`. */
+  readonly provisioned?: Readonly<Record<string, string>>;
 }
 
 /** Ports over memory, with the open intents and the steps taken. */
@@ -54,6 +59,8 @@ function openMemory({
   sessions = [adaSession],
   intents = [],
   domains = { 'people.example': 'first', 'other.example': 'second' },
+  pairing = {},
+  provisioned = {},
 }: World = {}) {
   const steps: string[] = [];
   const open = new Map(intents.map((intent) => [intent.id, intent]));
@@ -67,7 +74,9 @@ function openMemory({
     },
     ssoConnections: {
       byId: (id) =>
-        Promise.resolve(id === 'connection-1' ? { id, organization: 'first' } : undefined),
+        Promise.resolve(
+          id === 'connection-1' ? { id, organization: 'first', ...pairing } : undefined,
+        ),
     },
     domainClaims: {
       verifiedClaimOf: (domain) => {
@@ -82,6 +91,15 @@ function openMemory({
     linkedIdentities: {
       personOf: ({ connection, subject }) =>
         Promise.resolve(connection === 'connection-1' ? linked[subject] : undefined),
+    },
+    scimLinks: {
+      acquire: ({ scimConnection, externalId }) => {
+        steps.push(`acquire ${scimConnection} ${externalId}`);
+        const person = provisioned[externalId];
+        if (person === undefined) return Promise.resolve({ outcome: 'missing' });
+        if (person === 'changed') return Promise.resolve({ outcome: 'changed' });
+        return Promise.resolve({ outcome: 'acquired', person });
+      },
     },
     people: {
       byEmail: (email) => {
@@ -279,6 +297,71 @@ describe('[p10] the SSO resolver', () => {
         person: 'ada',
       });
     }
+  });
+
+  const pairing = { externalIdClaim: 'employee', scimConnection: 'scim-1' };
+
+  test('signs in whom the directory provisioned, whatever address is reported, without its lock', async () => {
+    const { resolve, steps } = openMemory({ pairing, provisioned: { 'external-1': 'bob' } });
+    for (const signIn of [newcomer, { ...newcomer, email: ada.email, isEmailDenied: true }]) {
+      expect(await resolve(signIn)).toEqual({ outcome: 'link', person: 'bob' });
+    }
+    expect(steps.filter((step) => step.startsWith('lock'))).toEqual([]);
+    const outside = { ...newcomer, email: 'bob@elsewhere.example' };
+    expect(await resolve(outside)).toEqual(refused('sso-email-outside-domains'));
+  });
+
+  test('asks for the SCIM link before it locks the address, and not for a linked subject', async () => {
+    const { resolve, steps } = openMemory({ pairing });
+    expect(await resolve(newcomer)).toEqual({ outcome: 'create' });
+    expect(steps).toEqual([
+      'acquire scim-1 external-1',
+      'lock email:new@people.example',
+      'read new@people.example',
+    ]);
+    const known = openMemory({ pairing, linked: { 'subject-1': 'ada' } });
+    expect(await known.resolve(newcomer)).toEqual({ outcome: 'link', person: 'ada' });
+    expect(known.steps).not.toContain('acquire scim-1 external-1');
+  });
+
+  test.each([
+    ['the connection names no claim', { scimConnection: 'scim-1' }, {}],
+    ['the connection is paired with no directory', { externalIdClaim: 'employee' }, {}],
+    ['the provider says nothing', pairing, { signedClaims: {} }],
+    ['the provider says no text', pairing, { signedClaims: { employee: 1 } }],
+    ['the provider says an empty text', pairing, { signedClaims: { employee: '' } }],
+    ['the provider says two', pairing, { signedClaims: { employee: ['external-1', 'x'] } }],
+  ])('asks for no SCIM link where %s', async (_name, paired, changes) => {
+    const { resolve, steps } = openMemory({ pairing: paired });
+    expect(await resolve({ ...newcomer, ...changes })).toEqual({ outcome: 'create' });
+    expect(steps[0]).toBe('lock email:new@people.example');
+  });
+
+  test('reads the one value of an attribute that a SAML response gives as a list', async () => {
+    const { resolve } = openMemory({ pairing, provisioned: { 'external-1': 'bob' } });
+    const signIn = { ...newcomer, signedClaims: { employee: ['external-1'] } };
+    expect(await resolve(signIn)).toEqual({ outcome: 'link', person: 'bob' });
+  });
+
+  test('refuses by name a sign-in whose SCIM link changes at that moment, and writes nothing', async () => {
+    const { resolve, steps } = openMemory({
+      pairing,
+      provisioned: { 'external-1': 'changed' },
+      intents: [adaIntent],
+    });
+    expect(await resolve(newcomer)).toEqual(refused('sso-provisioning-changed'));
+    expect(await resolve(linking)).toEqual(refused('sso-provisioning-changed'));
+    expect(steps).toEqual(['acquire scim-1 external-1', 'acquire scim-1 external-1']);
+  });
+
+  test('links by an intent an identity provisioned to its person, and refuses one of another', async () => {
+    const world = { pairing, intents: [adaIntent] };
+    const own = openMemory({ ...world, provisioned: { 'external-1': 'ada' } });
+    expect(await own.resolve(linking)).toEqual({ outcome: 'link', person: 'ada' });
+    expect(own.steps).not.toContain('lock email:new@people.example');
+    const bobs = openMemory({ ...world, provisioned: { 'external-1': 'bob' } });
+    expect(await bobs.resolve(linking)).toEqual(refused('sso-identity-linked-elsewhere'));
+    expect(bobs.open.size).toBe(1);
   });
 
   test('fails by name on a connection that is not there', async () => {

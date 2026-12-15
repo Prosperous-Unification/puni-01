@@ -11,6 +11,7 @@ import type {
   PuniMembershipRepository,
   PuniOrganizationRepository,
   PuniPersonRepository,
+  PuniScimLinkRepository,
   PuniSessionRepository,
   PuniSignInCounter,
   PuniSsoConnectionRepository,
@@ -36,6 +37,7 @@ interface Ports {
   readonly sessions: PuniSessionRepository;
   readonly ssoConnections: PuniSsoConnectionRepository;
   readonly linkedIdentities: PuniLinkedIdentityRepository;
+  readonly scimLinks: PuniScimLinkRepository;
   readonly linkIntents: PuniLinkIntentRepository;
   readonly signInCounter: PuniSignInCounter;
   readonly waysIn: PuniWaysInRepository;

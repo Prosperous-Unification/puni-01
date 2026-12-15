@@ -8,6 +8,12 @@ export {
 } from './link-intents';
 export { linkingGuardHook } from './linking-guard';
 export {
+  type PuniScimUser,
+  resolveScimUser,
+  takenAddress,
+  takenAddressRefusal,
+} from './scim-resolver';
+export {
   accountChangeRefusal,
   type PuniAccountChangePorts,
   selfGrantRefusal,

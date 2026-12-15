@@ -10,6 +10,6 @@ export { describeOnEachDialect, runOnEachDialect } from './dialects';
 export { addFlow1Fixtures } from './flow-1-fixtures';
 export { openTestKeycloak } from './keycloak';
 export { stubProviders } from './provider-stubs';
-export { refusePublicCalls, runWithoutPublicCalls } from './public-calls';
+export { refusePublicCalls, runWithoutPublicCalls, sendWithinMachine } from './public-calls';
 export { createScimClient } from './scim-client';
 export { openTestStore } from './stores';
