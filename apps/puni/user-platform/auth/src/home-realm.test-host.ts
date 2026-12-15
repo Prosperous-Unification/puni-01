@@ -33,10 +33,10 @@ export async function readAnswer(answer: Response) {
 /**
  * Auth on an empty store of `dialect` with the rows of flow 1, each of its two organizations with a
  * connection to the test's own identity provider that its admin registered and named for discovery
- * at its domain, and Google, GitHub and Microsoft stubbed, all until the running test ends. The
- * admins stay signed in; the rollouts are off until `setRollout`.
+ * at its domain unless `isNamingDiscovery` is false, and Google, GitHub and Microsoft stubbed, all
+ * until the running test ends. The admins stay signed in; the rollouts are off until `setRollout`.
  */
-export async function openHomeRealmFlow(dialect: 'sqlite' | 'postgres') {
+export async function openHomeRealmFlow(dialect: 'sqlite' | 'postgres', isNamingDiscovery = true) {
   const provider = await openIdentityProvider();
   const outbound = {
     dnsResolver: createTestDnsResolver({}),
@@ -63,6 +63,7 @@ export async function openHomeRealmFlow(dialect: 'sqlite' | 'postgres') {
     );
     if (!registered.ok) throw new Error(`no registration: ${await registered.text()}`);
     const { id } = (await registered.json()) as { readonly id: string };
+    if (!isNamingDiscovery) return id;
     const path = `/organizations/${organization}/domains/${domain}/discovery-connection`;
     const named = await admin.ask('PUT', path, { connection: id });
     if (!named.ok) throw new Error(`no discovery connection: ${await named.text()}`);
@@ -94,6 +95,9 @@ export async function openHomeRealmFlow(dialect: 'sqlite' | 'postgres') {
     fixtures,
     connections,
     automaticAdmin,
+    /** One more connection at the automatic join policy's domain, named as the others are. */
+    addAutomaticConnection: () =>
+      addConnection(automaticAdmin, automatic.organization.id, automatic.domain),
     /** Writes the rollout row of `organization`, which the routes of a later leaf set. */
     setRollout: async (organization: string, state: PuniRolloutState) => {
       await adapter.deleteMany({

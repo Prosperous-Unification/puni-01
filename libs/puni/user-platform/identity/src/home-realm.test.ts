@@ -7,6 +7,9 @@ interface World {
   readonly discoveryConnection?: string | undefined;
   /** The organization of each connection. */
   readonly connections?: Readonly<Record<string, string>>;
+  /** The domain of each connection, active at it; people.example where none is given. */
+  readonly domains?: Readonly<Record<string, string>>;
+  readonly inactive?: readonly string[];
 }
 
 /** people.example is verified by `first`; every read is recorded. */
@@ -14,6 +17,8 @@ function openMemory(world: World = {}) {
   const {
     rollout = 'enforced',
     connections = { 'connection-1': 'first', 'connection-2': 'second' },
+    domains = {},
+    inactive = [],
   } = world;
   const discoveryConnection =
     'discoveryConnection' in world ? world.discoveryConnection : 'connection-1';
@@ -44,6 +49,20 @@ function openMemory(world: World = {}) {
         const organization = connections[id];
         return Promise.resolve(organization === undefined ? undefined : { id, organization });
       },
+      idsOfOrganization: (organization) => {
+        reads.push(`connections of ${organization}`);
+        const ids = Object.keys(connections).filter((id) => connections[id] === organization);
+        return Promise.resolve(ids.sort());
+      },
+      settingsOf: (id) => {
+        reads.push(`settings ${id}`);
+        const organization = connections[id];
+        const domain = domains[id] ?? 'people.example';
+        const domainVerified = !inactive.includes(id);
+        return Promise.resolve(
+          organization === undefined ? undefined : { organization, domain, domainVerified },
+        );
+      },
     },
   };
   return { ports, reads };
@@ -68,20 +87,68 @@ describe('[p10] the email-first lookup', () => {
   test.each([
     ['the rollout is off', { rollout: 'off' }, 'ada@people.example'],
     [
-      'no connection is named for discovery',
-      { discoveryConnection: undefined },
+      'none is named and the organization has two active connections at the domain',
+      {
+        rollout: 'available',
+        discoveryConnection: undefined,
+        connections: { a: 'first', b: 'first' },
+      },
       'ada@people.example',
     ],
-    ['the named connection is gone', { discoveryConnection: 'connection-9' }, 'ada@people.example'],
+    [
+      'the named connection is gone',
+      { rollout: 'available', discoveryConnection: 'connection-9' },
+      'ada@people.example',
+    ],
     [
       'the named connection is of another organization',
-      { discoveryConnection: 'connection-2' },
+      { rollout: 'available', discoveryConnection: 'connection-2' },
       'ada@people.example',
     ],
     ['no organization holds the domain', {}, 'ada@elsewhere.example'],
     ['the address has no domain', {}, 'ada'],
   ] as const)('sends anywhere where %s', async (_name, world: World, address) => {
     expect((await lookUp(world, address)).realm).toEqual({ signIn: 'any' });
+  });
+
+  test.each(['available', 'enforced'] as const)(
+    "sends an address at a domain where none is named to the organization's only active connection there while the rollout is %s",
+    async (rollout) => {
+      const connections = {
+        active: 'first',
+        inactive: 'first',
+        elsewhere: 'first',
+        other: 'second',
+      };
+      const world: World = {
+        rollout,
+        discoveryConnection: undefined,
+        connections,
+        domains: { elsewhere: 'others.example' },
+        inactive: ['inactive'],
+      };
+      const { realm } = await lookUp(world, 'ada@people.example');
+      expect(realm).toEqual({ signIn: 'sso', connection: 'active', rollout });
+    },
+  );
+
+  test.each([
+    [
+      'none is named and the organization has no active connection at the domain',
+      { discoveryConnection: undefined, inactive: ['connection-1'] },
+    ],
+    [
+      'none is named and the organization has two active connections at the domain',
+      { discoveryConnection: undefined, connections: { a: 'first', b: 'first' } },
+    ],
+    ['the named connection is gone', { discoveryConnection: 'connection-9' }],
+  ] as const)('refuses by name, under enforcement, where %s', async (_name, world: World) => {
+    const { realm } = await lookUp(world, 'ada@people.example');
+    expect(realm).toEqual({
+      signIn: 'none',
+      error: 'sso-connection-undecided',
+      error_description: expect.stringContaining('admin') as string,
+    });
   });
 
   test('reads nothing of the person, so every address at one domain is answered alike', async () => {
@@ -103,5 +170,7 @@ describe('[p10] the email-first lookup', () => {
     expect(await linkOnlyConnectionOf(enforced.ports, 'ada@people.example')).toBe('connection-1');
     const available = openMemory({ rollout: 'available' });
     expect(await linkOnlyConnectionOf(available.ports, 'ada@people.example')).toBeUndefined();
+    const unnamed = openMemory({ discoveryConnection: undefined });
+    expect(await linkOnlyConnectionOf(unnamed.ports, 'ada@people.example')).toBe('connection-1');
   });
 });
