@@ -25,6 +25,9 @@
     - /var/lib/rancher/k3s/server/manifests
   register: k3s_server_directories
 
+- name: Prepare a cluster that began without encryption to turn it on
+  ansible.builtin.include_tasks: prepare-encryption.yml
+
 - name: Write the k3s server's settings
   ansible.builtin.template:
     src: config.yaml.j2
@@ -119,6 +122,10 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and k3s_server_unit is changed)
+
+- name: Encrypt the Secrets the datastore holds
+  ansible.builtin.include_tasks: encrypt-secrets.yml
   when: not (ansible_check_mode and k3s_server_unit is changed)
 
 - name: Label the servers of the cluster
