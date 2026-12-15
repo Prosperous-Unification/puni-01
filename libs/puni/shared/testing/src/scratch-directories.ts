@@ -1,5 +1,13 @@
 import { afterAll, afterEach } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import {
@@ -110,13 +118,31 @@ function removeScratchRoot(path: string): void {
 
 let staleScratchRootsSwept = false;
 
+/** False also for a root another process removed meanwhile. */
+function isQuietSince(root: string, since: number): boolean {
+  try {
+    return statSync(root).mtimeMs < since;
+  } catch (cause) {
+    if (errnoOf(cause) === 'ENOENT') return false;
+    throw cause;
+  }
+}
+
+/**
+ * A process in another PID namespace, such as an agent's sandbox, is not seen from this one, so a
+ * root counts as left only once nothing in it has changed for this long as well.
+ */
+const quietBeforeSweepMs = 3_600_000;
+
 function sweepStaleScratchRoots(temporaryDirectory: string): void {
   if (staleScratchRootsSwept) return;
   staleScratchRootsSwept = true;
   for (const entry of readdirSync(temporaryDirectory, { withFileTypes: true })) {
     const pid = scratchRootName.exec(entry.name)?.[1];
     if (pid === undefined || !entry.isDirectory() || Number(pid) === process.pid) continue;
-    if (!isProcessAlive(Number(pid))) removeScratchRoot(join(temporaryDirectory, entry.name));
+    const root = join(temporaryDirectory, entry.name);
+    if (!isQuietSince(root, Date.now() - quietBeforeSweepMs)) continue;
+    if (!isProcessAlive(Number(pid))) removeScratchRoot(root);
   }
 }
 
