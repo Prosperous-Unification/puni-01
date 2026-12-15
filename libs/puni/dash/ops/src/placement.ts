@@ -5,10 +5,7 @@ import { k3sServerRole, serverRoles } from './nodes';
 /** Where puni-01 lists the placement labels, with the share of the server each may take. */
 export const placementFilePath = 'infra/cluster/placement.json';
 
-/**
- * The extra var converge hands every play: a vars file may not set a `puni_` name (readVars), so
- * the labels the k3s server sets come from the inventory alone.
- */
+/** Every play's extra var; no vars file sets `puni_` (readVars): k3s labels come from inventory. */
 export const placementVar = 'puni_placement';
 
 /** What `infra/cluster/placement.json` says that the inventory is checked against. */
@@ -20,10 +17,8 @@ export interface PuniPlacementFile {
 }
 
 /**
- * What the k3s server's play is handed as {@link placementVar}: how a label is spelt in the
- * cluster, every placement label, and every server of the cluster by name with the labels its
- * inventory entry gives it, none for a server that holds none. A label no server holds is allowed:
- * its role is not running, which the play shows.
+ * The k3s server play's {@link placementVar}: label spelling, all labels, each server's inventory
+ * labels (maybe none). An unheld label is allowed: its role is off, as the play shows.
  */
 export interface PuniClusterPlacement {
   readonly prefix: string;
@@ -76,10 +71,8 @@ export function readPlacementFile(source: string, refuse: Refuse): PuniPlacement
 const listed = (words: readonly string[]) => words.join(', ');
 
 /**
- * Says which server of the cluster holds which placement label, refusing an inventory that names
- * a word no server may hold, gives a label to two servers or to one outside the cluster, or gives
- * a server labels whose shares add up to more memory than its `memoryGiB`. The cluster is the
- * server that holds k3s-server. Runs before anything connects.
+ * Each label's cluster server, refusing words no server may hold, a label on two or off-cluster
+ * servers, shares over `memoryGiB`. Cluster: the k3s-server holder. Runs before connecting.
  */
 export function clusterPlacementOf(
   nodes: readonly PuniOpsNode[],

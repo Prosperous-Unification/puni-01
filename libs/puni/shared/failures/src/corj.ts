@@ -2,13 +2,11 @@ import { CorjMaker } from 'caught-object-report-json';
 import { failureRedaction } from './redaction';
 
 /**
- * The one caught-object-report-json maker: every report of a caught value, here or in any library,
- * is made by it or from its options, so limits and redaction cannot drift. `no-invoke`: a report
- * never runs a getter, `toString` or `toJSON` of the value. corj follows `cause` and `errors`
- * itself, so depth 8 reaches a root cause under two close-failure joins (each a failure and its
- * AggregateError, two levels) over a cause chain of four. 32 children are more nodes with stacks
- * than fit in `maxReportSize` (compact JSON), so size decides what is cut, while the count still
- * bounds the work on a wide AggregateError.
+ * The one caught-object-report-json maker: every caught-value report is from it or its options, so
+ * limits and redaction cannot drift. `no-invoke`: no getter, `toString` or `toJSON` runs. corj
+ * follows `cause` and `errors`, so depth 8 reaches a root cause under two close-failure joins
+ * (failure + AggregateError each) over a four-cause chain. 32 stacked children overflow
+ * `maxReportSize` (compact JSON): size decides cuts, the count bounds wide AggregateErrors' work.
  */
 export const corj = new CorjMaker({
   inspection: 'no-invoke',
@@ -27,10 +25,9 @@ const chunkLength = 262_144;
 const danglingKey = /(?:[=:]|bearer)\s*$/iu;
 
 /**
- * {@link corj}'s `scrubText` over text of any length, such as a play's whole output (corj withholds
- * a text over its input limit whole and warns on stderr): in chunks of whole lines, a longer line
- * withheld, a line ending in a key's `=` or `:` kept with the next (up to three chunks' length), so
- * a credential split over two lines is scrubbed as one.
+ * {@link corj}'s `scrubText` for text of any length, like a play's output (corj withholds text over
+ * its limit whole, warning on stderr): by whole-line chunks, longer lines withheld, a line ending
+ * in a key's `=` or `:` kept with the next (to three chunks), so split credentials scrub as one.
  */
 export const longTextCorj = {
   scrubText(text: string): string {

@@ -236,10 +236,7 @@ export type PuniPlanForm2 = PuniDeepReadonly<
   typeof planForm2DataSchema.infer | typeof planForm2V6DataSchema.infer
 >;
 
-/**
- * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
- * with why. A reply schema then holds no union, which some providers cannot take.
- */
+/** A drafted leaf: `tests`/`docs` each a `list` or empty plus why `none`; no union (providers). */
 const draftedWorkItem = workItem.omit('tests', 'docs').merge({
   '+': 'reject',
   'tests?': { '+': 'reject', list: test.array(), 'none?': textSchemaText },
@@ -257,10 +254,7 @@ interface Said<Item> {
   readonly none?: string | undefined;
 }
 
-/**
- * `reply` as the work of a plan of form 2, each leaf's `tests` and `docs` the list or `{ none }`;
- * or the problem, when a leaf gives both a list and why it has none.
- */
+/** `reply` as form-2 plan work (`tests`, `docs` list or `{ none }`), or the problem when both. */
 export function draftOfReply(
   reply: typeof planForm2DraftReplySchema.infer,
 ): { readonly draft: PuniPlanForm2Draft } | { readonly problem: string } {
@@ -315,10 +309,9 @@ function pointInPercent({
 }
 
 /**
- * `document`'s points and confidence with every score a percentage, for a judge to compare on one
- * scale: a `puni.plan/6` impact `n` becomes `n × 10`, its chances and confidences as
- * {@link percentOfShare}; the plan's confidence, derived from its points, is rounded as a new one.
- * A point's `history`, read by no judge, stays as filed; a digest is of the document as filed.
+ * `document` in percent for judges: `puni.plan/6` impact `n` → `n × 10`, chances, confidences by
+ * {@link percentOfShare}, plan confidence re-derived, rounded; `history` (unjudged), digests as
+ * filed.
  */
 export function inPercent({
   schema,

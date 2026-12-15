@@ -10,13 +10,12 @@ export interface PuniApplyAsk {
 export const ownerOnlyNodeType = 'agentproxy';
 
 /**
- * Why `node` may not be changed: asked by the command, the workflow at each step and the controller.
- * A real node is applied only from its inventory's puniManagedFrom, which only the owner commits; agents can push records,
- * so this catches mistakes only. An agentproxy node takes no approval given in advance and no caller
- * but a person; puni knows a person only by `PUNI_ACTOR_KIND`, which an agent can set, so what holds
- * it is the owner's SSH key, reaching the controller only through the owner's agent socket.
- * `puni dash ops vm test` does not ask this: it applies an agentproxy test VM it started itself, with
- * no person, through a play that mounts only the test VMs' keys and reaches only this host.
+ * Why `node` may not change; asked by command, workflow steps, controller. A real node is applied
+ * only from its inventory's puniManagedFrom, which only the owner commits; agents can push records,
+ * so it only catches mistakes. An agentproxy node takes no advance approval and no caller but a
+ * person; puni knows one only by `PUNI_ACTOR_KIND`, which agents can set, so the owner's SSH key,
+ * reaching the controller only by their agent socket, holds it. `vm test` skips this for its own
+ * agentproxy test VM: no person, a play with only test VM keys, reaching only this host.
  */
 export function refusalToApply(node: PuniConvergeNode, ask: PuniApplyAsk): string | undefined {
   if (node.isTestMachine) {

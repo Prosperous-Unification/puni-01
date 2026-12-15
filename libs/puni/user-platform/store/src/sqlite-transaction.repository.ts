@@ -80,16 +80,13 @@ function perform(connection: Database, [text, bindings, method]: SentStatement) 
 }
 
 /**
- * Transactions on a SQLite file whose work may await, which Drizzle's `bun:sqlite` driver does not
- * allow. bun:sqlite blocks the thread, so a write that met another connection's write lock would
- * stop the very transaction it waits for. Every write of this process to the file therefore takes
- * its turn in one queue, whichever store sends it: a transaction for all of its work, on a
- * connection of its own, and a write outside one as a transaction of one statement. A plain select
- * outside a transaction does not wait, and sees what is committed; any other statement is taken
- * for a write. From inside a transaction every statement through the store's `database` is refused:
- * a read would miss what the transaction wrote, and a write's turn could not come. Refused too is a
- * write from work around a nested transaction that is open, whose rollback could undo it. What
- * decides is the async context a query is awaited in, so work outside is answered meanwhile.
+ * Transactions on a SQLite file whose work may await, unlike Drizzle's `bun:sqlite` driver.
+ * bun:sqlite blocks the thread, so a write on another connection's lock stalls the transaction it
+ * awaits: this process's writes to it, from any store, share one queue: a transaction on its own
+ * connection, a lone write as one statement. A plain select outside skips it, seeing commits; all
+ * else is a write. Inside a transaction each `database` statement is refused (a read misses its
+ * writes, a write's turn never comes), as is a write around an open nested transaction its rollback
+ * could undo. The awaiting async context decides, so outside work goes on.
  */
 export function createSqliteTransactionRunner({
   file,

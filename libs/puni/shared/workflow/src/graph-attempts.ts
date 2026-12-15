@@ -34,9 +34,8 @@ export interface PuniTaskFailureEvent {
 }
 
 /**
- * A task LangGraph only replays from saved writes starts and never ends, so records nothing. Of
- * several thrown failures, the first not caused by another's abort is kept. A failure's name,
- * reason and report are its note's when the checkpointed message names the note's report.
+ * Replay-only tasks start, never end: unrecorded. Of several failures the first not from another's
+ * abort stays. Failures take their note's name, reason, report if the checkpoint message names it.
  */
 export function recordTaskEvents(
   record: PuniGraphRunRecord,

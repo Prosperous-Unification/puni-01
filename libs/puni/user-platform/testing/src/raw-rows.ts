@@ -4,11 +4,7 @@ import type { openTestStore } from './stores';
 
 type TestStore = Pick<Awaited<ReturnType<typeof openTestStore>>, 'transactions'>;
 
-/**
- * The values of `columns` in every row of `table`, as the database holds them on either dialect:
- * read past better-auth's adapter and every wrapper of it, so what a wrapper encrypts or hashes is
- * read as it was stored.
- */
+/** Raw `columns` of every `table` row on either dialect, past adapter and wrappers (as stored). */
 export async function readRawRows(
   { transactions }: TestStore,
   table: string,

@@ -24,9 +24,8 @@ export interface PuniWrittenWayInPorts extends PuniEndedSignInPorts {
 }
 
 /**
- * Why a request may not let its person in, or add a way in: it read no number, or their sign-ins
- * were ended since. The lock of the person, which it takes in the running transaction, has an end
- * under way commit first.
+ * Why a request may not let its person in or add a way in: no number read, or sign-ins ended since.
+ * Takes the person's lock in the running transaction, so an end under way commits first.
  */
 export async function endedSignInRefusal(
   { locks, signInCounter }: PuniEndedSignInPorts,
@@ -55,12 +54,10 @@ export function removeIfEnded(
 }
 
 /**
- * Ends every sign-in of a person that began before: raises the counter, writes its number on the
- * person, has `removeWaysIn` remove what they are to lose, and then removes their open link intents.
- * The intents go last, since a link that spends one holds it until it has written its account.
- *
- * The counter is the last lock, so the caller holds every other and the transaction. Returns the new
- * number, or nothing where the person is not `among` those meant, and the caller then rolls back.
+ * Ends a person's earlier sign-ins: raises the counter, writes its number on the person,
+ * `removeWaysIn` removes what they lose, then their open link intents (last: a link spending one
+ * holds it until it writes its account). Counter last among locks: caller holds the rest and the
+ * transaction. Returns the new number, or nothing if not `among` the meant (caller rolls back).
  */
 export async function endSignIns(
   {

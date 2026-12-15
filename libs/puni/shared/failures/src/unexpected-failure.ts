@@ -2,9 +2,8 @@ import { corj } from './corj';
 import { reportFailure } from './report-failure';
 
 /**
- * Where `PUNI_FAILURE_REPORT` sends an unexpected failure's full redacted report: `auto` (default)
- * a file, and stderr too unless it is a terminal, so an agent, CI or a pipe reads it inline while a
- * person reads one line naming the file; `stderr` or `file` alone; `both` both, terminal or not.
+ * `PUNI_FAILURE_REPORT` modes: `auto` (default) file plus stderr if not a terminal (agents, CI,
+ * pipes read inline; people see a line naming the file); `stderr`/`file` alone; `both`.
  */
 export const failureReportModes = ['auto', 'stderr', 'file', 'both'] as const;
 
@@ -72,9 +71,8 @@ function writeUnredacted(
 }
 
 /**
- * The full redacted corj report on stderr or in a private file per {@link failureReportModes},
- * then, last on stderr, one line naming its reference and where it is; an unwritable file puts the
- * report on stderr, so it is never lost. Nothing goes to stdout; the caller sets exit code 3.
+ * The full redacted report to stderr or a private file per {@link failureReportModes}, then last on
+ * stderr a line naming its reference and place; unwritable file: stderr. No stdout; caller exits 3.
  */
 export function reportUnexpectedFailure(
   caught: unknown,

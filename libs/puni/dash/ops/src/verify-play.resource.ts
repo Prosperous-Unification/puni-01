@@ -19,9 +19,8 @@ import {
 import { baselinePath, readBaseline, readVerifyRun } from './verify-report';
 
 /**
- * Runs `infra/ansible/tests/verify.yml` of one commit on a node, reached as a preview of it is: the same
- * controller image, pinned machine and host keys, and agentproxy rule. It reads and changes
- * nothing; puni judges its report against the type's case file and the image's baseline.
+ * Runs a commit's `infra/ansible/tests/verify.yml` on a node, reached as its preview is (image,
+ * pinned keys, agentproxy rule); changes nothing. puni judges it by case file and image baseline.
  */
 export function createNodeVerify(tools: PuniConvergePlayTools): PuniNodeVerify {
   const { fileSystem, processRunner, refuse } = tools;

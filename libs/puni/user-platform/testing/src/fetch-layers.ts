@@ -138,9 +138,8 @@ function unwrapGlobalFetch(): void {
 }
 
 /**
- * Puts `layer` before every `fetch` of this process, also before one that replaces the global fetch
- * later, as the safe fetch does, and returns what takes it away. An answering layer is asked before
- * every refusing one. `Bun.fetch` cannot be replaced, so a call of it passes by.
+ * Puts `layer` before every `fetch` here, even a later global replacement (safe fetch); returns
+ * removal. Answering layers precede refusing ones; `Bun.fetch` cannot be replaced, so passes.
  */
 export function addFetchLayer(kind: keyof typeof layers, layer: PuniFetchLayer): () => void {
   layers[kind].add(layer);

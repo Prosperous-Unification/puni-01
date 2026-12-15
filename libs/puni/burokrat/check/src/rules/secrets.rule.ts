@@ -38,9 +38,7 @@ const pathsEntry = '(paths)';
 
 const byteOrderMark = /^\uFFFD\uFFFD/u;
 
-/**
- * Drops UTF-16 NULs (credentials and addresses are ASCII); other NUL lines are binary: `undefined`.
- */
+/** Drops UTF-16 NULs (credentials, addresses are ASCII); other NUL lines are binary: undefined. */
 function decodeLine(line: string): string | undefined {
   if (!line.includes('\0')) return line;
   const body = line.replace(byteOrderMark, '');

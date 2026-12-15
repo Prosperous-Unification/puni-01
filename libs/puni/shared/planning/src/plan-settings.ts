@@ -64,16 +64,12 @@ const schema = arktype({
     mode: "'owner' | 'delegate'",
     'budget?': { '+': 'reject', hours: '0 < number <= 72' },
     /**
-     * With these bars, `mode: 'delegate'` and `acceptance: 'waived'`, a run waives the owner's
-     * acceptance unless a point it decided for them has impact `ownerAt` or more and confidence
-     * below `agentFrom`, or is one it left open for them. Left out, the owner accepts.
+     * With bars, `mode: 'delegate'`, `acceptance: 'waived'`: acceptance waived unless a decided
+     * point is impact ≥ `ownerAt`, confidence < `agentFrom`, or left open. Unset: owner accepts.
      */
     'accept?': { '+': 'reject', ownerAt: percentSchemaText, agentFrom: percentSchemaText },
   },
-  /**
-   * The run plans together with the person: an interview of follow-up questions first, and only
-   * after it the run decides for them by the bars of `autonomy.accept`. Left out, it plans as before.
-   */
+  /** Plan with the person: interview first, then decide by `autonomy.accept`; else as before. */
   'together?': 'true',
 });
 

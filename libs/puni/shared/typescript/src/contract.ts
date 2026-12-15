@@ -31,11 +31,10 @@ interface PuniComponentDoc {
 
 export interface PuniComponentDocsReader {
   /**
-   * In source order, the components the `.tsx` module declares and exports by name: judged by
-   * syntax alone, a PascalCase function, class, or constant holding a function or a call of `memo`,
-   * `forwardRef` or `lazy`. Any other export is left out. The examples of `button.tsx` are the
-   * values `button.examples.tsx` beside it exports by name. Throws naming the first component
-   * without JSDoc, props or examples; a module without components needs none.
+   * The `.tsx` module's exported components in source order, by syntax: a PascalCase function,
+   * class, or constant holding a function or a `memo`, `forwardRef` or `lazy` call; other exports
+   * skipped. `button.tsx`'s examples are `button.examples.tsx`'s named exports. Throws on the first
+   * component lacking JSDoc, props or examples; a module without components needs none.
    */
   componentsOf(modulePath: string): readonly PuniComponentDoc[];
 }

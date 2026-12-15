@@ -23,9 +23,8 @@ const testTimeoutMs = 60_000;
 const startTimeoutMs = 600_000;
 
 /**
- * Declares an integration or browser suite once for each dialect it runs on, with that database
- * started and under the guard of `refusePublicCalls`, which fails the test that calls outside this
- * machine. The tests of the main gate start no service and do not use it.
+ * Declares an integration or browser suite per dialect, its database started and guarded by
+ * `refusePublicCalls`; main-gate tests start no service and skip it.
  */
 export function describeOnEachDialect(
   title: string,

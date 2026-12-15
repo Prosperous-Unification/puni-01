@@ -7,19 +7,12 @@ export interface PuniTreeVersionsRequirements {
   readonly processRunner: PuniProcessRunner;
 }
 
-/**
- * Ends the version of a tree whose files differ from its commit, untracked ones too, since a build
- * takes them. A release file's version has no such ending, so a build of such a tree is never
- * released.
- */
+/** Ends a version whose tree, untracked too (builds take them), differs from HEAD: unreleasable. */
 const changesMark = '-dirty';
 
 const headFields = /^([0-9a-f]{40,64}) ([0-9]+)$/u;
 
-/**
- * The version of the commit checked out, by `versionOf`: two builds of one commit carry one
- * version on any machine and in any time zone, and nothing counts or stores a number.
- */
+/** The checked-out commit's version by `versionOf`: same on any machine and zone; no counter. */
 export function createTreeVersions({
   git,
   processRunner,

@@ -14,9 +14,8 @@ export const relationKindNames = [
 type PuniPointRelationKind = (typeof relationKindNames)[number];
 
 /**
- * `assumes`: holds only while the other's `option` is chosen; `refines`: narrows what the other decided;
- * `conflicts`: its `option` and the other's `toOption` exclude each other; `informs`: the other is
- * evidence for it; `precedes`: the other is asked first.
+ * `assumes`: true while other's `option` stands; `refines`: narrows other's decision; `conflicts`:
+ * `option` excludes other's `toOption`; `informs`: other evidences it; `precedes`: other first.
  */
 const relationKinds = {
   assumes: { effect: 'reopen', option: 'required', toOption: 'none' },
