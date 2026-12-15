@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from 'bun:test';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { describeOnEachDialect } from '@puni-monorepo/user-platform-testing';
 
 /** The first case with SSO may pull and start Keycloak. */
@@ -34,24 +34,13 @@ async function readRawRowsOf(store: Auth['store'], table: string, columns: reado
   return readRawRows(store, table, columns);
 }
 
-/** An account with a password, signed in in `count` browsers. */
+/** A verified account with a password, signed in in `count` browsers. */
 async function signInMany(auth: Auth, address: string, count: number) {
-  const password = randomBytes(16).toString('hex');
-  const made = await auth.openBrowser().send('POST', '/sign-up/email', {
-    name: 'Ada',
-    email: address,
-    password,
-  });
-  if (!made.ok) throw new Error(`the sign-up was refused: ${await made.text()}`);
+  const person = await auth.signUpVerified({ name: 'Ada', email: address });
   const browsers = [];
   for (let index = 0; index < count; index += 1) {
-    const browser = auth.openBrowser();
-    const answer = await browser.send('POST', '/sign-in/email', { email: address, password });
-    if (!answer.ok) throw new Error(`the sign-in was refused: ${await answer.text()}`);
-    browsers.push(browser);
+    browsers.push(await auth.signInWithPassword(person));
   }
-  const person = await auth.store.people.byEmail(address);
-  if (person === undefined) throw new Error('the sign-up made no person');
   return { browsers, person: person.id };
 }
 
@@ -192,14 +181,15 @@ describeOnEachDialect('the secrets auth stores', (dialect) => {
       (await readRawRowsOf(auth.store, 'session', ['id', 'userId']))
         .filter(({ userId }) => userId === of)
         .map(({ id }) => id);
-    expect(await readSessionsOf(person)).toHaveLength(4);
+    // A sign-up gives no session, so each is of a sign-in.
+    expect(await readSessionsOf(person)).toHaveLength(3);
 
     expect((await current.send('POST', '/revoke-other-sessions', {})).status).toBe(200);
     expect(await readSessionsOf(person)).toEqual([await readSessionId(current)]);
-    expect(await readSessionsOf(other.person)).toHaveLength(2);
+    expect(await readSessionsOf(other.person)).toHaveLength(1);
 
     expect((await current.send('POST', '/revoke-sessions', {})).status).toBe(200);
     expect(await readSessionsOf(person)).toEqual([]);
-    expect(await readSessionsOf(other.person)).toHaveLength(2);
+    expect(await readSessionsOf(other.person)).toHaveLength(1);
   });
 });

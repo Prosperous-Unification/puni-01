@@ -120,10 +120,13 @@ describeOnEachDialect('SSO through a SAML provider an admin registered', (dialec
     const stranger = auth.openBrowser();
     const account = { email: 'eve@people.example', password: 'correct horse battery' };
     await stranger.send('POST', '/sign-up/email', { name: 'Eve', ...account, ...forged });
+    const { token } = await auth.readMail(account.email);
+    await stranger.ask('POST', '/verify-email', { token, password: account.password, ...forged });
     await stranger.send('POST', '/sign-in/email', { ...account, ...forged });
     await stranger.send('POST', '/update-user', { name: 'Eve 2', ...forged });
     await stranger.send('POST', '/update-session', forged);
-    expect(await flow.readStamps()).toEqual([null, null, null]);
+    // Neither the sign-up nor the verification gives a session; the sign-in after them gives one.
+    expect(await flow.readStamps()).toEqual([null, null]);
 
     const { browser, page } = await flow.startSignIn(connection, forged);
     expect(await (await flow.finish({ browser, page }, await flow.addColleague()))()).toBe(

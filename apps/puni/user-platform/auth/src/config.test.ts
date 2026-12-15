@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 async function makeSettings(): Promise<Record<string, string>> {
@@ -76,6 +77,16 @@ describe('[p20] the settings auth starts with', () => {
     expect(said).not.toContain('PUNI_STORE_FILE');
   });
 
+  test('ask for the address of the SMTP server and the sender, where mail goes by SMTP', async () => {
+    const settings = { ...(await makeSettings()), PUNI_EMAIL_TRANSPORT: 'smtp' };
+    const said = await readRefusal(settings);
+    for (const name of ['PUNI_EMAIL_SMTP_URL', 'PUNI_EMAIL_FROM']) {
+      expect(said).toContain(
+        `${name} is not set and must be given, since the email transport smtp needs it`,
+      );
+    }
+  });
+
   test('refuse an address with a path, which would move every route', async () => {
     const settings = { ...(await makeSettings()), PUNI_AUTH_URL: 'https://auth.example.test/x' };
     expect(await readRefusal(settings)).toContain('PUNI_AUTH_URL must be the http or https origin');
@@ -103,5 +114,37 @@ describe('[p20] the settings auth starts with', () => {
       auth.kill();
       await auth.exited;
     }
+  });
+});
+
+describe('[p20] where auth sends mail', () => {
+  test('is an outbox, in the temporary directory where none is named', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { readAuthSettings } = await import('./settings');
+    const settings = await makeSettings();
+    expect(readAuthSettings(settings).email).toEqual({
+      transport: 'outbox',
+      directory: join(tmpdir(), 'puni-auth-outbox'),
+    });
+    const named = { ...settings, PUNI_EMAIL_OUTBOX: '/var/mail/puni' };
+    expect(readAuthSettings(named).email).toEqual({
+      transport: 'outbox',
+      directory: '/var/mail/puni',
+    });
+  });
+
+  test('is the SMTP server named, from the sender named', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { readAuthSettings } = await import('./settings');
+    const smtp = {
+      PUNI_EMAIL_TRANSPORT: 'smtp',
+      PUNI_EMAIL_SMTP_URL: 'smtps://mail.example.test:465',
+      PUNI_EMAIL_FROM: 'auth@puni.example',
+    };
+    expect(readAuthSettings({ ...(await makeSettings()), ...smtp }).email).toEqual({
+      transport: 'smtp',
+      url: 'smtps://mail.example.test:465',
+      from: 'auth@puni.example',
+    });
   });
 });

@@ -89,3 +89,32 @@ describe('[p10] the fixtures of flow 1', () => {
     expect(await store.domainClaims.verifiedClaims()).toHaveLength(4);
   });
 });
+
+test('[p10] the fixtures of flow 1 are people auth signs up and verifies, where the store is its', async () => {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { addFlow1Fixtures, openTestStore } = await import('./index');
+  const store = await openTestStore('sqlite');
+  onTestFinished(() => store.close());
+  const signedUp: string[] = [];
+  const fixtures = await addFlow1Fixtures({
+    ...store,
+    signUpVerified: async ({ name, email }) => {
+      signedUp.push(email);
+      const person = { id: `person-${String(signedUp.length)}`, name, email, emailVerified: true };
+      await store.people.add(person);
+      return person;
+    },
+  });
+  const { automatic, inviteOnly, outsider } = fixtures;
+  expect(signedUp).toEqual(
+    [automatic, inviteOnly]
+      .flatMap(({ owner, admin, member }) => [owner, admin, member])
+      .concat(outsider)
+      .map(({ email }) => email),
+  );
+  expect(await store.memberships.ofOrganization(automatic.organization.id)).toContainEqual({
+    organization: automatic.organization.id,
+    person: automatic.admin.id,
+    role: 'admin',
+  });
+});

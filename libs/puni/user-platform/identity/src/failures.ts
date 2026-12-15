@@ -22,3 +22,9 @@ export const PuniGrantNotRevoked = defineException({
   message: ({ grant }: { grant: string }) =>
     `the grant ${grant} was changed under its lock, so it is not revoked and nothing is cleaned`,
 });
+
+export const PuniPersonMissing = defineException({
+  tag: 'puni/user-platform-identity/PersonMissing',
+  message: ({ person }: { person: string }) =>
+    `the password of ${person} was not reset: there is no such person, so all of it is rolled back`,
+});

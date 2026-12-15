@@ -1,10 +1,12 @@
 import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
 import { Elysia } from 'elysia';
+import { userPlatformEmailModule } from '@puni-monorepo/user-platform-email';
 import {
   accountChangeRefusal,
   linkingGuardHook,
   linkReturnRefusal,
+  passwordChangeRefusal,
   removeIfEnded,
   resolveScimUser,
   resolveSsoUser,
@@ -16,6 +18,8 @@ import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-
 import type { PuniDeviceExtensionRepository } from '@puni-monorepo/user-platform-ports';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
+import { accountMailOf } from './account-mail';
+import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import type { PuniLinkingGuard } from './linking';
 import { membershipRequestsOf } from './membership-requests';
@@ -27,6 +31,7 @@ import { readSessionOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
 import type { PuniSsoResolver } from './sso-sign-in';
 import { type PuniTokenEndpoint, tokenPath } from './token-endpoint';
+import { createAccountRoutes } from './transport/account-routes';
 import { createHttpApp } from './transport/http-app';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
@@ -87,7 +92,9 @@ export async function composeAuth(
     readSignInNumber: () => container.resolve('signInCounter').read(),
     judgeLink: (link) => linkingGuardHook(linkingGuardPorts())(link),
     removeIfEnded: (request, written) => removeIfEnded(linkingGuardPorts(), request, written),
+    passwordChangeRefusal: (request) => passwordChangeRefusal(linkingGuardPorts(), request),
   };
+  const accountMail = accountMailOf(settings.url, () => container.resolve('emailSender'));
   // Made once the container is, since better-auth's options are there before the ports it reads.
   let issuance: ReturnType<typeof createTokenEndpoint> | undefined;
   const issuanceOf = () =>
@@ -111,8 +118,17 @@ export async function composeAuth(
     answer: (ports, request) => issuanceOf().answer(ports, request),
   };
   const container = DiBag.createBuilder()
-    .withInstalledModules([storeModule, storeRepositoryModule, secretsModule])
+    .withInstalledModules([
+      storeModule,
+      storeRepositoryModule,
+      secretsModule,
+      userPlatformEmailModule,
+    ])
     .withServices({
+      emailSettings: DiBag.providerWithLifetime({
+        provider: () => settings.email,
+        lifetime: shared,
+      }),
       storeConfig: DiBag.providerWithLifetime({
         provider: () => settings.storeConfig,
         lifetime: shared,
@@ -138,6 +154,7 @@ export async function composeAuth(
             linkingGuard,
             tokenEndpoint,
             deviceExtensions,
+            accountMail,
           ),
         lifetime: shared,
       }),
@@ -196,6 +213,10 @@ export async function composeAuth(
       signInCounter: container.resolve('signInCounter'),
       readSignInNumber: linkingGuard.readSignInNumber,
     });
+    const accountRequests = accountRequestsOf(auth, {
+      ...linkingGuardPorts(),
+      readSignInNumber: linkingGuard.readSignInNumber,
+    });
     return {
       auth,
       transactionRunner,
@@ -211,6 +232,7 @@ export async function composeAuth(
           .use(createSsoRoutes(ssoRequests))
           .use(createPasskeyRoutes(passkeyRequests))
           .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
+          .use(createAccountRoutes(accountRequests))
           .use(
             createMetadataRoutes(
               authorizationServerMetadataOf({

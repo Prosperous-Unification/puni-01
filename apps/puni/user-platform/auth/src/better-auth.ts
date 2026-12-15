@@ -5,6 +5,7 @@ import {
   type BetterAuthPlugin,
   type DBAdapter,
 } from 'better-auth';
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { jwt } from 'better-auth/plugins';
 import { accessCatalogue } from '@puni-monorepo/user-platform-domain';
 import { deviceCodeGrantType } from '@puni-monorepo/user-platform-issuance';
@@ -12,8 +13,13 @@ import type { PuniDeviceExtensionRepository } from '@puni-monorepo/user-platform
 import { hashedClientSecrets, hashedVerifications } from '@puni-monorepo/user-platform-secrets';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import { accountChangeHookOf } from './account-changes';
+import type { PuniAccountMail } from './account-mail';
 import { deviceRequestPluginOf } from './device-requests';
-import { refuseEndedSessionOf, signInNumberHookOf } from './ended-sign-ins';
+import {
+  refuseEndedPasswordChangeOf,
+  refuseEndedSessionOf,
+  signInNumberHookOf,
+} from './ended-sign-ins';
 import { PuniOAuthProviderUnmounted } from './failures';
 import {
   accountLinking,
@@ -96,6 +102,26 @@ export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_ac
 /** Those auth's own token endpoint redeems, so that oauth-provider registers no client for another. */
 const grantTypes = ['authorization_code', 'refresh_token', deviceCodeGrantType] as const;
 
+// A sign-in by the right password of an unverified account answers as one by a wrong password, since
+// a sign-up for an address with an account made none and its password is never right. Over HTTP it
+// answers by a response, since better-auth keeps the status of the error it replaces.
+const unverifiedSignInHook = {
+  matcher: ({ path }: { readonly path?: string | undefined }) => path === '/sign-in/email',
+  // eslint-disable-next-line @typescript-eslint/require-await -- better-auth's hooks are asynchronous
+  handler: createAuthMiddleware(async ({ request, context: { returned } }) => {
+    if (!isAPIError(returned) || returned.body?.code !== 'EMAIL_NOT_VERIFIED') return;
+    const wrongPassword = APIError.from('UNAUTHORIZED', {
+      code: 'INVALID_EMAIL_OR_PASSWORD',
+      message: 'Invalid email or password',
+    });
+    if (request === undefined) throw wrongPassword;
+    return new Response(JSON.stringify(wrongPassword.body), {
+      status: wrongPassword.statusCode,
+      headers: { 'content-type': 'application/json' },
+    });
+  }),
+};
+
 const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniLinkingGuard) =>
   ({
     id: 'puni-auth-guards',
@@ -107,7 +133,7 @@ const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniL
         linkIntentHook,
         samlReturnHook,
       ],
-      after: [providerFailureHook, takenAddressHook],
+      after: [providerFailureHook, takenAddressHook, unverifiedSignInHook],
     },
   }) satisfies BetterAuthPlugin;
 
@@ -128,6 +154,7 @@ function databaseHooksOf(
   const refuseTakenAddress = refuseTakenAddressOf(scimResolver);
   const { user, session, verification } = ssoDatabaseHooksOf(ssoResolver);
   const { notePerson, guardLink, refuseEndedLink } = linkingHooksOf(linkingGuard);
+  const refuseEndedPasswordChange = refuseEndedPasswordChangeOf(linkingGuard);
   return {
     user: {
       create: {
@@ -140,9 +167,13 @@ function databaseHooksOf(
         },
       },
     },
-    account: { create: { before: guardLink, after: refuseEndedLink } },
+    account: {
+      create: { before: guardLink, after: refuseEndedLink },
+      update: { before: refuseEndedPasswordChange },
+    },
     session: {
       create: { before: session.create.before, after: refuseEndedSessionOf(linkingGuard) },
+      delete: { before: refuseEndedPasswordChange },
     },
     verification,
   } satisfies BetterAuthOptions['databaseHooks'];
@@ -167,6 +198,7 @@ export function betterAuthOptionsOf(
   linkingGuard: PuniLinkingGuard,
   tokenEndpoint: PuniTokenEndpoint,
   deviceExtensions: () => PuniDeviceExtensionRepository,
+  accountMail: PuniAccountMail,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
     scimCredentialHashSecret: scimHashSecret,
@@ -195,7 +227,20 @@ export function betterAuthOptionsOf(
     secret,
     disabledPaths: [...disabledPaths],
     verification: hashedVerifications,
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      // No session at sign-up, so the answer for an address with an account is the one for a new one,
+      // and none by the password of an account whose address is not verified.
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: ({ user, token }) => accountMail.sendReset(user.email, token),
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendVerificationEmail: ({ user, token }) => accountMail.sendVerification(user.email, token),
+    },
+    session: { cookieCache: { enabled: false } },
+    user: { changeEmail: { enabled: false } },
     socialProviders: socialProvidersOf(socialClients),
     account: { accountLinking },
     databaseHooks: databaseHooksOf(ssoResolver, scimResolver, linkingGuard),
