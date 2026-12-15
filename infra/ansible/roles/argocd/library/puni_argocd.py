@@ -23,8 +23,8 @@ description:
     where the cluster differs, so a second run changes nothing.
   - Makes the viewer's password once, keeping it in a Secret only root on the server reads and
     its bcrypt hash where Argo CD reads it.
-  - Then applies the project and the ApplicationSet platform, which reads the release files of
-    the platform units and never deletes an Application.
+  - Then locks the project default, applies the project and the ApplicationSet platform, which
+    reads the release files of the platform units and never deletes an Application.
   - In a preview it reads, and says what it would change, but changes nothing.
 options:
   k3s: {description: The k3s binary, whose kubectl it runs., type: path, required: true}
@@ -158,9 +158,23 @@ def refusals(rendered, locked, placement, dropped):
 
 
 def platform_objects(namespace, platform):
-    """The project platform, held to the one repository and cluster, and the ApplicationSet platform."""
+    """The project default, which reads nothing and delivers nowhere; the project platform, held to
+    the one repository and cluster; and the ApplicationSet platform."""
     unit = '{{ trimSuffix ".json" .path.filename }}'
     return [
+        # Argo CD makes default with every repository, cluster and kind allowed, and only where it is
+        # missing: this takes them all away, so an Application reads puni-01 through platform alone.
+        {
+            "apiVersion": "argoproj.io/v1alpha1",
+            "kind": "AppProject",
+            "metadata": {"name": "default", "namespace": namespace},
+            "spec": {
+                "description": "Locked by puni: no repository, cluster or kind; the platform units use platform.",
+                "sourceRepos": [],
+                "destinations": [],
+                "clusterResourceWhitelist": [],
+            },
+        },
         {
             "apiVersion": "argoproj.io/v1alpha1",
             "kind": "AppProject",

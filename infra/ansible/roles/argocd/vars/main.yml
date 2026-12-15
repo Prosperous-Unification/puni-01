@@ -14,6 +14,12 @@ argocd_joined_taint: puni.dev/joined
 argocd_label_held: >-
   {{ argocd_label in ((k3s_server_test_labels | default([])) if puni_test_machine
   else (puni_placement.nodes.values() | flatten)) }}
+# What the role says, and each case of Argo CD prints, while no server holds the label. A case's
+# probe is given the note then, and nothing while one holds it; each of its stdout patterns starts
+# with argocd_unheld, which accepts the note alone then, and is empty while one holds it.
+argocd_unheld_note: 'Argo CD is not applied, as no server holds the placement label {{ argocd_label }}'
+argocd_unheld_arg: "{{ '' if argocd_label_held | bool else argocd_unheld_note }}"
+argocd_unheld: "{{ '' if argocd_label_held | bool else '^' ~ (argocd_unheld_note | regex_escape) ~ '$|' }}"
 # The objects of the makers' install left out, by the prefix of their names: Dex, as the one
 # account logs in with a password Argo CD keeps itself.
 argocd_dropped: argocd-dex-server

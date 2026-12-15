@@ -10,7 +10,7 @@
 
 - name: Show that Argo CD is not applied while no server holds the label delivery
   ansible.builtin.debug:
-    msg: 'Argo CD is not applied: no server holds the placement label {{ argocd_label }}'
+    msg: '{{ argocd_unheld_note }}'
   when: not argocd_label_held
 
 - name: Install the locked Argo CD where the label delivery is

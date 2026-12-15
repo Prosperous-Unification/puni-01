@@ -296,3 +296,90 @@ test('[p20] Argo CD is locked by checksum and digest, and each of its pods selec
     share?.memoryGiB ?? 0,
   );
 });
+
+interface CommandCase {
+  id: string;
+  probe: { kind: string; argv?: string[] };
+  expect: { stdout?: string[]; excludes?: string[] };
+}
+
+test('[p20] while no server holds the label delivery, each case of Argo CD finds it not applied', () => {
+  const constants = parse(readFileSync(`${role}vars/main.yml`, 'utf8')) as Record<string, string>;
+  const note = constants['argocd_unheld_note']?.replace('{{ argocd_label }}', 'delivery') ?? '';
+  expect(note).toBe('Argo CD is not applied, as no server holds the placement label delivery');
+  // Nothing in the note is special to a pattern, so regex_escape leaves it as it is.
+  expect(note).toMatch(/^[\w ,]+$/u);
+  expect(constants['argocd_unheld_arg']).toBe(
+    "{{ '' if argocd_label_held | bool else argocd_unheld_note }}",
+  );
+  expect(constants['argocd_unheld']).toBe(
+    "{{ '' if argocd_label_held | bool else '^' ~ (argocd_unheld_note | regex_escape) ~ '$|' }}",
+  );
+  const tasks = readFileSync(`${role}tasks/main.yml`, 'utf8');
+  expect(tasks).toContain("msg: '{{ argocd_unheld_note }}'");
+
+  const file = parse(readFileSync(`${infra}ansible/tests/plat/cases.yml`, 'utf8')) as {
+    cases: CommandCase[];
+  };
+  const argocdCases = file.cases.filter((one) => one.id.startsWith('plat.argocd.'));
+  // Only unexposed holds without Argo CD: no Service or route of it is there either.
+  const unheld = argocdCases.filter((one) => one.id !== 'plat.argocd.unexposed');
+  expect(unheld.map((one) => one.id)).toEqual([
+    'plat.argocd.locked',
+    'plat.argocd.healthy',
+    'plat.argocd.viewer',
+    'plat.argocd.default-project',
+  ]);
+  const unheldPattern = `^${note}$|`;
+  const bash = Bun.which('bash');
+  if (bash === null) throw new Error('this test runs each probe with bash, and none is on PATH');
+  for (const one of unheld) {
+    const argv = one.probe.argv ?? [];
+    expect(one.probe.kind).toBe('command');
+    expect(argv.slice(0, 2)).toEqual(['bash', '-c']);
+    expect(argv[4]).toBe('{{ argocd_unheld_arg }}');
+    // The probe given the note, as Ansible fills it where no server holds the label: it reads
+    // nothing of the cluster (no k3s is called), prints the note and exits 0.
+    const filled = argv.slice(2).map((arg, index) => (index === 2 ? note : arg));
+    const child = Bun.spawnSync([bash, '-c', ...filled], { env: { PATH: '/nonexistent' } });
+    const output = child.stdout.toString();
+    expect({ id: one.id, output, exit: child.exitCode }).toEqual({
+      id: one.id,
+      output: `${note}\n`,
+      exit: 0,
+    });
+    // Each stdout pattern accepts it by argocd_unheld alone; each excluded one stays unmatched.
+    const stdout = one.expect.stdout ?? [];
+    expect(stdout.length).toBeGreaterThan(0);
+    for (const pattern of stdout) {
+      expect(pattern.startsWith('{{ argocd_unheld }}^')).toBe(true);
+      const resolved = pattern
+        .replace('{{ argocd_unheld }}', unheldPattern)
+        .replaceAll(/\{\{.*?\}\}/gu, 'X');
+      expect(new RegExp(resolved, 'm').test(output)).toBe(true);
+      // Where a server holds it, argocd_unheld is empty and the note matches nothing.
+      expect(new RegExp(resolved.slice(unheldPattern.length), 'm').test(output)).toBe(false);
+    }
+    for (const pattern of one.expect.excludes ?? []) {
+      expect(new RegExp(pattern, 'm').test(output)).toBe(false);
+    }
+  }
+});
+
+test('[p20] the project default reads no repository and delivers nowhere', () => {
+  const objects = callModule('platform_objects', 'argocd', {
+    repository: 'https://example.test/puni-01.git',
+    revision: 'main',
+    destination: 'https://kubernetes.default.svc',
+    releases: 'infra/cluster/releases/platform',
+    units: 'infra/cluster/platform',
+  }) as { kind: string; metadata: { name: string }; spec: Record<string, unknown> }[];
+  const projects = objects.filter((object) => object.kind === 'AppProject');
+  expect(projects.map((project) => project.metadata.name)).toEqual(['default', 'platform']);
+  expect(projects[0]?.spec).toMatchObject({
+    sourceRepos: [],
+    destinations: [],
+    clusterResourceWhitelist: [],
+  });
+  expect(projects[1]?.spec['sourceRepos']).toEqual(['https://example.test/puni-01.git']);
+});
