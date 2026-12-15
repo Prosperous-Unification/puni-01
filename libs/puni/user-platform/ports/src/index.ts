@@ -74,6 +74,10 @@ export type {
 export type { PuniSession, PuniSessionRepository } from './sessions.port';
 export type { PuniSignInCounter, PuniSignInsEnd } from './sign-in-counter.port';
 export type {
+  PuniCertificateFacts,
+  PuniCertificateReader,
+  PuniIdpCertificate,
+  PuniIdpCertificateRepository,
   PuniLinkedIdentity,
   PuniLinkedIdentityRepository,
   PuniLinkIntent,
@@ -83,7 +87,10 @@ export type {
   PuniSamlConnection,
   PuniSamlRegistrar,
   PuniScimLinkRepository,
+  PuniSsoConnectionChange,
+  PuniSsoConnectionChanger,
   PuniSsoConnectionRepository,
+  PuniSsoConnectionSettings,
 } from './sso.port';
 export type {
   PuniIntrospection,

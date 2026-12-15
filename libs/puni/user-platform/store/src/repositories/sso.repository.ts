@@ -3,12 +3,15 @@ import { type } from 'arktype';
 import { type DBAdapter, getCurrentAdapter } from 'better-auth';
 import { isAPIError } from 'better-auth/api';
 import type {
+  PuniIdpCertificateRepository,
   PuniLinkedIdentityRepository,
   PuniLinkIntentRepository,
   PuniScimLinkRepository,
   PuniSessionRepository,
   PuniSsoConnectionRepository,
+  PuniSsoConnectionSettings,
 } from '@puni-monorepo/user-platform-ports';
+import { PuniStoredRowRefused } from '../failures';
 import { optionalText, storedTableOf } from './stored-table';
 
 interface AuthStorage {
@@ -22,7 +25,37 @@ const connectionRow = type({
   externalIdClaim: optionalText,
   scimConnection: optionalText,
 });
+const settingsRow = type({
+  '+': 'delete',
+  providerId: 'string',
+  organizationId: 'string',
+  domain: 'string',
+  domainVerified: type('boolean | null').pipe((verified) => verified === true),
+  issuer: 'string',
+  oidcConfig: optionalText,
+  samlConfig: optionalText,
+});
+const oidcConfig = type('string.json.parse').to({
+  '+': 'delete',
+  clientId: 'string',
+  discoveryEndpoint: 'string',
+  authorizationEndpoint: 'string',
+  tokenEndpoint: 'string',
+  jwksEndpoint: 'string',
+  'userInfoEndpoint?': 'string',
+});
+const samlConfig = type('string.json.parse').to({
+  '+': 'delete',
+  entryPoint: 'string',
+  idpMetadata: { '+': 'delete', entityID: 'string' },
+});
 const accountRow = type({ userId: 'string' });
+const certificateRow = type({
+  '+': 'delete',
+  connection: 'string',
+  fingerprint: 'string',
+  notAfter: 'Date',
+});
 const sessionRow = type({
   id: 'string',
   userId: 'string',
@@ -40,6 +73,29 @@ const intentRow = type({
   expiresAt: 'Date',
 });
 
+function readConfig<Config>(
+  readRow: (stored: unknown) => Config | type.errors,
+  stored: string,
+): Config {
+  const config = readRow(stored);
+  if (!(config instanceof type.errors)) return config;
+  const problems = [...config].map(({ path, expected }) => `${path.join('.')} must be ${expected}`);
+  throw new PuniStoredRowRefused({ details: { table: 'ssoProvider', problems } });
+}
+
+function settingsOf(row: typeof settingsRow.infer): PuniSsoConnectionSettings {
+  const { providerId: id, organizationId: organization, domain, domainVerified, issuer } = row;
+  const connection = { id, organization, domain, domainVerified };
+  if (row.samlConfig !== undefined) {
+    const { entryPoint, idpMetadata } = readConfig(samlConfig, row.samlConfig);
+    const identity = { entityId: idpMetadata.entityID, signInUrl: entryPoint };
+    return { ...connection, protocol: 'saml', identity };
+  }
+  const { discoveryEndpoint, ...config } = readConfig(oidcConfig, row.oidcConfig ?? '');
+  const identity = { ...config, issuer, discoveryUrl: discoveryEndpoint };
+  return { ...connection, protocol: 'oidc', identity };
+}
+
 /** A connection's id is better-auth's `providerId`, which accounts and callback URLs name. */
 export function createSsoConnectionRepository({
   authAdapter,
@@ -49,12 +105,17 @@ export function createSsoConnectionRepository({
     table: 'ssoProvider',
     readRow: connectionRow,
   });
+  const settings = storedTableOf({ authAdapter, table: 'ssoProvider', readRow: settingsRow });
   return {
     async byId(id) {
       const row = await connections.find({ providerId: id });
       if (row === undefined) return undefined;
       const { providerId, organizationId: organization, externalIdClaim, scimConnection } = row;
       return { id: providerId, organization, externalIdClaim, scimConnection };
+    },
+    async settingsOf(id) {
+      const row = await settings.find({ providerId: id });
+      return row && settingsOf(row);
     },
     idsOfOrganization: async (organization) =>
       (await connections.list({ organizationId: organization }))
@@ -83,6 +144,31 @@ export function createLinkedIdentityRepository({
   return {
     personOf: async ({ connection, subject }) =>
       (await accounts.find({ providerId: connection, accountId: subject }))?.userId,
+    async unlinkConnection(connection) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      const where = [{ field: 'providerId', value: connection }];
+      return adapter.deleteMany({ model: 'account', where });
+    },
+  };
+}
+
+export function createIdpCertificateRepository({
+  authAdapter,
+}: AuthStorage): PuniIdpCertificateRepository {
+  const table = 'idp_certificate';
+  const certificates = storedTableOf({ authAdapter, table, readRow: certificateRow });
+  return {
+    ofConnection: async (connection) =>
+      [...(await certificates.list({ connection }))].sort(
+        (one, other) => one.notAfter.getTime() - other.notAfter.getTime(),
+      ),
+    async replaceOfConnection(connection, kept) {
+      await certificates.remove({ connection });
+      for (const { fingerprint, notAfter } of kept) {
+        await certificates.add({ connection, fingerprint, notAfter });
+      }
+    },
+    removeOfConnection: (connection) => certificates.remove({ connection }),
   };
 }
 

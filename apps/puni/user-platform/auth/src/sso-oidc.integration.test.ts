@@ -352,10 +352,11 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
     const address = [10, 0, 0, 7].join('.');
     moveHost(new URL(flow.realm.issuer).hostname, address);
 
-    const start = { providerId: connection, callbackURL: '/welcome' };
+    const start = { callbackUrl: '/welcome', errorUrl: '/refused' };
     const asked = {
       'a link': () => flow.askToLink(browser, connection),
-      'a sign-in': () => auth.openBrowser().send('POST', '/sign-in/sso', start),
+      'a sign-in': () =>
+        auth.openBrowser().ask('POST', `/sso-connections/${connection}/sign-ins`, start),
       'a callback': () => pending.browser.ask('GET', back.url),
     };
     for (const [name, ask] of Object.entries(asked)) {
@@ -386,7 +387,7 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
       '/refused?next=/a?b',
       '/refused?error=own#part?b',
     ]) {
-      const { browser, page } = await flow.startSignIn(connection, { errorCallbackURL: errorUrl });
+      const { browser, page } = await flow.startSignIn(connection, { errorUrl });
       const back = await flow.realm.signIn(page, colleague);
       returns.push({ errorUrl, come: () => browser.ask('GET', back.url) });
     }

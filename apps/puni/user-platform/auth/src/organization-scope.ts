@@ -14,7 +14,6 @@ export const organizationScopedPaths = [
   '/organization/get-active-member-role',
   '/sso/providers',
   '/sso/get-provider',
-  '/sso/delete-provider',
 ] as const;
 
 /** No guard reads a live self grant on these routes yet, so each is refused. */

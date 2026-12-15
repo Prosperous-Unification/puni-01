@@ -23,7 +23,7 @@ import { lockIntentFacts, type PuniIntentReadingPorts } from './link-intents';
 export interface PuniSsoResolverPorts extends PuniIntentReadingPorts {
   readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId'>;
   readonly domainClaims: Pick<PuniDomainClaimRepository, 'verifiedClaimOf'>;
-  readonly linkedIdentities: PuniLinkedIdentityRepository;
+  readonly linkedIdentities: Pick<PuniLinkedIdentityRepository, 'personOf'>;
   readonly people: Pick<PuniPersonRepository, 'byEmail'>;
   readonly scimLinks: PuniScimLinkRepository;
 }

@@ -30,6 +30,7 @@ export interface PuniCheckedPorts {
   readonly joinRequests: Asynchronous<ports.PuniJoinRequestRepository>;
   readonly jwksSource: Asynchronous<ports.PuniJwksSource>;
   readonly keyHandle: Asynchronous<Omit<ports.PuniKeyHandle, 'alg'>>;
+  readonly idpCertificates: Asynchronous<ports.PuniIdpCertificateRepository>;
   readonly linkedIdentities: Asynchronous<ports.PuniLinkedIdentityRepository>;
   readonly linkedMethods: Asynchronous<ports.PuniLinkedMethodRepository>;
   readonly linkIntents: Asynchronous<ports.PuniLinkIntentRepository>;
@@ -47,6 +48,7 @@ export interface PuniCheckedPorts {
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;
   readonly signInCounter: Asynchronous<ports.PuniSignInCounter>;
+  readonly ssoConnectionChanger: Asynchronous<ports.PuniSsoConnectionChanger>;
   readonly ssoConnections: Asynchronous<ports.PuniSsoConnectionRepository>;
   readonly tokenSigner: Asynchronous<ports.PuniTokenSigner>;
   readonly transactionRunner: Asynchronous<ports.PuniTransactionRunner>;

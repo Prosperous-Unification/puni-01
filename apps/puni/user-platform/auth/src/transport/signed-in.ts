@@ -38,6 +38,8 @@ const statuses: Readonly<Record<string, number>> = {
   'last-method': 409,
   'sso-identity-required': 409,
   'method-not-found': 404,
+  'last-sso-connection': 409,
+  'sso-connection-elsewhere': 409,
 };
 
 /** Answers `refusal` with `status`, or the one its name has. */

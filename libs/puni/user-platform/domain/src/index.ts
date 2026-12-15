@@ -43,6 +43,11 @@ export {
 export { decideScimUser, type PuniScimResolution } from './scim-user';
 export { isWithinConfinement, type PuniSsoConfinement } from './sso-confinement';
 export {
+  isIdentityChange,
+  isLastEnforcingConnection,
+  type PuniRolloutState,
+} from './sso-connections';
+export {
   changedProvisioning,
   decideSsoLink,
   decideSsoSignIn,

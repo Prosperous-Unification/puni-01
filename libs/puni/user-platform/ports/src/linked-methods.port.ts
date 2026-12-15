@@ -1,3 +1,7 @@
+import type { PuniRolloutState } from '@puni-monorepo/user-platform-domain';
+
+export type { PuniRolloutState } from '@puni-monorepo/user-platform-domain';
+
 export interface PuniLinkedMethod {
   readonly id: string;
   readonly provider: string;
@@ -13,8 +17,6 @@ export interface PuniLinkedMethodRepository {
     method: Pick<PuniLinkedMethod, 'provider' | 'subject'>,
   ): Promise<readonly string[]>;
 }
-
-export type PuniRolloutState = 'off' | 'available' | 'enforced';
 
 export interface PuniRolloutRepository {
   /** `off` where the organization has no row. */

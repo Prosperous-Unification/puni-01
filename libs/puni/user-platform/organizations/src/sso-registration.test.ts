@@ -118,6 +118,11 @@ function openMemory({
     },
     oidcRegistrar: registrar,
     samlRegistrar: registrar,
+    // Reads only the fixture's certificate.
+    certificateReader: {
+      factsOf: (encoded) =>
+        encoded === 'AAAA' ? { fingerprint: 'f', notAfter: new Date('2027-01-01') } : undefined,
+    },
   };
   return {
     steps,
@@ -306,11 +311,12 @@ describe('[p10] the registration of an OIDC provider', () => {
 });
 
 describe('[p10] the registration of a SAML provider', () => {
+  const certificate = 'AAAA';
   const metadataUrl = 'https://idp.example.test/metadata';
   const signInUrl = 'https://idp.example.test/sso';
   const binding = 'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect';
   const metadataOf = (location: string) =>
-    `<EntityDescriptor entityID="idp"><IDPSSODescriptor><KeyDescriptor><X509Certificate>AAAA</X509Certificate></KeyDescriptor><SingleSignOnService Binding="${binding}" Location="${location}"/></IDPSSODescriptor></EntityDescriptor>`;
+    `<EntityDescriptor entityID="idp"><IDPSSODescriptor><KeyDescriptor><X509Certificate>${certificate}</X509Certificate></KeyDescriptor><SingleSignOnService Binding="${binding}" Location="${location}"/></IDPSSODescriptor></EntityDescriptor>`;
   const metadataXml = metadataOf(signInUrl);
   const { id, organization, person, domain, signal } = asked;
   const common = { id, organization, person, domain, signal };
@@ -320,7 +326,7 @@ describe('[p10] the registration of a SAML provider', () => {
     domain,
     entityId: 'idp',
     signInUrl,
-    signingCertificates: ['AAAA'],
+    signingCertificates: [certificate],
   };
 
   test('registers what its metadata says, given or fetched before the transaction', async () => {
@@ -381,6 +387,18 @@ describe('[p10] the registration of a SAML provider', () => {
       },
     });
     expect(registered).toEqual([]);
+  });
+
+  test('refuses metadata whose signing certificate cannot be read, before it registers', async () => {
+    const unreadable = metadataXml.replace(certificate, 'BBBB');
+    const { registerSaml, steps } = openMemory();
+    expect(await registerSaml({ ...common, metadataXml: unreadable })).toEqual({
+      refusal: {
+        error: 'sso-provider-refused',
+        error_description: 'signing certificate 1 is no X.509 certificate',
+      },
+    });
+    expect(steps).toEqual([]);
   });
 
   test('asks a provider by plain http only at a test host, and tells only the log why it failed', async () => {

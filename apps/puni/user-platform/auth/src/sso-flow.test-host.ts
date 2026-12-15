@@ -125,15 +125,15 @@ export async function openSsoFlow(
       callbackUrl,
       errorUrl: '/refused',
     });
+  /** Starts a sign-in by auth's own route, which takes the connection's id, and `more` of the body. */
   const startSignIn = async (
     connection: string,
     more: Readonly<Record<string, string>> = {},
   ): Promise<PuniTestRoundTrip> => {
     const browser = auth.openBrowser();
-    const answer = await browser.send('POST', '/sign-in/sso', {
-      providerId: connection,
-      callbackURL: '/welcome',
-      errorCallbackURL: '/refused',
+    const answer = await browser.ask('POST', `/sso-connections/${connection}/sign-ins`, {
+      callbackUrl: '/welcome',
+      errorUrl: '/refused',
       ...more,
     });
     return { browser, page: await readPage(answer) };

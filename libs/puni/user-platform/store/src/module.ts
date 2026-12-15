@@ -33,6 +33,7 @@ import {
 import { createRefreshTokenRepository } from './repositories/refresh-tokens.repository';
 import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
+  createIdpCertificateRepository,
   createLinkedIdentityRepository,
   createLinkIntentRepository,
   createScimLinkRepository,
@@ -150,13 +151,17 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createLinkIntentRepository,
       lifetime: shared,
     }),
+    idpCertificates: DiBag.providerWithLifetime({
+      provider: createIdpCertificateRepository,
+      lifetime: shared,
+    }),
+    rollouts: DiBag.providerWithLifetime({ provider: createRolloutRepository, lifetime: shared }),
     signInCounter: DiBag.providerWithLifetime({ provider: createSignInCounter, lifetime: shared }),
     waysIn: DiBag.providerWithLifetime({ provider: createWaysInRepository, lifetime: shared }),
     linkedMethods: DiBag.providerWithLifetime({
       provider: createLinkedMethodRepository,
       lifetime: shared,
     }),
-    rollouts: DiBag.providerWithLifetime({ provider: createRolloutRepository, lifetime: shared }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -180,10 +185,11 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'linkedIdentities',
       'scimLinks',
       'linkIntents',
+      'idpCertificates',
+      'rollouts',
       'signInCounter',
       'waysIn',
       'linkedMethods',
-      'rollouts',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });
