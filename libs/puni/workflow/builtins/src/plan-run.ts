@@ -153,7 +153,7 @@ export type PuniPlanRunTask = PuniGraphTask<
 >;
 
 /** Raised when a route or a judge changes what a run in flight would do. */
-export const planRunRevision = 14;
+export const planRunRevision = 15;
 
 /** A run made together decides for the person only once its interview has nothing left to do. */
 export const isDelegated = (state: PuniPlanRunState): boolean =>
@@ -210,11 +210,14 @@ export function settledPlanPoints(
   });
 }
 
-/** Why a run goes where {@link stageRoutes} sends it; `answers-to-follow` and `questions-to-ask` come only from the interview of a run made together. */
+/** Why a run goes where {@link stageRoutes} sends it; from `answers-to-follow` to `yes-awaited` they come only from the interview of a run made together, before the person's yes. */
 export type PuniPlanStageReason =
   | 'unscored-points'
   | 'answers-to-follow'
+  | 'change-to-follow'
   | 'questions-to-ask'
+  | 'mockup-to-make'
+  | 'yes-awaited'
   | 'owner-has-points'
   | 'delegated-points'
   | 'no-draft'
@@ -228,7 +231,10 @@ export type PuniPlanStageReason =
 export const stageRoutes: Readonly<Record<PuniPlanStageReason, string>> = {
   'unscored-points': 'score',
   'answers-to-follow': 'follow',
+  'change-to-follow': 'follow',
   'questions-to-ask': 'ask',
+  'mockup-to-make': 'mockup',
+  'yes-awaited': 'feel',
   'owner-has-points': 'ask',
   'delegated-points': 'delegate',
   'no-draft': 'draft',
