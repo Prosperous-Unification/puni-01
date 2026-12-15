@@ -6,15 +6,40 @@ const source = import.meta.dir;
 const components = join(source, 'components');
 
 /**
- * An exported component, as the reader that makes its card knows one: a function, a class, or a
- * constant holding a function or a call of memo, forwardRef or lazy. This is the kit's one
- * definition of it, so every case that finds a component lives in this file. componentDocs of
- * libs/puni/shared/typescript (src/component-docs.resource.ts) holds the same rule in its own form;
- * a change to one is made to the other. A test here cannot import that reader, since the base a
- * build runs this file on resolves no alias of the kit.
+ * A component's declaration, as the reader that makes its card knows one: a function, a class, or a
+ * constant holding a function or a call of memo, forwardRef or lazy, named `name`, a pattern, and
+ * exported in place when `export` asks for it. With {@link listExportedNames}, which finds the
+ * components exported by an `export { ... }` list as shadcn writes them, this is the kit's one
+ * definition of an exported component, so every case that finds a component lives in this file.
+ * componentDocs of libs/puni/shared/typescript (src/component-docs.resource.ts) holds the same rule
+ * in its own form; a change to one is made to the other. A test here cannot import that reader,
+ * since the base a build runs this file on resolves no alias of the kit.
  */
-const componentDeclaration =
-  /^export\s+(?:function\s+([A-Z]\w*)|class\s+([A-Z]\w*)|const\s+([A-Z]\w*)\s*(?::[^=]+)?=\s*(?:\(|function\b|async\b|(?:React\.)?(?:memo|forwardRef|lazy)\b))/gmu;
+function matchComponentDeclarations(name: string, { exported }: { exported: boolean }): RegExp {
+  const held = String.raw`\s*(?::[^=]+)?=\s*(?:\(|function\b|async\b|(?:React\.)?(?:memo|forwardRef|lazy)\b)`;
+  return new RegExp(
+    String.raw`^${exported ? String.raw`export\s+` : ''}(?:function\s+(${name})\b|class\s+(${name})\b|const\s+(${name})${held})`,
+    'gmu',
+  );
+}
+
+/**
+ * The names an `export { ... }` list without `from` gives what `text` declares, as the local name
+ * and the one importers use, which leaves types and the default export out.
+ */
+function listExportedNames(text: string): readonly { local: string; exported: string }[] {
+  const lists = withoutComments(text).matchAll(/^export\s*\{([^}]*)\}\s*;?\s*$/gmu);
+  return [...lists].flatMap(([, names = '']) =>
+    names
+      .split(',')
+      .map((name) => name.trim())
+      .filter((name) => name !== '' && !/^type\s/u.test(name))
+      .flatMap((name) => {
+        const [local = '', exported = local] = name.split(/\s+as\s+/u);
+        return exported === 'default' ? [] : [{ local, exported }];
+      }),
+  );
+}
 
 /** The types a member may name beside React's own, written `React.Name`. */
 const primitives = new Set([
@@ -41,13 +66,26 @@ function listComponentFiles(): readonly string[] {
 /** A JSDoc block that ends where the text does, but for white space. */
 const closingJsdoc = /\/\*\*(?:[^*]|\*(?!\/))*\*\/\s*$/u;
 
-/** Each component `text` exports, with the text before its declaration. */
+/**
+ * Each component `text` exports, in place or by an `export { ... }` list, under the name importers
+ * use, with the text before its declaration.
+ */
 function findComponents(text: string): readonly { component: string; before: string }[] {
-  return [...text.matchAll(componentDeclaration)].flatMap((match) => {
+  const inPlace = [
+    ...text.matchAll(matchComponentDeclarations('[A-Z]\\w*', { exported: true })),
+  ].flatMap((match) => {
     const [, declared, ofClass, held] = match;
     const component = declared ?? ofClass ?? held;
     return component === undefined ? [] : [{ component, before: text.slice(0, match.index) }];
   });
+  const listed = listExportedNames(text)
+    .filter(({ exported }) => /^[A-Z]/u.test(exported))
+    .flatMap(({ local, exported }) =>
+      [...text.matchAll(matchComponentDeclarations(local, { exported: false }))]
+        .slice(0, 1)
+        .map((match) => ({ component: exported, before: text.slice(0, match.index) })),
+    );
+  return [...inPlace, ...listed];
 }
 
 /** Each exported component under src/components with the file that declares it. */
