@@ -51,6 +51,17 @@ export function answerBrowser(
   return answeredRequest.run({ headers: request.headers }, () => answer(request));
 }
 
+/**
+ * Runs `work`, which calls better-auth for a request of auth's own routes, so that its hooks keep
+ * `signInNumber`, the one the request read before, and read none again.
+ */
+export function answerOwnRoute<T>(
+  { headers, signInNumber }: { readonly headers: Headers; readonly signInNumber: number },
+  work: () => Promise<T>,
+): Promise<T> {
+  return answeredRequest.run({ headers, signInNumber }, work);
+}
+
 /** The request being answered for a browser, on which what is learnt of its sign-in is kept. */
 export function requestAnswered(): AnsweredRequest | undefined {
   return answeredRequest.getStore();

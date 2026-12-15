@@ -1,5 +1,6 @@
 import { type } from 'arktype';
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
+import { problemOf } from './problem-text';
 
 const domainName = type('string')
   .pipe((name) => name.toLowerCase())
@@ -56,13 +57,6 @@ const linkRequest = type({
 });
 
 export type PuniSsoLinkRequest = typeof linkRequest.infer;
-
-/** Without the values given, one of which may be a secret. */
-function problemOf(errors: InstanceType<typeof type.errors>): string {
-  return [...errors]
-    .map(({ path, expected }) => `${path.join('.')} must be ${expected}`)
-    .join('; ');
-}
 
 function has(received: unknown, name: string): boolean {
   return typeof received === 'object' && received !== null && name in received;
