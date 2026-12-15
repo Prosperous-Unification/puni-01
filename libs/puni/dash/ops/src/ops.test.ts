@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
@@ -10,6 +11,7 @@ import {
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
+import type { PuniOpsNode } from './contract';
 import { opsCommandBindings } from './group';
 import { dashOpsModule } from './module';
 
@@ -232,7 +234,15 @@ describe('[p20] the node inventory', () => {
     ['{"nodes": ["alpha"]}', 'nodes[0] is "alpha"; expected an object'],
     [
       node({ address: 'x' }),
-      'nodes[0] has unknown keys address; it holds only name, ssh, roles, type, test, puniManagedFrom, proxyRootReleased',
+      'nodes[0] has unknown keys address; it holds only name, ssh, roles, type, test, puniManagedFrom, proxyRootReleased, memoryGiB',
+    ],
+    [
+      node({ memoryGiB: '31' }),
+      `nodes[0].memoryGiB is "31"; expected the server's memory in GiB, such as 31`,
+    ],
+    [
+      node({ memoryGiB: 0 }),
+      `nodes[0].memoryGiB is 0; expected the server's memory in GiB, such as 31`,
     ],
     [
       node({ name: 'm1plat1', type: 'apps' }),
@@ -366,6 +376,58 @@ describe('[p20] the node inventory', () => {
     expect([run.code, run.attached]).toEqual([1, []]);
     expect(run.stderr).toStartWith('error: no puni.json in /w ');
   });
+});
+
+test('[p20] the inventory refuses an unknown word, a label on two servers and shares beyond the memory of a server', async () => {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { clusterPlacementOf, readPlacementFile } = await import('./placement');
+  const refuse = (problem: string): never => {
+    throw new Error(problem);
+  };
+  const placement = readPlacementFile(
+    readFileSync(new URL('../../../../../infra/cluster/placement.json', import.meta.url), 'utf8'),
+    refuse,
+  );
+  const plat = { name: 'm1plat1', ssh: 'p', type: 'plat', memoryGiB: 31 } as const;
+  const agent = { name: 'm1agent1', ssh: 'a', type: 'agent', memoryGiB: 16 } as const;
+  const placed = (...servers: readonly PuniOpsNode[]) => {
+    try {
+      return clusterPlacementOf(servers, placement, refuse);
+    } catch (error) {
+      return String(error);
+    }
+  };
+  const every = ['delivery', 'ci', 'prod', 'stag', 'dev0'];
+  // The platform server holds every label today; a label no server holds is allowed.
+  expect(placed({ ...plat, roles: ['k3s-server', ...every] }, { ...agent, roles: [] })).toEqual({
+    ...{ prefix: 'puni.dev/capability-', value: 'true', namespaceLabel: 'puni.dev/placement' },
+    labels: every,
+    nodes: { m1plat1: every },
+  });
+  expect(placed({ ...plat, roles: ['k3s-server', 'prod'] })).toMatchObject({
+    nodes: { m1plat1: ['prod'] },
+  });
+  expect(placed({ ...plat, roles: ['k3s-server', 'web'] })).toBe(
+    'Error: gives m1plat1 the role web, which is none; a server may hold k3s-server, bastion, delivery, ci, prod, stag, dev0',
+  );
+  expect(placed({ ...plat, roles: ['k3s-server', 'ingress'] })).toContain(
+    'the role ingress, which is none',
+  );
+  expect(
+    placed({ ...plat, roles: ['k3s-server', 'ci'] }, { ...agent, roles: ['k3s-server', 'ci'] }),
+  ).toBe('Error: gives k3s-server to m1plat1, m1agent1; the cluster has one k3s server');
+  expect(placed({ ...plat, roles: ['k3s-server', 'ci'] }, { ...agent, roles: ['ci'] })).toBe(
+    'Error: gives the placement label ci to m1plat1, m1agent1; a label goes on one server, or on none',
+  );
+  expect(placed({ ...plat, roles: ['k3s-server'] }, { ...agent, roles: ['ci'] })).toBe(
+    'Error: gives m1agent1 the placement labels ci, but it is no server of the cluster: only the holder of k3s-server is',
+  );
+  expect(placed({ ...plat, memoryGiB: undefined, roles: ['k3s-server', 'prod'] })).toBe(
+    'Error: gives m1plat1 the placement labels prod and no memoryGiB; a server with a placement label names its memory in GiB, which their shares may not exceed',
+  );
+  expect(placed({ ...plat, memoryGiB: 20, roles: ['k3s-server', ...every] })).toBe(
+    'Error: gives m1plat1 the placement labels delivery, ci, prod, stag, dev0, whose shares take 27 GiB of memory, more than its 20 GiB',
+  );
 });
 
 describe('[p20] ops k3s', () => {

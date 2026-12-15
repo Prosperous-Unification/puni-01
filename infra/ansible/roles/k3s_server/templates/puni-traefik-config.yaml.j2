@@ -3,6 +3,7 @@
 # from outside, so only Caddy on this host reaches it. Every entry point listens on loopback, so a
 # pod can't reach Traefik around Caddy either. It trusts forwarded headers only from Caddy
 # (127.0.0.1), and sends full access logs, headers included, and traces to the cluster's collector.
+# It runs only on the server Caddy runs on, the one with the label ingress.
 apiVersion: helm.cattle.io/v1
 kind: HelmChartConfig
 metadata:
@@ -11,6 +12,8 @@ metadata:
 spec:
   valuesContent: |-
     hostNetwork: true
+    nodeSelector:
+      {{ puni_placement.prefix ~ k3s_server_ingress_label }}: "{{ puni_placement.value }}"
     updateStrategy:
       type: RollingUpdate
       rollingUpdate:
