@@ -1,4 +1,9 @@
-import type { PuniOpsProbed, PuniOpsVerifyOutcome, PuniTestVmsResource } from './contract';
+import type {
+  PuniOpsProbed,
+  PuniOpsVerifyOutcome,
+  PuniTestVmSize,
+  PuniTestVmsResource,
+} from './contract';
 import type { PuniInfraTestStep } from './infra-tests';
 import type { PuniNodeType } from './nodes';
 import { scenarioArguments } from './infra-test-scenarios';
@@ -121,6 +126,8 @@ export async function testNodeType(
     readonly keep: boolean;
     /** A quick test's breaks, by case id: only these run, and no scenario. */
     readonly only?: ReadonlySet<string> | undefined;
+    /** The type's own VM size, from its case file; left out, every type's. */
+    readonly size?: PuniTestVmSize | undefined;
   },
 ): Promise<PuniInfraTestRun> {
   const steps: PuniInfraTestStep[] = [];
@@ -158,7 +165,7 @@ export async function testNodeType(
   }
   if (tools.testVms.names().includes(name)) tools.testVms.down(name);
   tools.progress(`${type}: starting the test VM ${name}`);
-  tools.testVms.up(vm.ansible, name, vm.port);
+  tools.testVms.up(vm.ansible, name, vm.port, vm.size);
   if (file.prepare !== undefined) {
     const prepared = await tools.prepare(file.prepare, name);
     const ok = prepared.exitCode === 0;

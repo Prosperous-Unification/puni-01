@@ -127,6 +127,35 @@ prepare: tests/bast/prepare.ts
     );
   });
 
+  test("reads a type's own test VM size, and none where the file gives none", () => {
+    const sized = read(`${oneCase(sshd)}vm: { memory_gib: 8, processors: 4, disk_gib: 40 }\n`);
+    expect(sized.vm).toEqual({ memoryGiB: 8, processors: 4, diskGiB: 40 });
+    expect(read(oneCase(sshd)).vm).toBeUndefined();
+  });
+
+  test.each<[string, string]>([
+    ['vm: { memory_gib: 8, processors: 4 }', 'vm.disk_gib is missing'],
+    [
+      'vm: { memory_gib: 0.5, processors: 4, disk_gib: 40 }',
+      'vm.memory_gib is 0.5; expected a whole number above 0',
+    ],
+    ['vm: { memory_gib: 8, processors: 4, disk_gib: 40, swap_gib: 2 }', 'swap_gib'],
+  ])('refuses a test VM size %s', (vm, said) => {
+    throwsSaying(() => read(`${oneCase(sshd)}${vm}\n`), said);
+  });
+
+  test('refuses a test VM size in the common file, which no single type runs', () => {
+    throwsSaying(
+      () =>
+        readCaseFile(
+          'tests/common/cases.yml',
+          `${oneCase(sshd).replace('bast.', 'common.')}vm: { memory_gib: 8, processors: 4, disk_gib: 40 }\n`,
+          'common',
+        ),
+      "vm is a type's own: the common file holds none",
+    );
+  });
+
   test('takes a leaf of the proxy plan by its prefix', () => {
     const file = read(oneCase(sshd).replace("'040.2'", "'proxy:5.1'"));
     expect(file.cases[0]?.leaf).toBe('proxy:5.1');

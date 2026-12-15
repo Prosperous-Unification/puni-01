@@ -1,13 +1,19 @@
 ---
 # What a platform server is, beside what every node is (tests/common/cases.yml): its one inbound
-# firewall, which admits SSH from the bastion alone, k3s with Traefik behind it, and Caddy in front
-# for TLS. The format is common/cases.yml's.
+# firewall, which admits SSH from the bastion alone, k3s with Traefik behind it, Caddy in front for
+# TLS, and Argo CD inside the cluster. The format is common/cases.yml's.
 roles:
   guard: [plat.firewall]
   base: [plat.firewall]
   platform_host: [plat.firewall, plat.k3s]
   k3s_server: [plat.k3s]
   caddy: [plat.caddy]
+  argocd: [plat.argocd]
+
+# The test VM of this type, larger than the 3 GiB, 2 processors and 20 GiB of disk of every other
+# type's: k3s, Argo CD and, as later leaves bring them, Argo Workflows, a registry and the canary in
+# three environments run on it. A host with less free memory is refused before the VM starts.
+vm: { memory_gib: 8, processors: 4, disk_gib: 40 }
 cases:
   - id: plat.firewall.ssh-from-bastion
     leaf: '040.9'
@@ -140,6 +146,162 @@ cases:
         - '^    nodeSelector:\n      {{ (puni_placement.prefix ~ k3s_server_ingress_label) | regex_escape }}: "{{ puni_placement.value | regex_escape }}"$'
     break: "sed -i '/capability-ingress/d' /var/lib/rancher/k3s/server/manifests/puni-traefik-config.yaml"
 
+  # Each case of Argo CD but plat.argocd.unexposed is given argocd_unheld_arg: while no server holds
+  # the label delivery the role applies nothing, and the probe prints that note and reads nothing;
+  # each of its stdout patterns starts with argocd_unheld, which accepts the note then.
+  # tests/infra-argocd.test.ts holds every such case to it.
+  #
+  # The pods of Argo CD and the workloads that make them, so that a changed workload fails before
+  # its pods are made again; a pod being deleted is left out.
+  - id: plat.argocd.locked
+    leaf: '020.2'
+    claim: Every workload and running pod of Argo CD names only the images locked by digest.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -o pipefail; [ -z "$1" ] || { echo "$1"; exit 0; };
+          k() { /usr/local/bin/k3s kubectl --namespace "$1" "${@:2}"; };
+          { k "$2" get deployments,statefulsets -o
+          'jsonpath={range .items[*]}{range .spec.template.spec.initContainers[*]}{.image}{"\n"}{end}{range .spec.template.spec.containers[*]}{.image}{"\n"}{end}{end}';
+          k "$2" get pods -o
+          'jsonpath={range .items[*]}{.metadata.deletionTimestamp}|{range .spec.initContainers[*]}{.image} {end}{range .spec.containers[*]}{.image} {end}{"\n"}{end}'
+          | awk -F'|' '$1 == "" { print $2 }' | tr ' ' '\n'; } | awk 'NF' | sort -u | paste -sd ' '
+        - images
+        - '{{ argocd_unheld_arg }}'
+        - '{{ argocd_namespace }}'
+    expect:
+      exit: 0
+      stdout:
+        [
+          '{{ argocd_unheld }}^{{ verify_versions.argocd.images.values() | unique | sort | map("regex_escape") | join(" ") }}$',
+        ]
+    break: '/usr/local/bin/k3s kubectl --namespace argocd set image deployment/argocd-server argocd-server=quay.io/argoproj/argocd:v3.6.6'
+
+  - id: plat.argocd.healthy
+    leaf: '020.2'
+    claim: Every workload of Argo CD is available, and each of its pods runs on a server with the label delivery.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -o pipefail; [ -z "$1" ] || { echo "$1"; exit 0; }; k() { /usr/local/bin/k3s kubectl "$@"; };
+          held=" $(k get nodes -l "$3" -o 'jsonpath={.items[*].metadata.name}') ";
+          printf 'workloads:'; k --namespace "$2" get deployments,statefulsets -o
+          'jsonpath={range .items[*]}{.metadata.name} {.spec.replicas} {.status.readyReplicas}{"\n"}{end}'
+          | awk '$2 > 0 && $2 == $3 { print $1 }' | sort | sed 's/^/ /' | tr -d '\n'; echo;
+          k --namespace "$2" get pods -o
+          'jsonpath={range .items[*]}{.metadata.deletionTimestamp}|{.metadata.name}|{.spec.nodeName}{"\n"}{end}'
+          | while IFS='|' read -r deleted pod node; do [ -n "$deleted" ] || [[ "$held" == *" $node "* && -n "$node" ]] || echo "off $pod ${node:-unscheduled}"; done
+        - healthy
+        - '{{ argocd_unheld_arg }}'
+        - '{{ argocd_namespace }}'
+        - '{{ puni_placement.prefix ~ argocd_label }}={{ puni_placement.value }}'
+    expect:
+      exit: 0
+      stdout:
+        ['{{ argocd_unheld }}^workloads: {{ argocd_workloads | map("regex_escape") | join(" ") }}$']
+      excludes: ['^off ']
+    break: '/usr/local/bin/k3s kubectl --namespace argocd scale deployment argocd-repo-server --replicas=0'
+
+  # The viewer's password stays in the probe: it reaches curl on its standard input. Argo CD looks
+  # for an Application before it checks the right to sync it, so the viewer asks Argo CD whether
+  # it may sync any Application of the project platform, as its dashboard does. The viewer's own
+  # read of the accounts says whether admin may log in, without a failed login that Argo CD would
+  # count. The break grants every account every right, the viewer's sync too.
+  - id: plat.argocd.viewer
+    leaf: '020.2'
+    claim: Admin is off, and the one account, viewer, logs in and reads and may not sync.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -o pipefail; [ -z "$1" ] || { echo "$1"; exit 0; };
+          k() { /usr/local/bin/k3s kubectl --namespace "$1" "${@:2}"; }; n=$2;
+          echo "admin.enabled=$(k "$n" get configmap argocd-cm -o 'jsonpath={.data.admin\.enabled}')";
+          echo "policy.default=$(k "$n" get configmap argocd-rbac-cm -o 'jsonpath={.data.policy\.default}')";
+          echo "policy.csv=$(k "$n" get configmap argocd-rbac-cm -o 'jsonpath={.data.policy\.csv}' | paste -sd ';')";
+          url="https://$(k "$n" get service argocd-server -o 'jsonpath={.spec.clusterIP}')/api/v1";
+          password=$(k "$n" get secret "$4" -o 'jsonpath={.data.password}' | base64 -d) || exit 3;
+          for try in 1 2 3 4 5 6 7 8 9 10; do
+          login=$(printf '{"username":"%s","password":"%s"}' "$3" "$password"
+          | curl -sk --max-time 10 -H 'Content-Type: application/json' --data @- -w '\n%{http_code}' "$url/session");
+          token=$(printf '%s' "$login" | head -n 1 | sed -n 's/.*"token":"\([^"]*\)".*/\1/p');
+          call() { curl -sk --max-time 10 -H "Authorization: Bearer $token" "$@"; };
+          reads=$(call -o /dev/null -w '%{http_code}' "$url/applications?projects=platform");
+          sync=$(call "$url/account/can-i/applications/sync/platform/*" | sed -n 's/.*"value":"\([^"]*\)".*/\1/p');
+          admin=$(call "$url/account" | grep -o '{"name":"admin"[^}]*}' | grep -q '"enabled":true' && echo on || echo off);
+          [ "$(printf '%s' "$login" | tail -n 1) $reads ${sync:-none} $admin" = "200 200 no off" ] && break; sleep 3; done;
+          echo "$3 login $(printf '%s' "$login" | tail -n 1)"; echo "$3 reads $reads"; echo "$3 may sync ${sync:-none}"; echo "admin $admin"
+        - viewer
+        - '{{ argocd_unheld_arg }}'
+        - '{{ argocd_namespace }}'
+        - '{{ argocd_viewer.account }}'
+        - '{{ argocd_viewer.kept_in }}'
+    expect:
+      exit: 0
+      stdout:
+        - '{{ argocd_unheld }}^admin\.enabled=false$'
+        - '{{ argocd_unheld }}^policy\.default=$'
+        - '{{ argocd_unheld }}^policy\.csv=g, {{ argocd_viewer.account | regex_escape }}, role:readonly$'
+        - '{{ argocd_unheld }}^{{ argocd_viewer.account | regex_escape }} login 200$'
+        - '{{ argocd_unheld }}^{{ argocd_viewer.account | regex_escape }} reads 200$'
+        - '{{ argocd_unheld }}^{{ argocd_viewer.account | regex_escape }} may sync no$'
+        - '{{ argocd_unheld }}^admin off$'
+    break: >-
+      /usr/local/bin/k3s kubectl --namespace argocd patch configmap argocd-rbac-cm --type merge
+      -p '{"data":{"policy.default":"role:admin"}}'
+
+  # Argo CD makes the project default with every repository, cluster and kind allowed; the role
+  # takes them all away, so an Application reads puni-01 through the project platform alone.
+  - id: plat.argocd.default-project
+    leaf: '020.2'
+    claim: The project default allows no repository, no cluster and no cluster-wide kind.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -o pipefail; [ -z "$1" ] || { echo "$1"; exit 0; };
+          /usr/local/bin/k3s kubectl --namespace "$2" get appproject default -o
+          'jsonpath=repos={.spec.sourceRepos[*]} destinations={.spec.destinations[*]} kinds={.spec.clusterResourceWhitelist[*]}{"\n"}'
+        - default-project
+        - '{{ argocd_unheld_arg }}'
+        - '{{ argocd_namespace }}'
+    expect: { exit: 0, stdout: ['{{ argocd_unheld }}^repos= destinations= kinds=$'] }
+    break: >-
+      /usr/local/bin/k3s kubectl --namespace argocd patch appproject default --type merge
+      -p '{"spec":{"sourceRepos":["*"]}}'
+
+  - id: plat.argocd.unexposed
+    leaf: '020.2'
+    claim: No Service or route publishes Argo CD outside the cluster.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -o pipefail; k() { /usr/local/bin/k3s kubectl --namespace "$1" "${@:2}"; };
+          out=$({ k "$1" get services -o
+          'jsonpath={range .items[*]}{.metadata.name} {.spec.type} {.spec.externalIPs}{"\n"}{end}'
+          | awk '$2 != "ClusterIP" || $3 != "" { print "published service/" $1 }';
+          k "$1" get ingresses,ingressroutes.traefik.io,ingressroutetcps.traefik.io,ingressrouteudps.traefik.io -o name
+          | sed 's/^/published /'; }) || exit 3;
+          if [ -z "$out" ]; then echo unpublished; else printf '%s\n' "$out"; fi
+        - unexposed
+        - '{{ argocd_namespace }}'
+    expect: { exit: 0, stdout: ['^unpublished$'], excludes: ['^published '] }
+    break: >-
+      /usr/local/bin/k3s kubectl --namespace argocd patch service argocd-server
+      -p '{"spec":{"type":"NodePort"}}'
   # Asked of the server, as a key on disk does not say that the server encrypts with it. A second
   # key, and `start` with a key named for its time, are each a rotation that stopped before every
   # Secret was encrypted.
@@ -220,6 +382,10 @@ scenarios:
     leaf: '020.7'
     claim: With one label taken off, exactly the pods that select it wait while the others go on answering, and they run again once it is back.
     args: ['{{ vm }}', '{{ controller_image }}']
+  - path: tests/plat/argocd.ts
+    leaf: '020.2'
+    claim: The viewer logs in, reads and is refused a sync, admin cannot log in, and the set platform reads a throwaway remote of the tested commit's infra/cluster and finds nothing to deploy.
+    args: ['{{ vm }}']
   - path: tests/plat/k3s.ts
     leaf: 'delivery:020.1'
     claim: A cluster that began without encryption has every Secret encrypted by an apply, the ones it had too, and a second apply changes nothing.

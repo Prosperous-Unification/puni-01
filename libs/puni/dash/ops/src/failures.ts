@@ -94,6 +94,13 @@ export const PuniTestVmFailed = defineException({
   message: ({ reason }: { reason: string }) => reason,
 });
 
+/** A test VM larger than the memory this host has free, refused before it starts. */
+export const PuniTestVmHostShort = defineException({
+  tag: 'puni/dash-ops/TestVmHostShort',
+  message: ({ name, neededGiB, freeGiB }: { name: string; neededGiB: number; freeGiB: number }) =>
+    `the test VM ${name} needs ${String(neededGiB)} GiB of memory and this host has ${freeGiB.toFixed(1)} GiB free; free some, or test on a larger host`,
+});
+
 export const PuniOpsCommandUnstarted = defineException({
   tag: 'puni/dash-ops/OpsCommandUnstarted',
   message: ({ command, reason }: { command: string; reason: string }) =>

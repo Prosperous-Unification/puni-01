@@ -91,25 +91,26 @@ export function createConvergeController({
       return entry.kind === 'file' ? [relative(base, path)] : [];
     });
 
+  const trees = ['infra/ansible', 'infra/cluster'];
+
   const withTree = async <Value>(
     cwd: string,
     commit: string,
     work: (directory: string, ansible: string) => Promise<Value>,
   ): Promise<Value> => {
     const repository = repositoryOf(cwd);
+    // A commit from before infra/cluster has none to archive beside its playbooks.
+    const held = run(['git', '-C', repository, 'ls-tree', '--name-only', commit, '--', ...trees]);
+    const archived = trees.filter((path) => held.split('\n').includes(path));
+    if (!archived.includes('infra/ansible'))
+      refuse(`${commit.slice(0, 12)} holds no infra/ansible`);
     const directory = run(['mktemp', '-d', '-t', 'puni-converge-XXXXXX']).trim();
     try {
       const tar = join(directory, 'tree.tar');
       run([
-        'git',
-        '-C',
-        repository,
-        'archive',
-        '--format=tar',
-        '--output',
-        tar,
+        ...['git', '-C', repository, 'archive', '--format=tar', '--output', tar],
         commit,
-        'infra/ansible',
+        ...archived,
       ]);
       run(['tar', '-xf', tar, '-C', directory]);
       const ansible = join(directory, 'infra', 'ansible');
@@ -365,6 +366,7 @@ export function createConvergeController({
     testApply: createTestVmApply(playTools),
     verify: createNodeVerify(playTools),
     treeOf,
+    withTestedTree: (cwd, commit, work) => withTree(cwd, commit, (_, ansible) => work(ansible)),
     changedSince(cwd, base, commit) {
       const root = checkoutRegistry.locate(cwd).root;
       const prefix = 'infra/ansible/';

@@ -1,0 +1,84 @@
+---
+# The role's constants: a vars file that sets one is refused.
+#
+# The namespace Argo CD runs in, which the placement label's namespace label names as delivery's.
+argocd_namespace: argocd
+# The placement label every pod of Argo CD selects, wherever the inventory puts it, and the taint
+# of a joined server, which they tolerate: placement.json's joinedTaint, which
+# tests/infra-argocd.test.ts holds this to.
+argocd_label: delivery
+argocd_joined_taint: puni.dev/joined
+# Whether some server holds the label: a test VM's own come from the test vars of its type, a real
+# node's from the inventory, which converge hands as puni_placement. While none holds it the role
+# applies nothing, and what runs already waits for it.
+argocd_label_held: >-
+  {{ argocd_label in ((k3s_server_test_labels | default([])) if puni_test_machine
+  else (puni_placement.nodes.values() | flatten)) }}
+# What the role says, and each case of Argo CD prints, while no server holds the label. A case's
+# probe is given the note then, and nothing while one holds it; each of its stdout patterns starts
+# with argocd_unheld, which accepts the note alone then, and is empty while one holds it.
+argocd_unheld_note: 'Argo CD is not applied, as no server holds the placement label {{ argocd_label }}'
+argocd_unheld_arg: "{{ '' if argocd_label_held | bool else argocd_unheld_note }}"
+argocd_unheld: "{{ '' if argocd_label_held | bool else '^' ~ (argocd_unheld_note | regex_escape) ~ '$|' }}"
+# The objects of the makers' install left out, by the prefix of their names: Dex, as the one
+# account logs in with a password Argo CD keeps itself.
+argocd_dropped: argocd-dex-server
+# Each workload the install runs, in order: what the case plat.argocd.healthy finds available.
+argocd_workloads:
+  - argocd-application-controller
+  - argocd-applicationset-controller
+  - argocd-notifications-controller
+  - argocd-redis
+  - argocd-repo-server
+  - argocd-server
+# Requests and limits of each container by name, init containers too. The limits of a pod add up,
+# over all of them, to no more than the share of the label delivery in infra/cluster/placement.json,
+# which tests/infra-argocd.test.ts holds them to.
+argocd_resources:
+  argocd-application-controller:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 1Gi }
+  argocd-applicationset-controller:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 256Mi }
+  argocd-notifications-controller:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { cpu: 100m, memory: 128Mi }
+  redis:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 256Mi }
+  secret-init:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { cpu: 100m, memory: 64Mi }
+  argocd-repo-server:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 768Mi }
+  copyutil:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { cpu: 100m, memory: 64Mi }
+  argocd-server:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 300m, memory: 384Mi }
+# The data each ConfigMap holds beside the makers'. Admin is off; one account, viewer, logs in and
+# reads, and may do nothing else: changes go by git and by the puni commands, never by the
+# dashboard. An ApplicationSet may say itself that it never deletes an Application.
+argocd_settings:
+  argocd-cm:
+    admin.enabled: 'false'
+    accounts.viewer: login
+    users.anonymous.enabled: 'false'
+  argocd-rbac-cm:
+    policy.default: ''
+    policy.csv: "g, viewer, role:readonly\n"
+  argocd-cmd-params-cm:
+    applicationsetcontroller.enable.policy.override: 'true'
+# The account that logs in, and the Secret its password is kept in, made once: root on the
+# platform server reads it, and Argo CD keeps only its hash.
+argocd_viewer:
+  account: viewer
+  kept_in: puni-argocd-viewer
+# Where the platform's release files and units are in the repository (infra/cluster).
+argocd_releases: infra/cluster/releases/platform
+argocd_units: infra/cluster/platform
+# Where the locked manifest and its rendering are kept on the platform server.
+argocd_directory: /var/lib/puni/argocd

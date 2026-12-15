@@ -1,0 +1,62 @@
+---
+# The role speaks only to the cluster's API, so it runs on the platform server wherever the pods of
+# Argo CD stand: on the server the inventory gives the label delivery.
+- name: Refuse a play that puni handed no placement labels
+  ansible.builtin.assert:
+    that: puni_placement is defined
+    fail_msg: >-
+      converge hands the placement labels of every server in the cluster as puni_placement, which
+      says where Argo CD runs; this play has none, so converge the node with puni dash ops node converge
+
+- name: Show that Argo CD is not applied while no server holds the label delivery
+  ansible.builtin.debug:
+    msg: '{{ argocd_unheld_note }}'
+  when: not argocd_label_held
+
+- name: Install the locked Argo CD where the label delivery is
+  when: argocd_label_held
+  block:
+    - name: Make the directory the locked manifest is kept in
+      ansible.builtin.file:
+        path: '{{ argocd_directory }}'
+        state: directory
+        mode: '0700'
+      register: argocd_kept
+
+    - name: Download the locked Argo CD manifest
+      ansible.builtin.get_url:
+        url: '{{ argocd_package.url }}'
+        checksum: '{{ argocd_package.checksum }}'
+        dest: '{{ argocd_directory }}/install-{{ argocd_package.version }}.yaml'
+        mode: '0600'
+      register: argocd_download
+      when: not (ansible_check_mode and argocd_kept is changed)
+
+    # Server-side, as the definitions exceed what a client-side apply may keep in an annotation.
+    - name: Apply Argo CD, its viewer and the ApplicationSet platform where the cluster differs
+      puni_argocd:
+        k3s: /usr/local/bin/k3s
+        manifest: '{{ argocd_directory }}/install-{{ argocd_package.version }}.yaml'
+        rendered: '{{ argocd_directory }}/argocd.json'
+        namespace: '{{ argocd_namespace }}'
+        images: '{{ argocd_package.images }}'
+        resources: '{{ argocd_resources }}'
+        placement:
+          prefix: '{{ puni_placement.prefix }}'
+          value: '{{ puni_placement.value }}'
+          namespaceLabel: '{{ puni_placement.namespaceLabel }}'
+          label: '{{ argocd_label }}'
+          joinedTaint: '{{ argocd_joined_taint }}'
+        settings: '{{ argocd_settings }}'
+        dropped: '{{ argocd_dropped }}'
+        viewer: '{{ argocd_viewer }}'
+        platform:
+          repository: '{{ argocd_repository }}'
+          revision: '{{ argocd_revision }}'
+          destination: '{{ argocd_destination }}'
+          releases: '{{ argocd_releases }}'
+          units: '{{ argocd_units }}'
+        timeout: '{{ argocd_timeout }}'
+      when: >-
+        not (ansible_check_mode and (argocd_download is changed or argocd_download is skipped
+        or (k3s_server_unit | default({})) is changed))
