@@ -13,8 +13,10 @@ import { deviceCodeGrantType, tokenExchangeGrantType } from '@puni-monorepo/user
 import type { PuniDeviceExtensionRepository } from '@puni-monorepo/user-platform-ports';
 import { hashedClientSecrets, hashedVerifications } from '@puni-monorepo/user-platform-secrets';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
+import { abuseGuardsOf, type PuniAbuseGuards, rateLimitOptionsOf } from './abuse-guards';
 import { accountChangeHookOf } from './account-changes';
 import type { PuniAccountMail } from './account-mail';
+import { ipAddressOptionsOf } from './caller-address';
 import { consentPostLoginOf } from './consent-choices';
 import { deviceRequestPluginOf } from './device-requests';
 import {
@@ -29,7 +31,11 @@ import {
   linkingHooksOf,
   type PuniLinkingGuard,
 } from './linking';
-import { organizationScopeHook } from './organization-scope';
+import {
+  organizationProvidersHook,
+  organizationScopeHook,
+  type PuniOrganizationScope,
+} from './organization-scope';
 import { samlReturnHook } from './saml-form-page';
 import {
   isCreatedByScim,
@@ -39,6 +45,12 @@ import {
   takenAddressHook,
 } from './scim-provisioning';
 import type { PuniAuthSettings } from './settings';
+import {
+  microsoftProviderOf,
+  noteSignInAccount,
+  signInColumnsOf,
+  unvouchedEmailHook,
+} from './sign-in-methods';
 import {
   linkIntentHook,
   providerFailureHook,
@@ -67,6 +79,8 @@ export const disabledPaths = [
   '/refresh-token',
   '/get-access-token',
   '/account-info',
+  // It deletes an account but ends no session, takes no lock and keeps no enforcing organization's.
+  '/unlink-account',
   // The plugin has no hook on the passkey it writes, so auth's own route calls it under its guard.
   '/passkey/verify-registration',
   // Memberships change together with the grants that rest on them, and with their log row.
@@ -77,9 +91,12 @@ export const disabledPaths = [
   '/organization/update-member-role',
   '/organization/delete',
   '/organization/set-active',
-  // A connection's issuer, endpoints and domain are checked by auth.
+  // A connection's issuer, endpoints and domain are checked by auth, which deletes one under its
+  // guard, and starts a sign-in by the connection's id alone.
   '/sso/register',
   '/sso/update-provider',
+  '/sso/delete-provider',
+  '/sign-in/sso',
   '/sso/request-domain-verification',
   '/sso/verify-domain',
   // Auth's own endpoints issue, introspect and revoke tokens from grants, and approve devices.
@@ -129,18 +146,28 @@ const unverifiedSignInHook = {
   }),
 };
 
-const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniLinkingGuard) =>
+const guardsOf = (
+  { accountChangeRefusal }: PuniSsoResolver,
+  linkingGuard: PuniLinkingGuard,
+  organizationScope: PuniOrganizationScope,
+) =>
   ({
     id: 'puni-auth-guards',
     hooks: {
       before: [
         signInNumberHookOf(linkingGuard),
-        organizationScopeHook,
+        organizationScopeHook(organizationScope),
         accountChangeHookOf(accountChangeRefusal),
         linkIntentHook,
         samlReturnHook,
       ],
-      after: [providerFailureHook, takenAddressHook, unverifiedSignInHook],
+      after: [
+        providerFailureHook,
+        takenAddressHook,
+        unverifiedSignInHook,
+        unvouchedEmailHook,
+        organizationProvidersHook,
+      ],
     },
   }) satisfies BetterAuthPlugin;
 
@@ -148,7 +175,7 @@ function socialProvidersOf({ google, github, microsoft }: PuniAuthSettings['soci
   return {
     ...(google && { google }),
     ...(github && { github }),
-    ...(microsoft && { microsoft: { ...microsoft, tenantId: 'common' } }),
+    ...(microsoft && { microsoft: microsoftProviderOf(microsoft) }),
   } satisfies BetterAuthOptions['socialProviders'];
 }
 
@@ -170,16 +197,34 @@ function databaseHooksOf(
           await notePerson(person);
           // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
           if (isCreatedByScim(context)) return { data: { emailVerified: true } };
-          return user.create.before(person, context);
+          const changed = await user.create.before(person, context);
+          // A verified account joins by the join policy once its first account is written.
+          if (person.emailVerified || changed !== undefined) {
+            await linkingGuard.lockDomainHolder(person.email);
+          }
+          return changed;
         },
       },
     },
     account: {
-      create: { before: guardLink, after: refuseEndedLink },
-      update: { before: refuseEndedPasswordChange },
+      create: {
+        before: guardLink,
+        after: async (account) => {
+          await refuseEndedLink(account);
+          await noteSignInAccount(account);
+        },
+      },
+      update: { before: refuseEndedPasswordChange, after: noteSignInAccount },
     },
     session: {
-      create: { before: session.create.before, after: refuseEndedSessionOf(linkingGuard) },
+      create: {
+        before: async (row, context) => {
+          const stamped = await session.create.before(row, context);
+          // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
+          return { data: { ...stamped?.data, ...signInColumnsOf(row, context) } };
+        },
+        after: refuseEndedSessionOf(linkingGuard),
+      },
       delete: { before: refuseEndedPasswordChange },
     },
     verification,
@@ -201,19 +246,25 @@ export interface PuniDelegationHooks {
   readonly fetchClientMetadata: ClientMetadataResourceFetch;
 }
 
-/** All of better-auth's options but `database`, which `authOf` adds. */
+/**
+ * All of better-auth's options but `database`, which `authOf` adds; tokens carry `resources`' claims,
+ * and `organizationScope` admits the plugins' organization-scoped routes.
+ */
 export function betterAuthOptionsOf(
   {
     url,
     secret,
     scimHashSecret,
     socialClients,
-  }: Pick<PuniAuthSettings, 'url' | 'secret' | 'scimHashSecret' | 'socialClients'>,
+    resources,
+  }: Pick<PuniAuthSettings, 'url' | 'secret' | 'scimHashSecret' | 'socialClients' | 'resources'>,
   ssoResolver: PuniSsoResolver,
   scimResolver: PuniScimResolver,
   linkingGuard: PuniLinkingGuard,
+  organizationScope: PuniOrganizationScope,
   accountMail: PuniAccountMail,
   { tokenEndpoint, deviceExtensions, consentReferences, fetchClientMetadata }: PuniDelegationHooks,
+  abuseGuards: PuniAbuseGuards,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
     scimCredentialHashSecret: scimHashSecret,
@@ -252,6 +303,8 @@ export function betterAuthOptionsOf(
     basePath: authPath,
     secret,
     disabledPaths: [...disabledPaths],
+    rateLimit: rateLimitOptionsOf(abuseGuards),
+    advanced: { ipAddress: ipAddressOptionsOf(abuseGuards.trustedProxies) },
     verification: hashedVerifications,
     emailAndPassword: {
       enabled: true,
@@ -271,13 +324,15 @@ export function betterAuthOptionsOf(
     account: { accountLinking },
     databaseHooks: databaseHooksOf(ssoResolver, scimResolver, linkingGuard),
     plugins: [
-      guardsOf(ssoResolver, linkingGuard),
+      abuseGuardsOf(abuseGuards),
+      guardsOf(ssoResolver, linkingGuard, organizationScope),
       ...mounted,
       deviceRequestPluginOf(deviceExtensions),
       tokenEndpointPluginOf(tokenEndpoint, {
         oauthOptions: oauth.options,
         jwtOptions: signing.options,
         issuer: url,
+        resources,
       }),
     ],
   } satisfies BetterAuthOptions;

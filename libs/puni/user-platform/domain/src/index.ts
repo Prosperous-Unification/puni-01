@@ -12,6 +12,7 @@ export {
   isChallengeFound,
   isLapseDue,
   lapseDays,
+  mayDecideJoinRequests,
   mayManageDomains,
   txtStringBytes,
 } from './domains';
@@ -28,6 +29,15 @@ export {
   type PuniGrantKind,
 } from './grant';
 export {
+  cappedEndOf,
+  delegationDefaultSeconds,
+  delegationMostSeconds,
+  idleEndOf,
+  isIdleLapsed,
+  platformSessionPolicy,
+  type PuniSessionPolicy,
+} from './lifetimes';
+export {
   principalKindOf,
   type PuniPrincipalKind,
   type PuniSubProfile,
@@ -39,8 +49,19 @@ export {
   type PuniMembershipFacts,
   type PuniMembershipRefusalReason,
 } from './membership';
+export {
+  type PuniRateAnswer,
+  type PuniRateCount,
+  type PuniRateRule,
+  rateAnswerOf,
+} from './rate-limits';
 export { decideScimUser, type PuniScimResolution } from './scim-user';
 export { isWithinConfinement, type PuniSsoConfinement } from './sso-confinement';
+export {
+  isIdentityChange,
+  isLastEnforcingConnection,
+  type PuniRolloutState,
+} from './sso-connections';
 export {
   changedProvisioning,
   decideSsoLink,

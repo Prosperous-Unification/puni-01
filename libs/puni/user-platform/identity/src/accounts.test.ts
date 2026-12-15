@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
-import type { PuniLinkingGuardPorts } from './linking-guard';
+import type { PuniAddressProofPorts } from './accounts';
 
 const at = new Date('2026-12-15T06:00:00Z');
 
@@ -33,6 +33,10 @@ interface World {
   counter: number;
   signInsEnded: number;
   password: string;
+  /** The organization that holds the domain of Ada's address verified. */
+  holder?: string;
+  /** The organizations Ada joined by their join policy. */
+  joined: string[];
 }
 
 /** Ada's account, with grants made from each session, one made from none and one of Eve's. */
@@ -53,6 +57,7 @@ const account = (isVerified: boolean): World => ({
   counter: 6,
   signInsEnded: 0,
   password: 'old',
+  joined: [],
 });
 
 /**
@@ -68,7 +73,7 @@ function openMemory(start: World, onStep: (step: string, world: World) => void =
     return Promise.resolve().then(answer);
   };
   const active = () => world.grants.filter(({ state }) => state === 'active');
-  const ports: PuniLinkingGuardPorts = {
+  const ports: PuniAddressProofPorts = {
     transactionRunner: {
       async run(work) {
         const before = structuredClone(world);
@@ -137,6 +142,18 @@ function openMemory(start: World, onStep: (step: string, world: World) => void =
           return 'recorded';
         }),
     },
+    domainClaims: {
+      verifiedClaimOf: (domain) =>
+        Promise.resolve(
+          domain === 'people.example' && world.holder !== undefined
+            ? { organization: world.holder, domain, challenge: 'c', state: 'verified' }
+            : undefined,
+        ),
+    },
+    applyJoinPolicy: ({ organization }) =>
+      take(`join ${organization}`, () => {
+        world.joined.push(organization);
+      }),
     waysIn: {
       ofPerson: () =>
         Promise.resolve({
@@ -360,5 +377,113 @@ describe('[p10] a password change about to write', () => {
       await passwordChangeRefusal(memory.ports, { person: 'ada', signInNumber: 5 }),
     ).toMatchObject({ error: 'sign-in-ended' });
     expect(memory.steps).toEqual(['lock person:ada', 'lock person:ada']);
+  });
+});
+
+describe('[p10] a proof of the address by the mailed token, at a domain an organization holds', () => {
+  const atHolder = (isVerified: boolean): World => ({ ...account(isVerified), holder: 'fifth' });
+
+  test('a reset of a never-verified account takes the holder in order with its organizations, and joins after the write that marks it verified', async () => {
+    const memory = openMemory(atHolder(false));
+    await reset(memory);
+    expect(memory.steps.slice(0, 6)).toEqual([
+      'lock organization:fifth',
+      'lock organization:first',
+      'lock organization:fourth',
+      'lock organization:second',
+      'lock organization:third',
+      'lock person:ada',
+    ]);
+    const { steps } = memory;
+    expect(steps.indexOf('join fifth')).toBeGreaterThan(
+      steps.indexOf('write the person, never-verified'),
+    );
+    expect(memory.read().joined).toEqual(['fifth']);
+  });
+
+  test('a reset of a verified account takes the holder too, and joins nobody', async () => {
+    const memory = openMemory(atHolder(true));
+    await reset(memory);
+    expect(memory.steps[0]).toBe('lock organization:fifth');
+    expect(memory.read().joined).toEqual([]);
+  });
+
+  test('a verification takes the holder before the person, and joins only where its write marked the account verified', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { verifyAddress } = await import('./accounts');
+    const memory = openMemory(atHolder(false));
+    const request = { person: 'ada', signInNumber: 6 };
+    expect(await verifyAddress(memory.ports, request, () => Promise.resolve())).toEqual({
+      outcome: 'verified',
+    });
+    const { steps } = memory;
+    expect(steps.indexOf('lock organization:fifth')).toBeLessThan(steps.indexOf('lock person:ada'));
+    expect(steps.indexOf('join fifth')).toBeGreaterThan(
+      steps.indexOf('write the person, never-verified'),
+    );
+    expect(memory.read().joined).toEqual(['fifth']);
+    const verified = openMemory(atHolder(true));
+    await verifyAddress(verified.ports, request, () => Promise.resolve());
+    expect(verified.read().joined).toEqual([]);
+  });
+
+  test('a refused token rolls the join back with the rest', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { verifyAddress } = await import('./accounts');
+    const memory = openMemory(atHolder(false));
+    const refused = () => Promise.reject(new Error('invalid token'));
+    await rejects(
+      verifyAddress(memory.ports, { person: 'ada', signInNumber: 6 }, refused),
+      /invalid token/u,
+    );
+    expect(memory.read()).toEqual(atHolder(false));
+  });
+});
+
+describe('[p10] the challenge of an email sign-up', () => {
+  const asked: [string, string][] = [];
+  const challengeVerifier = {
+    verify: (token: string, ip: string) => {
+      asked.push([token, ip]);
+      return Promise.resolve(
+        token === 'passing'
+          ? ({ outcome: 'passed' } as const)
+          : ({ outcome: 'refused', reason: 'the token is spent' } as const),
+      );
+    },
+  };
+
+  test('lets a sign-up with a passing token go on, asking with its address', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { signUpChallengeRefusal } = await import('./accounts');
+    const refusal = await signUpChallengeRefusal(
+      { challengeVerifier },
+      { token: 'passing', ip: '192.0.2.7' },
+    );
+    expect(refusal).toBeUndefined();
+    expect(asked.at(-1)).toEqual(['passing', '192.0.2.7']);
+  });
+
+  test('refuses one with no token by name, asking the verifier nothing', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { signUpChallengeRefusal } = await import('./accounts');
+    const before = asked.length;
+    for (const token of [undefined, '']) {
+      expect(
+        await signUpChallengeRefusal({ challengeVerifier }, { token, ip: '192.0.2.7' }),
+      ).toEqual({
+        error: 'challenge-required',
+        error_description: 'an email sign-up needs the token of a passed challenge',
+      });
+    }
+    expect(asked.length).toBe(before);
+  });
+
+  test('refuses one whose token the verifier refuses, by name and with its reason', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { signUpChallengeRefusal } = await import('./accounts');
+    expect(
+      await signUpChallengeRefusal({ challengeVerifier }, { token: 'spent', ip: '192.0.2.7' }),
+    ).toEqual({ error: 'challenge-refused', error_description: 'the token is spent' });
   });
 });

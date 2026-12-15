@@ -2,8 +2,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type } from 'arktype';
 import { readUserPlatformConfig } from '@puni-monorepo/user-platform-config';
+import { isReservedClaim } from '@puni-monorepo/user-platform-contracts';
 import type { PuniEmailSettings } from '@puni-monorepo/user-platform-email';
 import { readStoreConfig } from '@puni-monorepo/user-platform-store';
+import { isAddressOrRange } from './caller-address';
 
 /** The id and then the secret of the client registered by hand with each social provider. */
 const socialClientSettings = {
@@ -12,6 +14,19 @@ const socialClientSettings = {
   microsoft: ['PUNI_AUTH_MICROSOFT_CLIENT_ID', 'PUNI_AUTH_MICROSOFT_CLIENT_SECRET'],
 } as const;
 
+/** Claims each resource's tokens carry besides auth's own, by the resource's URI, as JSON. */
+const resourceConfiguration = type('string.json.parse')
+  .to({ '[string]': { claims: { '[string]': 'string | number | boolean' } } })
+  .narrow((resources, context) => {
+    const reserved = Object.entries(resources).flatMap(([resource, { claims }]) =>
+      Object.keys(claims)
+        .filter(isReservedClaim)
+        .map((claim) => `${claim} of ${resource}`),
+    );
+    if (reserved.length === 0) return true;
+    return context.reject({ expected: `claims auth does not reserve, not ${reserved.join(', ')}` });
+  });
+
 const declaredSettings = type({
   PUNI_AUTH_URL: type(/^https?:\/\/[^\s/?#@]+$/u).describe(
     'the http or https origin people reach auth at, with no path or final slash',
@@ -19,6 +34,14 @@ const declaredSettings = type({
   PUNI_AUTH_PORT: type('string.integer.parse').to('0 <= number <= 65535').default('3000'),
   PUNI_AUTH_SECRET: 'string >= 32',
   PUNI_AUTH_SCIM_HASH_SECRET: 'string >= 32',
+  'PUNI_AUTH_TRUSTED_PROXIES?': type('string').narrow(
+    (given, context) =>
+      given.split(',').every((entry) => isAddressOrRange(entry.trim())) ||
+      context.mustBe(
+        'a comma-separated list of IP addresses or ranges, as 192.0.2.5,2001:db8::/64',
+      ),
+  ),
+  PUNI_AUTH_CHALLENGE_TOKEN: 'string >= 32',
   PUNI_STORE_DIALECT: "'sqlite' | 'postgres' = 'sqlite'",
   'PUNI_STORE_FILE?': 'string',
   'PUNI_STORE_URL?': 'string',
@@ -32,6 +55,7 @@ const declaredSettings = type({
   'PUNI_EMAIL_OUTBOX?': 'string',
   'PUNI_EMAIL_SMTP_URL?': type(/^smtps?:\/\/\S+$/u).describe('an smtp: or smtps: address'),
   'PUNI_EMAIL_FROM?': 'string.email',
+  'PUNI_AUTH_RESOURCES?': resourceConfiguration,
 });
 type DeclaredSettings = typeof declaredSettings.infer;
 
@@ -89,6 +113,11 @@ export function readAuthSettings(variables: Readonly<Record<string, string | und
     port: given.PUNI_AUTH_PORT,
     secret: given.PUNI_AUTH_SECRET,
     scimHashSecret: given.PUNI_AUTH_SCIM_HASH_SECRET,
+    // The fe's server and any host in front of it, whose X-Forwarded-For entries auth believes.
+    trustedProxies: given.PUNI_AUTH_TRUSTED_PROXIES?.split(',').map((entry) => entry.trim()) ?? [],
+    // The token the test challenge passes, while the owner has chosen no provider. It is required,
+    // so that no auth starts whose email sign-up asks no challenge.
+    challengeToken: given.PUNI_AUTH_CHALLENGE_TOKEN,
     storeConfig: readStoreConfig(
       given.PUNI_STORE_DIALECT === 'postgres'
         ? { dialect: 'postgres', url: given.PUNI_STORE_URL }
@@ -100,6 +129,7 @@ export function readAuthSettings(variables: Readonly<Record<string, string | und
       microsoft: readSocialClient(given, 'microsoft'),
     },
     email: readEmailSettings(given),
+    resources: given.PUNI_AUTH_RESOURCES ?? {},
   };
 }
 

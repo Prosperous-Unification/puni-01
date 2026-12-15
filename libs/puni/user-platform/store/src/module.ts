@@ -13,6 +13,7 @@ import {
 import {
   createDomainClaimRepository,
   createJoinPolicyRepository,
+  createJoinRequestRepository,
 } from './repositories/domains.repository';
 import {
   createAgentRepository,
@@ -20,14 +21,21 @@ import {
   createGrantRepository,
 } from './repositories/grants.repository';
 import {
+  createLinkedMethodRepository,
+  createRolloutRepository,
+} from './repositories/linked-methods.repository';
+import {
   createInvitationRepository,
   createMembershipRepository,
   createOrganizationRepository,
   createPersonRepository,
 } from './repositories/people.repository';
+import { createRateCounter } from './repositories/rate-counter.repository';
 import { createRefreshTokenRepository } from './repositories/refresh-tokens.repository';
+import { createSessionPolicyRepository } from './repositories/session-policies.repository';
 import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
+  createIdpCertificateRepository,
   createLinkedIdentityRepository,
   createLinkIntentRepository,
   createScimLinkRepository,
@@ -105,6 +113,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createJoinPolicyRepository,
       lifetime: shared,
     }),
+    joinRequests: DiBag.providerWithLifetime({
+      provider: createJoinRequestRepository,
+      lifetime: shared,
+    }),
     agents: DiBag.providerWithLifetime({ provider: createAgentRepository, lifetime: shared }),
     grants: DiBag.providerWithLifetime({ provider: createGrantRepository, lifetime: shared }),
     consentedGrants: DiBag.providerWithLifetime({
@@ -128,6 +140,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       lifetime: shared,
     }),
     sessions: DiBag.providerWithLifetime({ provider: createSessionRepository, lifetime: shared }),
+    sessionPolicies: DiBag.providerWithLifetime({
+      provider: createSessionPolicyRepository,
+      lifetime: shared,
+    }),
     ssoConnections: DiBag.providerWithLifetime({
       provider: createSsoConnectionRepository,
       lifetime: shared,
@@ -141,8 +157,18 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createLinkIntentRepository,
       lifetime: shared,
     }),
+    idpCertificates: DiBag.providerWithLifetime({
+      provider: createIdpCertificateRepository,
+      lifetime: shared,
+    }),
+    rollouts: DiBag.providerWithLifetime({ provider: createRolloutRepository, lifetime: shared }),
     signInCounter: DiBag.providerWithLifetime({ provider: createSignInCounter, lifetime: shared }),
+    rateCounter: DiBag.providerWithLifetime({ provider: createRateCounter, lifetime: shared }),
     waysIn: DiBag.providerWithLifetime({ provider: createWaysInRepository, lifetime: shared }),
+    linkedMethods: DiBag.providerWithLifetime({
+      provider: createLinkedMethodRepository,
+      lifetime: shared,
+    }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -153,6 +179,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'invitations',
       'domainClaims',
       'joinPolicies',
+      'joinRequests',
       'agents',
       'grants',
       'consentedGrants',
@@ -161,12 +188,17 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'deviceExtensions',
       'dpopProofs',
       'sessions',
+      'sessionPolicies',
       'ssoConnections',
       'linkedIdentities',
       'scimLinks',
       'linkIntents',
+      'idpCertificates',
+      'rollouts',
       'signInCounter',
+      'rateCounter',
       'waysIn',
+      'linkedMethods',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });

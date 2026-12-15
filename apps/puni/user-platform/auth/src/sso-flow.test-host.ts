@@ -125,15 +125,15 @@ export async function openSsoFlow(
       callbackUrl,
       errorUrl: '/refused',
     });
+  /** Starts a sign-in by auth's own route, which takes the connection's id, and `more` of the body. */
   const startSignIn = async (
     connection: string,
     more: Readonly<Record<string, string>> = {},
   ): Promise<PuniTestRoundTrip> => {
     const browser = auth.openBrowser();
-    const answer = await browser.send('POST', '/sign-in/sso', {
-      providerId: connection,
-      callbackURL: '/welcome',
-      errorCallbackURL: '/refused',
+    const answer = await browser.ask('POST', `/sso-connections/${connection}/sign-ins`, {
+      callbackUrl: '/welcome',
+      errorUrl: '/refused',
       ...more,
     });
     return { browser, page: await readPage(answer) };
@@ -250,6 +250,14 @@ export async function openSsoFlow(
         readonly user: { readonly email: string };
       } | null;
       return session?.user.email;
+    },
+    unlinkIdentity: async (browser: Browser, connection: string): Promise<number> => {
+      const listed = (await (await browser.send('GET', '/list-accounts')).json()) as readonly {
+        readonly id: string;
+        readonly providerId: string;
+      }[];
+      const method = listed.find(({ providerId }) => providerId === connection)?.id ?? 'none';
+      return (await browser.ask('DELETE', `/linked-methods/${encodeURIComponent(method)}`)).status;
     },
     /** The ids of every session there is, in order. */
     readSessions: async (): Promise<readonly unknown[]> =>

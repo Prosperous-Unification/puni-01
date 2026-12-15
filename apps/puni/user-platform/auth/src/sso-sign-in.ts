@@ -18,6 +18,7 @@ import { connectionsPerPerson } from '@puni-monorepo/user-platform-organizations
 import { PuniSsoSessionUnstamped } from './failures';
 import { logFailure } from './log-failure';
 import { samlCallbackPath } from './saml-form-page';
+import { guardConnectionChange } from './sso-changes';
 import { intentStarting, requestAnswered, samlRoundTripHooks } from './sso-round-trip';
 
 export interface PuniSsoResolver {
@@ -128,6 +129,7 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
     domainVerification: { enabled: true },
     organizationProvisioning: { disabled: true },
     providersLimit: connectionsPerPerson,
+    guardProviderMutation: guardConnectionChange,
     resolveUser: async (signIn: SSOUserResolutionInput) => {
       try {
         const request = requestAnswered();
@@ -150,6 +152,9 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
         });
         if (request !== undefined) {
           request.connection = signIn.providerId;
+          // The account hook runs only once the plugin's transaction commits, after the session.
+          const { accountId } = signIn.accountKey;
+          request.signInAccount = { providerId: signIn.providerId, accountId };
           request.linkedPerson = resolution.outcome === 'link' ? resolution.person : undefined;
         }
         return answerOf(resolution);

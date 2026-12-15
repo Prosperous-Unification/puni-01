@@ -3,6 +3,7 @@ import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniClock,
   PuniGrantRepository,
+  PuniGrantUseRepository,
   PuniIds,
   PuniLockPort,
   PuniMembershipRepository,
@@ -10,7 +11,7 @@ import type {
   PuniSessionRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
-import { PuniGrantChanged } from './failures';
+import { PuniGrantChanged, PuniSelfGrantUseRefused } from './failures';
 
 export interface PuniLiveSelfGrantPorts {
   readonly clock: PuniClock;
@@ -18,13 +19,17 @@ export interface PuniLiveSelfGrantPorts {
   readonly grants: Pick<PuniOrganizationGrantRepository, 'activeSelfGrantOf'>;
 }
 
-/** `grants.replace` renews the self grant of a session renewed since it was made. */
+/**
+ * `grants.replace` renews the self grant of a session renewed since it was made, and
+ * `grants.recordUse` moves the last use of the one selection answers.
+ */
 export interface PuniSelectionPorts extends PuniLiveSelfGrantPorts {
   readonly transactionRunner: PuniTransactionRunner;
   readonly locks: PuniLockPort;
   readonly ids: PuniIds;
   readonly memberships: Pick<PuniMembershipRepository, 'byKey'>;
   readonly grants: Pick<PuniOrganizationGrantRepository, 'activeSelfGrantOf'> &
+    Pick<PuniGrantUseRepository, 'recordUse'> &
     Pick<PuniGrantRepository, 'add' | 'replace'>;
   /** What a self grant stands for at; the audience of the tokens minted from it. */
   readonly selfGrantAudience: string;
@@ -59,6 +64,25 @@ export async function liveSelfGrantOf(
   return grant;
 }
 
+interface PuniSelfGrantUsePorts extends PuniLiveSelfGrantPorts {
+  readonly grants: Pick<PuniOrganizationGrantRepository, 'activeSelfGrantOf'> &
+    Pick<PuniGrantUseRepository, 'recordUse'>;
+}
+
+/**
+ * The session's live self grant in the organization, once its last use is moved to now; nothing
+ * where it has none, or where a revocation or its end came before the write.
+ */
+export async function admitBySelfGrant(
+  ports: PuniSelfGrantUsePorts,
+  key: { readonly session: string; readonly organization: string },
+): Promise<PuniGrant | undefined> {
+  const grant = await liveSelfGrantOf(ports, key);
+  if (grant === undefined) return undefined;
+  const used = await ports.grants.recordUse({ id: grant.id, at: ports.clock.now() });
+  return used === 'recorded' ? grant : undefined;
+}
+
 /**
  * Makes the session's self grant in the organization, or answers the one it has. It takes the lock
  * of the organization, which a membership change takes too, and then that of the session, which an
@@ -82,8 +106,14 @@ export function selectOrganization(
       return { refusal: notAMember };
     }
     const held = await grants.activeSelfGrantOf({ session, organization });
+    const used = async (grant: PuniGrant) => {
+      if ((await grants.recordUse({ id: grant.id, at: clock.now() })) === 'idle') {
+        throw new PuniSelfGrantUseRefused({ details: { grant: grant.id } });
+      }
+      return { grant };
+    };
     if (held !== undefined && held.expiresAt.getTime() >= found.expiresAt.getTime())
-      return { grant: held };
+      return used(held);
     if (held !== undefined) {
       // The session was renewed since: its self grant lives as long as its row, so it follows.
       const renewed = {
@@ -95,7 +125,7 @@ export function selectOrganization(
       if ((await grants.replace(renewed)) === 'stale') {
         throw new PuniGrantChanged({ details: { grant: held.id } });
       }
-      return { grant: renewed };
+      return used(renewed);
     }
     const grant: PuniGrant = {
       id: `grant_${ids.unique()}`,
@@ -115,6 +145,6 @@ export function selectOrganization(
       state: 'active',
     };
     await grants.add(grant);
-    return { grant };
+    return used(grant);
   });
 }

@@ -6,7 +6,15 @@ export {
 } from './account';
 export { type PuniConsentAnswerBody, readConsentChoiceRequest } from './consent-choice';
 export { readDeviceRequest } from './device-request';
-export { type PuniDomainClaimBody, readDomainClaimRequest } from './domains';
+export {
+  type PuniDomainClaimBody,
+  type PuniJoinPolicyBody,
+  type PuniJoinPolicyRequest,
+  type PuniJoinRequestBody,
+  readDomainClaimRequest,
+  readJoinPolicyRequest,
+} from './domains';
+export type { PuniUnlinkedBody } from './linked-methods';
 export {
   type PuniMembershipBody,
   type PuniSelectionBody,
@@ -16,15 +24,21 @@ export {
 } from './membership';
 export { type PuniNamedErrorBody, readNamedErrorBody } from './named-error';
 export { type PuniPasskeyRegistrationRequest, readPasskeyRegistrationRequest } from './passkey';
+export { rateLimited, readRateLimitedBody, retryAfterHeader } from './rate-limited';
 export { type PuniSamlProviderMetadata, readSamlProviderMetadata } from './saml-metadata';
 export {
   type PuniOidcConnectionRequest,
+  type PuniOidcConnectionUpdate,
   type PuniSamlConnectionRequest,
+  type PuniSamlConnectionUpdate,
   type PuniSsoConnectionBody,
   type PuniSsoLinkRequest,
+  readDiscoveryConnectionRequest,
   readSsoConnectionRequest,
+  readSsoConnectionUpdate,
   readSsoLinkRequest,
 } from './sso';
+export { isReservedClaim } from './token-claims';
 export {
   accessTokenType,
   type PuniTokenRequest,

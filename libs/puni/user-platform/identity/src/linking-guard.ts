@@ -39,7 +39,7 @@ type PuniCleanup =
   | { readonly outcome: 'refused'; readonly refusal: PuniNamedErrorBody };
 
 /** The social providers whose proof of an address joins the account that has it. */
-const joiningProviders: readonly string[] = ['google', 'github'];
+const joiningProviders: readonly string[] = ['google', 'github', 'microsoft'];
 
 export const inOrder = (ids: Iterable<string>) => [...new Set(ids)].sort();
 

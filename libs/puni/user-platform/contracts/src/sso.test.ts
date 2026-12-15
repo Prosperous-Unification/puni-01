@@ -68,3 +68,59 @@ describe('[p10] the request to register a SAML connection', () => {
     }
   });
 });
+
+describe('[p10] a back-channel logout address', () => {
+  test.each(['backchannel_logout_uri', 'backChannelLogoutUri', 'back-channel-logout-url'])(
+    'is refused by name at registration and at an update: %s',
+    async (name) => {
+      // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+      const { readSsoConnectionRequest, readSsoConnectionUpdate } = await import('./index');
+      const address = { [name]: 'https://idp.example.test/logout' };
+      for (const read of [readSsoConnectionRequest, readSsoConnectionUpdate]) {
+        expect(read({ ...given, ...address }).problem).toBe(
+          `${name} is refused: auth takes no back-channel logout`,
+        );
+      }
+    },
+  );
+});
+
+describe('[p10] the request to change a connection', () => {
+  test('keeps the values it names of one protocol and drops all else', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { readSsoConnectionUpdate } = await import('./index');
+    const more = { overrideUserInfo: true, allowIdpInitiated: true, organizationId: 'other' };
+    expect(readSsoConnectionUpdate({ clientSecret: 'hunter3', ...more })).toEqual({
+      value: { clientSecret: 'hunter3' },
+    });
+    expect(readSsoConnectionUpdate({ domain: 'Other.Example' })).toEqual({
+      value: { domain: 'other.example' },
+    });
+    const metadataXml = '<EntityDescriptor/>';
+    expect(readSsoConnectionUpdate({ metadataXml, ...more })).toEqual({ value: { metadataXml } });
+  });
+
+  test.each([
+    [{}, 'give at least one value to change'],
+    [{ overrideUserInfo: true }, 'give at least one value to change'],
+    [{ clientId: 'client-2', metadataXml: '<x/>' }, 'give the values of OIDC or of SAML, not both'],
+    [{ metadataUrl: 'https://idp.example.test/m', metadataXml: '<x/>' }, 'give metadataUrl or'],
+    [{ discoveryUrl: 'no address' }, 'discoveryUrl must be'],
+    [{ domain: 'example' }, 'domain must be'],
+  ])('is refused by name, case %#', async (request, reason) => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { readSsoConnectionUpdate } = await import('./index');
+    expect(readSsoConnectionUpdate(request).problem).toStartWith(reason);
+  });
+
+  test("to name a domain's connection for home realm discovery takes its id", async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { readDiscoveryConnectionRequest } = await import('./index');
+    expect(readDiscoveryConnectionRequest({ connection: 'c-1', more: 1 })).toEqual({
+      value: { connection: 'c-1' },
+    });
+    expect(readDiscoveryConnectionRequest({ connection: '' }).problem).toStartWith(
+      'connection must be',
+    );
+  });
+});

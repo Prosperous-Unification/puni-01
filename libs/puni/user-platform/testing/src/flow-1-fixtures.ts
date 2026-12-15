@@ -4,13 +4,10 @@ import {
   claimDomain,
   joinOrganization,
   type PuniDomainPorts,
+  setJoinPolicy,
   verifyDomain,
 } from '@puni-monorepo/user-platform-organizations';
-import type {
-  PuniJoinPolicy,
-  PuniOrganization,
-  PuniPerson,
-} from '@puni-monorepo/user-platform-ports';
+import type { PuniOrganization, PuniPerson } from '@puni-monorepo/user-platform-ports';
 import type { openTestStore } from './stores';
 
 type SeededRepositories = Pick<
@@ -44,7 +41,8 @@ const noConnections: PuniDomainPorts['ssoConnections'] = {
  * proved by the TXT record in `txtRecords`, its join policy and members whose verified addresses are
  * at it, and a person of neither. Names and ids are new at each call. Where the store is auth's, each
  * person signs up and verifies as anybody does; else they are rows of the store. Sign-ins,
- * connections and links are the proof's own to make. Members join by the membership path.
+ * connections and links are the proof's own to make. Members join by the membership path, and the
+ * owner sets the join policy by its route's path.
  */
 export async function addFlow1Fixtures({
   transactionRunner,
@@ -125,8 +123,11 @@ export async function addFlow1Fixtures({
     if ('refusal' in proved) {
       throw new Error(`a fixture proof was refused: ${proved.refusal.error_description}`);
     }
-    const joinPolicy: PuniJoinPolicy = { organization: organization.id, domain, ...rule };
-    await transactionRunner.run(() => joinPolicies.set(joinPolicy));
+    const set = await setJoinPolicy({ ...domainPorts, joinPolicies }, { ...asked, rule });
+    if ('refusal' in set) {
+      throw new Error(`a fixture join policy was refused: ${set.refusal.error_description}`);
+    }
+    const joinPolicy = { organization: organization.id, domain, ...rule };
     return { organization, domain, joinPolicy, ...members };
   };
   return {

@@ -145,10 +145,35 @@ function openMemory({
 }
 
 describe('[p10] the SSO resolver', () => {
-  test('creates a person whose address nobody has, at a verified domain of the organization', async () => {
+  test('creates a person whose address nobody has, at a verified domain of the organization, holding the organization after the address', async () => {
     const { resolve, steps } = openMemory();
     expect(await resolve(newcomer)).toEqual({ outcome: 'create' });
-    expect(steps).toEqual(['lock email:new@people.example', 'read new@people.example']);
+    expect(steps).toEqual([
+      'lock email:new@people.example',
+      'read new@people.example',
+      'lock organization:first',
+    ]);
+  });
+
+  test('holds no organization where it signs a linked, provisioned or refused person in, or links by an intent', async () => {
+    const isOrganizationLocked = (steps: readonly string[]) =>
+      steps.some((step) => step.startsWith('lock organization:'));
+    const linkedOnes = openMemory({ linked: { 'subject-1': 'bob' } });
+    expect(await linkedOnes.resolve(newcomer)).toEqual({ outcome: 'link', person: 'bob' });
+    const provisioned = openMemory({
+      pairing: { externalIdClaim: 'employee', scimConnection: 'scim-1' },
+      provisioned: { 'external-1': 'bob' },
+    });
+    expect(await provisioned.resolve(newcomer)).toEqual({ outcome: 'link', person: 'bob' });
+    const taken = openMemory();
+    expect(await taken.resolve({ ...newcomer, email: ada.email })).toEqual(
+      refused('sso-account-not-linked'),
+    );
+    const intended = openMemory({ intents: [adaIntent] });
+    expect(await intended.resolve(linking)).toEqual({ outcome: 'link', person: 'ada' });
+    for (const { steps } of [linkedOnes, provisioned, taken, intended]) {
+      expect(isOrganizationLocked(steps)).toBe(false);
+    }
   });
 
   test.each([
@@ -318,6 +343,7 @@ describe('[p10] the SSO resolver', () => {
       'acquire scim-1 external-1',
       'lock email:new@people.example',
       'read new@people.example',
+      'lock organization:first',
     ]);
     const known = openMemory({ pairing, linked: { 'subject-1': 'ada' } });
     expect(await known.resolve(newcomer)).toEqual({ outcome: 'link', person: 'ada' });

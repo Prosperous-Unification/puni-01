@@ -23,7 +23,7 @@ import { lockIntentFacts, type PuniIntentReadingPorts } from './link-intents';
 export interface PuniSsoResolverPorts extends PuniIntentReadingPorts {
   readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId'>;
   readonly domainClaims: Pick<PuniDomainClaimRepository, 'verifiedClaimOf'>;
-  readonly linkedIdentities: PuniLinkedIdentityRepository;
+  readonly linkedIdentities: Pick<PuniLinkedIdentityRepository, 'personOf'>;
   readonly people: Pick<PuniPersonRepository, 'byEmail'>;
   readonly scimLinks: PuniScimLinkRepository;
 }
@@ -85,7 +85,8 @@ async function acquireScimLink(
  * the one that removed it links.
  *
  * The answer never carries the reported address to an existing account: a linked person keeps
- * theirs.
+ * theirs. Only an account it makes joins by the join policy, so a removed person stays out at their
+ * next sign-in by a linked identity.
  */
 export async function resolveSsoUser(
   ports: PuniSsoResolverPorts,
@@ -114,6 +115,9 @@ export async function resolveSsoUser(
     addressOwner: (await people.byEmail(address))?.id,
     ...returned,
   };
-  if (intent === undefined) return decideSsoSignIn(facts);
-  return resolveLink(ports, { connection, id: intent }, facts);
+  if (intent !== undefined) return resolveLink(ports, { connection, id: intent }, facts);
+  const decision = decideSsoSignIn(facts);
+  // The account's join by the policy reads it under this lock, taken before the account is written.
+  if (decision.outcome === 'create') await locks.lock(`organization:${found.organization}`);
+  return decision;
 }

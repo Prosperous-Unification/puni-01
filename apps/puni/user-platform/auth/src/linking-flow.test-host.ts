@@ -55,6 +55,28 @@ export async function openLinkingFlow(auth: Auth, dialect: 'sqlite' | 'postgres'
   const { adapter, internalAdapter } = await auth.auth.$context;
   const { store, transactionRunner } = auth;
 
+  /** Has the provider approve what `started` sent the browser to, and returns where it ends. */
+  const comeBack = async (
+    started: Response,
+    provider: Provider,
+    email: string,
+    {
+      proof,
+      id,
+      browser,
+    }: {
+      readonly proof: 'verified' | 'unverified';
+      readonly id: number;
+      readonly browser: PuniTestBrowser;
+    },
+  ) => {
+    const { url } = (await started.json()) as { readonly url: string };
+    const account = { id, name: 'Ada', email, emailVerified: proof === 'verified' };
+    const back = providers[provider].approve(url, account);
+    const location = (await browser.ask('GET', back.url)).headers.get('location') ?? '';
+    const { pathname, searchParams } = new URL(location, back.url);
+    return searchParams.get('error') ?? pathname;
+  };
   /** Comes back from `provider`, which says the person it knows as `id` has `email`. */
   const signIn = async (
     provider: Provider,
@@ -70,12 +92,7 @@ export async function openLinkingFlow(auth: Auth, dialect: 'sqlite' | 'postgres'
     } = {},
   ) => {
     const started = await browser.send('POST', '/sign-in/social', { provider, callbackURL: '/in' });
-    const { url } = (await started.json()) as { readonly url: string };
-    const account = { id, name: 'Ada', email, emailVerified: proof === 'verified' };
-    const back = providers[provider].approve(url, account);
-    const location = (await browser.ask('GET', back.url)).headers.get('location') ?? '';
-    const { pathname, searchParams } = new URL(location, back.url);
-    return { browser, outcome: searchParams.get('error') ?? pathname };
+    return { browser, outcome: await comeBack(started, provider, email, { proof, id, browser }) };
   };
   const findPerson = async (email: string) => {
     const person = await store.people.byEmail(email);
@@ -98,6 +115,22 @@ export async function openLinkingFlow(auth: Auth, dialect: 'sqlite' | 'postgres'
   return {
     internalAdapter,
     signIn,
+    /** Links the account at `provider` to the person signed in in `browser`, and returns where it ends. */
+    linkSocial: async (
+      browser: PuniTestBrowser,
+      provider: Provider,
+      email: string,
+      {
+        proof = 'verified',
+        id = 1,
+      }: { readonly proof?: 'verified' | 'unverified'; readonly id?: number } = {},
+    ) => {
+      const started = await browser.send('POST', '/link-social', {
+        provider,
+        callbackURL: '/linked',
+      });
+      return comeBack(started, provider, email, { proof, id, browser });
+    },
     findPerson,
     addAccount,
     /**

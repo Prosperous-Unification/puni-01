@@ -21,6 +21,7 @@ const disabled = [
   'POST /refresh-token',
   'POST /get-access-token',
   'GET /account-info',
+  'POST /unlink-account',
   'POST /organization/create',
   'POST /organization/delete',
   'POST /organization/set-active',
@@ -30,6 +31,8 @@ const disabled = [
   'POST /organization/leave',
   'POST /sso/register',
   'POST /sso/update-provider',
+  'POST /sso/delete-provider',
+  'POST /sign-in/sso',
   'POST /sso/request-domain-verification',
   'POST /sso/verify-domain',
   'POST /passkey/verify-registration',
@@ -49,7 +52,6 @@ const accountChanges = [
   'POST /change-password',
   'POST /update-user',
   'POST /link-social',
-  'POST /unlink-account',
   'GET /passkey/generate-register-options',
   'POST /passkey/delete-passkey',
   'POST /passkey/update-passkey',
@@ -68,14 +70,12 @@ const organizationScoped = [
   'POST /organization/has-permission',
   'GET /sso/providers',
   'GET /sso/get-provider',
-  'POST /sso/delete-provider',
 ] as const;
 
 /** The mounted routes that are neither disabled nor guarded, each with its reason. */
 const exemptions: Readonly<Record<string, string>> = {
   'POST /sign-in/social': 'starts a sign-in',
   'POST /sign-in/email': 'is a sign-in',
-  'POST /sign-in/sso': 'starts a sign-in',
   'POST /sign-up/email': 'makes an account, so there is none to guard',
   'GET /callback/:id': protocol,
   'POST /callback/:id': protocol,
@@ -154,14 +154,25 @@ const exemptions: Readonly<Record<string, string>> = {
 
 /** The routes auth serves itself, whose guards are their own. */
 const ownClasses = {
-  accountChanges: ['POST /sso-connections/:connection/links', 'POST /passkeys'],
+  accountChanges: [
+    'POST /sso-connections/:connection/links',
+    'POST /passkeys',
+    'DELETE /linked-methods/:method',
+  ],
   /** Asks the origin and the session; the organization it makes has no grant yet. */
   creations: ['POST /organizations'],
   /** Each asks the origin, the session, and the membership or live self grant of its person there. */
   organizationScoped: [
     'POST /organizations/:organization/sso-connections',
+    'PATCH /organizations/:organization/sso-connections/:connection',
+    'DELETE /organizations/:organization/sso-connections/:connection',
+    'PUT /organizations/:organization/domains/:domain/discovery-connection',
     'POST /organizations/:organization/domains',
     'POST /organizations/:organization/domains/:domain/verification',
+    'PUT /organizations/:organization/domains/:domain/join-policy',
+    'GET /organizations/:organization/join-requests',
+    'POST /organizations/:organization/join-requests/:request/approval',
+    'POST /organizations/:organization/join-requests/:request/refusal',
     'POST /organizations/:organization/selection',
     'POST /organizations/:organization/consent-choices',
     'PATCH /organizations/:organization/members/:person',
@@ -171,7 +182,11 @@ const ownClasses = {
   ],
   /** Each asks the origin and the session; the invitation names the person it is for. */
   invitations: ['POST /organizations/:organization/invitations/:invitation/acceptance'],
+  /** Asks the origin and the session; the join policy at the person's verified address decides. */
+  joinRequests: ['POST /organizations/:organization/join-requests'],
   exemptions: [
+    // Starts a sign-in through a connection named by its id, as better-auth's disabled route did.
+    'POST /sso-connections/:connection/sign-ins',
     // Read nothing of anybody.
     'GET /health',
     'GET /ready',
@@ -386,6 +401,7 @@ describe('[p10] the routes auth serves itself', () => {
     expect(findMisclassified(second, ownClasses)).toEqual([
       ['DELETE /health'],
       ['DELETE /ready'],
+      ['DELETE /organizations/:organization/join-requests'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);
   });
@@ -397,6 +413,7 @@ describe('[p10] the routes auth serves itself', () => {
       ...ownClasses.creations,
       ...ownClasses.organizationScoped,
       ...ownClasses.invitations,
+      ...ownClasses.joinRequests,
     ];
     expect(changing).toEqual(
       listed.filter((route) => !(ownClasses.exemptions as readonly string[]).includes(route)),

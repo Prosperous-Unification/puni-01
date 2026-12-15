@@ -51,12 +51,9 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
     expect(session).toMatchObject({ user: { id: person?.id, email: colleague.email } });
     expect(await flow.readLinked(connection)).toEqual({ [colleague.subject]: person?.id ?? '' });
 
-    // The sign-in itself joins no organization; the row stands for the join policy that will.
+    // The account joins by the automatic join policy of the domain, not by the plugin.
     const readOrganizations = async () =>
       (await (await browser.send('GET', '/organization/list')).json()) as { readonly id: string }[];
-    expect(await readOrganizations()).toEqual([]);
-    const membership = { organization: organization.id, person: person?.id ?? '' };
-    await auth.join({ ...membership, role: 'member' });
     expect((await readOrganizations()).map(({ id }) => id)).toEqual([organization.id]);
 
     const others = await auth.signInWithPassword(fixtures.inviteOnly.admin);
@@ -355,10 +352,11 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
     const address = [10, 0, 0, 7].join('.');
     moveHost(new URL(flow.realm.issuer).hostname, address);
 
-    const start = { providerId: connection, callbackURL: '/welcome' };
+    const start = { callbackUrl: '/welcome', errorUrl: '/refused' };
     const asked = {
       'a link': () => flow.askToLink(browser, connection),
-      'a sign-in': () => auth.openBrowser().send('POST', '/sign-in/sso', start),
+      'a sign-in': () =>
+        auth.openBrowser().ask('POST', `/sso-connections/${connection}/sign-ins`, start),
       'a callback': () => pending.browser.ask('GET', back.url),
     };
     for (const [name, ask] of Object.entries(asked)) {
@@ -389,7 +387,7 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
       '/refused?next=/a?b',
       '/refused?error=own#part?b',
     ]) {
-      const { browser, page } = await flow.startSignIn(connection, { errorCallbackURL: errorUrl });
+      const { browser, page } = await flow.startSignIn(connection, { errorUrl });
       const back = await flow.realm.signIn(page, colleague);
       returns.push({ errorUrl, come: () => browser.ask('GET', back.url) });
     }
@@ -537,5 +535,23 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
     expect(await running).toBe('rejected');
     ended.resolve(undefined);
     expect((await Promise.all(late)).map((found) => found?.id)).toEqual([admin.id]);
+  });
+
+  test('[p10] unlinking the identity a member signed in with ends the sessions it made, and not the one their password made', async () => {
+    const { auth, realm, connection, member, ...flow } = await openFlow(dialect);
+    const own = await realm.addPerson({ email: member.email });
+    const linking = await auth.signInWithPassword(member);
+    expect(await (await flow.finish(await flow.startLink(linking, connection), own))()).toBe(
+      '/linked',
+    );
+    const { browser: bySso, outcome } = await flow.signIn(connection, own);
+    expect(outcome).toBe('/welcome');
+    expect(await flow.readSignedIn(bySso)).toBe(member.email);
+    const byPassword = await auth.signInWithPassword(member);
+
+    expect(await flow.unlinkIdentity(byPassword, connection)).toBe(200);
+    expect(await flow.readSignedIn(bySso)).toBeUndefined();
+    expect(await flow.readSignedIn(byPassword)).toBe(member.email);
+    expect(await flow.readLinked(connection)).toEqual({});
   });
 });

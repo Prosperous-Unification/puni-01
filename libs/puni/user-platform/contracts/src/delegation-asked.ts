@@ -1,9 +1,13 @@
 import { type } from 'arktype';
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
-import { type PuniTarget, targetOf } from '@puni-monorepo/user-platform-domain';
+import {
+  delegationDefaultSeconds,
+  delegationMostSeconds,
+  type PuniTarget,
+  targetOf,
+} from '@puni-monorepo/user-platform-domain';
 
 const optionalText = 'string > 0 | undefined';
-const defaultLifetimeSeconds = 86_400;
 
 const lifetime = type('number.integer > 0').or(
   type('string.integer.parse').to('number.integer > 0'),
@@ -32,7 +36,10 @@ interface PuniDelegationFields {
   readonly lifetime_seconds?: number | undefined;
 }
 
-/** Either an agent or a new agent's name, the targets checked one by one, 24 hours where unnamed. */
+/**
+ * Either an agent or a new agent's name, the targets checked one by one, 24 hours where unnamed and
+ * at most 30 days.
+ */
 export function delegationAskedOf(
   fields: PuniDelegationFields,
 ): PuniValueOrProblem<PuniDelegationAsked> {
@@ -46,6 +53,11 @@ export function delegationAskedOf(
     if (target.value === undefined) return { problem: `targets: ${target.problem}` };
     targets.push(target.value);
   }
-  const lifetimeSeconds = fields.lifetime_seconds ?? defaultLifetimeSeconds;
+  const lifetimeSeconds = fields.lifetime_seconds ?? delegationDefaultSeconds;
+  if (lifetimeSeconds > delegationMostSeconds) {
+    return {
+      problem: `lifetime_seconds: a delegation lasts at most ${String(delegationMostSeconds)} seconds, 30 days`,
+    };
+  }
   return { value: { agent, newAgentName, targets, lifetimeSeconds } };
 }

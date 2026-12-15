@@ -1,6 +1,30 @@
 import { type AnyElysia, Elysia } from 'elysia';
-import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+import {
+  type PuniNamedErrorBody,
+  rateLimited,
+  retryAfterHeader,
+} from '@puni-monorepo/user-platform-contracts';
 import { logFailure } from '../log-failure';
+
+/** What of Bun's server tells the address a request came from; null where it is not serving. */
+type PuniConnections = { requestIP(request: Request): { readonly address: string } | null } | null;
+
+/** None for a request answered in this process, or come by a local socket, which has no address. */
+function connectionOf(request: Request, server: PuniConnections): string | undefined {
+  return server?.requestIP(request)?.address;
+}
+
+const limitedResponseOf = (retryAfterSeconds: number | string) =>
+  Response.json(rateLimited, {
+    status: 429,
+    headers: { [retryAfterHeader]: String(retryAfterSeconds) },
+  });
+
+/** better-auth's limiter answers in a shape of its own, which this replaces by auth's. */
+function inLimitedShape(response: Response): Response {
+  const retryAfter = response.headers.get(retryAfterHeader);
+  return response.status === 429 && retryAfter !== null ? limitedResponseOf(retryAfter) : response;
+}
 
 /** A refusal in the shape of every other; what went wrong inside goes to the log, not the caller. */
 function refusal(error: string, description: string): PuniNamedErrorBody {
@@ -10,11 +34,20 @@ function refusal(error: string, description: string): PuniNamedErrorBody {
 export function createHttpApp({
   authPath,
   answerAuthRequest,
+  judgeCaller,
+  countOwnRequest,
   readStore,
   ownRoutes,
 }: {
   readonly authPath: string;
   readonly answerAuthRequest: (request: Request) => Promise<Response>;
+  /** The headers with X-Forwarded-For as auth judges it, and the client's IP read from those. */
+  readonly judgeCaller: (
+    headers: Headers,
+    connection: string | undefined,
+  ) => { readonly headers: Headers; readonly ip: string };
+  /** Counts a request of auth's own `route`; where it is beyond a limit, the seconds to wait. */
+  readonly countOwnRequest: (route: string, ip: string) => Promise<number | undefined>;
   /** Any read of the store, which rejects where the store or its tables are missing. */
   readonly readStore: () => Promise<unknown>;
   /** The routes auth answers itself, beside better-auth's. */
@@ -36,6 +69,20 @@ export function createHttpApp({
         return status(503, refusal('not-ready', "auth's store does not answer"));
       }
     })
-    .all(`${authPath}/*`, ({ request }) => answerAuthRequest(request), { parse: 'none' })
+    .onBeforeHandle({ as: 'global' }, async ({ request, server, route }) => {
+      if (route === `${authPath}/*`) return undefined;
+      // The headers alone, since a request made from this one would take its body.
+      const { ip } = judgeCaller(request.headers, connectionOf(request, server));
+      const retryAfter = await countOwnRequest(route, ip);
+      return retryAfter === undefined ? undefined : limitedResponseOf(retryAfter);
+    })
+    .all(
+      `${authPath}/*`,
+      async ({ request, server }) => {
+        const { headers } = judgeCaller(request.headers, connectionOf(request, server));
+        return inLimitedShape(await answerAuthRequest(new Request(request, { headers })));
+      },
+      { parse: 'none' },
+    )
     .use(ownRoutes);
 }

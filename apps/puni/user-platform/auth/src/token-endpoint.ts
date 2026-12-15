@@ -11,6 +11,7 @@ import type {
 } from '@puni-monorepo/user-platform-issuance';
 import { authorizationCodesOf } from './authorization-codes';
 import { deviceCodesOf } from './device-codes';
+import type { PuniAuthSettings } from './settings';
 import { subjectTokensOf } from './subject-tokens';
 
 /** Auth's own, beside oauth-provider's /oauth2/token, which answers 404. */
@@ -32,6 +33,7 @@ function requestPortsOf(
     oauthOptions,
     jwtOptions,
     issuer,
+    resources,
     readKeySet,
   }: PuniTokenPluginOptions & Pick<PuniTokenEndpoint, 'readKeySet'>,
 ): PuniTokenEndpointRequestPorts {
@@ -51,7 +53,8 @@ function requestPortsOf(
         signJWT(context, {
           options: jwtOptions,
           header: { typ: 'at+jwt' },
-          payload: { ...claims, jti: randomUUID() },
+          // The start-up check keeps a resource's claims from naming any of auth's own.
+          payload: { ...resources[claims.aud]?.claims, ...claims, jti: randomUUID() },
         }),
     },
     deviceCodes: deviceCodesOf(context),
@@ -66,6 +69,7 @@ interface PuniTokenPluginOptions {
   readonly jwtOptions: JwtOptions;
   /** What jwt() names as the issuer of every token. */
   readonly issuer: string;
+  readonly resources: PuniAuthSettings['resources'];
 }
 
 /** Serves `endpoint` at `tokenPath`, with oauth-provider's client check and jwt()'s key. */
@@ -103,7 +107,5 @@ export function tokenEndpointPluginOf(
         },
       ),
     },
-    // As oauth-provider limits its own token endpoint.
-    rateLimit: [{ pathMatcher: (path: string) => path === tokenPath, window: 60, max: 20 }],
   } satisfies BetterAuthPlugin;
 }

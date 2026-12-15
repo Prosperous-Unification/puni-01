@@ -16,6 +16,8 @@ export type {
   PuniDomainClaimRepository,
   PuniJoinPolicy,
   PuniJoinPolicyRepository,
+  PuniJoinRequest,
+  PuniJoinRequestRepository,
 } from './domains.port';
 export type { PuniEmailMessage, PuniEmailSender } from './email-sender.port';
 export type {
@@ -27,9 +29,16 @@ export type {
 export type {
   PuniAgentRepository,
   PuniGrantRepository,
+  PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
 } from './grants.port';
 export type { PuniIds } from './ids.port';
+export type {
+  PuniLinkedMethod,
+  PuniLinkedMethodRepository,
+  PuniRolloutRepository,
+  PuniRolloutState,
+} from './linked-methods.port';
 export type {
   PuniAccessTokenClaims,
   PuniAuthorizationCode,
@@ -40,6 +49,7 @@ export type {
   PuniConsentedGrantRepository,
   PuniRefreshFamily,
   PuniRefreshTokenRepository,
+  PuniRefreshTokenState,
   PuniSubjectTokenVerifier,
   PuniTokenSigner,
 } from './issuance.port';
@@ -57,15 +67,21 @@ export type {
   PuniPerson,
   PuniPersonRepository,
 } from './people.port';
+export type { PuniRateCounter } from './rate-counter.port';
 export type {
   PuniSecretLease,
   PuniSecretReference,
   PuniSecretStore,
   PuniStoredSecret,
 } from './secret-store.port';
+export type { PuniSessionPolicyRepository } from './session-policy.port';
 export type { PuniSession, PuniSessionRepository } from './sessions.port';
 export type { PuniSignInCounter, PuniSignInsEnd } from './sign-in-counter.port';
 export type {
+  PuniCertificateFacts,
+  PuniCertificateReader,
+  PuniIdpCertificate,
+  PuniIdpCertificateRepository,
   PuniLinkedIdentity,
   PuniLinkedIdentityRepository,
   PuniLinkIntent,
@@ -75,7 +91,10 @@ export type {
   PuniSamlConnection,
   PuniSamlRegistrar,
   PuniScimLinkRepository,
+  PuniSsoConnectionChange,
+  PuniSsoConnectionChanger,
   PuniSsoConnectionRepository,
+  PuniSsoConnectionSettings,
 } from './sso.port';
 export type {
   PuniIntrospection,

@@ -1,9 +1,17 @@
 import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
 import { Elysia } from 'elysia';
+import { createTestChallengeVerifier } from '@puni-monorepo/user-platform-challenge';
 import { userPlatformEmailModule } from '@puni-monorepo/user-platform-email';
 import {
   accountChangeRefusal,
+  countRequest,
+  keyedEmailHashOf,
+  limitByEmail,
+  limitByIp,
+  limitedRouteOf,
+  removeEndedCounters,
+  signUpChallengeRefusal,
   linkingGuardHook,
   linkReturnRefusal,
   passwordChangeRefusal,
@@ -14,7 +22,12 @@ import {
   takenAddressRefusal,
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
-import { checkVerifiedDomains } from '@puni-monorepo/user-platform-organizations';
+import {
+  admitBySelfGrant,
+  applyJoinPolicy,
+  checkVerifiedDomains,
+  domainHolderOf,
+} from '@puni-monorepo/user-platform-organizations';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import type {
   PuniClock,
@@ -23,13 +36,19 @@ import type {
 } from '@puni-monorepo/user-platform-ports';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
+import type { PuniAbuseGuards } from './abuse-guards';
 import { accountMailOf } from './account-mail';
+import { certificateReader } from './certificate-reader';
 import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
+import { clientIpOf, judgedHeadersOf } from './caller-address';
 import { consentChoiceRequestsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
+import { joinPolicyRequestsOf } from './join-policy-requests';
 import { logFailure } from './log-failure';
+import { linkedMethodRequestsOf } from './linked-method-requests';
 import type { PuniLinkingGuard } from './linking';
+import type { PuniOrganizationScope } from './organization-scope';
 import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
 import { assertTrustedOriginsWorded } from './saml-form-page';
@@ -43,6 +62,8 @@ import { createAccountRoutes } from './transport/account-routes';
 import { createConsentRoutes } from './transport/consent-routes';
 import { createDomainRoutes } from './transport/domain-routes';
 import { createHttpApp } from './transport/http-app';
+import { createJoinPolicyRoutes } from './transport/join-policy-routes';
+import { createLinkedMethodRoutes } from './transport/linked-method-routes';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
 import { createPasskeyRoutes } from './transport/passkey-routes';
@@ -56,11 +77,13 @@ const secretLeaseSeconds = 300;
  * Auth as `variables`, the environment, configures it, and rejects naming a missing setting or
  * secret. better-auth and the repositories share one adapter, the one that encrypts and hashes the
  * columns that hold secrets. Auth's own outbound requests go through a safe fetch of `outbound`;
- * better-auth's go through the global one, which the entry file installs.
+ * better-auth's go through the global one, which the entry file installs. Its own rules read the
+ * time of `clock`, the system's where none is given.
  */
 export async function composeAuth(
   variables: Readonly<Record<string, string | undefined>>,
   outbound: PuniSafeFetchOptions,
+  { clock = { now: () => new Date() } }: { readonly clock?: PuniClock } = {},
 ) {
   const settings = readAuthSettings(variables);
   // Asked at each sign-in, since better-auth's options are there before all that rests on them.
@@ -96,7 +119,31 @@ export async function composeAuth(
     signInCounter: container.resolve('signInCounter'),
     waysIn: container.resolve('waysIn'),
   });
+  const joinPolicyPorts = () => ({
+    ...ssoResolverPorts(),
+    transactionRunner: container.resolve('transactionRunner'),
+    organizations: container.resolve('organizations'),
+    joinPolicies: container.resolve('joinPolicies'),
+    joinRequests: container.resolve('joinRequests'),
+    ids: { unique: () => crypto.randomUUID() },
+  });
+  const addressProofPorts = () => ({
+    ...linkingGuardPorts(),
+    applyJoinPolicy: (join: { readonly person: string; readonly organization: string }) =>
+      applyJoinPolicy(joinPolicyPorts(), join),
+  });
   const linkingGuard: PuniLinkingGuard = {
+    lockDomainHolder: async (address) => {
+      const holder = await domainHolderOf(joinPolicyPorts(), address);
+      if (holder !== undefined)
+        await container.resolve('storeLocks').lock(`organization:${holder}`);
+    },
+    joinByPolicy: async (person) => {
+      const found = await container.resolve('people').byId(person);
+      const holder = found && (await domainHolderOf(joinPolicyPorts(), found.email));
+      if (holder !== undefined)
+        await applyJoinPolicy(joinPolicyPorts(), { person, organization: holder });
+    },
     authAdapter: () => container.resolve('authAdapter'),
     findPerson: (id) => container.resolve('people').byId(id),
     readSignInNumber: () => container.resolve('signInCounter').read(),
@@ -104,14 +151,42 @@ export async function composeAuth(
     removeIfEnded: (request, written) => removeIfEnded(linkingGuardPorts(), request, written),
     passwordChangeRefusal: (request) => passwordChangeRefusal(linkingGuardPorts(), request),
   };
+  const organizationScope: PuniOrganizationScope = {
+    readSession: async (headers) => {
+      const query = { disableRefresh: true, disableCookieCache: true };
+      const found = await container.resolve('auth').api.getSession({ headers, query });
+      if (found === null) return undefined;
+      // The organization plugin adds the column, which the session's type does not show.
+      const active: unknown = Reflect.get(found.session, 'activeOrganizationId');
+      return {
+        id: found.session.id,
+        activeOrganization: typeof active === 'string' ? active : undefined,
+      };
+    },
+    organizationOfInvitation: async (id) =>
+      (await container.resolve('invitations').byId(id))?.organization,
+    organizationOfConnection: async (id) =>
+      (await container.resolve('ssoConnections').byId(id))?.organization,
+    admitBySelfGrant: (key) =>
+      admitBySelfGrant(
+        {
+          clock: container.resolve('clock'),
+          sessions: container.resolve('sessions'),
+          grants: container.resolve('grants'),
+        },
+        key,
+      ),
+  };
   const accountMail = accountMailOf(settings.url, () => container.resolve('emailSender'));
   // Made once the container is, since better-auth's options are there before the ports it reads.
   let issuance: ReturnType<typeof createTokenEndpoint> | undefined;
   const issuanceOf = () =>
     (issuance ??= createTokenEndpoint({
       transactionRunner: container.resolve('transactionRunner'),
+      locks: container.resolve('storeLocks'),
       clock: container.resolve('clock'),
       sessions: container.resolve('sessions'),
+      sessionPolicies: container.resolve('sessionPolicies'),
       grants: container.resolve('grants'),
       agents: container.resolve('agents'),
       consentedGrants: container.resolve('consentedGrants'),
@@ -132,6 +207,21 @@ export async function composeAuth(
   const tokenEndpoint: PuniTokenEndpoint = {
     answer: (ports, request) => issuanceOf().answer(ports, request),
     readKeySet: () => container.resolve('auth').api.getJwks(),
+  };
+  const hashEmail = keyedEmailHashOf(settings.secret);
+  const rateLimitPorts = () => ({
+    rateCounter: container.resolve('rateCounter'),
+    clock: container.resolve('clock'),
+    hashEmail,
+  });
+  const { challengeToken, trustedProxies } = settings;
+  const challengeVerifier = createTestChallengeVerifier({ token: challengeToken });
+  const abuseGuards: PuniAbuseGuards = {
+    trustedProxies,
+    countRequest: (key, rule) => countRequest(rateLimitPorts(), { key, rule }),
+    limitByEmail: (route, email) => limitByEmail(rateLimitPorts(), { route, email }),
+    signUpChallengeRefusal: (token, ip) =>
+      signUpChallengeRefusal({ challengeVerifier }, { token, ip }),
   };
   const outboundFetch = createSafeFetch(outbound);
   const container = DiBag.createBuilder()
@@ -158,19 +248,25 @@ export async function composeAuth(
         }),
         lifetime: shared,
       }),
-      clock: DiBag.providerWithLifetime({
-        provider: () => ({ now: () => new Date() }),
-        lifetime: shared,
-      }),
+      clock: DiBag.providerWithLifetime({ provider: () => clock, lifetime: shared }),
       authOptions: DiBag.providerWithLifetime({
         provider: () =>
-          betterAuthOptionsOf(settings, ssoResolver, scimResolver, linkingGuard, accountMail, {
-            tokenEndpoint,
-            deviceExtensions,
-            consentReferences,
-            fetchClientMetadata: (input: string | URL | Request, init?: RequestInit) =>
-              outboundFetch.fetch(new URL(input instanceof Request ? input.url : input), init),
-          }),
+          betterAuthOptionsOf(
+            settings,
+            ssoResolver,
+            scimResolver,
+            linkingGuard,
+            organizationScope,
+            accountMail,
+            {
+              tokenEndpoint,
+              deviceExtensions,
+              consentReferences,
+              fetchClientMetadata: (input: string | URL | Request, init?: RequestInit) =>
+                outboundFetch.fetch(new URL(input instanceof Request ? input.url : input), init),
+            },
+            abuseGuards,
+          ),
         lifetime: shared,
       }),
       authAdapter: DiBag.providerWithLifetime({
@@ -206,8 +302,11 @@ export async function composeAuth(
     const transactionRunner = container.resolve('transactionRunner');
     const ssoRequests = ssoRequestsOf(auth, settings.url, {
       ...ssoResolverPorts(),
-      ssoConnections: container.resolve('ssoConnections'),
       transactionRunner,
+      organizations: container.resolve('organizations'),
+      rollouts: container.resolve('rollouts'),
+      idpCertificates: container.resolve('idpCertificates'),
+      certificateReader,
       outboundFetch,
       testHosts: outbound.testHosts,
     });
@@ -230,8 +329,13 @@ export async function composeAuth(
       readSignInNumber: linkingGuard.readSignInNumber,
     });
     const accountRequests = accountRequestsOf(auth, {
-      ...linkingGuardPorts(),
+      ...addressProofPorts(),
       readSignInNumber: linkingGuard.readSignInNumber,
+    });
+    const linkedMethodRequests = linkedMethodRequestsOf(auth, {
+      ...linkingGuardPorts(),
+      linkedMethods: container.resolve('linkedMethods'),
+      rollouts: container.resolve('rollouts'),
     });
     return {
       auth,
@@ -240,17 +344,30 @@ export async function composeAuth(
       ssoConnections: container.resolve('ssoConnections'),
       signInCounter: container.resolve('signInCounter'),
       membershipPorts,
+      joinPolicyPorts: joinPolicyPorts(),
       checkDomains: () => checkVerifiedDomains(domainPorts),
+      removeEndedCounters: () => removeEndedCounters(rateLimitPorts()),
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
+        judgeCaller: (headers, connection) => {
+          const judged = judgedHeadersOf(headers, connection, trustedProxies);
+          return { headers: judged, ip: clientIpOf(judged, trustedProxies) };
+        },
+        countOwnRequest: async (route, ip) => {
+          const limited = limitedRouteOf(route);
+          const answer = limited && (await limitByIp(rateLimitPorts(), { route: limited, ip }));
+          return answer?.outcome === 'limited' ? answer.retryAfterSeconds : undefined;
+        },
         readStore: () => people.byId('nobody'),
         ownRoutes: new Elysia()
           .use(createSsoRoutes(ssoRequests))
           .use(createPasskeyRoutes(passkeyRequests))
           .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
           .use(createAccountRoutes(accountRequests))
+          .use(createLinkedMethodRoutes(linkedMethodRequests))
           .use(createDomainRoutes(domainRequestsOf(auth, domainPorts)))
+          .use(createJoinPolicyRoutes(joinPolicyRequestsOf(auth, joinPolicyPorts())))
           .use(
             createConsentRoutes(
               consentChoiceRequestsOf(auth, {

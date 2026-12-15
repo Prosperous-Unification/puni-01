@@ -139,11 +139,20 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/grants.repository.ts': {
     none: 'writes grants and agents, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/linked-methods.repository.ts': {
+    none: 'reads accounts, the sessions they made and rollout states; writes nothing',
+  },
   'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
     none: 'writes people, organizations and memberships, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/rate-counter.repository.ts': {
+    none: 'writes counters of requests, a key, a count and a time; no column of theirs holds failure text',
+  },
   'libs/puni/user-platform/store/src/repositories/refresh-tokens.repository.ts': {
     none: 'writes refresh families and the digests of refresh tokens; no column of theirs holds failure text',
+  },
+  'libs/puni/user-platform/store/src/repositories/session-policies.repository.ts': {
+    none: 'reads the session policies of organizations; writes nothing',
   },
   'libs/puni/user-platform/store/src/repositories/sign-in-counter.repository.ts': {
     none: 'writes the sign-in counter, its number on a person and that an address is verified',

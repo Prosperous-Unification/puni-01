@@ -10,7 +10,10 @@ try {
   const outbound = { dnsResolver: createSystemDnsResolver() };
   // better-auth and its plugins fetch with the global one.
   installSafeFetch(outbound);
-  const { http, port, checkDomains } = await composeAuth(process.env, outbound);
+  const { http, port, checkDomains, removeEndedCounters } = await composeAuth(
+    process.env,
+    outbound,
+  );
   // Elysia lets processes share a port by default, so a second auth would answer unseen.
   http.listen({ port, reusePort: false });
   // Once auth serves, so that one that cannot start ends; a failed day is logged, and the next
@@ -18,6 +21,9 @@ try {
   setInterval(() => {
     checkDomains().catch((cause: unknown) => {
       logFailure('the daily check of verified domains failed', cause);
+    });
+    removeEndedCounters().catch((cause: unknown) => {
+      logFailure('the daily removal of ended rate counters failed', cause);
     });
   }, dayMs).unref();
   process.stdout.write(`auth: listening on port ${String(http.server?.port)}\n`);

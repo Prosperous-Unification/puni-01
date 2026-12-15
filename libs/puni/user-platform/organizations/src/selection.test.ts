@@ -1,3 +1,4 @@
+import { rejects } from 'node:assert/strict';
 import { describe, expect, test } from 'bun:test';
 import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
 import type { PuniSession } from '@puni-monorepo/user-platform-ports';
@@ -15,6 +16,7 @@ function openPorts({
 }: { readonly stored?: readonly PuniSession[]; readonly isMember?: boolean } = {}) {
   const locks: string[] = [];
   const grants: PuniGrant[] = [];
+  const uses: [string, Date][] = [];
   const sessions = new Map(stored.map((session) => [session.id, session]));
   let count = 0;
   const clock = { now };
@@ -48,6 +50,10 @@ function openPorts({
         grants.splice(index, 1, grant);
         return Promise.resolve('replaced');
       },
+      recordUse: ({ id, at }) => {
+        uses.push([id, at]);
+        return Promise.resolve('recorded');
+      },
       activeSelfGrantOf: ({ session: id, organization }) =>
         Promise.resolve(
           grants.find((grant) => grant.session === id && grant.organization === organization),
@@ -56,7 +62,7 @@ function openPorts({
     selfGrantAudience: 'http://auth.example.test',
     selfGrantRefusal: () => Promise.resolve(undefined),
   };
-  return { ports, locks, grants, sessions, clock };
+  return { ports, locks, grants, uses, sessions, clock };
 }
 
 async function loadSelection() {
@@ -164,5 +170,60 @@ describe('[p10] organization selection', () => {
     });
     expect(opened.grants).toHaveLength(1);
     expect((await liveSelfGrantOf(opened.ports, key))?.id).toBe('grant_1');
+  });
+
+  test('moves the last use of the self grant it makes, answers or renews, under its locks', async () => {
+    const { selectOrganization } = await loadSelection();
+    const opened = openPorts();
+    const stored = opened.ports.grants;
+    opened.ports = {
+      ...opened.ports,
+      grants: {
+        ...opened.ports.grants,
+        recordUse: (use) => {
+          expect(opened.locks.slice(-2)).toEqual(['organization:org-1', 'session:session-1']);
+          return stored.recordUse(use);
+        },
+      },
+    };
+    await selectOrganization(opened.ports, asked);
+    opened.clock.now = new Date('2026-12-15T11:00:00Z');
+    await selectOrganization(opened.ports, asked);
+    expect(opened.uses).toEqual([
+      ['grant_1', now],
+      ['grant_1', new Date('2026-12-15T11:00:00Z')],
+    ]);
+  });
+});
+
+describe('[p10] admission by a self grant', () => {
+  const key = { session: 'session-1', organization: 'org-1' };
+
+  async function loadAdmission() {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { admitBySelfGrant, selectOrganization } = await import('./index');
+    return { admitBySelfGrant, selectOrganization };
+  }
+
+  test('admits a live self grant and moves its last use, and admits nothing where there is none', async () => {
+    const { admitBySelfGrant, selectOrganization } = await loadAdmission();
+    const opened = openPorts();
+    expect(await admitBySelfGrant(opened.ports, key)).toBeUndefined();
+    expect(opened.uses).toEqual([]);
+    await selectOrganization(opened.ports, asked);
+    opened.clock.now = new Date('2026-12-15T12:00:00Z');
+    expect((await admitBySelfGrant(opened.ports, key))?.id).toBe('grant_1');
+    expect(opened.uses.at(-1)).toEqual(['grant_1', new Date('2026-12-15T12:00:00Z')]);
+    expect(await admitBySelfGrant(opened.ports, { ...key, organization: 'org-2' })).toBeUndefined();
+  });
+
+  test('admits nothing where the store finds the grant not live at the write, as after a revocation', async () => {
+    const { admitBySelfGrant, selectOrganization } = await loadAdmission();
+    const opened = openPorts();
+    await selectOrganization(opened.ports, asked);
+    const idle = () => Promise.resolve('idle' as const);
+    opened.ports = { ...opened.ports, grants: { ...opened.ports.grants, recordUse: idle } };
+    expect(await admitBySelfGrant(opened.ports, key)).toBeUndefined();
+    await rejects(selectOrganization(opened.ports, asked), /not live/);
   });
 });

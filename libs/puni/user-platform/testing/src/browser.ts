@@ -121,12 +121,15 @@ export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
     const origin = `http://localhost:${String(fe.port)}`;
     const { storeConfig } = store;
     const outbox = join(directory, 'outbox');
+    // What a page sends as the token of a passed challenge, where it signs up by email.
+    const challengeToken = randomBytes(32).toString('base64url');
     const auth = await startEntry('auth', entryFiles.auth, {
       PUNI_AUTH_URL: origin,
       PUNI_AUTH_PORT: String(authPort),
       PUNI_AUTH_SECRET: randomBytes(32).toString('base64'),
       PUNI_AUTH_SCIM_HASH_SECRET: randomBytes(32).toString('base64'),
       PUNI_SECRET_AUTH__COLUMN_KEY__V1: randomBytes(32).toString('base64'),
+      PUNI_AUTH_CHALLENGE_TOKEN: challengeToken,
       PUNI_EMAIL_OUTBOX: outbox,
       ...(storeConfig.dialect === 'postgres'
         ? { PUNI_STORE_DIALECT: 'postgres', PUNI_STORE_URL: storeConfig.url }
@@ -139,7 +142,7 @@ export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
       if (link === undefined) throw new Error(`no mail with a link was sent to ${to}`);
       return new URL(link).searchParams.get('token') ?? '';
     };
-    return { origin, store, readLinkTokenTo, close };
+    return { origin, store, challengeToken, readLinkTokenTo, close };
   } catch (cause) {
     await close();
     throw cause;
