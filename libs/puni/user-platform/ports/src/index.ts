@@ -98,6 +98,11 @@ export type {
   PuniSsoConnectionSettings,
 } from './sso.port';
 export type {
+  PuniIssuedScimCredential,
+  PuniScimConnection,
+  PuniScimConnectionCatalog,
+} from './scim.port';
+export type {
   PuniIntrospection,
   PuniIntrospectionClient,
   PuniJwksSource,
