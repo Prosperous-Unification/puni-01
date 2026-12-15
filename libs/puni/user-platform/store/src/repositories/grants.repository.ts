@@ -130,11 +130,23 @@ export function createGrantRepository({
         where: [
           { field: 'id', value: id },
           { field: 'state', value: 'active' },
+          { field: 'expiresAt', operator: 'gt', value: at },
           { field: 'idleUntil', operator: 'gt', value: at },
+          { field: 'lastUsedAt', value: null, connector: 'OR' },
+          { field: 'lastUsedAt', operator: 'lte', value: at, connector: 'OR' },
         ],
-        update: { lastUsedAt: at, idleUntil, expiresAt },
+        update: {
+          lastUsedAt: at,
+          ...(idleUntil === undefined ? {} : { idleUntil }),
+          ...(expiresAt === undefined ? {} : { expiresAt }),
+        },
       });
-      return used === 0 ? 'idle' : 'recorded';
+      if (used > 0) return 'recorded';
+      // No row matched: a later use passed this one, or the grant is not live at `at`.
+      const grant = await byId(id);
+      const lastUse = (await uses.find({ id }))?.lastUsedAt ?? at;
+      const isLive = grant?.state === 'active' && grant.expiresAt > at && grant.idleUntil > at;
+      return isLive && lastUse > at ? 'recorded' : 'idle';
     },
     async lapse({ id, at, unusedSince }) {
       const adapter = await getCurrentAdapter(authAdapter);
