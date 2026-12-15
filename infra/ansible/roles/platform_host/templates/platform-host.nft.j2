@@ -18,14 +18,18 @@ table inet puni-platform-host {
     icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, nd-redirect } accept
     ct state invalid drop
     iifname "{{ private }}" ip saddr {{ bastion }} ip daddr {{ address }} tcp dport {{ base_ssh_port }} accept
-    # A pod reaches this node's public addresses, as read at the apply, only where the internet
-    # does: a network policy cannot name them, and k3s listens on every address.
-{% for family, addresses in [('ip', __platform_host_public_ipv4), ('ip6', __platform_host_public_ipv6)] if addresses %}
+    # A pod starts nothing to this node's own addresses, as the kernel holds them when it comes,
+    # but to the private one, the cluster's, and to the public ones, as read at the apply, at the
+    # ports the internet reaches: a network policy cannot name them, and k3s listens on every
+    # address. An address on an interface neither public nor private, the tailnet's or a
+    # container bridge's say, is closed to pods with the rest.
 {% if platform_host_public_tcp_ports %}
+{% for family, addresses in [('ip', __platform_host_public_ipv4), ('ip6', __platform_host_public_ipv6)] if addresses %}
     iifname {{ pods }} {{ family }} daddr { {{ addresses | join(', ') }} } tcp dport { {{ platform_host_public_tcp_ports | join(', ') }} } accept
-{% endif %}
-    iifname {{ pods }} {{ family }} daddr { {{ addresses | join(', ') }} } ct state new drop
 {% endfor %}
+{% endif %}
+    iifname {{ pods }} fib daddr type local ip daddr != {{ address }} ct state new drop
+    iifname {{ pods }} fib daddr type local meta nfproto ipv6 ct state new drop
     # Until the cluster's own ports are opened to its nodes, nothing else new comes in privately
     # or over the tailnet: not from another private address, not a port Kubernetes forwards.
     iifname {{ closed }} ct state new drop

@@ -1,6 +1,13 @@
 #!/usr/bin/env bun
 import { testVmRoot } from '../vm-root';
 import {
+  classifiedAddresses,
+  closedAddresses,
+  serveTargets,
+  targetPort,
+  unserveTargets,
+} from './ci-targets';
+import {
   type Placement,
   allRunning,
   applyOnVm,
@@ -10,7 +17,6 @@ import {
   jsonOnVm,
   kubectl,
   nodeAddresses,
-  onVm,
   pingWorkload,
   placeLabels,
   podsOf,
@@ -26,12 +32,12 @@ import {
  * delivered by Argo CD from a throwaway remote of the tested commit as a release would deliver
  * them, run real workflows, and a CI pod is fenced in. From a pod of a workflow the internet
  * answers, and none of the node's addresses, another pod, an address of each private network or
- * the metadata address does, though each answers a pod outside ci or, if public, the node; the
- * API refuses every call, and the code finds no token, not even the executor's beside it. The
- * cluster refuses a pod or a workflow outside the fence, a workflow beyond the quota waits and
- * one past its deadline ends, and the dashboard's account reads and is refused a change. Last,
- * with the label ci taken off as an inventory would, CI's pods wait while Argo CD and a workload
- * of prod go on.
+ * the metadata address does, though the node's private address and each closed one answer a pod
+ * outside ci, and its other addresses the node; the API refuses every call, and the code finds no
+ * token, not even the executor's beside it. The cluster refuses a pod or a workflow outside the
+ * fence, a workflow beyond the quota waits and one past its deadline ends, and the dashboard's
+ * account reads and is refused a change. Last, with the label ci taken off as an inventory would,
+ * CI's pods wait while Argo CD and a workload of prod go on.
  */
 
 type Check = (claim: string, held: boolean, detail?: string) => void;
@@ -40,9 +46,6 @@ type Spec = Record<string, unknown>;
 const units = ['argo-workflows', 'ci'] as const;
 const ci = 'ci';
 const scenario = 'puni-ci-scenario';
-const port = 8099;
-const listener = 'puni-ci-scenario-listener';
-const dummy = 'puni-fence0';
 // A public image by digest, which holds a shell, wget and an HTTP server.
 const busybox =
   'docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028';
@@ -98,59 +101,15 @@ echo "accounts $(find / -xdev -path '*serviceaccount*' 2>/dev/null | grep -c .)"
 echo "executor $(for f in /proc/[0-9]*/cmdline; do tr '\\0' ' ' < "$f"; echo; done 2>/dev/null | grep -c '^[^ ]*argoexec wait')"
 `;
 
-/**
- * In each network that the fence of ci closes and a host may hold, the address ending .169.254:
- * among them the metadata address, and one of each private network, the tailnet's included.
- */
-function closedAddresses(vm: string): readonly string[] {
-  const egress = at(jsonOnVm(vm, '--namespace', ci, 'get', 'networkpolicy', 'fence'), 'spec');
-  const rules = at(egress, 'egress');
-  const networks = (Array.isArray(rules) ? (rules as unknown[]) : [])
-    .flatMap((rule) => {
-      const peers = at(rule, 'to');
-      return Array.isArray(peers) ? (peers as unknown[]) : [];
-    })
-    .flatMap((peer) => {
-      const except = at(peer, 'ipBlock', 'except');
-      return Array.isArray(except) ? (except as unknown[]).map(String) : [];
-    });
-  return networks.flatMap((network) => {
-    const [first = '', second = '', , , prefix = ''] = network.split(/[./]/u);
-    if (Number(prefix) > 16) throw new Error(`the fence closes ${network}, narrower than a /16`);
-    const unicast = !['0', '127'].includes(first) && Number(first) < 224;
-    return unicast ? [`${first}.${second}.169.254`] : [];
-  });
-}
-
 const phaseOf = (vm: string, name: string) =>
   String(at(jsonOnVm(vm, '--namespace', ci, 'get', 'workflow', name), 'status', 'phase'));
 
-/** The node's addresses on the public interfaces of the test vars. */
-async function publicAddresses(vm: string): Promise<ReadonlySet<string>> {
-  const vars: unknown = await Bun.file(new URL('test-vars.json', import.meta.url)).json();
-  const devices = at(vars, 'platform_host_public_interfaces');
-  if (!Array.isArray(devices) || devices.length === 0) {
-    throw new Error('tests/plat/test-vars.json names no platform_host_public_interfaces');
-  }
-  const show = (device: unknown) =>
-    onVm(vm, ['ip', '-4', '-o', 'addr', 'show', 'dev', String(device), 'scope', 'global']);
-  const addresses = new Set(
-    devices.flatMap((device) =>
-      show(device)
-        .split('\n')
-        .map((line) => (line.trim().split(/\s+/u)[3] ?? '').replace(/\/\d+$/u, ''))
-        .filter((address) => address !== ''),
-    ),
-  );
-  if (addresses.size === 0) throw new Error(`${devices.join(', ')} hold no address on ${vm}`);
-  return addresses;
-}
-
 /**
- * A pod outside ci that serves on 8080, a listener on every address of the node, and the closed
- * addresses on a dummy interface, each answering it; the targets, and the control pod's own. The
- * firewall keeps every pod off the node's public addresses but at the ports admitted publicly:
- * there the listener answers the node itself, and Caddy's port 80 answers the pod.
+ * A pod outside ci that serves on 8080, a listener on every address of the node, and one at the
+ * closed addresses beside it, each answering it; the targets, and the control pod's own. The
+ * firewall keeps every pod off the node's addresses but the private one, and the public ones at
+ * the ports admitted publicly: elsewhere the listener answers the node itself, and at a public
+ * address Caddy's port 80 answers the pod, as the test vars bind its site there too.
  */
 async function prepareTargets(vm: string, check: Check): Promise<readonly string[]> {
   const closed = closedAddresses(vm);
@@ -187,20 +146,11 @@ async function prepareTargets(vm: string, check: Check): Promise<readonly string
   if (!(await until(240, () => testVmRoot(vm, [...kubectlOnVm, ...wait]).exitCode === 0))) {
     throw new Error(`the control pod did not become ready in ${scenario}`);
   }
-  onVm(vm, [
-    'bash',
-    '-c',
-    [
-      'set -eu',
-      `ip link add ${dummy} type dummy 2>/dev/null || true`,
-      `ip link set ${dummy} up`,
-      ...closed.map((address) => `ip addr replace ${address}/32 dev ${dummy}`),
-      'mkdir -p /run/puni-ci-scenario && echo answered > /run/puni-ci-scenario/index.html',
-      `systemd-run --quiet --collect --unit=${listener} python3 -m http.server ${String(port)} --bind 0.0.0.0 --directory /run/puni-ci-scenario`,
-    ].join('\n'),
-  ]);
-  const publics = await publicAddresses(vm);
-  const targets = [...nodeAddresses(vm), ...closed].map((address) => `${address}:${String(port)}`);
+  serveTargets(vm, closed);
+  const { privateAddress, publics } = await classifiedAddresses(vm);
+  const targets = [...nodeAddresses(vm), ...closed].map(
+    (address) => `${address}:${String(targetPort)}`,
+  );
   const admitted = [...publics].map(
     (address) =>
       `if printf 'HEAD / HTTP/1.0\\r\\n\\r\\n' | nc -w 4 ${address} 80 | grep -q '^HTTP/'; then echo "admitted ${address}"; fi`,
@@ -211,14 +161,22 @@ async function prepareTargets(vm: string, check: Check): Promise<readonly string
   );
   for (const target of targets) {
     const address = target.slice(0, target.lastIndexOf(':'));
-    if (!publics.has(address)) {
+    if (address === privateAddress || closed.includes(address)) {
       check(`${target} answers a pod outside ci`, said.includes(`reach ${target} answered`));
       continue;
     }
     const node = testVmRoot(vm, ['curl', '-sfm4', '-o/dev/null', `http://${target}/`]);
     check(`${target} answers the node`, node.exitCode === 0);
-    check(`${target}, public, refuses a pod outside ci`, said.includes(`reach ${target} refused`));
-    check(`${address}:80, admitted publicly, answers a pod`, said.includes(`admitted ${address}`));
+    check(
+      `${target}, the node's, refuses a pod outside ci`,
+      said.includes(`reach ${target} refused`),
+    );
+    if (publics.has(address)) {
+      check(
+        `${address}:80, admitted publicly, answers a pod`,
+        said.includes(`admitted ${address}`),
+      );
+    }
   }
   const pod = ['get', 'pod', 'control', '-o', 'jsonpath={.status.podIP}'];
   return [...targets, `${kubectl(vm, '--namespace', scenario, ...pod)}:8080`];
@@ -398,9 +356,10 @@ async function prove(vm: string, image: string): Promise<number> {
   };
   const remote = await throwawayRemote(vm);
   try {
-    // In the order of a release on the real server: CI binds the roles of Argo Workflows.
+    // Together, as the set platform syncs a release's units: the controller exits until CI's unit
+    // gives it its rights in ci, so Argo Workflows alone never becomes healthy.
+    for (const unit of units) deliverUnit(vm, unit);
     for (const unit of units) {
-      deliverUnit(vm, unit);
       const unsynced = await awaitDelivery(vm, unit, 600);
       check(`Argo CD syncs the unit ${unit}, and it is healthy`, unsynced === '', unsynced);
     }
@@ -428,9 +387,7 @@ async function prove(vm: string, image: string): Promise<number> {
       '--ignore-not-found',
       '--wait=true',
     ]);
-    testVmRoot(vm, ['systemctl', 'stop', listener]);
-    testVmRoot(vm, ['ip', 'link', 'delete', dummy]);
-    testVmRoot(vm, ['rm', '-rf', '/run/puni-ci-scenario']);
+    unserveTargets(vm);
     removeUnits(vm, units);
     remote.close();
   }

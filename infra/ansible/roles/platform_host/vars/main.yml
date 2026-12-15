@@ -1,6 +1,6 @@
 ---
-# Read from the facts the role gathers: the global addresses of the public interfaces, which the
-# firewall keeps pods off. A name ending in * is a prefix, as in the interface classes.
+# Read from the facts the role gathers: the global addresses of the public interfaces, where the
+# firewall lets pods reach the ports admitted publicly. A name ending in * is a prefix, as in the interface classes.
 __platform_host_public_devices: >-
   {{ ansible_facts.values() | select('mapping') | selectattr('device', 'defined')
      | selectattr('device', 'match', '^(?:' ~ (platform_host_public_interfaces | map('regex_escape')

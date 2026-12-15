@@ -3,7 +3,7 @@
   "platform_host_private_address": "${puni:vm_address}",
   "platform_host_bastion_address": "${puni:ssh_source}",
   "platform_host_public_interfaces": ["pub0"],
-  "caddy_sites": [{ "host": "app.example.test", "tls": "internal" }],
+  "caddy_sites": [{ "host": "app.example.test", "tls": "internal", "bind": "127.0.0.1 192.0.2.1" }],
   "k3s_server_test_labels": ["delivery", "ci", "prod", "stag", "dev0"],
   "argocd_repository": "git://git.puni-remote.svc.cluster.local/puni-01",
   "verify_root_keys": ["${puni:vm_key}"]
