@@ -3,6 +3,7 @@ import { getOAuthProviderApi, type OAuthOptions, type Scope } from '@better-auth
 import type { GenericEndpointContext } from 'better-auth';
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
+import type { PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { openTestAuth } from './auth.test-host';
 
 const authUrl = 'http://auth.example.test';
@@ -35,8 +36,11 @@ function challengeOf(verifier: string): string {
  * Auth with a person, Ada, signed in; her clients and the delegations she consented to are fixture
  * rows, and so are the codes of oauth-provider's authorize, written as it writes them.
  */
-export async function openTokenFlow(dialect: 'sqlite' | 'postgres') {
-  const flow = await openTestAuth({ dialect });
+export async function openTokenFlow(
+  dialect: 'sqlite' | 'postgres',
+  { outbound }: { readonly outbound?: PuniSafeFetchOptions } = {},
+) {
+  const flow = await openTestAuth({ dialect, ...(outbound && { outbound }) });
   const { auth, http, store } = flow;
   await flow.signUp('ada@people.example');
   const ada = await store.people.byEmail('ada@people.example');

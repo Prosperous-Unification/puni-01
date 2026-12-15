@@ -3,33 +3,52 @@ import type {
   PuniTokenRequest,
   PuniTokenResponseBody,
 } from '@puni-monorepo/user-platform-contracts';
-import { redeemCode } from './authorization-code';
+import { type PuniChosenCodePorts, redeemChosenCode } from './consent-choice';
 import {
   deviceCodeGrantType,
-  type PuniDeviceGrantContext,
   type PuniDeviceIssuancePorts,
   type PuniDeviceRequestPorts,
   redeemDeviceGrant,
 } from './device';
+import {
+  exchangeToken,
+  type PuniExchangeIssuancePorts,
+  type PuniExchangeRequestPorts,
+  tokenExchangeGrantType,
+} from './exchange';
 import { PuniTokenRefused } from './failures';
-import type { PuniGrantHandler, PuniIssuancePorts, PuniTokenRequestPorts } from './grant-context';
+import type {
+  PuniGrantContext,
+  PuniGrantHandler,
+  PuniIssuancePorts,
+  PuniTokenRequestPorts,
+} from './grant-context';
 import { refresh } from './refresh-token';
 import { createGrantTypeRegistry } from './registry';
 
 export type PuniTokenAnswer =
   { readonly token: PuniTokenResponseBody } | { readonly refusal: PuniNamedErrorBody };
 
-export type PuniTokenEndpointPorts = PuniIssuancePorts & PuniDeviceIssuancePorts;
-export type PuniTokenEndpointRequestPorts = PuniTokenRequestPorts & PuniDeviceRequestPorts;
+export type PuniTokenEndpointPorts = PuniIssuancePorts &
+  PuniDeviceIssuancePorts &
+  PuniChosenCodePorts &
+  PuniExchangeIssuancePorts;
+export type PuniTokenEndpointRequestPorts = PuniTokenRequestPorts &
+  PuniDeviceRequestPorts &
+  PuniExchangeRequestPorts;
+
+type PuniTokenEndpointContext = PuniGrantContext &
+  PuniTokenEndpointPorts &
+  Omit<PuniTokenEndpointRequestPorts, 'clientAuthenticator'>;
 
 interface PuniGrantRedemption {
   readonly redeem:
     | PuniGrantHandler
     | ((
-        context: PuniDeviceGrantContext,
+        context: PuniTokenEndpointContext,
         request: PuniTokenRequest,
       ) => Promise<PuniTokenResponseBody>);
-  /** `handler-begins-its-own` where the redemption first writes through the outer adapter. */
+  /** `handler-begins-its-own` where the redemption first reads or writes through the outer adapter. */
   readonly transaction: 'one-around-the-handler' | 'handler-begins-its-own';
 }
 
@@ -40,12 +59,16 @@ interface PuniGrantRedemption {
 export function createTokenEndpoint(ports: PuniTokenEndpointPorts) {
   const registry = createGrantTypeRegistry<PuniGrantRedemption>();
   registry.register('authorization_code', {
-    redeem: redeemCode,
+    redeem: redeemChosenCode,
     transaction: 'one-around-the-handler',
   });
   registry.register('refresh_token', { redeem: refresh, transaction: 'one-around-the-handler' });
   registry.register(deviceCodeGrantType, {
     redeem: redeemDeviceGrant,
+    transaction: 'handler-begins-its-own',
+  });
+  registry.register(tokenExchangeGrantType, {
+    redeem: exchangeToken,
     transaction: 'handler-begins-its-own',
   });
   return {
