@@ -541,3 +541,49 @@ describe('[p10] the membership path', () => {
     expect(opened.connections).toEqual(['sso-late']);
   });
 });
+
+describe('[p10] the membership path of a directory', () => {
+  const by = { kind: 'scim-connection', id: 'directory-1' } as const;
+
+  async function loadDirectoryChange() {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { applyDirectoryChange } = await import('./index');
+    return applyDirectoryChange;
+  }
+
+  test('joins, changes and removes a person under the organization, logging each change once', async () => {
+    const applyDirectoryChange = await loadDirectoryChange();
+    const opened = openPorts({ grants: [grantOf('root')] });
+    const change = (role: 'admin' | 'member' | undefined) =>
+      applyDirectoryChange(opened.ports, { organization, person: 'bob', role, by });
+
+    expect(await change('member')).toEqual({ organization, person: 'bob', role: 'member' });
+    expect(await change('member')).toEqual({ organization, person: 'bob', role: 'member' });
+    expect(await change('admin')).toEqual({ organization, person: 'bob', role: 'admin' });
+    expect(opened.readGrant('root')?.state).toBe('active');
+    expect(await change('member')).toMatchObject({ role: 'member' });
+    // A demotion revokes what the member held there.
+    expect(opened.readGrant('root')?.state).toBe('revoked');
+    expect(await change(undefined)).toBeUndefined();
+    expect(await change(undefined)).toBeUndefined();
+    expect(opened.members).toEqual([]);
+    expect(opened.locks).toEqual(Array.from({ length: 6 }, () => `organization:${organization}`));
+    expect(opened.activity.map(({ action, actor, target }) => [action, actor, target])).toEqual(
+      ['member.join', 'member.role-change', 'member.role-change', 'member.remove'].map((action) => [
+        action,
+        by,
+        'member:bob',
+      ]),
+    );
+  });
+
+  test('leaves an owner as they are, whatever the directory gives', async () => {
+    const applyDirectoryChange = await loadDirectoryChange();
+    const opened = openPorts({ members: [...owners] });
+    for (const role of ['admin', 'member', undefined] as const) {
+      await applyDirectoryChange(opened.ports, { organization, person: 'bob', role, by });
+    }
+    expect(opened.members).toEqual(owners);
+    expect(opened.activity).toEqual([]);
+  });
+});

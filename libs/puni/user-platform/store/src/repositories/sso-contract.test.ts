@@ -161,6 +161,23 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     });
   });
 
+  test('pair one connection with a directory by the claim that names its people, and no other', async () => {
+    const { ssoConnections, authAdapter } = await openStore(dialect);
+    const row = { issuer: 'https://idp.example', domain: 'b.example', userId: 'ada' };
+    await authAdapter.create({
+      model: 'ssoProvider',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      data: { ...row, providerId: 'connection-2', organizationId: 'first', domainVerified: false },
+    });
+    const pairing = { externalIdClaim: 'employee', scimConnection: 'scim-1' };
+    await ssoConnections.pairScim('connection-1', pairing);
+    expect(await ssoConnections.byId('connection-1')).toMatchObject(pairing);
+    expect(await ssoConnections.byId('connection-2')).toEqual({
+      id: 'connection-2',
+      organization: 'first',
+    });
+  });
+
   test('acquire the link of a person the directory has active, under both halves of its name', async () => {
     const { scimLinks, transactionRunner, authAdapter } = await openStore(dialect);
     await addProvisioned(authAdapter);
