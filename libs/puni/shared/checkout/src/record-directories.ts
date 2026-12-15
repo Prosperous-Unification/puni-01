@@ -21,9 +21,8 @@ export const ideaRulesVersion = 14;
 export const ideaDataRulesVersion = 16;
 
 /**
- * The sections every idea holds, in this order: what it is, why it waits, and the conditions under
- * which it is a go. `puni navigator idea add` starts a body with them and `records.idea` requires
- * each to say something.
+ * An idea's sections in order: what it is, why it waits, when it is a go. `puni navigator idea add`
+ * starts a body with them; `records.idea` requires each to say something.
  */
 export const ideaSections = ['Idea', 'Why not now', 'When it is a go'] as const;
 

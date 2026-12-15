@@ -86,10 +86,7 @@ export function agentEnvironment(
   return workspace['PUNI_PUSH'] === 'forbidden' ? withoutPushing(whole) : whole;
 }
 
-/**
- * No other git setting: tests make repositories of their own, whose hooks path or local
- * paths a `GIT_CONFIG_*` setting would override.
- */
+/** No other git setting: `GIT_CONFIG_*` overrides hooks or local paths of repos tests make. */
 export function checkedEnvironment(
   ambient: Readonly<Record<string, string>>,
 ): Record<string, string> {
@@ -265,10 +262,7 @@ export function isRecord(value: unknown): value is Readonly<Record<string, unkno
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * The AGENTS.md of the directory an agent works in: what binds a person working there binds every
- * agent puni starts there, whatever reads it. `undefined` where the directory holds none.
- */
+/** An agent directory's AGENTS.md, else `undefined`: it binds any agent puni starts as a person. */
 export function readRepositoryInstructions(directory: string): string | undefined {
   const path = join(directory, 'AGENTS.md');
   return existsSync(path) ? readFileSync(path, 'utf8') : undefined;

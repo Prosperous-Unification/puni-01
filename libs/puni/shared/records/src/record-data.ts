@@ -20,9 +20,8 @@ export type PuniRecordDataSchemas = Readonly<
 >;
 
 /**
- * The data schemas of the records this `puni` knows. Plan rules judge whether the record's
- * status allows an absent block. Build reports and convergence receipts carry assessment data.
- * An idea holds one from the rules version `records.idea-due` requires it at.
+ * Data schemas of known records. Plan rules judge if a status allows no block; build reports and
+ * convergence receipts hold assessment data; ideas, from `records.idea-due`'s rules version.
  */
 export const recordDataSchemas: PuniRecordDataSchemas = {
   assessment: {
@@ -55,10 +54,7 @@ export function unfiledVersionProblems(
   });
 }
 
-/**
- * A fenced block's decoded document, absence when the block may be omitted, or its problems.
- * The type of the document is the one the block decoder validates.
- */
+/** A fenced block's document (its decoder's type), absence where it may be omitted, or problems. */
 export type PuniRecordDataReading<Document = unknown> =
   | { readonly kind: 'document'; readonly document: Document }
   | { readonly kind: 'none' }
@@ -78,9 +74,8 @@ interface DataBlock {
 }
 
 /**
- * The fenced blocks of the Markdown `body` opened as `json puni-data`, and the lines that open one
- * otherwise: with more or other words beside `puni-data`, or indented too far to be a fence. A fence
- * is indented at most three spaces, and one shown inside a longer fence is that fence's text.
+ * Fences of Markdown `body` opened `json puni-data`, and lines that open one otherwise (other
+ * words, or indented past three spaces); a fence shown inside a longer fence is its text.
  */
 type RecordFence = 'puni-data' | 'puni-points';
 
@@ -200,10 +195,9 @@ export function readDataSchemaNames(
 }
 
 /**
- * Reads the data block of a record of `kind` whose text after its front matter is `body`, by
- * `schemas`: where its kind has a schema, at most one block, valid against the version its
- * `schema` field names as `puni.<kind>/<version>`, and exactly one where the kind requires it. A block
- * opened in any other form is invalid, not absent.
+ * Reads a `kind` record's data block from `body` (after front matter) by `schemas`: where the kind
+ * has a schema, at most one block, valid for the `puni.<kind>/<version>` its `schema` names,
+ * exactly one if required. A block opened otherwise: invalid, not absent.
  */
 export function readRecordData(
   kind: PuniRecordKind,

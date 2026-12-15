@@ -8,10 +8,7 @@ export interface PuniJsonFilesRequirements {
   readonly fileSystem: PuniFileSystem;
 }
 
-/**
- * A line is appended by writing the whole file again with it at the end, its failure text
- * scrubbed as it is written.
- */
+/** Appends a line by rewriting the file with it last, its failure text scrubbed on write. */
 export function createJsonFiles({ fileSystem }: PuniJsonFilesRequirements): PuniJsonFilesResource {
   return {
     read(path, role) {

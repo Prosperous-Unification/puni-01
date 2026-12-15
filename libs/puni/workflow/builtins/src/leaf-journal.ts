@@ -9,10 +9,7 @@ const leafEntries = type({
     .or({ state: "'done' | 'pending'", failures: 'number', delivery: 'string' }),
 });
 
-/**
- * What became of each leaf of a build, kept as one JSON file at `path`. A failed leaf's reason
- * and a delivery are scrubbed as they are written.
- */
+/** Each build leaf's fate as one JSON file at `path`; reasons and deliveries scrubbed on write. */
 export function createLeafJournal(files: PuniBuildFiles, path: string): PuniLeafJournal {
   const entries = () => readJson(files.readText(path), path, leafEntries, {});
   return {

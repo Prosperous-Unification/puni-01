@@ -124,10 +124,7 @@ export interface PuniCandidateGitResource {
   fetchTip(repository: PuniRecordsRepository): string;
   /** A record whose file there does not hold the bytes of the commit fails. */
   open(repository: Pick<PuniRecordsRepository, 'root'>, run: string, commit: string): string;
-  /**
-   * Fails when the commit does not hold the bytes the files had before and after the hooks, or
-   * changes another file.
-   */
+  /** Fails if the commit lacks the files' bytes from before and after hooks, or changes others. */
   commit(worktree: string, paths: readonly string[], message: string): string;
   isNextAfter(repository: PuniRecordsRepository, base: string, commit: string): boolean;
   holds(repository: PuniRecordsRepository, tip: string, commit: string): boolean;

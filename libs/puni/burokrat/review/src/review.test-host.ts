@@ -61,9 +61,8 @@ interface PuniTestReviewCall {
 }
 
 /**
- * A scratch `parent` holding a committed code checkout `root` and its records checkout `records`
- * beside it, the review module built over them, and calls into its services as a workflow run
- * makes them when `runId` is given, else as a bare command does.
+ * A scratch `parent`: committed code checkout `root`, records checkout `records` beside it, the
+ * review module, and its service calls as a run (given `runId`) or a bare command makes them.
  */
 export function openReviewHost(scratch: PuniScratchDirectoryOwner) {
   const parent = scratch.createDirectory('puni-review-');

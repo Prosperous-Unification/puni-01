@@ -74,10 +74,7 @@ export const pointStatusNames = [
 
 export type PuniWorkflowPointStatus = (typeof pointStatusNames)[number];
 
-/**
- * A point carries the weight for another answer when scored. Its stored status is checked
- * against {@link statusOf}.
- */
+/** Carries the weight for another answer when scored; {@link statusOf} checks its stored status. */
 export interface PuniWorkflowPoint extends PuniWorkflowPointCandidate {
   readonly id: string;
   readonly status?: PuniWorkflowPointStatus | undefined;

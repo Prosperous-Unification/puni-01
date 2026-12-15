@@ -3,9 +3,8 @@ import { corj } from './corj';
 import { type PuniFailureReport, reportFailure } from './report-failure';
 
 /**
- * The attributes of a span's OpenTelemetry `exception` event: the failure's name, its redacted
- * one-line reason, and `exception.corj`, the JSON of its full redacted corj report, which the
- * maker bounds to its `maxReportSize`.
+ * A span's OpenTelemetry `exception` event: the failure's name, redacted one-line reason, and
+ * `exception.corj`, its full redacted corj report as JSON, bounded by the maker's `maxReportSize`.
  */
 export interface PuniSpanException {
   readonly 'exception.type': string;

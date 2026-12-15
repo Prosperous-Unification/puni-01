@@ -1,9 +1,8 @@
 import { lineBreak, type Message, text } from '@optique/core';
 
 /**
- * Every exit code puni answers with, the one home for them; `puni --help` lists them. A code from
- * 10 up is one a script or an agent branches on; none passes 125, as the shell owns 126 and up. A
- * pass-through command answers its child's code instead.
+ * Every exit code puni answers with, in one home; `puni --help` lists them. Scripts and agents
+ * branch on 10 up; none passes 125: the shell owns 126 up. Pass-throughs answer their child's.
  */
 export const puniExitCodes = {
   done: { code: 0, means: 'done' },
@@ -34,8 +33,7 @@ type PuniExitCodeName = keyof typeof puniExitCodes;
 export type PuniFailureExitCodes = Readonly<Record<string, PuniExitCodeName>>;
 
 /**
- * The code of the first failure along `caught` and its `cause` chain whose tag `codes` names, or
- * `failed`: a recognized failure without a code of its own.
+ * First code `codes` names for a tag along `caught`'s `cause` chain; a failure with none, `failed`.
  */
 export function exitCodeOf(caught: unknown, codes: PuniFailureExitCodes): number {
   let at: unknown = caught;

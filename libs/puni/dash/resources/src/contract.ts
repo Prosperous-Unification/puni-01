@@ -41,10 +41,7 @@ export interface PuniWorktreesResource {
   list(main: string): readonly PuniResourceWorktree[];
   find(main: string, name: string): PuniResourceWorktree;
   create(main: string, name: string, from: string): PuniResourceWorktree;
-  /**
-   * Without `force`, a worktree with changes or a branch holding a commit the main worktree's
-   * `HEAD` lacks is refused before anything is removed.
-   */
+  /** Without `force`, first refuses a dirty worktree or one with commits main's `HEAD` lacks. */
   remove(main: string, name: string, force: boolean): PuniResourceWorktree;
   run(path: string, command: readonly string[]): PuniAttachedProcessOutcome;
 }

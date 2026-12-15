@@ -128,10 +128,8 @@ function readCodexTotals(info: Fields, at: PuniHarnessLogLocation): CodexTotals 
 
 /**
  * Claude Code repeats a request's usage per streamed block, output growing: the line with the
- * largest output per session and `requestId` counts.
- *
- * Codex restarts its `token_count` totals: a row is the advance of `total_token_usage`, and a
- * falling total is a restart from zero.
+ * largest output per session and `requestId` counts. Codex restarts its `token_count` totals: a row
+ * is the advance of `total_token_usage`, and a falling total is a restart from zero.
  */
 export function createUsageCollector(
   period: PuniUsagePeriod,

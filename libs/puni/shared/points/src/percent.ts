@@ -23,10 +23,7 @@ export function roundedPercent(share: number): PuniPercent {
   return Math.round(share * 100);
 }
 
-/**
- * A share from 0 to 1 that an older record holds, as a percentage. It keeps its precision, so a judge
- * that compares it with a threshold decides as it did on the old scale.
- */
+/** An older record's 0 to 1 share as a percentage, unrounded, so a threshold decides as it did. */
 export function percentOfShare(share: number): number {
   return share * 100;
 }
