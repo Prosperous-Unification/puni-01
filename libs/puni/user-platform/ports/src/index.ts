@@ -16,6 +16,8 @@ export type {
   PuniDomainClaimRepository,
   PuniJoinPolicy,
   PuniJoinPolicyRepository,
+  PuniJoinRequest,
+  PuniJoinRequestRepository,
 } from './domains.port';
 export type { PuniEmailMessage, PuniEmailSender } from './email-sender.port';
 export type {

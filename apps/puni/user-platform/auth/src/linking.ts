@@ -6,10 +6,15 @@ import { PuniLinkingUnguarded } from './failures';
 import { logFailure } from './log-failure';
 import { refusalOf } from './named-refusal';
 import type { PuniAuthSettings } from './settings';
+import { isCreatedByScim } from './scim-provisioning';
 import { requestAnswered } from './sso-round-trip';
 
 export interface PuniLinkingGuard extends PuniEndedSignIns {
   readonly judgeLink: ReturnType<typeof linkingGuardHook>;
+  /** Takes the organization that holds the address's domain verified, before the account is written. */
+  readonly lockDomainHolder: (address: string) => Promise<void>;
+  /** Joins a person just made, whose address is verified, by the join policy of that organization. */
+  readonly joinByPolicy: (person: string) => Promise<void>;
   readonly findPerson: (id: string) => Promise<PuniPerson | undefined>;
   /** The adapter better-auth has outside a transaction. */
   readonly authAdapter: () => DBAdapter;
@@ -79,9 +84,17 @@ function createNewPeople({ authAdapter, findPerson }: PuniLinkingGuard) {
 export function linkingHooksOf(guard: PuniLinkingGuard) {
   const newPeople = createNewPeople(guard);
 
-  const guardLink = async ({ userId: person, providerId: provider }: NewAccount): Promise<void> => {
+  const guardLink = async (
+    { userId: person, providerId: provider }: NewAccount,
+    context: { readonly path?: string | undefined } | null,
+  ): Promise<void> => {
     // No route gives an existing person a password but a reset, which itself ends their sign-ins.
-    if (provider === 'credential' || (await newPeople.has(person))) return;
+    if (provider === 'credential') return;
+    if (await newPeople.has(person)) {
+      // The first account of a person made by a social or SSO sign-in; SCIM makes its own members.
+      if (!isCreatedByScim(context)) await guard.joinByPolicy(person);
+      return;
+    }
     const request = requestAnswered();
     if (!isSocialProvider(provider)) {
       // The resolver held the person when it let the connection link them, and it names nobody else.

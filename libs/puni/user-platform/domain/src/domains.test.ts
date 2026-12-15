@@ -8,6 +8,16 @@ describe('[p10] the rules of a verified domain', () => {
     expect([mayManageDomains('member'), mayManageDomains(undefined)]).toEqual([false, false]);
   });
 
+  test('only an owner or admin decides requests to join', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { mayDecideJoinRequests } = await import('./index');
+    expect([mayDecideJoinRequests('owner'), mayDecideJoinRequests('admin')]).toEqual([true, true]);
+    expect([mayDecideJoinRequests('member'), mayDecideJoinRequests(undefined)]).toEqual([
+      false,
+      false,
+    ]);
+  });
+
   test('the challenge is published at a name of its own under the domain', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { challengeRecordNameOf } = await import('./index');

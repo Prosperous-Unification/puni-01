@@ -95,6 +95,7 @@ export async function openComposedStore(
     invitations: container.resolve('invitations'),
     domainClaims: container.resolve('domainClaims'),
     joinPolicies: container.resolve('joinPolicies'),
+    joinRequests: container.resolve('joinRequests'),
     agents: container.resolve('agents'),
     grants: container.resolve('grants'),
     consentedGrants: container.resolve('consentedGrants'),

@@ -203,6 +203,46 @@ describe.each(dialects)('[p10] the repositories of domains: %s', (dialect) => {
   });
 });
 
+describe.each(dialects)('[p10] the repository of join requests: %s', (dialect) => {
+  test('returns a request as it was added, finds it open and writes its decision', async () => {
+    const { joinRequests } = await openStore(dialect);
+    const request = {
+      id: 'request-1',
+      organization: 'first',
+      person: 'ada',
+      state: 'open',
+    } as const;
+    await joinRequests.add(request);
+    expect(await joinRequests.byId('request-1')).toEqual(request);
+    expect(await joinRequests.openOf({ organization: 'first', person: 'ada' })).toEqual(request);
+    expect(await joinRequests.openOfOrganization('first')).toEqual([request]);
+    expect(await joinRequests.openOf({ organization: 'second', person: 'ada' })).toBeUndefined();
+    const decidedAt = at('06:00:00');
+    await joinRequests.decide({ id: 'request-1', state: 'refused', decidedBy: 'bob', decidedAt });
+    const decided = { ...request, state: 'refused', decidedBy: 'bob', decidedAt } as const;
+    expect(await joinRequests.byId('request-1')).toEqual(decided);
+    expect(await joinRequests.openOf({ organization: 'first', person: 'ada' })).toBeUndefined();
+    expect(await joinRequests.openOfOrganization('first')).toEqual([]);
+  });
+
+  test('refuse a second open request of one person in one organization, and keep a decided one beside it', async () => {
+    const { joinRequests } = await openStore(dialect);
+    const request = {
+      id: 'request-1',
+      organization: 'first',
+      person: 'ada',
+      state: 'open',
+    } as const;
+    await joinRequests.add(request);
+    await rejects(joinRequests.add({ ...request, id: 'request-2' }), failsAsDuplicate);
+    await joinRequests.decide({ id: 'request-1', state: 'approved', decidedBy: 'bob' });
+    await joinRequests.add({ ...request, id: 'request-3' });
+    expect((await joinRequests.openOf({ organization: 'first', person: 'ada' }))?.id).toBe(
+      'request-3',
+    );
+  });
+});
+
 describe.each(dialects)('[p10] the repositories of grants and agents: %s', (dialect) => {
   test('return a grant as it was added, whether all or none of its optional parts are set', async () => {
     const { grants } = await openStore(dialect);
