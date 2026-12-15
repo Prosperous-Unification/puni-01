@@ -12,6 +12,7 @@ export interface PuniSignedIn {
 
 const statuses: Readonly<Record<string, number>> = {
   'session-required': 401,
+  'agent-not-yours': 403,
   'email-not-verified': 403,
   'not-a-member': 403,
   'not-permitted': 403,

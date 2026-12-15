@@ -1,3 +1,4 @@
+export { type PuniConsentAnswerBody, readConsentChoiceRequest } from './consent-choice';
 export { readDeviceRequest } from './device-request';
 export {
   type PuniMembershipBody,
@@ -18,7 +19,9 @@ export {
   readSsoLinkRequest,
 } from './sso';
 export {
+  accessTokenType,
   type PuniTokenRequest,
   type PuniTokenResponseBody,
+  readTokenExchange,
   readTokenRequest,
 } from './token-endpoint';

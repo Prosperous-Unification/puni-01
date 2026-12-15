@@ -76,6 +76,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
+    "@better-auth/cimd": "1.7.30",
     "@better-auth/drizzle-adapter": "1.7.30",
     "@better-auth/oauth-provider": "1.7.30",
     "@better-auth/passkey": "1.7.30",
