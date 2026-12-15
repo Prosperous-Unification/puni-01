@@ -52,4 +52,25 @@ describe('[p10] the lifetimes of grants', () => {
     expect(isIdleLapsed(grant, hours(1))).toBe(true);
     expect(isIdleLapsed(grant, hours(2))).toBe(true);
   });
+
+  test('an organization sets a lifetime of 5 minutes to 30 days and an idle timeout of 5 minutes to 7 days, in whole seconds', async () => {
+    const { boundedSessionPolicyOf, maySetSessionPolicy } = await loadLifetimes();
+    const within = [
+      { lifetimeSeconds: 300, idleTimeoutSeconds: 300 },
+      { lifetimeSeconds: 30 * 86_400, idleTimeoutSeconds: 7 * 86_400 },
+    ];
+    for (const policy of within) expect(boundedSessionPolicyOf(policy)).toEqual({ value: policy });
+    const outside = [
+      { lifetimeSeconds: 299, idleTimeoutSeconds: 300 },
+      { lifetimeSeconds: 30 * 86_400 + 1, idleTimeoutSeconds: 300 },
+      { lifetimeSeconds: 300, idleTimeoutSeconds: 299 },
+      { lifetimeSeconds: 300, idleTimeoutSeconds: 7 * 86_400 + 1 },
+      { lifetimeSeconds: 300.5, idleTimeoutSeconds: 300 },
+    ];
+    for (const policy of outside) {
+      expect(boundedSessionPolicyOf(policy).problem).toMatch(/whole number of seconds from/);
+    }
+    expect([maySetSessionPolicy('owner'), maySetSessionPolicy('admin')]).toEqual([true, true]);
+    expect([maySetSessionPolicy('member'), maySetSessionPolicy(undefined)]).toEqual([false, false]);
+  });
 });

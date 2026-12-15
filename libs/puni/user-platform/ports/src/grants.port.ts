@@ -1,4 +1,9 @@
-import type { PuniAgent, PuniGrant, PuniGrantId } from '@puni-monorepo/user-platform-domain';
+import type {
+  PuniAgent,
+  PuniGrant,
+  PuniGrantId,
+  PuniLastUse,
+} from '@puni-monorepo/user-platform-domain';
 
 export interface PuniGrantRepository {
   add(grant: PuniGrant): Promise<void>;
@@ -45,6 +50,14 @@ export interface PuniOrganizationGrantRepository {
     readonly session: string;
     readonly organization: string;
   }): Promise<PuniGrant | undefined>;
+}
+
+export interface PuniSelfGrantHistoryRepository {
+  /** The latest use of any self grant the session has had in the organization, revoked ones too. */
+  lastSelfGrantUseOf(key: {
+    readonly session: string;
+    readonly organization: string;
+  }): Promise<PuniLastUse | undefined>;
 }
 
 export interface PuniAgentRepository {

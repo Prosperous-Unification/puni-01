@@ -56,6 +56,7 @@ import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
 import { assertTrustedOriginsWorded } from './saml-form-page';
 import type { PuniScimResolver } from './scim-provisioning';
+import { selfGrantBoundsOver, sessionPolicyRequestsOf } from './session-policy-requests';
 import { readAuthSettings } from './settings';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
@@ -71,6 +72,7 @@ import { createLinkOnlyRoutes } from './transport/link-only-routes';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
 import { createPasskeyRoutes } from './transport/passkey-routes';
+import { createSessionPolicyRoutes } from './transport/session-policy-routes';
 import { createSsoRoutes } from './transport/sso-routes';
 
 const shared = 'singleton:one-per-container-tree';
@@ -158,6 +160,7 @@ export async function composeAuth(
     enforcementRefusal: (address) => enforcementRefusal(ssoResolverPorts(), address),
     passwordChangeRefusal: (request) => passwordChangeRefusal(linkingGuardPorts(), request),
   };
+  const selfGrantBounds = selfGrantBoundsOver(() => container.resolve('sessionPolicies'));
   const organizationScope: PuniOrganizationScope = {
     readSession: async (headers) => {
       const query = { disableRefresh: true, disableCookieCache: true };
@@ -174,15 +177,7 @@ export async function composeAuth(
       (await container.resolve('invitations').byId(id))?.organization,
     organizationOfConnection: async (id) =>
       (await container.resolve('ssoConnections').byId(id))?.organization,
-    admitBySelfGrant: (key) =>
-      admitBySelfGrant(
-        {
-          clock: container.resolve('clock'),
-          sessions: container.resolve('sessions'),
-          grants: container.resolve('grants'),
-        },
-        key,
-      ),
+    admitBySelfGrant: (key) => admitBySelfGrant({ ...linkingGuardPorts(), selfGrantBounds }, key),
   };
   const accountMail = accountMailOf(settings.url, () => container.resolve('emailSender'));
   // Made once the container is, since better-auth's options are there before the ports it reads.
@@ -325,7 +320,9 @@ export async function composeAuth(
       organizations: container.resolve('organizations'),
       invitations: container.resolve('invitations'),
       grants: container.resolve('grants'),
+      sessionPolicies: container.resolve('sessionPolicies'),
       ids: { unique: () => crypto.randomUUID() },
+      selfGrantBounds,
       selfGrantAudience: settings.url,
       selfGrantRefusal: (asked: { readonly session: string; readonly organization: string }) =>
         selfGrantRefusal(ssoResolverPorts(), asked),
@@ -381,6 +378,7 @@ export async function composeAuth(
           .use(createLinkedMethodRoutes(linkedMethodRequests))
           .use(createDomainRoutes(domainRequestsOf(auth, domainPorts)))
           .use(createJoinPolicyRoutes(joinPolicyRequestsOf(auth, joinPolicyPorts())))
+          .use(createSessionPolicyRoutes(sessionPolicyRequestsOf(auth, membershipPorts)))
           .use(
             createConsentRoutes(
               consentChoiceRequestsOf(auth, {

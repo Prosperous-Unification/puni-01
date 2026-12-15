@@ -29,12 +29,16 @@ export {
   type PuniGrantKind,
 } from './grant';
 export {
+  boundedSessionPolicyOf,
   cappedEndOf,
   delegationDefaultSeconds,
   delegationMostSeconds,
   idleEndOf,
   isIdleLapsed,
+  maySetSessionPolicy,
   platformSessionPolicy,
+  type PuniLastUse,
+  type PuniSelfGrantBounds,
   type PuniSessionPolicy,
 } from './lifetimes';
 export {

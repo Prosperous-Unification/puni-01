@@ -40,6 +40,7 @@ export interface PuniCheckedPorts {
   readonly memberships: Asynchronous<ports.PuniMembershipRepository>;
   readonly oidcRegistrar: Asynchronous<ports.PuniOidcRegistrar>;
   readonly organizationGrants: Asynchronous<ports.PuniOrganizationGrantRepository>;
+  readonly selfGrantHistory: Asynchronous<ports.PuniSelfGrantHistoryRepository>;
   readonly organizations: Asynchronous<ports.PuniOrganizationRepository>;
   readonly outboundFetch: Asynchronous<ports.PuniOutboundFetch>;
   readonly rateCounter: Asynchronous<ports.PuniRateCounter>;
@@ -50,7 +51,9 @@ export interface PuniCheckedPorts {
   readonly scimLinks: Asynchronous<ports.PuniScimLinkRepository>;
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;
+  readonly signedInSessions: Asynchronous<ports.PuniSignedInSessionRepository>;
   readonly sessionPolicies: Asynchronous<ports.PuniSessionPolicyRepository>;
+  readonly sessionPolicyChanges: Asynchronous<ports.PuniSessionPolicyChangeRepository>;
   readonly signInCounter: Asynchronous<ports.PuniSignInCounter>;
   readonly ssoConnectionChanger: Asynchronous<ports.PuniSsoConnectionChanger>;
   readonly ssoConnections: Asynchronous<ports.PuniSsoConnectionRepository>;

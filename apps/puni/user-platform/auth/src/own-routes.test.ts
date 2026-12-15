@@ -173,6 +173,8 @@ const ownClasses = {
     'POST /organizations/:organization/domains/:domain/verification',
     'PUT /organizations/:organization/domains/:domain/join-policy',
     'GET /organizations/:organization/join-requests',
+    'GET /organizations/:organization/session-policy',
+    'PUT /organizations/:organization/session-policy',
     'POST /organizations/:organization/join-requests/:request/approval',
     'POST /organizations/:organization/join-requests/:request/refusal',
     'POST /organizations/:organization/selection',
@@ -412,6 +414,7 @@ describe('[p10] the routes auth serves itself', () => {
       ['DELETE /ready'],
       ['DELETE /link-only-sign-ins/providers/:provider/callback'],
       ['DELETE /organizations/:organization/join-requests'],
+      ['DELETE /organizations/:organization/session-policy'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);
   });

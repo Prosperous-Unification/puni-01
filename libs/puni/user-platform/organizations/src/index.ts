@@ -20,8 +20,8 @@ export {
 export { readCertificates } from './certificates';
 export {
   admitBySelfGrant,
-  liveSelfGrantOf,
   type PuniSelectionPorts,
+  type PuniSelfGrantBoundsOf,
   selectOrganization,
 } from './selection';
 export {

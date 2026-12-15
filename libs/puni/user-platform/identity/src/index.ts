@@ -39,6 +39,15 @@ export {
   takenAddressRefusal,
 } from './scim-resolver';
 export {
+  effectiveSelfGrantExpiry,
+  type PuniSessionPolicyChangePorts,
+  type PuniSessionPolicyPorts,
+  selfGrantBoundsOf,
+  sessionPolicyOf,
+  sessionPolicyShownTo,
+  setSessionPolicy,
+} from './session-policy';
+export {
   accountChangeRefusal,
   type PuniAccountChangePorts,
   selfGrantRefusal,

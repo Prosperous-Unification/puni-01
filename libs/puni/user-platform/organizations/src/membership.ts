@@ -22,7 +22,7 @@ import type {
 } from '@puni-monorepo/user-platform-ports';
 import { type PuniActivityLogPorts, recordActivity } from './activity-log';
 import { PuniConnectionsUnsettled, PuniGrantChanged, PuniOrganizationNotCreated } from './failures';
-import { liveSelfGrantOf, type PuniLiveSelfGrantPorts } from './selection';
+import { admitBySelfGrant, type PuniLiveSelfGrantPorts } from './selection';
 
 export interface PuniJoinPorts extends PuniActivityLogPorts {
   readonly transactionRunner: PuniTransactionRunner;
@@ -31,13 +31,15 @@ export interface PuniJoinPorts extends PuniActivityLogPorts {
   readonly memberships: Pick<PuniMembershipRepository, 'byKey' | 'add'>;
 }
 
+/** Its `grants` record the use of the asker's self grant, which each change by a member is. */
 export interface PuniMembershipPorts extends PuniJoinPorts, PuniLiveSelfGrantPorts {
   readonly organizations: Pick<PuniOrganizationRepository, 'byId' | 'remove' | 'addActivity'>;
   readonly memberships: Omit<PuniMembershipRepository, 'ofPerson'>;
   readonly people: Pick<PuniPersonRepository, 'byId'>;
   readonly invitations: PuniInvitationRepository;
   readonly grants: Pick<PuniGrantRepository, 'activeOfPerson' | 'activeChildrenOf' | 'replace'> &
-    PuniOrganizationGrantRepository;
+    PuniOrganizationGrantRepository &
+    PuniLiveSelfGrantPorts['grants'];
   readonly ssoConnections: Pick<
     PuniSsoConnectionRepository,
     'idsOfOrganization' | 'lock' | 'remove'
@@ -315,7 +317,7 @@ async function changeHeld(
       ? await ports.ssoConnections.idsOfOrganization(organization)
       : [];
   if (connections.some((id) => !locked.includes(id))) return 'more-to-lock';
-  const grant = await liveSelfGrantOf(ports, { session: by.session, organization });
+  const grant = await admitBySelfGrant(ports, { session: by.session, organization });
   if (grant?.person !== by.person) return refuse('self-grant-required');
   const members = await ports.memberships.ofOrganization(organization);
   const membershipOf = (person: string | undefined) =>

@@ -40,6 +40,12 @@ export { type PuniPasskeyRegistrationRequest, readPasskeyRegistrationRequest } f
 export { rateLimited, readRateLimitedBody, retryAfterHeader } from './rate-limited';
 export { type PuniSamlProviderMetadata, readSamlProviderMetadata } from './saml-metadata';
 export {
+  type PuniSessionPolicyBody,
+  readSessionPolicyRequest,
+  selfGrantLapsed,
+  sessionLifetimeEnded,
+} from './session-policy';
+export {
   type PuniOidcConnectionRequest,
   type PuniOidcConnectionUpdate,
   type PuniSamlConnectionRequest,
