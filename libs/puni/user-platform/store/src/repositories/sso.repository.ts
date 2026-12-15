@@ -56,6 +56,10 @@ export function createSsoConnectionRepository({
       const { providerId, organizationId: organization, externalIdClaim, scimConnection } = row;
       return { id: providerId, organization, externalIdClaim, scimConnection };
     },
+    idsOfOrganization: async (organization) =>
+      (await connections.list({ organizationId: organization }))
+        .map(({ providerId }) => providerId)
+        .sort(),
     countOfPerson: async (person) => (await connections.list({ userId: person })).length,
     // It changes nothing, but holds the row, which the SSO plugin takes by the same update.
     lock: (id) => connections.replace({ providerId: id }, { providerId: id }),

@@ -23,6 +23,7 @@ export interface PuniCheckedPorts {
   readonly eventFeed: Asynchronous<ports.PuniEventFeed>;
   readonly grants: Asynchronous<ports.PuniGrantRepository>;
   readonly introspectionClient: Asynchronous<ports.PuniIntrospectionClient>;
+  readonly invitations: Asynchronous<ports.PuniInvitationRepository>;
   readonly joinPolicies: Asynchronous<ports.PuniJoinPolicyRepository>;
   readonly jwksSource: Asynchronous<ports.PuniJwksSource>;
   readonly keyHandle: Asynchronous<Omit<ports.PuniKeyHandle, 'alg'>>;
@@ -31,6 +32,7 @@ export interface PuniCheckedPorts {
   readonly lockPort: Asynchronous<ports.PuniLockPort>;
   readonly memberships: Asynchronous<ports.PuniMembershipRepository>;
   readonly oidcRegistrar: Asynchronous<ports.PuniOidcRegistrar>;
+  readonly organizationGrants: Asynchronous<ports.PuniOrganizationGrantRepository>;
   readonly organizations: Asynchronous<ports.PuniOrganizationRepository>;
   readonly outboundFetch: Asynchronous<ports.PuniOutboundFetch>;
   readonly people: Asynchronous<ports.PuniPersonRepository>;

@@ -25,6 +25,11 @@ export {
   type PuniSubProfile,
   subProfileOf,
 } from './principal';
+export {
+  membershipRefusalReason,
+  type PuniMembershipFacts,
+  type PuniMembershipRefusalReason,
+} from './membership';
 export { decideScimUser, type PuniScimResolution } from './scim-user';
 export { isWithinConfinement, type PuniSsoConfinement } from './sso-confinement';
 export {

@@ -17,7 +17,7 @@ export const organizationScopedPaths = [
   '/sso/delete-provider',
 ] as const;
 
-/** Nothing makes a self grant, so no request has the live one these routes need. */
+/** No guard reads a live self grant on these routes yet, so each is refused. */
 export const organizationScopeHook = refusePaths(organizationScopedPaths, {
   error: 'self-grant-required',
   error_description: 'this needs a live self grant for the organization: select it first',

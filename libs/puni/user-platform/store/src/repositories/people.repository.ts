@@ -2,12 +2,15 @@ import { type } from 'arktype';
 import type { DBAdapter } from 'better-auth';
 import { accessCatalogue, type PuniOrganizationRole } from '@puni-monorepo/user-platform-domain';
 import type {
+  PuniActivity,
+  PuniInvitationRepository,
   PuniMembership,
   PuniMembershipRepository,
   PuniOrganizationRepository,
   PuniPersonRepository,
 } from '@puni-monorepo/user-platform-ports';
-import { storedTableOf } from './stored-table';
+import { PuniStoredRowRefused } from '../failures';
+import { optionalText, storedTableOf } from './stored-table';
 
 interface AuthStorage {
   readonly authAdapter: DBAdapter;
@@ -27,6 +30,29 @@ const personRow = type({
 });
 const organizationRow = type({ '+': 'delete', id: 'string', name: 'string', slug: 'string' });
 const memberRow = type({ organizationId: 'string', userId: 'string', role: storedRole });
+const activityRow = type({
+  '+': 'delete',
+  organization: 'string',
+  actorKind: "'person' | 'scim-connection' | 'system'",
+  actorId: optionalText,
+  session: optionalText,
+  action: 'string',
+  target: 'string',
+  summary: 'string',
+  at: 'Date',
+});
+const invitationRow = type({
+  '+': 'delete',
+  id: 'string',
+  organizationId: 'string',
+  email: 'string',
+  // The plugin writes no role where the invitation names none, and then makes a member.
+  role: type('null')
+    .pipe((): PuniOrganizationRole => 'member')
+    .or(storedRole),
+  status: "'pending' | 'accepted' | 'rejected' | 'canceled'",
+  expiresAt: 'Date',
+});
 
 /** An address is kept in lower case, as better-auth writes and looks it up. */
 export function createPersonRepository({ authAdapter }: AuthStorage): PuniPersonRepository {
@@ -49,6 +75,16 @@ export function createPersonRepository({ authAdapter }: AuthStorage): PuniPerson
   };
 }
 
+function activityOf(row: typeof activityRow.infer): PuniActivity {
+  const { actorKind, actorId, ...activity } = row;
+  if (actorKind === 'system') return { ...activity, actor: { kind: actorKind } };
+  if (actorId !== undefined) return { ...activity, actor: { kind: actorKind, id: actorId } };
+  throw new PuniStoredRowRefused({
+    details: { table: 'activity_log', problems: [`actorId must be set for ${actorKind}`] },
+  });
+}
+
+/** The rows that reference an organization go with it, by their foreign keys. */
 export function createOrganizationRepository({
   authAdapter,
 }: AuthStorage): PuniOrganizationRepository {
@@ -57,9 +93,38 @@ export function createOrganizationRepository({
     table: 'organization',
     readRow: organizationRow,
   });
+  const activities = storedTableOf({ authAdapter, table: 'activity_log', readRow: activityRow });
   return {
     add: ({ id, name, slug }) => organizations.add({ id, name, slug, createdAt: new Date() }),
     byId: (id) => organizations.find({ id }),
+    remove: (id) => organizations.remove({ id }),
+    addActivity: ({ actor, ...activity }) =>
+      activities.add({
+        ...activity,
+        actorKind: actor.kind,
+        actorId: actor.kind === 'system' ? undefined : actor.id,
+      }),
+    activityOf: async (organization) =>
+      (await activities.list({ organization }))
+        .map(activityOf)
+        .sort((first, second) => first.at.getTime() - second.at.getTime()),
+  };
+}
+
+export function createInvitationRepository({ authAdapter }: AuthStorage): PuniInvitationRepository {
+  const invitations = storedTableOf({ authAdapter, table: 'invitation', readRow: invitationRow });
+  return {
+    async byId(id) {
+      const row = await invitations.find({ id });
+      if (row === undefined) return undefined;
+      const { organizationId: organization, status: state, ...invitation } = row;
+      return { ...invitation, organization, state };
+    },
+    async accept(id) {
+      const pending = { id, status: 'pending' };
+      const changed = await invitations.replaceMatching(pending, { status: 'accepted' });
+      return changed === 0 ? 'not-pending' : 'accepted';
+    },
   };
 }
 

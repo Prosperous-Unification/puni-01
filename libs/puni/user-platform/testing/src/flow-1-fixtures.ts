@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { joinOrganization } from '@puni-monorepo/user-platform-organizations';
 import type {
   PuniJoinPolicy,
   PuniMembership,
@@ -9,7 +10,13 @@ import type { openTestStore } from './stores';
 
 type SeededRepositories = Pick<
   Awaited<ReturnType<typeof openTestStore>>,
-  'transactionRunner' | 'people' | 'organizations' | 'memberships' | 'domainClaims' | 'joinPolicies'
+  | 'transactionRunner'
+  | 'locks'
+  | 'people'
+  | 'organizations'
+  | 'memberships'
+  | 'domainClaims'
+  | 'joinPolicies'
 >;
 type JoinRule =
   { readonly mode: 'automatic'; readonly defaultRole: 'member' } | { readonly mode: 'invite-only' };
@@ -17,16 +24,25 @@ type JoinRule =
 /**
  * Adds what a proof of flow 1 finds already there: two organizations, each with a verified domain,
  * its join policy and members whose verified addresses are at it, and a person of neither. Names
- * and ids are new at each call. Sign-ins, connections and links are the proof's own to make.
+ * and ids are new at each call. Sign-ins, connections and links are the proof's own to make. The
+ * members join by the membership path, as auth's own job, which logs each join.
  */
 export async function addFlow1Fixtures({
   transactionRunner,
+  locks,
   people,
   organizations,
   memberships,
   domainClaims,
   joinPolicies,
 }: SeededRepositories) {
+  const joinPorts = {
+    transactionRunner,
+    locks,
+    organizations,
+    memberships,
+    clock: { now: () => new Date() },
+  };
   const run = randomUUID().slice(0, 8);
   const addPerson = async (name: string, domain: string): Promise<PuniPerson> => {
     const email = `${name}@${domain}`;
@@ -45,7 +61,15 @@ export async function addFlow1Fixtures({
     await joinPolicies.set(joinPolicy);
     const addMember = async (role: PuniMembership['role']): Promise<PuniPerson> => {
       const person = await addPerson(role, domain);
-      await memberships.add({ organization: organization.id, person: person.id, role });
+      const join = { organization: organization.id, person: person.id, role };
+      const answer = await joinOrganization(joinPorts, {
+        kind: 'join',
+        ...join,
+        by: { kind: 'system' },
+      });
+      if ('refusal' in answer) {
+        throw new Error(`a fixture member was refused: ${answer.refusal.error_description}`);
+      }
       return person;
     };
     return {
