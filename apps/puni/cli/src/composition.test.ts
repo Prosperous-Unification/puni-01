@@ -29,6 +29,7 @@ const exportedKeys = [
   'dashOpsServices',
   'dashResourcesServices',
   'dashRunServices',
+  'dashUiServices',
   'fileSystem',
   'git',
   'graphWorkflowEngine',
