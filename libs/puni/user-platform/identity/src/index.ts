@@ -1,4 +1,9 @@
-export { passwordChangeRefusal, resetPassword, verifyAddress } from './accounts';
+export {
+  passwordChangeRefusal,
+  resetPassword,
+  signUpChallengeRefusal,
+  verifyAddress,
+} from './accounts';
 export { type PuniRequestOfPerson, removeIfEnded } from './ended-sign-ins';
 export { PuniSsoConnectionMissing } from './failures';
 export {
@@ -14,6 +19,17 @@ export {
   type PuniPluginAnswer,
   registerPasskey,
 } from './passkey-registration';
+export {
+  countRequest,
+  emailLimitedRouteOf,
+  keyedEmailHashOf,
+  limitByEmail,
+  limitByIp,
+  limitedRouteOf,
+  type PuniEmailLimitedRoute,
+  removeEndedCounters,
+  routeLimits,
+} from './rate-limits';
 export {
   type PuniScimUser,
   resolveScimUser,

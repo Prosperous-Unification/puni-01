@@ -41,6 +41,7 @@ export interface PuniCheckedPorts {
   readonly organizationGrants: Asynchronous<ports.PuniOrganizationGrantRepository>;
   readonly organizations: Asynchronous<ports.PuniOrganizationRepository>;
   readonly outboundFetch: Asynchronous<ports.PuniOutboundFetch>;
+  readonly rateCounter: Asynchronous<ports.PuniRateCounter>;
   readonly people: Asynchronous<ports.PuniPersonRepository>;
   readonly refreshTokens: Asynchronous<ports.PuniRefreshTokenRepository>;
   readonly rollouts: Asynchronous<ports.PuniRolloutRepository>;

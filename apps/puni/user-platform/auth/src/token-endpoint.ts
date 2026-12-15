@@ -107,7 +107,5 @@ export function tokenEndpointPluginOf(
         },
       ),
     },
-    // As oauth-provider limits its own token endpoint.
-    rateLimit: [{ pathMatcher: (path: string) => path === tokenPath, window: 60, max: 20 }],
   } satisfies BetterAuthPlugin;
 }

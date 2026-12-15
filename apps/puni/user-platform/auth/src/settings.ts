@@ -5,6 +5,7 @@ import { readUserPlatformConfig } from '@puni-monorepo/user-platform-config';
 import { isReservedClaim } from '@puni-monorepo/user-platform-contracts';
 import type { PuniEmailSettings } from '@puni-monorepo/user-platform-email';
 import { readStoreConfig } from '@puni-monorepo/user-platform-store';
+import { isAddressOrRange } from './caller-address';
 
 /** The id and then the secret of the client registered by hand with each social provider. */
 const socialClientSettings = {
@@ -33,6 +34,14 @@ const declaredSettings = type({
   PUNI_AUTH_PORT: type('string.integer.parse').to('0 <= number <= 65535').default('3000'),
   PUNI_AUTH_SECRET: 'string >= 32',
   PUNI_AUTH_SCIM_HASH_SECRET: 'string >= 32',
+  'PUNI_AUTH_TRUSTED_PROXIES?': type('string').narrow(
+    (given, context) =>
+      given.split(',').every((entry) => isAddressOrRange(entry.trim())) ||
+      context.mustBe(
+        'a comma-separated list of IP addresses or ranges, as 192.0.2.5,2001:db8::/64',
+      ),
+  ),
+  PUNI_AUTH_CHALLENGE_TOKEN: 'string >= 32',
   PUNI_STORE_DIALECT: "'sqlite' | 'postgres' = 'sqlite'",
   'PUNI_STORE_FILE?': 'string',
   'PUNI_STORE_URL?': 'string',
@@ -104,6 +113,11 @@ export function readAuthSettings(variables: Readonly<Record<string, string | und
     port: given.PUNI_AUTH_PORT,
     secret: given.PUNI_AUTH_SECRET,
     scimHashSecret: given.PUNI_AUTH_SCIM_HASH_SECRET,
+    // The fe's server and any host in front of it, whose X-Forwarded-For entries auth believes.
+    trustedProxies: given.PUNI_AUTH_TRUSTED_PROXIES?.split(',').map((entry) => entry.trim()) ?? [],
+    // The token the test challenge passes, while the owner has chosen no provider. It is required,
+    // so that no auth starts whose email sign-up asks no challenge.
+    challengeToken: given.PUNI_AUTH_CHALLENGE_TOKEN,
     storeConfig: readStoreConfig(
       given.PUNI_STORE_DIALECT === 'postgres'
         ? { dialect: 'postgres', url: given.PUNI_STORE_URL }

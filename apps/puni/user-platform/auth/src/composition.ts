@@ -1,9 +1,17 @@
 import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
 import { Elysia } from 'elysia';
+import { createTestChallengeVerifier } from '@puni-monorepo/user-platform-challenge';
 import { userPlatformEmailModule } from '@puni-monorepo/user-platform-email';
 import {
   accountChangeRefusal,
+  countRequest,
+  keyedEmailHashOf,
+  limitByEmail,
+  limitByIp,
+  limitedRouteOf,
+  removeEndedCounters,
+  signUpChallengeRefusal,
   linkingGuardHook,
   linkReturnRefusal,
   passwordChangeRefusal,
@@ -28,10 +36,12 @@ import type {
 } from '@puni-monorepo/user-platform-ports';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
+import type { PuniAbuseGuards } from './abuse-guards';
 import { accountMailOf } from './account-mail';
 import { certificateReader } from './certificate-reader';
 import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
+import { clientIpOf, judgedHeadersOf } from './caller-address';
 import { consentChoiceRequestsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
 import { joinPolicyRequestsOf } from './join-policy-requests';
@@ -198,6 +208,21 @@ export async function composeAuth(
     answer: (ports, request) => issuanceOf().answer(ports, request),
     readKeySet: () => container.resolve('auth').api.getJwks(),
   };
+  const hashEmail = keyedEmailHashOf(settings.secret);
+  const rateLimitPorts = () => ({
+    rateCounter: container.resolve('rateCounter'),
+    clock: container.resolve('clock'),
+    hashEmail,
+  });
+  const { challengeToken, trustedProxies } = settings;
+  const challengeVerifier = createTestChallengeVerifier({ token: challengeToken });
+  const abuseGuards: PuniAbuseGuards = {
+    trustedProxies,
+    countRequest: (key, rule) => countRequest(rateLimitPorts(), { key, rule }),
+    limitByEmail: (route, email) => limitByEmail(rateLimitPorts(), { route, email }),
+    signUpChallengeRefusal: (token, ip) =>
+      signUpChallengeRefusal({ challengeVerifier }, { token, ip }),
+  };
   const outboundFetch = createSafeFetch(outbound);
   const container = DiBag.createBuilder()
     .withInstalledModules([
@@ -240,6 +265,7 @@ export async function composeAuth(
               fetchClientMetadata: (input: string | URL | Request, init?: RequestInit) =>
                 outboundFetch.fetch(new URL(input instanceof Request ? input.url : input), init),
             },
+            abuseGuards,
           ),
         lifetime: shared,
       }),
@@ -320,9 +346,19 @@ export async function composeAuth(
       membershipPorts,
       joinPolicyPorts: joinPolicyPorts(),
       checkDomains: () => checkVerifiedDomains(domainPorts),
+      removeEndedCounters: () => removeEndedCounters(rateLimitPorts()),
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
+        judgeCaller: (headers, connection) => {
+          const judged = judgedHeadersOf(headers, connection, trustedProxies);
+          return { headers: judged, ip: clientIpOf(judged, trustedProxies) };
+        },
+        countOwnRequest: async (route, ip) => {
+          const limited = limitedRouteOf(route);
+          const answer = limited && (await limitByIp(rateLimitPorts(), { route: limited, ip }));
+          return answer?.outcome === 'limited' ? answer.retryAfterSeconds : undefined;
+        },
         readStore: () => people.byId('nobody'),
         ownRoutes: new Elysia()
           .use(createSsoRoutes(ssoRequests))

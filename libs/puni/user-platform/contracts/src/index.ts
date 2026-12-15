@@ -24,6 +24,7 @@ export {
 } from './membership';
 export { type PuniNamedErrorBody, readNamedErrorBody } from './named-error';
 export { type PuniPasskeyRegistrationRequest, readPasskeyRegistrationRequest } from './passkey';
+export { rateLimited, readRateLimitedBody, retryAfterHeader } from './rate-limited';
 export { type PuniSamlProviderMetadata, readSamlProviderMetadata } from './saml-metadata';
 export {
   type PuniOidcConnectionRequest,

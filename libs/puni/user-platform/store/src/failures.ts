@@ -114,3 +114,9 @@ export const PuniMigrateCommandRefused = defineException({
   message: ({ reason }: { reason: string }) =>
     `the migrate step cannot start: ${reason}; it takes roll-back or no argument, and the store's dialect, file and url from PUNI_STORE_DIALECT, PUNI_STORE_FILE and PUNI_STORE_URL`,
 });
+
+export const PuniCountInsideTransaction = defineException({
+  tag: 'puni/user-platform-store/CountInsideTransaction',
+  message: ({ key }: { key: string }) =>
+    `the rate counter ${key} was written inside a transaction, whose rollback would take the count back: count before the transaction begins`,
+});

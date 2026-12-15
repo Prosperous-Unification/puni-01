@@ -439,3 +439,51 @@ describe('[p10] a proof of the address by the mailed token, at a domain an organ
     expect(memory.read()).toEqual(atHolder(false));
   });
 });
+
+describe('[p10] the challenge of an email sign-up', () => {
+  const asked: [string, string][] = [];
+  const challengeVerifier = {
+    verify: (token: string, ip: string) => {
+      asked.push([token, ip]);
+      return Promise.resolve(
+        token === 'passing'
+          ? ({ outcome: 'passed' } as const)
+          : ({ outcome: 'refused', reason: 'the token is spent' } as const),
+      );
+    },
+  };
+
+  test('lets a sign-up with a passing token go on, asking with its address', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { signUpChallengeRefusal } = await import('./accounts');
+    const refusal = await signUpChallengeRefusal(
+      { challengeVerifier },
+      { token: 'passing', ip: '192.0.2.7' },
+    );
+    expect(refusal).toBeUndefined();
+    expect(asked.at(-1)).toEqual(['passing', '192.0.2.7']);
+  });
+
+  test('refuses one with no token by name, asking the verifier nothing', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { signUpChallengeRefusal } = await import('./accounts');
+    const before = asked.length;
+    for (const token of [undefined, '']) {
+      expect(
+        await signUpChallengeRefusal({ challengeVerifier }, { token, ip: '192.0.2.7' }),
+      ).toEqual({
+        error: 'challenge-required',
+        error_description: 'an email sign-up needs the token of a passed challenge',
+      });
+    }
+    expect(asked.length).toBe(before);
+  });
+
+  test('refuses one whose token the verifier refuses, by name and with its reason', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { signUpChallengeRefusal } = await import('./accounts');
+    expect(
+      await signUpChallengeRefusal({ challengeVerifier }, { token: 'spent', ip: '192.0.2.7' }),
+    ).toEqual({ error: 'challenge-refused', error_description: 'the token is spent' });
+  });
+});

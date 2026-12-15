@@ -1,6 +1,9 @@
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import { emailDomainOf } from '@puni-monorepo/user-platform-domain';
-import type { PuniDomainClaimRepository } from '@puni-monorepo/user-platform-ports';
+import type {
+  PuniChallengeVerifier,
+  PuniDomainClaimRepository,
+} from '@puni-monorepo/user-platform-ports';
 import { endedSignInRefusal, type PuniRequestOfPerson } from './ended-sign-ins';
 import { PuniCleanupUndone, PuniPersonMissing } from './failures';
 import {
@@ -145,4 +148,24 @@ export function passwordChangeRefusal(
   request: PuniRequestOfPerson,
 ): Promise<PuniNamedErrorBody | undefined> {
   return ports.transactionRunner.run(() => endedSignInRefusal(ports, request));
+}
+
+/**
+ * Why an email sign-up may not go on, by the challenge `token` it carries from `ip`. Social and SSO
+ * sign-ups ask none, since the provider has met the person.
+ */
+export async function signUpChallengeRefusal(
+  { challengeVerifier }: { readonly challengeVerifier: PuniChallengeVerifier },
+  { token, ip }: { readonly token: string | undefined; readonly ip: string },
+): Promise<PuniNamedErrorBody | undefined> {
+  if (token === undefined || token === '') {
+    return {
+      error: 'challenge-required',
+      error_description: 'an email sign-up needs the token of a passed challenge',
+    };
+  }
+  const verdict = await challengeVerifier.verify(token, ip);
+  return verdict.outcome === 'passed'
+    ? undefined
+    : { error: 'challenge-refused', error_description: verdict.reason };
 }
