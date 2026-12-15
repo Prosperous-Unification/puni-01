@@ -23,6 +23,7 @@ import {
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
 import {
+  admitBySelfGrant,
   applyJoinPolicy,
   checkVerifiedDomains,
   domainHolderOf,
@@ -47,6 +48,7 @@ import { joinPolicyRequestsOf } from './join-policy-requests';
 import { logFailure } from './log-failure';
 import { linkedMethodRequestsOf } from './linked-method-requests';
 import type { PuniLinkingGuard } from './linking';
+import type { PuniOrganizationScope } from './organization-scope';
 import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
 import { assertTrustedOriginsWorded } from './saml-form-page';
@@ -149,6 +151,32 @@ export async function composeAuth(
     removeIfEnded: (request, written) => removeIfEnded(linkingGuardPorts(), request, written),
     passwordChangeRefusal: (request) => passwordChangeRefusal(linkingGuardPorts(), request),
   };
+  const organizationScope: PuniOrganizationScope = {
+    readSession: async (headers) => {
+      const query = { disableRefresh: true, disableCookieCache: true };
+      const found = await container.resolve('auth').api.getSession({ headers, query });
+      if (found === null) return undefined;
+      // The organization plugin adds the column, which the session's type does not show.
+      const active: unknown = Reflect.get(found.session, 'activeOrganizationId');
+      return {
+        id: found.session.id,
+        activeOrganization: typeof active === 'string' ? active : undefined,
+      };
+    },
+    organizationOfInvitation: async (id) =>
+      (await container.resolve('invitations').byId(id))?.organization,
+    organizationOfConnection: async (id) =>
+      (await container.resolve('ssoConnections').byId(id))?.organization,
+    admitBySelfGrant: (key) =>
+      admitBySelfGrant(
+        {
+          clock: container.resolve('clock'),
+          sessions: container.resolve('sessions'),
+          grants: container.resolve('grants'),
+        },
+        key,
+      ),
+  };
   const accountMail = accountMailOf(settings.url, () => container.resolve('emailSender'));
   // Made once the container is, since better-auth's options are there before the ports it reads.
   let issuance: ReturnType<typeof createTokenEndpoint> | undefined;
@@ -228,6 +256,7 @@ export async function composeAuth(
             ssoResolver,
             scimResolver,
             linkingGuard,
+            organizationScope,
             accountMail,
             {
               tokenEndpoint,

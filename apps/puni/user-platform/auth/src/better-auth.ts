@@ -31,7 +31,11 @@ import {
   linkingHooksOf,
   type PuniLinkingGuard,
 } from './linking';
-import { organizationScopeHook } from './organization-scope';
+import {
+  organizationProvidersHook,
+  organizationScopeHook,
+  type PuniOrganizationScope,
+} from './organization-scope';
 import { samlReturnHook } from './saml-form-page';
 import {
   isCreatedByScim,
@@ -142,18 +146,28 @@ const unverifiedSignInHook = {
   }),
 };
 
-const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniLinkingGuard) =>
+const guardsOf = (
+  { accountChangeRefusal }: PuniSsoResolver,
+  linkingGuard: PuniLinkingGuard,
+  organizationScope: PuniOrganizationScope,
+) =>
   ({
     id: 'puni-auth-guards',
     hooks: {
       before: [
         signInNumberHookOf(linkingGuard),
-        organizationScopeHook,
+        organizationScopeHook(organizationScope),
         accountChangeHookOf(accountChangeRefusal),
         linkIntentHook,
         samlReturnHook,
       ],
-      after: [providerFailureHook, takenAddressHook, unverifiedSignInHook, unvouchedEmailHook],
+      after: [
+        providerFailureHook,
+        takenAddressHook,
+        unverifiedSignInHook,
+        unvouchedEmailHook,
+        organizationProvidersHook,
+      ],
     },
   }) satisfies BetterAuthPlugin;
 
@@ -232,7 +246,10 @@ export interface PuniDelegationHooks {
   readonly fetchClientMetadata: ClientMetadataResourceFetch;
 }
 
-/** All of better-auth's options but `database`, which `authOf` adds; tokens carry `resources`' claims. */
+/**
+ * All of better-auth's options but `database`, which `authOf` adds; tokens carry `resources`' claims,
+ * and `organizationScope` admits the plugins' organization-scoped routes.
+ */
 export function betterAuthOptionsOf(
   {
     url,
@@ -244,6 +261,7 @@ export function betterAuthOptionsOf(
   ssoResolver: PuniSsoResolver,
   scimResolver: PuniScimResolver,
   linkingGuard: PuniLinkingGuard,
+  organizationScope: PuniOrganizationScope,
   accountMail: PuniAccountMail,
   { tokenEndpoint, deviceExtensions, consentReferences, fetchClientMetadata }: PuniDelegationHooks,
   abuseGuards: PuniAbuseGuards,
@@ -307,7 +325,7 @@ export function betterAuthOptionsOf(
     databaseHooks: databaseHooksOf(ssoResolver, scimResolver, linkingGuard),
     plugins: [
       abuseGuardsOf(abuseGuards),
-      guardsOf(ssoResolver, linkingGuard),
+      guardsOf(ssoResolver, linkingGuard, organizationScope),
       ...mounted,
       deviceRequestPluginOf(deviceExtensions),
       tokenEndpointPluginOf(tokenEndpoint, {
