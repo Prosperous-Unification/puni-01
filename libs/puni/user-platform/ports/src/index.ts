@@ -24,7 +24,11 @@ export type {
   PuniFeedRead,
   PuniNewFeedEvent,
 } from './event-feed.port';
-export type { PuniAgentRepository, PuniGrantRepository } from './grants.port';
+export type {
+  PuniAgentRepository,
+  PuniGrantRepository,
+  PuniOrganizationGrantRepository,
+} from './grants.port';
 export type { PuniIds } from './ids.port';
 export type {
   PuniAccessTokenClaims,
@@ -38,6 +42,10 @@ export type {
 } from './issuance.port';
 export type { PuniDnsAnswer, PuniDnsResolver, PuniOutboundFetch } from './outbound.port';
 export type {
+  PuniActivity,
+  PuniActivityActor,
+  PuniInvitation,
+  PuniInvitationRepository,
   PuniMembership,
   PuniMembershipKey,
   PuniMembershipRepository,

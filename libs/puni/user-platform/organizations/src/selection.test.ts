@@ -1,0 +1,143 @@
+import { describe, expect, test } from 'bun:test';
+import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
+import type { PuniSession } from '@puni-monorepo/user-platform-ports';
+import type { PuniSelectionPorts } from './index';
+
+const now = new Date('2026-12-15T10:00:00Z');
+const later = new Date('2026-12-16T10:00:00Z');
+const asked = { person: 'ada', session: 'session-1', organization: 'org-1' } as const;
+
+const ownSession = { id: 'session-1', person: 'ada', expiresAt: later, ssoConnection: 'sso-1' };
+
+function openPorts({
+  stored = [ownSession],
+  isMember = true,
+}: { readonly stored?: readonly PuniSession[]; readonly isMember?: boolean } = {}) {
+  const locks: string[] = [];
+  const grants: PuniGrant[] = [];
+  const sessions = new Map(stored.map((session) => [session.id, session]));
+  let count = 0;
+  const ports: PuniSelectionPorts = {
+    transactionRunner: { run: (work) => work(undefined) },
+    locks: {
+      lock: (key) => {
+        locks.push(key);
+        return Promise.resolve();
+      },
+    },
+    clock: { now: () => now },
+    ids: {
+      unique: () => {
+        count += 1;
+        return String(count);
+      },
+    },
+    sessions: { byId: (id) => Promise.resolve(sessions.get(id)) },
+    memberships: {
+      byKey: (key) => Promise.resolve(isMember ? { ...key, role: 'member' } : undefined),
+    },
+    grants: {
+      add: (grant) => {
+        grants.push(grant);
+        return Promise.resolve();
+      },
+      activeSelfGrantOf: ({ session: id, organization }) =>
+        Promise.resolve(
+          grants.find((grant) => grant.session === id && grant.organization === organization),
+        ),
+    },
+    selfGrantAudience: 'http://auth.example.test',
+    selfGrantRefusal: () => Promise.resolve(undefined),
+  };
+  return { ports, locks, grants, sessions };
+}
+
+async function loadSelection() {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { liveSelfGrantOf, selectOrganization } = await import('./index');
+  return { liveSelfGrantOf, selectOrganization };
+}
+
+describe('[p10] organization selection', () => {
+  test("makes one self grant per session and organization, which carries the session's SSO connection and ends with it", async () => {
+    const { selectOrganization } = await loadSelection();
+    const opened = openPorts();
+    const first = await selectOrganization(opened.ports, asked);
+    expect(first).toEqual({
+      grant: {
+        id: 'grant_1',
+        kind: 'self',
+        organization: 'org-1',
+        person: 'ada',
+        session: 'session-1',
+        ssoConnection: 'sso-1',
+        scopes: [],
+        targets: [],
+        audience: 'http://auth.example.test',
+        depth: 0,
+        asThemself: false,
+        version: 1,
+        expiresAt: later,
+        idleUntil: later,
+        state: 'active',
+      },
+    });
+    expect(await selectOrganization(opened.ports, asked)).toEqual(first);
+    expect(opened.grants).toHaveLength(1);
+  });
+
+  test('takes the organization and then the session before it reads either', async () => {
+    const { selectOrganization } = await loadSelection();
+    const opened = openPorts();
+    const { sessions } = opened.ports;
+    opened.ports = {
+      ...opened.ports,
+      sessions: {
+        byId: (id) => {
+          expect(opened.locks).toEqual(['organization:org-1', 'session:session-1']);
+          return sessions.byId(id);
+        },
+      },
+    };
+    await selectOrganization(opened.ports, asked);
+    expect(opened.locks).toEqual(['organization:org-1', 'session:session-1']);
+  });
+
+  test("refuses a session that no longer lives, has expired or is another person's, and a non-member", async () => {
+    const { selectOrganization } = await loadSelection();
+    const sessions = [
+      [],
+      [{ id: 'session-1', person: 'ada', expiresAt: now }],
+      [{ id: 'session-1', person: 'bob', expiresAt: later }],
+    ];
+    for (const stored of sessions) {
+      const opened = openPorts({ stored });
+      const answer = await selectOrganization(opened.ports, asked);
+      expect(answer).toMatchObject({ refusal: { error: 'session-required' } });
+      expect(opened.grants).toEqual([]);
+    }
+    const outsider = openPorts({ isMember: false });
+    expect(await selectOrganization(outsider.ports, asked)).toMatchObject({
+      refusal: { error: 'not-a-member' },
+    });
+  });
+
+  test("passes on the session's own refusal, such as its confinement to another organization", async () => {
+    const { selectOrganization } = await loadSelection();
+    const opened = openPorts();
+    const confined = { error: 'sso-session-confined', error_description: 'elsewhere' };
+    opened.ports = { ...opened.ports, selfGrantRefusal: () => Promise.resolve(confined) };
+    expect(await selectOrganization(opened.ports, asked)).toEqual({ refusal: confined });
+    expect(opened.grants).toEqual([]);
+  });
+
+  test('a self grant is live only while its session row lives', async () => {
+    const { liveSelfGrantOf, selectOrganization } = await loadSelection();
+    const opened = openPorts();
+    await selectOrganization(opened.ports, asked);
+    const key = { session: 'session-1', organization: 'org-1' };
+    expect((await liveSelfGrantOf(opened.ports, key))?.id).toBe('grant_1');
+    opened.sessions.delete('session-1');
+    expect(await liveSelfGrantOf(opened.ports, key)).toBeUndefined();
+  });
+});

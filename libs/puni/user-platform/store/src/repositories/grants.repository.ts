@@ -11,6 +11,7 @@ import type {
   PuniAgentRepository,
   PuniConsentedGrantRepository,
   PuniGrantRepository,
+  PuniOrganizationGrantRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import { PuniStoredRowMissing } from '../failures';
@@ -78,7 +79,7 @@ export function createGrantRepository({
   authAdapter,
 }: {
   readonly authAdapter: DBAdapter;
-}): PuniGrantRepository {
+}): PuniGrantRepository & PuniOrganizationGrantRepository {
   const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
   const byId = (id: PuniGrantId): Promise<PuniGrant | undefined> => grants.find({ id });
   return {
@@ -104,6 +105,9 @@ export function createGrantRepository({
       return ancestors;
     },
     activeOfPerson: (person) => grants.list({ person, state: 'active' }),
+    activeOfOrganization: (organization) => grants.list({ organization, state: 'active' }),
+    activeSelfGrantOf: ({ session, organization }) =>
+      grants.find({ kind: 'self', session, organization, state: 'active' }),
     activeChildrenOf: (parents) => grants.list({ parent: parents, state: 'active' }),
     replace: (grant) => grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant)),
   };

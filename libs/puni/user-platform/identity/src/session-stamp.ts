@@ -1,4 +1,4 @@
-import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+import { type PuniNamedErrorBody, sessionEnded } from '@puni-monorepo/user-platform-contracts';
 import {
   emailDomainOf,
   isWithinConfinement,
@@ -22,11 +22,7 @@ export interface PuniAccountChangePorts extends PuniSelfGrantPorts {
   readonly domainClaims: Pick<PuniDomainClaimRepository, 'verifiedClaimOf'>;
 }
 
-/** Of a request whose session is gone, or ended under way. */
-export const sessionEnded: PuniNamedErrorBody = {
-  error: 'session-required',
-  error_description: 'the session has ended',
-};
+export { sessionEnded } from '@puni-monorepo/user-platform-contracts';
 
 async function confinementOf(
   { ssoConnections }: PuniSelfGrantPorts,

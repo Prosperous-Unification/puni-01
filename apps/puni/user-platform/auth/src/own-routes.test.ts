@@ -21,8 +21,10 @@ const disabled = [
   'POST /refresh-token',
   'POST /get-access-token',
   'GET /account-info',
+  'POST /organization/create',
   'POST /organization/delete',
   'POST /organization/set-active',
+  'POST /organization/accept-invitation',
   'POST /organization/remove-member',
   'POST /organization/update-member-role',
   'POST /organization/leave',
@@ -93,11 +95,9 @@ const exemptions: Readonly<Record<string, string>> = {
   'GET /passkey/generate-authenticate-options': 'starts a sign-in',
   'POST /passkey/verify-authentication': 'is a sign-in',
   'GET /passkey/list-user-passkeys': 'reads only the passkeys of the person signed in',
-  'POST /organization/create': 'makes the organization, so there is no grant for it yet',
   'POST /organization/check-slug': 'is asked by someone about to make an organization',
   'GET /organization/list': 'is how a person finds the organizations to select one of',
   'GET /organization/get-invitation': invitation,
-  'POST /organization/accept-invitation': invitation,
   'POST /organization/reject-invitation': invitation,
   'GET /organization/list-user-invitations': invitation,
   'GET /sso/callback': protocol,
@@ -155,8 +155,19 @@ const exemptions: Readonly<Record<string, string>> = {
 /** The routes auth serves itself, whose guards are their own. */
 const ownClasses = {
   accountChanges: ['POST /sso-connections/:connection/links', 'POST /passkeys'],
-  /** Each asks the origin, the session and the role of its person in the organization. */
-  organizationScoped: ['POST /organizations/:organization/sso-connections'],
+  /** Asks the origin and the session; the organization it makes has no grant yet. */
+  creations: ['POST /organizations'],
+  /** Each asks the origin, the session, and the membership or live self grant of its person there. */
+  organizationScoped: [
+    'POST /organizations/:organization/sso-connections',
+    'POST /organizations/:organization/selection',
+    'PATCH /organizations/:organization/members/:person',
+    'DELETE /organizations/:organization/members/:person',
+    'POST /organizations/:organization/leave',
+    'DELETE /organizations/:organization',
+  ],
+  /** Each asks the origin and the session; the invitation names the person it is for. */
+  invitations: ['POST /organizations/:organization/invitations/:invitation/acceptance'],
   exemptions: [
     // Read nothing of anybody.
     'GET /health',
@@ -379,7 +390,9 @@ describe('[p10] the routes auth serves itself', () => {
     const { http, openBrowser } = await openRoutes();
     const changing: readonly string[] = [
       ...ownClasses.accountChanges,
+      ...ownClasses.creations,
       ...ownClasses.organizationScoped,
+      ...ownClasses.invitations,
     ];
     expect(changing).toEqual(
       listed.filter((route) => !(ownClasses.exemptions as readonly string[]).includes(route)),
