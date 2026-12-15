@@ -1,4 +1,9 @@
-import type { PuniGrant, PuniGrantId, PuniSubProfile } from '@puni-monorepo/user-platform-domain';
+import type {
+  PuniGrant,
+  PuniGrantId,
+  PuniSubProfile,
+  PuniTarget,
+} from '@puni-monorepo/user-platform-domain';
 
 /** An authorization code as oauth-provider's authorize stored it. */
 export interface PuniAuthorizationCode {
@@ -26,6 +31,40 @@ export interface PuniAuthorizationCodeRepository {
 
 export interface PuniConsentedGrantRepository {
   byConsentReference(reference: string): Promise<PuniGrant | undefined>;
+}
+
+/** What a person chose on the consent page for one signed authorize request; its id is the reference. */
+export interface PuniConsentChoice {
+  readonly id: string;
+  readonly person: string;
+  readonly client: string;
+  readonly session: string;
+  readonly requestDigest: string;
+  readonly organization: string;
+  /** With `newAgentName`, absent where the implicit agent is chosen. */
+  readonly agent?: string | undefined;
+  readonly newAgentName?: string | undefined;
+  readonly asThemself: boolean;
+  readonly scopes: readonly string[];
+  readonly targets: readonly PuniTarget[];
+  readonly lifetimeSeconds: number;
+  readonly state: 'pending' | 'used';
+  readonly expiresAt: Date;
+}
+
+export interface PuniConsentChoiceRepository {
+  add(choice: PuniConsentChoice): Promise<void>;
+  byId(id: string): Promise<PuniConsentChoice | undefined>;
+  pendingOf(request: {
+    readonly session: string;
+    readonly requestDigest: string;
+  }): Promise<PuniConsentChoice | undefined>;
+  removePending(request: {
+    readonly session: string;
+    readonly requestDigest: string;
+  }): Promise<void>;
+  /** By one conditional write: `taken` where it was not pending. */
+  markUsed(id: string): Promise<'used' | 'taken'>;
 }
 
 export interface PuniRefreshFamily {
@@ -67,6 +106,11 @@ export interface PuniAccessTokenClaims {
 export interface PuniTokenSigner {
   /** Signs with auth's current key, adding a `jti` of its own. */
   sign(claims: PuniAccessTokenClaims): Promise<string>;
+}
+
+export interface PuniSubjectTokenVerifier {
+  /** Absent for a token that auth's keys and issuer do not prove, or whose claims are not its. */
+  claimsOf(token: string): Promise<PuniAccessTokenClaims | undefined>;
 }
 
 export interface PuniClientAuthenticator {

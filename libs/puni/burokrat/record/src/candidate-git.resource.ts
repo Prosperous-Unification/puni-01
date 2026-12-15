@@ -1,7 +1,7 @@
 import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import { posix } from 'node:path';
 import { recordDirectories, type PuniRecordsRepository } from '@puni-monorepo/shared-records';
-import type { PuniGit } from '@puni-monorepo/shared-ports';
+import type { PuniFileSystem, PuniGit } from '@puni-monorepo/shared-ports';
 import type { PuniCandidateGitResource } from './contract';
 import { PuniCandidateGitFailed } from './failures';
 
@@ -16,10 +16,12 @@ function orThrow<Value extends object>(outcome: PuniOrFailure<Value>, doing: str
 
 export interface PuniCandidateGitRequirements {
   readonly git: PuniGit;
+  readonly fileSystem: PuniFileSystem;
 }
 
 export function createCandidateGit({
   git,
+  fileSystem,
 }: PuniCandidateGitRequirements): PuniCandidateGitResource {
   const close = ({ root }: Pick<PuniRecordsRepository, 'root'>, run: string): string => {
     const { worktrees } = orThrow(git.listWorktrees(root), `list the worktrees of ${root}`);
@@ -76,6 +78,21 @@ export function createCandidateGit({
       const { commit } = orThrow(made, `commit ${paths.join(', ')}`);
       requireAsCommitted(worktree, paths);
       return commit;
+    },
+    writeFile(worktree, path, text) {
+      const segments = path.split('/');
+      for (const [index, segment] of segments.entries()) {
+        const place = posix.join(worktree, ...segments.slice(0, index + 1));
+        const kind = fileSystem.stat(place, 'no-follow');
+        const wanted = index === segments.length - 1 ? 'file' : 'directory';
+        if (kind === 'absent' && wanted === 'directory') {
+          fileSystem.makeDirectory(place);
+        } else if (kind !== 'absent' && kind !== wanted) {
+          const reason = `${segment} is a ${kind} there, not a ${wanted}`;
+          throw new PuniCandidateGitFailed({ details: { doing: `write ${path}`, reason } });
+        }
+      }
+      fileSystem.write(posix.join(worktree, path), text);
     },
     isNextAfter({ root }, base, commit) {
       const { parents } = orThrow(

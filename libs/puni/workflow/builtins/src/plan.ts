@@ -67,6 +67,7 @@ import { droppedPoints } from './plan-limits';
 import { contextTask } from './plan-context';
 import { unraisedIdeasNote } from './plan-ideas';
 import { planSizes } from './plan-size';
+import { createFollowTask } from './plan-together';
 import { performPoints } from './point-tasks';
 import { refusedReply } from './reply-round';
 import { stepText } from './step-text';
@@ -353,6 +354,7 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
     const graph = new StateGraph(PuniPlanRunStateAnnotation).addNode(...contextTask(puni));
     const tasks = [
       ...pointSteps(puni),
+      createFollowTask(puni),
       draftStepOf(puni),
       ...checkSteps(puni),
       ...createOwnerTasks(puni),

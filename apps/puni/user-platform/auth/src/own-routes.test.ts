@@ -161,6 +161,7 @@ const ownClasses = {
   organizationScoped: [
     'POST /organizations/:organization/sso-connections',
     'POST /organizations/:organization/selection',
+    'POST /organizations/:organization/consent-choices',
     'PATCH /organizations/:organization/members/:person',
     'DELETE /organizations/:organization/members/:person',
     'POST /organizations/:organization/leave',

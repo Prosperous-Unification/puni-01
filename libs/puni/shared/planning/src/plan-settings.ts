@@ -70,10 +70,16 @@ const schema = arktype({
      */
     'accept?': { '+': 'reject', ownerAt: percentSchemaText, agentFrom: percentSchemaText },
   },
+  /**
+   * The run plans together with the person: an interview of follow-up questions first, and only
+   * after it the run decides for them by the bars of `autonomy.accept`. Left out, it plans as before.
+   */
+  'together?': 'true',
 });
 
 export type PuniPlanSettings = typeof schema.infer;
 
+/** `together` is refused without a waived acceptance and `autonomy.accept`: after the interview's yes a run needs the bars that say what it decides alone. */
 export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
   workflow: 'plan',
   schema,
@@ -84,7 +90,7 @@ export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
     publish: { retries: 5 },
   },
   quick: { stress: { rounds: 1 } },
-  judgeSettings: ({ stress, acceptance, autonomy }) => [
+  judgeSettings: ({ stress, acceptance, autonomy, together }) => [
     ...judgeOrder(['stress.minImpact', stress.minImpact], ['stress.ownerAt', stress.ownerAt]),
     ...(acceptance === 'waived' && autonomy?.mode === 'delegate' && autonomy.accept === undefined
       ? [
@@ -93,6 +99,11 @@ export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
       : []),
     ...(autonomy?.accept !== undefined && (acceptance !== 'waived' || autonomy.mode !== 'delegate')
       ? ["autonomy.accept does nothing unless acceptance is waived and autonomy.mode is 'delegate'"]
+      : []),
+    ...(together === true && (acceptance !== 'waived' || autonomy?.accept === undefined)
+      ? [
+          'together needs acceptance waived and the bars of autonomy.accept, by which the run decides for the person after the interview',
+        ]
       : []),
   ],
 };

@@ -1,4 +1,5 @@
-import { oauthProvider } from '@better-auth/oauth-provider';
+import { createCimdClientDiscovery } from '@better-auth/cimd';
+import { type ClientMetadataResourceFetch, oauthProvider } from '@better-auth/oauth-provider';
 import {
   betterAuth,
   type BetterAuthOptions,
@@ -8,12 +9,13 @@ import {
 import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { jwt } from 'better-auth/plugins';
 import { accessCatalogue } from '@puni-monorepo/user-platform-domain';
-import { deviceCodeGrantType } from '@puni-monorepo/user-platform-issuance';
+import { deviceCodeGrantType, tokenExchangeGrantType } from '@puni-monorepo/user-platform-issuance';
 import type { PuniDeviceExtensionRepository } from '@puni-monorepo/user-platform-ports';
 import { hashedClientSecrets, hashedVerifications } from '@puni-monorepo/user-platform-secrets';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import { accountChangeHookOf } from './account-changes';
 import type { PuniAccountMail } from './account-mail';
+import { consentPostLoginOf } from './consent-choices';
 import { deviceRequestPluginOf } from './device-requests';
 import {
   refuseEndedPasswordChangeOf,
@@ -100,7 +102,12 @@ export const authPath = '/api/auth';
 export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_access'];
 
 /** Those auth's own token endpoint redeems, so that oauth-provider registers no client for another. */
-const grantTypes = ['authorization_code', 'refresh_token', deviceCodeGrantType] as const;
+const grantTypes = [
+  'authorization_code',
+  'refresh_token',
+  deviceCodeGrantType,
+  tokenExchangeGrantType,
+] as const;
 
 // A sign-in by the right password of an unverified account answers as one by a wrong password, since
 // a sign-up for an address with an account made none and its password is never right. Over HTTP it
@@ -185,6 +192,15 @@ function isOAuthProvider<Plugin extends { readonly id: string }>(
   return plugin.id === 'oauth-provider';
 }
 
+/** What delegation reads of auth's own: its token endpoint, device requests and consent choices. */
+export interface PuniDelegationHooks {
+  readonly tokenEndpoint: PuniTokenEndpoint;
+  readonly deviceExtensions: () => PuniDeviceExtensionRepository;
+  readonly consentReferences: Parameters<typeof consentPostLoginOf>[0];
+  /** Auth's safe fetch, which pins each address and checks each redirect. */
+  readonly fetchClientMetadata: ClientMetadataResourceFetch;
+}
+
 /** All of better-auth's options but `database`, which `authOf` adds. */
 export function betterAuthOptionsOf(
   {
@@ -196,15 +212,17 @@ export function betterAuthOptionsOf(
   ssoResolver: PuniSsoResolver,
   scimResolver: PuniScimResolver,
   linkingGuard: PuniLinkingGuard,
-  tokenEndpoint: PuniTokenEndpoint,
-  deviceExtensions: () => PuniDeviceExtensionRepository,
   accountMail: PuniAccountMail,
+  { tokenEndpoint, deviceExtensions, consentReferences, fetchClientMetadata }: PuniDelegationHooks,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
     scimCredentialHashSecret: scimHashSecret,
   });
   // The issuer is auth's address, which oauth-provider's authorize and every token name.
   const signing = jwt({ jwt: { issuer: url } });
+  const metadataDocuments = createCimdClientDiscovery({
+    fetchClientMetadataResource: fetchClientMetadata,
+  });
   const mounted = plugins.map((plugin) => {
     if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
     if (plugin.id === 'scim') return scimPluginOf(plugin, scimResolver);
@@ -215,6 +233,14 @@ export function betterAuthOptionsOf(
           ...hashedClientSecrets,
           scopes: issuedScopes,
           grantTypes: [...grantTypes],
+          // An MCP client registers itself (RFC 7591); it may never skip consent.
+          allowDynamicClientRegistration: true,
+          allowUnauthenticatedClientRegistration: true,
+          postLogin: consentPostLoginOf(consentReferences),
+          // Clients whose id is the address of their metadata document; it adds no route and no
+          // table. The cimd plugin's init adds a new extension object each time an auth is built
+          // from these options, which oauth-provider refuses as a duplicate; this one is built once.
+          extensions: [{ clientDiscovery: metadataDocuments }],
         })
       : plugin;
   });
@@ -251,6 +277,7 @@ export function betterAuthOptionsOf(
       tokenEndpointPluginOf(tokenEndpoint, {
         oauthOptions: oauth.options,
         jwtOptions: signing.options,
+        issuer: url,
       }),
     ],
   } satisfies BetterAuthOptions;

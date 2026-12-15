@@ -205,12 +205,8 @@ function handedOut(answer: PuniWorkflowAnswer, task: string): Record<string, unk
   return (out?.input ?? {}) as Record<string, unknown>;
 }
 
-/**
- * The engine and a workspace, and a run of `definition` over a fake host driven through `explore`
- * and `score` to `draft`: `reply` replies to its open task, and `filed` is what the host was asked
- * to file.
- */
-async function atDraft(
+/** The engine and a workspace, and a run of `definition` over a fake host driven through `explore` to `score`. */
+async function begun(
   definition: PuniGraphWorkflow<PuniPlanSdk>,
   values?: PuniPlanSettings,
   exploration: unknown = explored,
@@ -251,8 +247,24 @@ async function atDraft(
     throw new Error(`explore was refused: ${explore.tasks[0].refusal}`);
   }
   handedOut(explore, 'score');
-  handedOut(await reply('score', scored), 'draft');
   return { engine, env, puni, state, reply, filed, exploring };
+}
+
+/**
+ * The engine and a workspace, and a run of `definition` over a fake host driven through `explore`
+ * and `score` to `draft`: `reply` replies to its open task, and `filed` is what the host was asked
+ * to file.
+ */
+async function atDraft(
+  definition: PuniGraphWorkflow<PuniPlanSdk>,
+  values?: PuniPlanSettings,
+  exploration: unknown = explored,
+  dueIdeas: readonly PuniPlanDueIdea[] = [],
+  inputs: Readonly<Record<string, string>> = {},
+) {
+  const run = await begun(definition, values, exploration, dueIdeas, inputs);
+  handedOut(await run.reply('score', scored), 'draft');
+  return run;
 }
 
 /** A run as `atDraft` gives it, driven on through `draft` to `review`. */
@@ -351,7 +363,7 @@ describe('[p20] plan', () => {
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
       schema: 'puni.plan/7',
-      revision: 12,
+      revision: 14,
       run: {
         workflow: 'plan',
         definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
@@ -410,7 +422,7 @@ describe('[p20] plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 12,
+      revision: 14,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       points: [
@@ -537,6 +549,69 @@ describe('[p20] a plan whose points rest on one another', () => {
       points: [{ ...kettle, relations: [{ kind: 'informs', to: 'f-9', why: 'Seen.' }] }, cup],
     };
     await rejects(atReview(planWorkflow, undefined, dangling), /explore was refused: .*f-9/u);
+  });
+});
+
+describe('[p20] a plan made together with the person', () => {
+  test('a run made together follows each round of answers with the questions they open, then drafts and files with nobody asked again', async () => {
+    const values: PuniPlanSettings = {
+      ...planSettings.defaults,
+      acceptance: 'waived',
+      autonomy: { mode: 'delegate', accept: { ownerAt: 70, agentFrom: 60 } },
+      together: true,
+      ask: { rounds: { small: 3 } },
+    };
+    const run = await begun(planWorkflow, values);
+    expect(handedOut(await run.reply('score', scored), 'follow')).toMatchObject({ round: 0 });
+    const first = handedOut(await run.reply('follow', { points: [] }), 'ask');
+    expect(first['needsYou']).toMatchObject([{ id: 'f-1' }]);
+    const kettle = {
+      point: 'f-1',
+      outcome: 'chosen',
+      option: 'k1',
+      reason: 'Quiet.',
+      said: 'words',
+    };
+    const following = handedOut(await run.reply('ask', { decisions: [kettle] }), 'follow');
+    expect(following).toMatchObject({ round: 1, answers: [{ id: 'f-1' }], firstId: 'f-3' });
+    const spoons = ['s1', 's2', 's3', 's4', 's5'].map((id) => decision(`Spoon ${id}`, ['a', 'b']));
+    handedOut(await run.reply('follow', { points: spoons }), 'score');
+    const weights = [
+      { option: 'a', weight: 60 },
+      { option: 'b', weight: 40 },
+    ];
+    const scores = [40, 45, 50, 55, 58].map((impact, index) => ({
+      ...{ point: `f-${String(index + 3)}`, impact, rationale: 'Tea is stirred.' },
+      ...{ weights, other: 0 },
+    }));
+    const weightiest = handedOut(await run.reply('score', { scores }), 'ask');
+    const idsOf = (input: Record<string, unknown>) =>
+      (input['needsYou'] as readonly { readonly id: string }[]).map(({ id }) => id);
+    expect(idsOf(weightiest)).toEqual(['f-7', 'f-6', 'f-5', 'f-4']);
+    handedOut(await run.reply('ask', { decisions: [] }), 'follow');
+    const last = handedOut(await run.reply('follow', { points: [] }), 'ask');
+    expect(idsOf(last)).toEqual(['f-3']);
+    handedOut(await run.reply('ask', { decisions: [] }), 'follow');
+    const merges = { by: 'person', words: 'I merge the pieces myself.' };
+    handedOut(await run.reply('follow', { points: [], merges }), 'draft');
+    expect(await run.reply('draft', drafted)).toMatchObject({ status: 'done' });
+    const { document } = fileOf(run.filed);
+    expect(document).toMatchObject({
+      outcome: 'accepted',
+      acceptance: { kind: 'waived' },
+      points: [
+        { id: 'f-1', resolution: { by: 'owner' } },
+        { id: 'f-2', resolution: { by: 'rule' } },
+        ...[3, 4, 5, 6, 7].map((id) => ({
+          id: `f-${String(id)}`,
+          resolution: { outcome: 'chosen', option: 'a', by: 'delegate' },
+        })),
+      ],
+    });
+    expect(document?.rounds.map(({ node }) => node)).toEqual([
+      ...['explore', 'score', 'follow', 'ask', 'follow', 'score', 'ask', 'follow', 'ask'],
+      ...['follow', 'draft'],
+    ]);
   });
 });
 

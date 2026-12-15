@@ -127,6 +127,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/better-auth-database.repository.ts': {
     none: "builds better-auth's adapter over the store; writes nothing itself",
   },
+  'libs/puni/user-platform/store/src/repositories/consent-choices.repository.ts': {
+    none: 'writes consent choices, none of whose columns holds failure text',
+  },
   'libs/puni/user-platform/store/src/repositories/device.repository.ts': {
     none: 'writes device extensions and the uses of DPoP proofs, none of whose columns holds failure text',
   },

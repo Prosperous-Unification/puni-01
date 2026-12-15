@@ -1,16 +1,10 @@
-import {
-  acceptedForm2Digest,
-  riskReasonOf,
-  riskyBelow,
-  riskyFrom,
-} from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest, riskReasonOf } from '@puni-monorepo/shared-plan';
 import {
   acceptProblem,
   openPoints,
   needsOwner,
   ownerDecisionSchema,
   planConfidence,
-  rankedForOwner,
   rankedPoints,
   reviewInput,
   editedRelations,
@@ -42,6 +36,7 @@ import {
 } from './plan-run';
 import { isLastReview, reviewedPoints, reviewLimitsOf } from './plan-limits';
 import { askRoundsOf } from './plan-size';
+import { questionsOf } from './plan-together';
 import { refusedReply } from './reply-round';
 
 const askReply = type({
@@ -99,7 +94,7 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
     createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof askReply>('ask', {
       performer: 'person',
       instructions:
-        'Decide the points in needsYou, the first first: choose an option, give another answer, dismiss it or defer it, each with a reason. Decide as many as you like; the rest wait for the draft. You may set the size of the plan: small, normal or risky. A plan puni finds risky stays risky.',
+        "Decide the points in needsYou, the first first: choose an option, give another answer, dismiss it or defer it, each with a reason. Decide as many as you like; the rest wait for the draft. Say whose answer each is with said: words where it is your own answer, reading where an agent read it out of what you said. A reading is recorded as an agent's decision, which your acceptance ratifies; only your own words keep a point of high impact and low confidence from making the plan risky. You may set the size of the plan: small, normal or risky. A plan puni finds risky stays risky.",
       input: (state) => {
         const size = sizeNow(state);
         return {
@@ -107,7 +102,7 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
           confidence: planConfidence(state.points),
           round: (state.asked ?? 0) + 1,
           rounds: askRoundsOf(size, valuesOf(state)),
-          needsYou: rankedForOwner(state.points, { impact: riskyFrom, p: riskyBelow }),
+          needsYou: questionsOf(state),
           resolved: rankedPoints(state.points.filter((point) => !needsOwner(point))),
         };
       },
@@ -116,9 +111,11 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
         judge: judgeAtRunPin(puni, 'ask', ({ decisions, size }, state) => {
           const decided = takeFollowed(state, decisions);
           if ('code' in decided) return refusedReply(decided.code, decided.reason);
+          const shown = questionsOf(state).map(({ id }) => id);
           return acceptReply({
             ...decided.update,
             asked: (state.asked ?? 0) + 1,
+            shown: [...(state.shown ?? []), ...shown],
             ...(size === undefined ? {} : { chosenSize: size }),
           });
         }),
@@ -181,7 +178,7 @@ export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
   return createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof reviewReply>('review', {
     performer: 'person',
     instructions:
-      'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason. limits says which review this is of maxReviews. droppedLowImpact counts the points found after lowImpactPointsAfter reviews with an impact below lowImpactBelow: they were dropped, and are not in the plan. Where lastReview is true, the hard limit of reviews is reached: revise is not offered, every point still open is deferred to you with a reason that says so, and accept is offered.',
+      "Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason, and may say whose answer it is: said words for your own, said reading for an agent's reading of what you said, which is recorded as decided for you; only your own words keep a point of high impact and low confidence from making the plan risky. limits says which review this is of maxReviews. droppedLowImpact counts the points found after lowImpactPointsAfter reviews with an impact below lowImpactBelow: they were dropped, and are not in the plan. Where lastReview is true, the hard limit of reviews is reached: revise is not offered, every point still open is deferred to you with a reason that says so, and accept is offered.",
     input: (given) => {
       const state = shownAtReview(given);
       return {
