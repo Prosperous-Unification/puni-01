@@ -24,6 +24,18 @@ export const PuniAuthorizationCodeUnreadable = defineException({
     `a stored authorization code is not in the shape oauth-provider 1.7.30 writes, so the installed oauth-provider is another: ${problem}`,
 });
 
+export const PuniDeviceCodeUnreadable = defineException({
+  tag: 'puni/user-platform-auth/DeviceCodeUnreadable',
+  message: ({ problem }: { problem: string }) =>
+    `a stored device code is not in the shape the device plugin of better-auth 1.7.30 writes, so the installed plugin is another: ${problem}`,
+});
+
+export const PuniDeviceExtensionUnwritten = defineException({
+  tag: 'puni/user-platform-auth/DeviceExtensionUnwritten',
+  message: () =>
+    'the device plugin answered a device request without a device_code, so auth has no code to store its request beside',
+});
+
 export const PuniOAuthProviderUnmounted = defineException({
   tag: 'puni/user-platform-auth/OAuthProviderUnmounted',
   message: () =>

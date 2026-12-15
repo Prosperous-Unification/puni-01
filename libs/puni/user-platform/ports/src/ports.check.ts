@@ -14,7 +14,10 @@ export interface PuniCheckedPorts {
   readonly clientAuthenticator: Asynchronous<ports.PuniClientAuthenticator>;
   readonly consentedGrants: Asynchronous<ports.PuniConsentedGrantRepository>;
   readonly challengeVerifier: Asynchronous<ports.PuniChallengeVerifier>;
+  readonly deviceCodeRedeemer: Asynchronous<ports.PuniDeviceCodeRedeemer>;
+  readonly deviceExtensions: Asynchronous<ports.PuniDeviceExtensionRepository>;
   readonly dnsResolver: Asynchronous<ports.PuniDnsResolver>;
+  readonly dpopProofs: Asynchronous<ports.PuniDpopProofRepository>;
   readonly domainClaims: Asynchronous<ports.PuniDomainClaimRepository>;
   readonly emailSender: Asynchronous<ports.PuniEmailSender>;
   readonly eventFeed: Asynchronous<ports.PuniEventFeed>;
@@ -42,6 +45,7 @@ export interface PuniCheckedPorts {
   readonly transactionRunner: Asynchronous<ports.PuniTransactionRunner>;
   readonly waysIn: Asynchronous<ports.PuniWaysInRepository>;
   readonly clock: ports.PuniClock;
+  readonly ids: ports.PuniIds;
 }
 
 /** Compiles only for a call that takes `Given` and answers `Answer`, the types its adapters name. */

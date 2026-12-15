@@ -12,6 +12,7 @@ import {
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
+import type { PuniDeviceExtensionRepository } from '@puni-monorepo/user-platform-ports';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
@@ -92,10 +93,17 @@ export async function composeAuth(
       clock: container.resolve('clock'),
       sessions: container.resolve('sessions'),
       grants: container.resolve('grants'),
+      agents: container.resolve('agents'),
       consentedGrants: container.resolve('consentedGrants'),
       refreshTokens: container.resolve('refreshTokens'),
+      deviceExtensions: container.resolve('deviceExtensions'),
+      dpopProofs: container.resolve('dpopProofs'),
+      ids: { unique: () => crypto.randomUUID() },
       issuer: settings.url,
+      tokenAddress: `${settings.url}${authPath}${tokenPath}`,
     }));
+  const deviceExtensions = (): PuniDeviceExtensionRepository =>
+    container.resolve('deviceExtensions');
   const tokenEndpoint: PuniTokenEndpoint = {
     answer: (ports, request) => issuanceOf().answer(ports, request),
   };
@@ -120,7 +128,14 @@ export async function composeAuth(
       }),
       authOptions: DiBag.providerWithLifetime({
         provider: () =>
-          betterAuthOptionsOf(settings, ssoResolver, scimResolver, linkingGuard, tokenEndpoint),
+          betterAuthOptionsOf(
+            settings,
+            ssoResolver,
+            scimResolver,
+            linkingGuard,
+            tokenEndpoint,
+            deviceExtensions,
+          ),
         lifetime: shared,
       }),
       authAdapter: DiBag.providerWithLifetime({

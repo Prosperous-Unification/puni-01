@@ -4,15 +4,19 @@ import { APIError, type BetterAuthPlugin, type GenericEndpointContext } from 'be
 import { createAuthEndpoint } from 'better-auth/api';
 import { type JwtOptions, signJWT } from 'better-auth/plugins';
 import { type PuniTokenRequest, readTokenRequest } from '@puni-monorepo/user-platform-contracts';
-import type { PuniTokenAnswer, PuniTokenRequestPorts } from '@puni-monorepo/user-platform-issuance';
+import type {
+  PuniTokenAnswer,
+  PuniTokenEndpointRequestPorts,
+} from '@puni-monorepo/user-platform-issuance';
 import { authorizationCodesOf } from './authorization-codes';
+import { deviceCodesOf } from './device-codes';
 
 /** Auth's own, beside oauth-provider's /oauth2/token, which answers 404. */
 export const tokenPath = '/oauth/token';
 
 export interface PuniTokenEndpoint {
   readonly answer: (
-    ports: PuniTokenRequestPorts,
+    ports: PuniTokenEndpointRequestPorts,
     request: PuniTokenRequest,
   ) => Promise<PuniTokenAnswer>;
 }
@@ -21,7 +25,7 @@ function requestPortsOf(
   context: GenericEndpointContext,
   grantType: string,
   { oauthOptions, jwtOptions }: PuniTokenPluginOptions,
-): PuniTokenRequestPorts {
+): PuniTokenEndpointRequestPorts {
   const provider = getOAuthProviderApi(context, oauthOptions, grantType);
   return {
     clientAuthenticator: {
@@ -41,6 +45,8 @@ function requestPortsOf(
           payload: { ...claims, jti: randomUUID() },
         }),
     },
+    deviceCodes: deviceCodesOf(context),
+    dpopProof: context.headers?.get('dpop') ?? undefined,
   };
 }
 

@@ -2,6 +2,15 @@ export type { PuniKeyHandle, PuniPublicJwk } from '@puni-monorepo/shared-auth-cl
 export type { PuniChallengeVerdict, PuniChallengeVerifier } from './challenge-verifier.port';
 export type { PuniClock } from './clock.port';
 export type {
+  PuniDeviceCode,
+  PuniDeviceCodeRedeemer,
+  PuniDeviceExtension,
+  PuniDeviceExtensionRepository,
+  PuniDpopProofRepository,
+  PuniDpopProofUse,
+  PuniStoredDeviceCode,
+} from './device.port';
+export type {
   PuniDomainClaim,
   PuniDomainClaimKey,
   PuniDomainClaimRepository,
@@ -16,6 +25,7 @@ export type {
   PuniNewFeedEvent,
 } from './event-feed.port';
 export type { PuniAgentRepository, PuniGrantRepository } from './grants.port';
+export type { PuniIds } from './ids.port';
 export type {
   PuniAccessTokenClaims,
   PuniAuthorizationCode,
