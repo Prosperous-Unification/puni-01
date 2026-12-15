@@ -1,0 +1,69 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { type } from 'arktype';
+import { type DBAdapter, getCurrentAdapter } from 'better-auth';
+import type { PuniGrantId } from '@puni-monorepo/user-platform-domain';
+import type {
+  PuniRefreshFamily,
+  PuniRefreshTokenRepository,
+} from '@puni-monorepo/user-platform-ports';
+import { optionalText, storedTableOf } from './stored-table';
+
+const familyRow = type({
+  '+': 'delete',
+  id: 'string',
+  grant: type('string').narrow(
+    (id, context): id is PuniGrantId => id.startsWith('grant_') || context.mustBe('a grant id'),
+  ),
+  keyThumbprint: optionalText,
+  codeHash: optionalText,
+  state: "'active' | 'revoked'",
+});
+const tokenRow = type({ '+': 'delete', family: 'string' });
+
+/** A refresh token opens nothing from a copy of the table: rows hold its SHA-256 alone. */
+function digestOf(token: string): string {
+  return createHash('sha256').update(token).digest('base64url');
+}
+
+export function createRefreshTokenRepository({
+  authAdapter,
+}: {
+  readonly authAdapter: DBAdapter;
+}): PuniRefreshTokenRepository {
+  const families = storedTableOf({ authAdapter, table: 'refresh_family', readRow: familyRow });
+  const tokens = storedTableOf({ authAdapter, table: 'refresh_token', readRow: tokenRow });
+  return {
+    async addFamily({ grant, keyThumbprint, codeHash }) {
+      const family: PuniRefreshFamily = {
+        id: `family_${randomUUID()}`,
+        grant,
+        keyThumbprint,
+        codeHash,
+        state: 'active',
+      };
+      await families.add({ ...family });
+      return family;
+    },
+    async issue(family, expiresAt) {
+      const token = randomBytes(32).toString('base64url');
+      await tokens.add({ id: randomUUID(), family, hash: digestOf(token), expiresAt });
+      return token;
+    },
+    async spend(token, at) {
+      const hash = digestOf(token);
+      const adapter = await getCurrentAdapter(authAdapter);
+      const spent = await adapter.updateMany({
+        model: 'refresh_token',
+        where: [
+          { field: 'hash', value: hash },
+          { field: 'spentAt', value: null },
+          { field: 'expiresAt', operator: 'gt', value: at },
+        ],
+        update: { spentAt: at },
+      });
+      if (spent === 0) return undefined;
+      const row = await tokens.find({ hash });
+      return row === undefined ? undefined : families.find({ id: row.family });
+    },
+  };
+}

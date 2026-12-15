@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-issuance",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:application"],
+  "metadata": {
+    "readWhen": "changing how auth's token endpoint redeems grants and mints tokens",
+    "readFirst": "src/token-endpoint.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/issuance/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

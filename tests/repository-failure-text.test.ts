@@ -136,6 +136,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
     none: 'writes people, organizations and memberships, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/refresh-tokens.repository.ts': {
+    none: 'writes refresh families and the digests of refresh tokens; no column of theirs holds failure text',
+  },
   'libs/puni/user-platform/store/src/repositories/sign-in-counter.repository.ts': {
     none: 'writes the sign-in counter, its number on a person and that an address is verified',
   },

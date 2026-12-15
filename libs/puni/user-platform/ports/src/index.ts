@@ -16,6 +16,16 @@ export type {
   PuniNewFeedEvent,
 } from './event-feed.port';
 export type { PuniAgentRepository, PuniGrantRepository } from './grants.port';
+export type {
+  PuniAccessTokenClaims,
+  PuniAuthorizationCode,
+  PuniAuthorizationCodeRepository,
+  PuniClientAuthenticator,
+  PuniConsentedGrantRepository,
+  PuniRefreshFamily,
+  PuniRefreshTokenRepository,
+  PuniTokenSigner,
+} from './issuance.port';
 export type { PuniDnsAnswer, PuniDnsResolver, PuniOutboundFetch } from './outbound.port';
 export type {
   PuniMembership,

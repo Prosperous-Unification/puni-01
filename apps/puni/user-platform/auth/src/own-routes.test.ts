@@ -149,6 +149,7 @@ const exemptions: Readonly<Record<string, string>> = {
   'GET /device': 'shows a device request to the person who types its code',
   'POST /device/code': 'a device starts a request, which a person then decides on',
   'POST /device/deny': 'refuses a device request, so it gives nothing',
+  'POST /oauth/token': "a client redeems what was granted to it, by oauth-provider's client check",
 };
 
 /** The routes auth serves itself, whose guards are their own. */
@@ -160,6 +161,7 @@ const ownClasses = {
     // Read nothing of anybody.
     'GET /health',
     'GET /ready',
+    'GET /.well-known/oauth-authorization-server',
     // Hands the request to better-auth, whose routes are the ones above.
     'ALL /api/auth/*',
   ],
@@ -366,7 +368,11 @@ describe('[p10] the routes auth serves itself', () => {
     expect(findMisclassified(own, ownClasses)).toEqual([]);
     expect(listed.filter((route) => !own.includes(route))).toEqual([]);
     const second = own.map((route) => route.replace('GET ', 'DELETE '));
-    expect(findMisclassified(second, ownClasses)).toEqual([['DELETE /health'], ['DELETE /ready']]);
+    expect(findMisclassified(second, ownClasses)).toEqual([
+      ['DELETE /health'],
+      ['DELETE /ready'],
+      ['DELETE /.well-known/oauth-authorization-server'],
+    ]);
   });
 
   test('check the origin and the session themselves where they change something', async () => {

@@ -17,3 +17,15 @@ export const PuniLinkingUnguarded = defineException({
   message: () =>
     "auth would link a sign-in to an account nobody has proven the address of, with its earlier holder's ways in: give better-auth the account hook of linkingHooksOf",
 });
+
+export const PuniAuthorizationCodeUnreadable = defineException({
+  tag: 'puni/user-platform-auth/AuthorizationCodeUnreadable',
+  message: ({ problem }: { problem: string }) =>
+    `a stored authorization code is not in the shape oauth-provider 1.7.30 writes, so the installed oauth-provider is another: ${problem}`,
+});
+
+export const PuniOAuthProviderUnmounted = defineException({
+  tag: 'puni/user-platform-auth/OAuthProviderUnmounted',
+  message: () =>
+    "the store's options mount no oauth-provider, whose authorize, consent and client check auth's token endpoint rests on",
+});

@@ -9,6 +9,7 @@ import {
 } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniAgentRepository,
+  PuniConsentedGrantRepository,
   PuniGrantRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
@@ -106,6 +107,16 @@ export function createGrantRepository({
     activeChildrenOf: (parents) => grants.list({ parent: parents, state: 'active' }),
     replace: (grant) => grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant)),
   };
+}
+
+/** A grant made from a consent carries its reference, which the consent's code names. */
+export function createConsentedGrantRepository({
+  authAdapter,
+}: {
+  readonly authAdapter: DBAdapter;
+}): PuniConsentedGrantRepository {
+  const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
+  return { byConsentReference: (reference) => grants.find({ consentReference: reference }) };
 }
 
 const agentRow = type({
