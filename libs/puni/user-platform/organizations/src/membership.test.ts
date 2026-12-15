@@ -1,0 +1,543 @@
+import { describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
+import type {
+  PuniActivity,
+  PuniInvitation,
+  PuniMembership,
+  PuniPerson,
+} from '@puni-monorepo/user-platform-ports';
+import type { PuniMembershipPorts } from './index';
+
+const now = new Date('2026-12-15T10:00:00Z');
+const later = new Date('2026-12-16T10:00:00Z');
+const organization = 'org-1';
+
+function grantOf(id: string, more: Partial<PuniGrant> = {}): PuniGrant {
+  return {
+    id: `grant_${id}`,
+    kind: 'delegation',
+    organization,
+    person: 'bob',
+    scopes: [],
+    targets: [],
+    audience: 'https://mcp.example',
+    depth: 0,
+    asThemself: false,
+    version: 1,
+    expiresAt: later,
+    idleUntil: later,
+    state: 'active',
+    ...more,
+  };
+}
+
+/** Each port over arrays, with every lock taken in order. */
+function openPorts({
+  members = [],
+  grants = [],
+  connections = [],
+  invitations = [],
+  people = [],
+}: {
+  readonly members?: PuniMembership[];
+  readonly grants?: PuniGrant[];
+  readonly connections?: string[];
+  readonly invitations?: PuniInvitation[];
+  readonly people?: PuniPerson[];
+} = {}) {
+  const locks: string[] = [];
+  const activity: PuniActivity[] = [];
+  const sessions = new Map([
+    ['session-ada', { id: 'session-ada', person: 'ada', expiresAt: later }],
+    ['session-bob', { id: 'session-bob', person: 'bob', expiresAt: later }],
+  ]);
+  let organizations = [organization];
+  const ownGrants = ['ada', 'bob'].map((person) =>
+    grantOf(`self-${person}`, { kind: 'self', person, session: `session-${person}` }),
+  );
+  const stored = [...ownGrants, ...grants];
+  const isSame = (one: PuniMembership) => (other: PuniMembership) =>
+    one.organization === other.organization && one.person === other.person;
+  const ports: PuniMembershipPorts = {
+    transactionRunner: { run: (work) => work(undefined) },
+    locks: {
+      lock: (key) => {
+        locks.push(key);
+        return Promise.resolve();
+      },
+    },
+    clock: { now: () => now },
+    organizations: {
+      byId: (id) =>
+        Promise.resolve(organizations.includes(id) ? { id, name: id, slug: id } : undefined),
+      remove: (id) => {
+        organizations = organizations.filter((each) => each !== id);
+        return Promise.resolve();
+      },
+      addActivity: (row) => {
+        activity.push(row);
+        return Promise.resolve();
+      },
+    },
+    memberships: {
+      add: (membership) => {
+        members.push(membership);
+        return Promise.resolve();
+      },
+      byKey: (key) => Promise.resolve(members.find(isSame({ ...key, role: 'member' }))),
+      ofOrganization: (id) => Promise.resolve(members.filter((each) => each.organization === id)),
+      replace: (membership) => {
+        members.splice(members.findIndex(isSame(membership)), 1, membership);
+        return Promise.resolve();
+      },
+      remove: (key) => {
+        members.splice(members.findIndex(isSame({ ...key, role: 'member' })), 1);
+        return Promise.resolve();
+      },
+    },
+    people: { byId: (id) => Promise.resolve(people.find((person) => person.id === id)) },
+    invitations: {
+      byId: (id) => Promise.resolve(invitations.find((each) => each.id === id)),
+      accept: (id) => {
+        const index = invitations.findIndex((each) => each.id === id);
+        const found = invitations[index];
+        if (found?.state !== 'pending') return Promise.resolve('not-pending');
+        invitations.splice(index, 1, { ...found, state: 'accepted' });
+        return Promise.resolve('accepted');
+      },
+    },
+    sessions: { byId: (id) => Promise.resolve(sessions.get(id)) },
+    grants: {
+      activeOfPerson: (person) =>
+        Promise.resolve(stored.filter((each) => each.person === person && each.state === 'active')),
+      activeOfOrganization: (id) =>
+        Promise.resolve(
+          stored.filter((each) => each.organization === id && each.state === 'active'),
+        ),
+      activeChildrenOf: (parents) =>
+        Promise.resolve(
+          stored.filter(
+            ({ parent, state }) =>
+              parent !== undefined && parents.includes(parent) && state === 'active',
+          ),
+        ),
+      activeSelfGrantOf: ({ session, organization: id }) =>
+        Promise.resolve(
+          stored.find(
+            (each) =>
+              each.kind === 'self' &&
+              each.session === session &&
+              each.organization === id &&
+              each.state === 'active',
+          ),
+        ),
+      replace: (grant) => {
+        const index = stored.findIndex(({ id }) => id === grant.id);
+        if (stored[index]?.version !== grant.version - 1) return Promise.resolve('stale');
+        stored.splice(index, 1, grant);
+        return Promise.resolve('replaced');
+      },
+    },
+    ssoConnections: {
+      idsOfOrganization: () => Promise.resolve([...connections].sort()),
+      lock: (id) => {
+        locks.push(`connection:${id}`);
+        return Promise.resolve();
+      },
+      remove: (id) => {
+        connections.splice(connections.indexOf(id), 1);
+        return Promise.resolve();
+      },
+    },
+  };
+  return {
+    ports,
+    locks,
+    activity,
+    members,
+    connections,
+    invitations,
+    readOrganizations: () => organizations,
+    readGrant: (id: string) => stored.find((grant) => grant.id === `grant_${id}`),
+  };
+}
+
+const ada = { person: 'ada', session: 'session-ada' } as const;
+const owners: PuniMembership[] = [
+  { organization, person: 'ada', role: 'owner' },
+  { organization, person: 'bob', role: 'owner' },
+];
+
+async function loadPath() {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { changeMembership, joinOrganization } = await import('./index');
+  return { changeMembership, joinOrganization };
+}
+
+describe('[p10] the membership path', () => {
+  test('a member removed loses their self grants and delegations in that organization, and the change is logged', async () => {
+    const { changeMembership } = await loadPath();
+    const grants = [
+      grantOf('root'),
+      grantOf('child', { parent: 'grant_root', depth: 1 }),
+      grantOf('elsewhere', { organization: 'org-2' }),
+    ];
+    const members: PuniMembership[] = [
+      { organization, person: 'ada', role: 'owner' },
+      { organization, person: 'bob', role: 'member' },
+    ];
+    const opened = openPorts({ members, grants });
+    const answer = await changeMembership(opened.ports, {
+      kind: 'remove',
+      organization,
+      person: 'bob',
+      by: ada,
+    });
+    expect(answer).toEqual({ membership: undefined });
+    expect(opened.members.map(({ person }) => person)).toEqual(['ada']);
+    for (const id of ['self-bob', 'root', 'child']) {
+      expect([id, opened.readGrant(id)?.state]).toEqual([id, 'revoked']);
+    }
+    expect(opened.readGrant('elsewhere')?.state).toBe('active');
+    expect(opened.readGrant('self-ada')?.state).toBe('active');
+    expect(opened.activity).toEqual([
+      {
+        organization,
+        actor: { kind: 'person', id: 'ada' },
+        session: 'session-ada',
+        action: 'member.remove',
+        target: 'member:bob',
+        summary: 'removed a member with the role member',
+        at: now,
+      },
+    ]);
+  });
+
+  test('takes the organization, then the session, before it reads; a deletion takes each connection before both', async () => {
+    const { changeMembership, joinOrganization } = await loadPath();
+    const changes = [
+      { kind: 'leave' },
+      { kind: 'remove', person: 'bob' },
+      { kind: 'change-role', person: 'bob', role: 'admin' },
+    ] as const;
+    for (const change of changes) {
+      const opened = openPorts({ members: [...owners] });
+      await changeMembership(opened.ports, { ...change, organization, by: ada });
+      expect([change.kind, opened.locks]).toEqual([
+        change.kind,
+        [`organization:${organization}`, 'session:session-ada'],
+      ]);
+    }
+    const deleting = openPorts({ members: [...owners], connections: ['sso-b', 'sso-a'] });
+    await changeMembership(deleting.ports, { kind: 'delete-organization', organization, by: ada });
+    expect(deleting.locks).toEqual([
+      'connection:sso-a',
+      'connection:sso-b',
+      `organization:${organization}`,
+      'session:session-ada',
+    ]);
+    const joining = openPorts();
+    const join = { organization, person: 'eve', role: 'member', by: { kind: 'system' } } as const;
+    await joinOrganization(joining.ports, { kind: 'join', ...join });
+    expect(joining.locks).toEqual([`organization:${organization}`]);
+  });
+
+  test('the last owner is neither removed, demoted nor let leave', async () => {
+    const { changeMembership } = await loadPath();
+    const changes = [
+      { kind: 'leave' },
+      { kind: 'remove', person: 'ada' },
+      { kind: 'change-role', person: 'ada', role: 'admin' },
+    ] as const;
+    for (const change of changes) {
+      const opened = openPorts({ members: [{ organization, person: 'ada', role: 'owner' }] });
+      const answer = await changeMembership(opened.ports, { ...change, organization, by: ada });
+      expect([change.kind, answer]).toMatchObject([
+        change.kind,
+        { refusal: { error: 'last-owner' } },
+      ]);
+      expect(opened.activity).toEqual([]);
+    }
+  });
+
+  test('a member without a live self grant there changes nothing', async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({ members: [...owners] });
+    const elsewhere = { person: 'ada', session: 'session-bob' };
+    const answer = await changeMembership(opened.ports, {
+      kind: 'remove',
+      organization,
+      person: 'bob',
+      by: elsewhere,
+    });
+    expect(answer).toMatchObject({ refusal: { error: 'self-grant-required' } });
+    expect(opened.members).toHaveLength(2);
+  });
+
+  test('a deletion revokes every grant of the organization, removes its connections and the organization, and is logged', async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({
+      members: [...owners],
+      grants: [grantOf('agent', { person: 'carol' }), grantOf('other', { organization: 'org-2' })],
+      connections: ['sso-a'],
+    });
+    const deleting = { kind: 'delete-organization', organization, by: ada } as const;
+    expect(await changeMembership(opened.ports, deleting)).toEqual({ membership: undefined });
+    for (const id of ['self-ada', 'self-bob', 'agent']) {
+      expect([id, opened.readGrant(id)?.state]).toEqual([id, 'revoked']);
+    }
+    expect(opened.readGrant('other')?.state).toBe('active');
+    expect(opened.connections).toEqual([]);
+    expect(opened.readOrganizations()).toEqual([]);
+    expect(opened.activity.map(({ action, target }) => [action, target])).toEqual([
+      ['organization.delete', `organization:${organization}`],
+    ]);
+  });
+
+  test('a deletion that finds a connection it did not lock locks again', async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({ members: [...owners], connections: ['sso-a'] });
+    const { ssoConnections } = opened.ports;
+    const lock = ssoConnections.lock.bind(ssoConnections);
+    let added = false;
+    opened.ports = {
+      ...opened.ports,
+      ssoConnections: {
+        ...ssoConnections,
+        lock: async (id) => {
+          await lock(id);
+          if (added) return;
+          added = true;
+          opened.connections.push('sso-b');
+        },
+      },
+    };
+    await changeMembership(opened.ports, { kind: 'delete-organization', organization, by: ada });
+    expect(opened.locks.filter((key) => key.startsWith('connection:'))).toEqual([
+      'connection:sso-a',
+      'connection:sso-a',
+      'connection:sso-b',
+    ]);
+    expect(opened.connections).toEqual([]);
+  });
+
+  test('a grant changed under the lock rolls the change back by name', async () => {
+    const { changeMembership } = await loadPath();
+    const members: PuniMembership[] = [...owners, { organization, person: 'eve', role: 'member' }];
+    const opened = openPorts({ members, grants: [grantOf('eve', { person: 'eve' })] });
+    opened.ports = {
+      ...opened.ports,
+      grants: { ...opened.ports.grants, replace: () => Promise.resolve('stale') },
+    };
+    const removing = { kind: 'remove', organization, person: 'eve', by: ada } as const;
+    await rejects(changeMembership(opened.ports, removing), /grant_eve was changed/u);
+  });
+
+  test('an invitation is accepted once, by a verified person at its address', async () => {
+    const { changeMembership } = await loadPath();
+    const invitation: PuniInvitation = {
+      id: 'invitation-1',
+      organization,
+      email: 'Eve@People.example',
+      role: 'admin',
+      state: 'pending',
+      expiresAt: later,
+    };
+    const eve = { id: 'eve', name: 'Eve', email: 'eve@people.example', emailVerified: true };
+    const opened = openPorts({ invitations: [invitation], people: [eve] });
+    const accepting = {
+      kind: 'accept-invitation',
+      organization,
+      invitation: invitation.id,
+      by: { person: 'eve', session: 'session-eve' },
+    } as const;
+    expect(await changeMembership(opened.ports, accepting)).toEqual({
+      membership: { organization, person: 'eve', role: 'admin' },
+    });
+    expect(opened.locks).toEqual([`organization:${organization}`]);
+    expect(opened.activity.map(({ action, session }) => [action, session])).toEqual([
+      ['invitation.accept', 'session-eve'],
+    ]);
+    expect(await changeMembership(opened.ports, accepting)).toMatchObject({
+      refusal: { error: 'invitation-not-found' },
+    });
+
+    const unverified = openPorts({
+      invitations: [invitation],
+      people: [{ ...eve, emailVerified: false }],
+    });
+    expect(await changeMembership(unverified.ports, accepting)).toMatchObject({
+      refusal: { error: 'email-not-verified' },
+    });
+    const someoneElse = openPorts({
+      invitations: [invitation],
+      people: [{ ...eve, email: 'mallory@people.example' }],
+    });
+    expect(await changeMembership(someoneElse.ports, accepting)).toMatchObject({
+      refusal: { error: 'not-the-invitee' },
+    });
+    const elsewhere = { ...accepting, organization: 'org-2' };
+    expect(
+      await changeMembership(openPorts({ invitations: [invitation] }).ports, elsewhere),
+    ).toMatchObject({ refusal: { error: 'invitation-not-found' } });
+  });
+
+  test('a join adds a member once, and a member of no organization there is none', async () => {
+    const { joinOrganization } = await loadPath();
+    const opened = openPorts();
+    const join = {
+      kind: 'join',
+      organization,
+      person: 'eve',
+      role: 'member',
+      by: { kind: 'scim-connection', id: 'scim-1' },
+    } as const;
+    expect(await joinOrganization(opened.ports, join)).toEqual({
+      membership: { organization, person: 'eve', role: 'member' },
+    });
+    expect(await joinOrganization(opened.ports, join)).toMatchObject({
+      refusal: { error: 'already-a-member' },
+    });
+    expect(opened.activity).toEqual([
+      {
+        organization,
+        actor: { kind: 'scim-connection', id: 'scim-1' },
+        action: 'member.join',
+        target: 'member:eve',
+        summary: 'joined as member',
+        at: now,
+      },
+    ]);
+    const nowhere = await joinOrganization(opened.ports, { ...join, organization: 'org-9' });
+    expect(nowhere).toMatchObject({ refusal: { error: 'organization-not-found' } });
+  });
+
+  test("a creation is logged in the plugin's transaction, and the plugin's refusal rolls it back", async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { createOrganization } = await import('./index');
+    const adaPerson = { id: 'ada', name: 'Ada', email: 'ada@people.example', emailVerified: true };
+    const { ports, activity } = openPorts({ people: [adaPerson] });
+    const outcomes: string[] = [];
+    const transactionRunner = {
+      run: async <T>(work: (transaction: unknown) => Promise<T>) => {
+        try {
+          const value = await work(undefined);
+          outcomes.push('committed');
+          return value;
+        } catch (cause) {
+          outcomes.push('rolled back');
+          activity.splice(0);
+          throw cause;
+        }
+      },
+    };
+    const logging = { ...ports, transactionRunner };
+    const created = await createOrganization(logging, ada, () =>
+      Promise.resolve({ organization: 'org-2' }),
+    );
+    expect(created).toEqual({ organization: 'org-2' });
+    expect(activity).toMatchObject([
+      {
+        organization: 'org-2',
+        actor: { kind: 'person', id: 'ada' },
+        session: 'session-ada',
+        action: 'organization.create',
+        target: 'organization:org-2',
+      },
+    ]);
+    const refusal = { error: 'organization-already-exists' };
+    expect(await createOrganization(logging, ada, () => Promise.resolve({ refusal }))).toEqual({
+      refusal,
+    });
+    expect(outcomes).toEqual(['committed', 'rolled back']);
+    expect(activity).toEqual([]);
+  });
+
+  test('an account whose email address is not verified makes no organization', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { createOrganization } = await import('./index');
+    const unverified = {
+      id: 'ada',
+      name: 'Ada',
+      email: 'ada@people.example',
+      emailVerified: false,
+    };
+    const { ports, activity } = openPorts({ people: [unverified] });
+    let created = 0;
+    const answer = await createOrganization(ports, ada, () => {
+      created += 1;
+      return Promise.resolve({ organization: 'org-2' });
+    });
+    expect(answer).toMatchObject({ refusal: { error: 'email-not-verified' } });
+    expect(created).toBe(0);
+    expect(activity).toEqual([]);
+  });
+
+  test('a demotion revokes the self grants and delegations of the member there; a promotion revokes none', async () => {
+    const { changeMembership } = await loadPath();
+    const grants = [
+      grantOf('root'),
+      grantOf('child', { parent: 'grant_root', depth: 1 }),
+      grantOf('elsewhere', { organization: 'org-2' }),
+    ];
+    const members: PuniMembership[] = [
+      { organization, person: 'ada', role: 'owner' },
+      { organization, person: 'bob', role: 'member' },
+    ];
+    const opened = openPorts({ members, grants });
+    const changeTo = (role: 'admin' | 'member') =>
+      changeMembership(opened.ports, {
+        kind: 'change-role',
+        organization,
+        person: 'bob',
+        role,
+        by: ada,
+      });
+    expect(await changeTo('admin')).toEqual({
+      membership: { organization, person: 'bob', role: 'admin' },
+    });
+    expect(opened.readGrant('self-bob')?.state).toBe('active');
+    expect(opened.readGrant('root')?.state).toBe('active');
+
+    expect(await changeTo('member')).toEqual({
+      membership: { organization, person: 'bob', role: 'member' },
+    });
+    for (const id of ['self-bob', 'root', 'child']) {
+      expect([id, opened.readGrant(id)?.state]).toEqual([id, 'revoked']);
+    }
+    expect(opened.readGrant('elsewhere')?.state).toBe('active');
+    expect(opened.readGrant('self-ada')?.state).toBe('active');
+    expect(opened.activity.map(({ summary }) => summary)).toEqual([
+      'changed a role from member to admin',
+      'changed a role from admin to member',
+    ]);
+  });
+
+  test('a deletion removes only the connections it locked, not one registered after it read them', async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({ members: [...owners], connections: ['sso-a'] });
+    const { grants, ssoConnections } = opened.ports;
+    const removed: string[] = [];
+    opened.ports = {
+      ...opened.ports,
+      grants: {
+        ...grants,
+        activeOfOrganization: (id) => {
+          opened.connections.push('sso-late');
+          return grants.activeOfOrganization(id);
+        },
+      },
+      ssoConnections: {
+        ...ssoConnections,
+        remove: (id) => {
+          removed.push(id);
+          return ssoConnections.remove(id);
+        },
+      },
+    };
+    await changeMembership(opened.ports, { kind: 'delete-organization', organization, by: ada });
+    expect(removed).toEqual(['sso-a']);
+    expect(opened.connections).toEqual(['sso-late']);
+  });
+});

@@ -20,9 +20,34 @@ export interface PuniOrganization {
   readonly slug: string;
 }
 
+/** Who made an administrative change: a person, a SCIM connection's directory or a job of auth's. */
+export type PuniActivityActor =
+  | { readonly kind: 'person' | 'scim-connection'; readonly id: string }
+  | { readonly kind: 'system' };
+
+/** One row of an organization's activity log, which nothing edits or deletes. */
+export interface PuniActivity {
+  readonly organization: string;
+  readonly actor: PuniActivityActor;
+  /** The session the person acted in, where one did. */
+  readonly session?: string | undefined;
+  readonly action: string;
+  /** What was changed, as `member:<person>` or `organization:<id>`. */
+  readonly target: string;
+  /** Holds no secret. */
+  readonly summary: string;
+  readonly at: Date;
+}
+
+/** The activity log is an organization's, so its rows outlive the organization's row. */
 export interface PuniOrganizationRepository {
   add(organization: PuniOrganization): Promise<void>;
   byId(id: string): Promise<PuniOrganization | undefined>;
+  /** Removes it with its members, invitations and settings. */
+  remove(id: string): Promise<void>;
+  addActivity(activity: PuniActivity): Promise<void>;
+  /** In the order they happened. */
+  activityOf(organization: string): Promise<readonly PuniActivity[]>;
 }
 
 export interface PuniMembershipKey {
@@ -41,4 +66,19 @@ export interface PuniMembershipRepository {
   ofPerson(person: string): Promise<readonly PuniMembership[]>;
   replace(membership: PuniMembership): Promise<void>;
   remove(key: PuniMembershipKey): Promise<void>;
+}
+
+export interface PuniInvitation {
+  readonly id: string;
+  readonly organization: string;
+  readonly email: string;
+  readonly role: PuniOrganizationRole;
+  readonly state: 'pending' | 'accepted' | 'rejected' | 'canceled';
+  readonly expiresAt: Date;
+}
+
+export interface PuniInvitationRepository {
+  byId(id: string): Promise<PuniInvitation | undefined>;
+  /** Marks it accepted in one write that matches only a pending one. */
+  accept(id: string): Promise<'accepted' | 'not-pending'>;
 }

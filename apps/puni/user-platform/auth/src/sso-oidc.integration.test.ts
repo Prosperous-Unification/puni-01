@@ -56,7 +56,7 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
       (await (await browser.send('GET', '/organization/list')).json()) as { readonly id: string }[];
     expect(await readOrganizations()).toEqual([]);
     const membership = { organization: organization.id, person: person?.id ?? '' };
-    await auth.store.memberships.add({ ...membership, role: 'member' });
+    await auth.join({ ...membership, role: 'member' });
     expect((await readOrganizations()).map(({ id }) => id)).toEqual([organization.id]);
 
     const others = await auth.signInWithPassword(fixtures.inviteOnly.admin);
@@ -473,7 +473,7 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
     const { createBarrier } = await import('./linking-flow.test-host');
     const { automatic, inviteOnly } = fixtures;
     const membership = { organization: inviteOnly.organization.id, person: admin.id };
-    await auth.store.memberships.add({ ...membership, role: 'admin' });
+    await auth.join({ ...membership, role: 'admin' });
     // The plugin has counted for every one before the first is written.
     const { adapter } = await auth.auth.$context;
     const create = adapter.create.bind(adapter);

@@ -7,11 +7,13 @@ import type {
   PuniDomainClaimRepository,
   PuniDpopProofRepository,
   PuniGrantRepository,
+  PuniInvitationRepository,
   PuniJoinPolicyRepository,
   PuniLinkedIdentityRepository,
   PuniLinkIntentRepository,
   PuniLockPort,
   PuniMembershipRepository,
+  PuniOrganizationGrantRepository,
   PuniOrganizationRepository,
   PuniPersonRepository,
   PuniRefreshTokenRepository,
@@ -34,10 +36,11 @@ interface Ports {
   readonly people: PuniPersonRepository;
   readonly organizations: PuniOrganizationRepository;
   readonly memberships: PuniMembershipRepository;
+  readonly invitations: PuniInvitationRepository;
   readonly domainClaims: PuniDomainClaimRepository;
   readonly joinPolicies: PuniJoinPolicyRepository;
   readonly agents: PuniAgentRepository;
-  readonly grants: PuniGrantRepository;
+  readonly grants: PuniGrantRepository & PuniOrganizationGrantRepository;
   readonly consentedGrants: PuniConsentedGrantRepository;
   readonly refreshTokens: PuniRefreshTokenRepository;
   readonly deviceExtensions: PuniDeviceExtensionRepository;

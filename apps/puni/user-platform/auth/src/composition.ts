@@ -8,6 +8,7 @@ import {
   removeIfEnded,
   resolveScimUser,
   resolveSsoUser,
+  selfGrantRefusal,
   takenAddressRefusal,
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
@@ -17,6 +18,7 @@ import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import type { PuniLinkingGuard } from './linking';
+import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
 import { assertTrustedOriginsWorded } from './saml-form-page';
 import type { PuniScimResolver } from './scim-provisioning';
@@ -27,6 +29,7 @@ import type { PuniSsoResolver } from './sso-sign-in';
 import { type PuniTokenEndpoint, tokenPath } from './token-endpoint';
 import { createHttpApp } from './transport/http-app';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
+import { createMembershipRoutes } from './transport/membership-routes';
 import { createPasskeyRoutes } from './transport/passkey-routes';
 import { createSsoRoutes } from './transport/sso-routes';
 
@@ -176,6 +179,17 @@ export async function composeAuth(
       outboundFetch: createSafeFetch(outbound),
       testHosts: outbound.testHosts,
     });
+    const membershipPorts = {
+      ...ssoResolverPorts(),
+      transactionRunner,
+      organizations: container.resolve('organizations'),
+      invitations: container.resolve('invitations'),
+      grants: container.resolve('grants'),
+      ids: { unique: () => crypto.randomUUID() },
+      selfGrantAudience: settings.url,
+      selfGrantRefusal: (asked: { readonly session: string; readonly organization: string }) =>
+        selfGrantRefusal(ssoResolverPorts(), asked),
+    };
     const passkeyRequests = passkeyRequestsOf(auth, {
       transactionRunner,
       locks: container.resolve('storeLocks'),
@@ -188,6 +202,7 @@ export async function composeAuth(
       sessions: container.resolve('sessions'),
       ssoConnections: container.resolve('ssoConnections'),
       signInCounter: container.resolve('signInCounter'),
+      membershipPorts,
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
@@ -195,6 +210,7 @@ export async function composeAuth(
         ownRoutes: new Elysia()
           .use(createSsoRoutes(ssoRequests))
           .use(createPasskeyRoutes(passkeyRequests))
+          .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
           .use(
             createMetadataRoutes(
               authorizationServerMetadataOf({

@@ -52,7 +52,7 @@ async function linkOutsider(flow: Flow) {
   const { auth, connection, fixtures, organization } = flow;
   const { outsider, inviteOnly } = fixtures;
   for (const { id } of [organization, inviteOnly.organization]) {
-    await auth.store.memberships.add({ organization: id, person: outsider.id, role: 'member' });
+    await auth.join({ organization: id, person: outsider.id, role: 'member' });
   }
   const own = await flow.addColleague();
   const browser = await auth.signInWithPassword(outsider);

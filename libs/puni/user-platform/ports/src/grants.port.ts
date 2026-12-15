@@ -11,6 +11,16 @@ export interface PuniGrantRepository {
   replace(grant: PuniGrant): Promise<'replaced' | 'stale'>;
 }
 
+/** The grants of an organization, which its membership changes revoke and its selection finds. */
+export interface PuniOrganizationGrantRepository {
+  activeOfOrganization(organization: string): Promise<readonly PuniGrant[]>;
+  /** The one active self grant a session has in an organization, if it has one. */
+  activeSelfGrantOf(key: {
+    readonly session: string;
+    readonly organization: string;
+  }): Promise<PuniGrant | undefined>;
+}
+
 export interface PuniAgentRepository {
   add(agent: PuniAgent): Promise<void>;
   byId(id: string): Promise<PuniAgent | undefined>;

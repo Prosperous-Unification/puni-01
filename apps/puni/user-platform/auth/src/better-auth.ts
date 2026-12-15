@@ -61,7 +61,9 @@ export const disabledPaths = [
   '/account-info',
   // The plugin has no hook on the passkey it writes, so auth's own route calls it under its guard.
   '/passkey/verify-registration',
-  // Memberships change together with the grants that rest on them.
+  // Memberships change together with the grants that rest on them, and with their log row.
+  '/organization/create',
+  '/organization/accept-invitation',
   '/organization/remove-member',
   '/organization/leave',
   '/organization/update-member-role',

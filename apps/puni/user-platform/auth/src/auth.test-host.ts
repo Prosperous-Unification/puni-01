@@ -7,7 +7,8 @@ import { sql } from 'drizzle-orm';
 import { getAuthTables } from 'better-auth/db';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import type { PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
-import type { PuniPerson } from '@puni-monorepo/user-platform-ports';
+import { joinOrganization } from '@puni-monorepo/user-platform-organizations';
+import type { PuniMembership, PuniPerson } from '@puni-monorepo/user-platform-ports';
 import {
   createTestDnsResolver,
   openTestStore,
@@ -204,6 +205,16 @@ export async function openTestAuth({
     openBrowser,
     ...openBrowser(),
     readPassword,
+    /** Makes `membership` by the membership path, as auth's own job does. */
+    join: async (membership: PuniMembership) => {
+      const by = { kind: 'system' } as const;
+      const answer = await joinOrganization(composed.membershipPorts, {
+        kind: 'join',
+        ...membership,
+        by,
+      });
+      if ('refusal' in answer) throw new Error(`no join: ${answer.refusal.error_description}`);
+    },
     /** Signs `person`, a row of the store, in by their password in `browser`. */
     signInWithPassword: async (person: PuniPerson, browser = openBrowser()) => {
       const password = await readPassword(person);

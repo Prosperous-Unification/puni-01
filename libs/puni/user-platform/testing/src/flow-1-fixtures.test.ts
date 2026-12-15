@@ -33,6 +33,31 @@ describe('[p10] the fixtures of flow 1', () => {
     }
   });
 
+  test('are members who joined by the membership path, each join in the activity log', async () => {
+    const { store, fixtures } = await openFixtures();
+    for (const { organization, owner, admin, member } of [
+      fixtures.automatic,
+      fixtures.inviteOnly,
+    ]) {
+      const logged = await store.organizations.activityOf(organization.id);
+      const members = [
+        ['owner', owner],
+        ['admin', admin],
+        ['member', member],
+      ] as const;
+      expect(
+        logged.map(({ actor, action, target, summary }) => [actor, action, target, summary]),
+      ).toEqual(
+        members.map(([role, { id }]) => [
+          { kind: 'system' },
+          'member.join',
+          `member:${id}`,
+          `joined as ${role}`,
+        ]),
+      );
+    }
+  });
+
   test('are a verified domain of each organization, with its join policy', async () => {
     const { store, fixtures } = await openFixtures();
     for (const { organization, domain, joinPolicy } of [fixtures.automatic, fixtures.inviteOnly]) {

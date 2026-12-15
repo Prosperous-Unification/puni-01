@@ -87,7 +87,7 @@ export async function openScimFlow(dialect: 'sqlite' | 'postgres') {
       });
     },
     addMember: (person: string) =>
-      auth.store.memberships.add({ organization: organization.id, person, role: 'member' }),
+      auth.join({ organization: organization.id, person, role: 'member' }),
     /** The people the directory has provisioned, by its external id of each. */
     readProvisioned: async (): Promise<Readonly<Record<string, string>>> => {
       const users = await adapter.findMany<{ externalId: string; userId: string }>({
