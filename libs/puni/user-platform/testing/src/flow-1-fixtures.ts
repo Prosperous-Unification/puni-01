@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { joinOrganization } from '@puni-monorepo/user-platform-organizations';
+import { createTestDnsResolver } from '@puni-monorepo/user-platform-dns';
+import {
+  claimDomain,
+  joinOrganization,
+  type PuniDomainPorts,
+  verifyDomain,
+} from '@puni-monorepo/user-platform-organizations';
 import type {
   PuniJoinPolicy,
   PuniOrganization,
@@ -25,12 +31,20 @@ type JoinRule =
 
 const roles = ['owner', 'admin', 'member'] as const;
 
+const noConnections: PuniDomainPorts['ssoConnections'] = {
+  idsOfOrganization: () => Promise.resolve([]),
+  markDomainVerifiedAt: () => Promise.resolve(),
+  lock: (id) => Promise.reject(new Error(`a fixture organization has no connection ${id} to lock`)),
+  markDomainUnverifiedAt: ({ domain }) =>
+    Promise.reject(new Error(`a fixture domain does not lapse, as ${domain} would`)),
+};
+
 /**
- * Adds what a proof of flow 1 finds already there: two organizations, each with a verified domain,
- * its join policy and members whose verified addresses are at it, and a person of neither. Names
- * and ids are new at each call. Where the store is auth's, each person signs up and verifies as
- * anybody does; else they are rows of the store. Sign-ins, connections and links are the proof's own
- * to make. The members join by the membership path, as auth's own job, which logs each join.
+ * Adds what a proof of flow 1 finds already there: two organizations, each with a domain its owner
+ * proved by the TXT record in `txtRecords`, its join policy and members whose verified addresses are
+ * at it, and a person of neither. Names and ids are new at each call. Where the store is auth's, each
+ * person signs up and verifies as anybody does; else they are rows of the store. Sign-ins,
+ * connections and links are the proof's own to make. Members join by the membership path.
  */
 export async function addFlow1Fixtures({
   transactionRunner,
@@ -48,6 +62,14 @@ export async function addFlow1Fixtures({
     organizations,
     memberships,
     clock: { now: () => new Date() },
+  };
+  const txtRecords = new Map<string, readonly string[]>();
+  const domainPorts: PuniDomainPorts = {
+    ...joinPorts,
+    domainClaims,
+    ids: { unique: randomUUID },
+    dnsResolver: createTestDnsResolver({ txt: txtRecords }),
+    ssoConnections: noConnections,
   };
   const run = randomUUID().slice(0, 8);
   const addPerson = async (name: string, domain: string): Promise<PuniPerson> => {
@@ -71,6 +93,7 @@ export async function addFlow1Fixtures({
   const atInviteOnly = await addPeopleAt(domainOf('invite-only'));
   const outsider = await addPerson('outsider', `outside-${run}.example`);
 
+  // Each step is a transaction of its own: the proof asks DNS outside any transaction.
   const addOrganization = async (
     name: string,
     rule: JoinRule,
@@ -79,11 +102,7 @@ export async function addFlow1Fixtures({
     const slug = `${name}-${run}`;
     const domain = domainOf(name);
     const organization: PuniOrganization = { id: randomUUID(), name, slug };
-    await organizations.add(organization);
-    const key = { organization: organization.id, domain };
-    await domainClaims.add({ ...key, challenge: randomUUID(), state: 'verified' });
-    const joinPolicy: PuniJoinPolicy = { ...key, ...rule };
-    await joinPolicies.set(joinPolicy);
+    await transactionRunner.run(() => organizations.add(organization));
     for (const role of roles) {
       const answer = await joinOrganization(joinPorts, {
         kind: 'join',
@@ -96,9 +115,21 @@ export async function addFlow1Fixtures({
         throw new Error(`a fixture member was refused: ${answer.refusal.error_description}`);
       }
     }
+    const asked = { organization: organization.id, domain, person: members.owner.id };
+    const claimed = await claimDomain(domainPorts, asked);
+    if ('refusal' in claimed) {
+      throw new Error(`a fixture claim was refused: ${claimed.refusal.error_description}`);
+    }
+    txtRecords.set(claimed.claim.recordName, [claimed.claim.challenge]);
+    const proved = await verifyDomain(domainPorts, asked);
+    if ('refusal' in proved) {
+      throw new Error(`a fixture proof was refused: ${proved.refusal.error_description}`);
+    }
+    const joinPolicy: PuniJoinPolicy = { organization: organization.id, domain, ...rule };
+    await transactionRunner.run(() => joinPolicies.set(joinPolicy));
     return { organization, domain, joinPolicy, ...members };
   };
-  return transactionRunner.run(async () => ({
+  return {
     /** A person with a verified address at its domain joins by themself. */
     automatic: await addOrganization(
       'automatic',
@@ -107,5 +138,6 @@ export async function addFlow1Fixtures({
     ),
     inviteOnly: await addOrganization('invite-only', { mode: 'invite-only' }, atInviteOnly),
     outsider,
-  }));
+    txtRecords: txtRecords as ReadonlyMap<string, readonly string[]>,
+  };
 }

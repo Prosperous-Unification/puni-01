@@ -16,3 +16,29 @@ export const PuniConnectionsUnsettled = defineException({
   message: ({ organization, attempts }: { organization: string; attempts: number }) =>
     `the SSO connections of the organization ${organization} changed at each of ${String(attempts)} attempts to lock them before deleting it`,
 });
+
+export const PuniDomainUnsettled = defineException({
+  tag: 'puni/user-platform-organizations/DomainUnsettled',
+  message: ({
+    organization,
+    domain,
+    attempts,
+  }: {
+    organization: string;
+    domain: string;
+    attempts: number;
+  }) =>
+    `the claim of ${domain} by the organization ${organization}, or its SSO connections, changed at each of ${String(attempts)} attempts to write it`,
+});
+
+export const PuniChallengeTooLong = defineException({
+  tag: 'puni/user-platform-organizations/ChallengeTooLong',
+  message: ({ bytes }: { bytes: number }) =>
+    `a domain challenge of ${String(bytes)} bytes fits no single TXT string of 255 bytes`,
+});
+
+export const PuniDomainChecksFailed = defineException({
+  tag: 'puni/user-platform-organizations/DomainChecksFailed',
+  message: ({ domains }: { domains: readonly string[] }) =>
+    `the daily check could not check the verified domains ${domains.join(', ')}; the others were checked`,
+});

@@ -8,6 +8,14 @@ export {
 } from './catalogue';
 export { decide, type PuniDecision } from './decide';
 export {
+  challengeRecordNameOf,
+  isChallengeFound,
+  isLapseDue,
+  lapseDays,
+  mayManageDomains,
+  txtStringBytes,
+} from './domains';
+export {
   effectiveGrantOf,
   type PuniAccessContext,
   type PuniEffectiveGrant,

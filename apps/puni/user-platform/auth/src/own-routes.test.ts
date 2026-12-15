@@ -160,6 +160,8 @@ const ownClasses = {
   /** Each asks the origin, the session, and the membership or live self grant of its person there. */
   organizationScoped: [
     'POST /organizations/:organization/sso-connections',
+    'POST /organizations/:organization/domains',
+    'POST /organizations/:organization/domains/:domain/verification',
     'POST /organizations/:organization/selection',
     'POST /organizations/:organization/consent-choices',
     'PATCH /organizations/:organization/members/:person',
