@@ -22,10 +22,7 @@ export interface PuniCheckoutEntry {
   readonly kind: Exclude<PuniPathKind, 'absent'>;
 }
 
-/**
- * Shows what git showed on its first listing; open a new checkout to see later changes. A path git
- * ignores is invisible, and every listing is sorted by its paths' bytes.
- */
+/** As first listed (a new checkout sees later changes), git-ignored paths hidden, byte-sorted. */
 export interface PuniCheckoutFiles {
   readonly root: string;
   readText(path: string): string;

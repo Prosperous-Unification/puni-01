@@ -3,10 +3,7 @@ import { isRecord } from '@puni-monorepo/shared-checkout';
 import { inventoryLists } from './verify-report';
 import type { PuniCaseFile } from './verify-cases';
 
-/**
- * The roles a type's playbook runs, in its order: those under `roles:`, and each an
- * `include_role` or `import_role` names, a `{{ item }}` name standing for each of its loop's.
- */
+/** In order: `roles:` entries, `include_role`/`import_role` names, `{{ item }}` per loop item. */
 export function playbookRoles(text: string): readonly string[] {
   const found: string[] = [];
   const add = (name: unknown) => {
@@ -52,9 +49,8 @@ export function playbookVars(text: string): Readonly<Record<string, unknown>> {
 }
 
 /**
- * The verify play's extra vars: the case file's cases and lists, templates kept, and the files
- * that fill them as the type's play would: its roles' defaults, its own vars, its roles'
- * constants. Paths are as the controller sees the tree, under /work.
+ * The case file's cases and lists, templates kept, and the files that fill them as the type's play
+ * would (roles' defaults, its own vars, roles' constants), at their controller paths under /work.
  */
 export function verifyExtraVars(
   file: PuniCaseFile,
@@ -80,10 +76,9 @@ export function verifyExtraVars(
 }
 
 /**
- * The transient unit a case's own command or port probe runs in: no file system write, no
- * capability but reading, no local socket (no container runtime, D-Bus or systemd's own) and its
- * own PID namespace, so it can signal no process of the node. Given to the play as an extra var,
- * which no var the play or a vars file sets can override.
+ * The transient unit a case's command or port probe runs in: no file system write, no capability
+ * but reading, no local socket (container runtime, D-Bus, systemd's own), its own PID namespace so
+ * it signals no node process. An extra var, so no play var or vars file can override it.
  */
 export const verifySandbox: readonly string[] = [
   'systemd-run',
@@ -116,10 +111,7 @@ export const verifySandbox: readonly string[] = [
   '--property=ProtectKernelLogs=yes',
 ];
 
-/**
- * The environment the verify play runs with: traced, as converge is, but with no task's result in
- * a span, where a resolved list (keys, addresses) would leave puni's private files.
- */
+/** Traced as converge is, but no task result in a span: resolved keys or addresses would leak. */
 export function verifyPlayEnv(endpoint: string): Readonly<Record<string, string>> {
   return {
     ANSIBLE_STDOUT_CALLBACK: 'ansible.posix.json',
@@ -131,10 +123,7 @@ export function verifyPlayEnv(endpoint: string): Readonly<Record<string, string>
   };
 }
 
-/**
- * The commands the verify play may run outside the sandbox, by their first words: each reads.
- * `ss` only as the listening list runs it, since `ss --kill` closes sockets.
- */
+/** Each reads, so may run unsandboxed; `ss` only as listed: `ss --kill` closes sockets. */
 const readingCommands: readonly (readonly string[])[] = [
   ['systemctl', 'show'],
   ['systemctl', 'list-unit-files'],
@@ -147,9 +136,9 @@ const readingCommands: readonly (readonly string[])[] = [
 ];
 
 /**
- * Why a command task's argv may change the node, or undefined: a literal list whose first words
- * are a {@link readingCommands} entry (`ss` exactly), or a template that starts with the sandbox
- * and sets none of its properties.
+ * Why a command task's argv may change the node, or undefined: a list starting with a
+ * {@link readingCommands} entry (`ss` exactly), or a template starting with the sandbox, setting
+ * none of its properties.
  */
 function commandProblem(called: string, args: unknown): string | undefined {
   const argv = isRecord(args) ? args['argv'] : undefined;
@@ -172,10 +161,7 @@ function commandProblem(called: string, args: unknown): string | undefined {
   return `the task "${called}" runs no argv list of a reading command and no sandboxed one`;
 }
 
-/**
- * The only modules the verify play may run: each reads, and the command module only with
- * changed_when: false and a reading argv (see `commandProblem`).
- */
+/** Each reads; `command` only with `changed_when: false` and an argv `commandProblem` passes. */
 const readOnlyModules: readonly string[] = [
   'ansible.builtin.include_vars',
   'ansible.builtin.setup',

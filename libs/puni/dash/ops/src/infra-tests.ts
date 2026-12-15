@@ -21,10 +21,7 @@ const infraTestScopes = ['full', 'quick'] as const;
 
 export type PuniInfraTestScope = (typeof infraTestScopes)[number];
 
-/**
- * What `puni dash ops vm test TYPE` proved at one tree of `infra/ansible`, at {@link infraTestStampPath}:
- * converge reads the full test's file alone; a quick test's has its own.
- */
+/** What `vm test TYPE` proved at one `infra/ansible` tree; converge reads only a full stamp. */
 export interface PuniInfraTestStamp {
   readonly type: PuniNodeType;
   readonly scope: PuniInfraTestScope;
@@ -43,10 +40,7 @@ export function infraTestsDirectory(cache: string): string {
   return join(cache, 'infra-tests');
 }
 
-/**
- * The commit a quick test of a type compares against: the commit of its full test's stamp, when
- * that test passed as a real apply needs ({@link fullStampProblem}); or the problem.
- */
+/** Its full stamp's commit, if it passed as a real apply needs ({@link fullStampProblem}). */
 export function quickBase(
   type: string,
   path: string,
@@ -138,10 +132,9 @@ function readInfraTestStamp(
 }
 
 /**
- * Why a live apply of a real node is refused for want of a passing full `puni dash ops vm test` of
- * its type at the tree it would apply, or undefined when one stands; a refusal names a quick stamp
- * at the tree (`quickText`). A test machine needs none. The stamp lies in the caller's own cache,
- * so this catches mistakes only; what holds a real apply is the person who approves its digest.
+ * Why a real node's live apply is refused for want of a passing full `puni dash ops vm test` of its
+ * type at the tree it would apply, or undefined; a test machine needs none. The stamp lies in the
+ * caller's own cache, so this only catches mistakes: the digest's approver holds a real apply.
  */
 export function stampRefusal(gate: {
   readonly node: { readonly name: string; readonly type: string; readonly isTestMachine: boolean };
