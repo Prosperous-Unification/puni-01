@@ -747,7 +747,11 @@ test(
     const objects = 'objects' in rendered ? rendered.objects : [];
     /** The unit's problems with each object as `change` gives it back, or without it. */
     const changed = (change: (object: Fields) => Fields | undefined) =>
-      unitProblems({ objects: objects.flatMap((object) => change(object) ?? []) }, unit, placement);
+      unitProblems(
+        { objects: objects.map(change).filter((object) => object !== undefined) },
+        unit,
+        placement,
+      );
     /** Without every object of a kind, or without the one object named in full. */
     const without = (name: string) => (object: Fields) =>
       [object['kind'], nameOf(object)].includes(name) ? undefined : object;
