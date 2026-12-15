@@ -16,3 +16,5 @@ k3s_server_own_labels: >-
 # The placement labels no server holds: their roles are not running.
 k3s_server_unplaced_labels: >-
   {{ puni_placement.labels | difference(k3s_server_placement_nodes.values() | flatten) }}
+# There while an apply encrypts the Secrets of a cluster that had them in plain text.
+k3s_server_encrypting_marker: /var/lib/rancher/k3s/server/puni-encrypting-secrets

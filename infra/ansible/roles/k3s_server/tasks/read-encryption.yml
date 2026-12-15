@@ -1,0 +1,56 @@
+---
+# Says in k3s_server_encryption_step where an apply has to begin for every Secret to be encrypted.
+# It asks the server k3s_server_encryption_tries times, as one that just started does not answer at
+# once. A preview, which runs no command, says what the files say; the report of k3s names the keys
+# and shows none, and no task here reads the file that holds them but for its checksum.
+- name: Read the files of k3s's encryption
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    checksum_algorithm: sha256
+  loop:
+    - /var/lib/rancher/k3s/server/cred/encryption-config.json
+    - /var/lib/rancher/k3s/server/cred/encryption-state.json
+    - '{{ k3s_server_encrypting_marker }}'
+  register: k3s_server_encryption_files
+
+- name: Read the checksum k3s kept of the keys it last finished with
+  ansible.builtin.slurp:
+    src: /var/lib/rancher/k3s/server/cred/encryption-state.json
+  register: k3s_server_encryption_state
+  when: k3s_server_encryption_files.results[1].stat.exists
+
+- name: Read how k3s encrypts Secrets
+  ansible.builtin.command:
+    argv: [/usr/local/bin/k3s, secrets-encrypt, status, --output, json]
+  register: k3s_server_encryption_status
+  until:
+    - k3s_server_encryption_status.rc == 0
+    - (k3s_server_encryption_status.stdout | from_json).enable is defined
+    - (k3s_server_encryption_status.stdout | from_json).stage != 'reencrypt_active'
+  retries: '{{ k3s_server_encryption_tries }}'
+  delay: 5
+  changed_when: false
+  failed_when: false
+  # A skipped command would answer with nothing, which is not k3s's JSON.
+  when: not ansible_check_mode
+
+# - silent: the server does not answer.
+# - restart: it runs without the setting.
+# - reencrypt: encryption was turned off, or a rotation stopped before every Secret was encrypted.
+#   Either leaves the keys' file other than the one k3s kept the checksum of.
+# - rotate: the server is ready for a key, and has none or an apply did not end.
+- name: Say where an apply has to begin for every Secret to be encrypted
+  ansible.builtin.set_fact:
+    k3s_server_encryption_step: >-
+      {%- if not ansible_check_mode and k3s_server_encryption_status.rc != 0 -%} silent
+      {%- elif not ansible_check_mode and read.enable is not defined -%} restart
+      {%- elif keys.exists and state.exists
+               and keys.checksum not in (k3s_server_encryption_state.content | b64decode) -%} reencrypt
+      {%- elif marker.exists or not state.exists or not read.enable | default(true) -%} rotate
+      {%- else -%} none
+      {%- endif -%}
+  vars:
+    keys: '{{ k3s_server_encryption_files.results[0].stat }}'
+    state: '{{ k3s_server_encryption_files.results[1].stat }}'
+    marker: '{{ k3s_server_encryption_files.results[2].stat }}'
+    read: '{{ k3s_server_encryption_status.stdout | from_json if k3s_server_encryption_status.rc | default(1) == 0 else {} }}'
