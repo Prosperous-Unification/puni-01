@@ -378,6 +378,56 @@ describe('[p20] the node inventory', () => {
   });
 });
 
+test('[p20] the label ci is refused on a type whose playbook lacks ci_host', async () => {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { ciHostRefusal, ciHostRefusalAt } = await import('./node-inventory.resource');
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { playbookRoles } = await import('./verify-inputs');
+  const playbooks = new URL('../../../../../infra/ansible/playbooks/', import.meta.url);
+  const rolesAtMain = (type: string) =>
+    playbookRoles(readFileSync(new URL(`${type}.yml`, playbooks), 'utf8'));
+  const holding = (name: string, type?: 'plat' | 'agent') =>
+    ({ name, ssh: 'h', roles: ['ci'], ...(type === undefined ? {} : { type }) }) as const;
+  // Every type's playbook makes CI's disk, so CI may move to a server of any type.
+  for (const type of ['bast', 'plat', 'agent', 'agentproxy']) {
+    expect([type, ciHostRefusal([holding(`m1${type}1`)], rolesAtMain)]).toEqual([type, undefined]);
+  }
+  const without = (type: string) =>
+    type === 'agent' ? ['guard', 'base', 'agent_host'] : rolesAtMain(type);
+  expect(
+    ciHostRefusal([holding('m1plat1', 'plat'), { ...holding('m1agent1'), roles: [] }], without),
+  ).toBe(undefined);
+  expect(ciHostRefusal([holding('m1agent1', 'agent')], without)).toBe(
+    "gives m1agent1 the label ci, but infra/ansible/playbooks/agent.yml runs no role ci_host, which makes CI's disk there; add the role to that playbook, or give the label to a server of another type",
+  );
+  expect(ciHostRefusal([holding('m1agent1')], () => undefined)).toContain(
+    'gives m1agent1 the label ci, but infra/ansible/playbooks/agent.yml runs no role ci_host',
+  );
+  // At a commit, from its own files; a commit from before ci_host has no disk to make.
+  const agentWithout = '- hosts: agent\n  roles: [guard, base]\n';
+  const gitOf =
+    (files: Readonly<Record<string, string>>) =>
+    (...args: string[]) => {
+      const [command = '', , , , path = ''] = args;
+      if (command === 'ls-tree') {
+        return Object.keys(files).some((file) => file.startsWith(path)) ? `${path}\n` : '';
+      }
+      return files[(args[1] ?? '').replace(/^c1:/u, '')] ?? '';
+    };
+  const older = gitOf({ 'infra/ansible/playbooks/agent.yml': agentWithout });
+  expect(ciHostRefusalAt([holding('m1agent1', 'agent')], older, 'c1')).toBe(undefined);
+  const newer = gitOf({
+    'infra/ansible/playbooks/agent.yml': agentWithout,
+    'infra/ansible/roles/ci_host/tasks/main.yml': '',
+  });
+  expect(ciHostRefusalAt([holding('m1agent1', 'agent')], newer, 'c1')).toContain(
+    'infra/ansible/playbooks/agent.yml runs no role ci_host',
+  );
+  expect(ciHostRefusal([holding('builder')], rolesAtMain)).toBe(
+    "gives builder the label ci, but no type, so no playbook would make CI's disk there with the role ci_host; give it its type",
+  );
+});
+
 test('[p20] the inventory refuses an unknown word, a label on two servers and shares beyond the memory of a server', async () => {
   // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
   const { clusterPlacementOf, readPlacementFile } = await import('./placement');

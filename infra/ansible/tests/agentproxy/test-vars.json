@@ -47,5 +47,7 @@
       "port": 22,
       "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKkq5sDIVWHgyGIRYVzy6/0QVKedJWePWqOdyN/gCIWG"
     }
-  ]
+  ],
+  "ci_host_test_labels": ["ci"],
+  "ci_host_disk_gib": 1
 }

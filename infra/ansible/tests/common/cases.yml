@@ -32,6 +32,7 @@ roles:
     ]
   otel_collector: [common.collector]
   tools: [common.tools]
+  ci_host: [common.ci-host]
 cases:
   - id: common.ssh.key-only
     leaf: '040.2'
@@ -325,6 +326,32 @@ cases:
     probe: { kind: file, path: /etc/otelcol-contrib/config.yaml }
     expect: { exists: true, mode: '0640', owner: root, group: otelcol-contrib }
     break: 'chmod 0644 /etc/otelcol-contrib/config.yaml'
+
+  # CI's disk where the inventory gives the label ci, and none where it does not. The test vars of
+  # every type give its test VM the label, so the case is broken on each.
+  - id: common.ci-host.disk
+    leaf: 'delivery:040.8'
+    claim: CI's disk has its size, is allocated in full and is mounted from its image exactly where the label ci is.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          if [[ -e $2 ]]; then size=$(stat -c %s "$2"); held=$(( $(stat -c '%b*%B' "$2") ));
+          if (( held >= size )); then held=full; else held=sparse; fi; else size=none; held=-; fi;
+          source=$(findmnt -no SOURCE --mountpoint "$1" || true); back=;
+          if [[ $source == /dev/loop* ]]; then read -r back < <(losetup -nO BACK-FILE "$source"); fi;
+          if [[ -z $source ]]; then mounted=unmounted; elif [[ $back == "$2" ]]; then mounted=mounted;
+          else mounted=other; fi; echo "disk $size $held $mounted"
+        - disk
+        - '{{ ci_host_disk_path }}'
+        - '{{ ci_host_disk_image }}'
+    expect:
+      exit: 0
+      stdout:
+        - "^disk {{ (ci_host_disk_gib | int * 1073741824) ~ ' full mounted' if ci_host_labelled | bool else 'none - unmounted' }}$"
+    break: umount /var/lib/puni/ci-disk
 
 inventory:
   listening:

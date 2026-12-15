@@ -3,5 +3,7 @@
   "bastion_forward_to": ["127.0.0.1:22"],
   "bastion_public_interface": "ens3",
   "bastion_private_interface": "vpriv",
-  "verify_root_keys": ["${puni:vm_key}"]
+  "verify_root_keys": ["${puni:vm_key}"],
+  "ci_host_test_labels": ["ci"],
+  "ci_host_disk_gib": 1
 }
