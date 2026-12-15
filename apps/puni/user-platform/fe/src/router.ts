@@ -1,6 +1,10 @@
 import type { ComponentType } from 'react';
+import { PuniAccountPage } from './screens/account/linked-methods-page';
 import { PuniHomePage } from './screens/home/home-page';
+import { PuniResetPasswordPage } from './screens/sign-in/reset-password-page';
 import { PuniSignInPage } from './screens/sign-in/sign-in-page';
+import { PuniSignUpPage } from './screens/sign-in/sign-up-page';
+import { PuniVerifyEmailPage } from './screens/sign-in/verify-email-page';
 
 export interface PuniPage {
   /** A segment that starts with a colon matches any one segment. */
@@ -16,6 +20,11 @@ export interface PuniPage {
 const pages: readonly PuniPage[] = [
   { path: '/', title: 'Home', render: PuniHomePage },
   { path: '/sign-in', title: 'Sign in', render: PuniSignInPage },
+  { path: '/sign-up', title: 'Create an account', render: PuniSignUpPage },
+  // Mailed links open these, which send the token back to auth's routes of the same paths by POST.
+  { path: '/verify-email', title: 'Verify your email address', render: PuniVerifyEmailPage },
+  { path: '/reset-password', title: 'Reset your password', render: PuniResetPasswordPage },
+  { path: '/account', title: 'Sign-in methods', render: PuniAccountPage },
 ];
 
 export function findPage(pathname: string): PuniPage | undefined {
