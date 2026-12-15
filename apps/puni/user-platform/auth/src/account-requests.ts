@@ -46,10 +46,18 @@ async function personOfToken(
   return userId === undefined || userId === person?.id ? person : undefined;
 }
 
-// Hashes as long where the person has no password, so the answer takes the same time.
-async function isPasswordOf(auth: PuniAuth, person: string, password: string): Promise<boolean> {
+// Hashes as long where the person has no password, or there is no person, so the answer takes the
+// same time.
+export async function isPasswordOf(
+  auth: PuniAuth,
+  person: string | undefined,
+  password: string,
+): Promise<boolean> {
   const { internalAdapter, password: hashing } = await auth.$context;
-  const hash = (await internalAdapter.findCredentialAccount(person))?.password;
+  const hash =
+    person === undefined
+      ? undefined
+      : (await internalAdapter.findCredentialAccount(person))?.password;
   if (typeof hash !== 'string') {
     await hashing.hash(password);
     return false;

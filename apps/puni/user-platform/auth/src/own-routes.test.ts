@@ -187,6 +187,13 @@ const ownClasses = {
   exemptions: [
     // Starts a sign-in through a connection named by its id, as better-auth's disabled route did.
     'POST /sso-connections/:connection/sign-ins',
+    // Answers by the domain alone, the same for everyone at it.
+    'POST /home-realm',
+    // Sign-ins: each asks the origin and proves the account itself, by its password or provider.
+    'POST /link-only-sign-ins/password',
+    'POST /link-only-sign-ins/providers',
+    // A provider's browser redirect, bound by the state and the cookie its start set.
+    'GET /link-only-sign-ins/providers/:provider/callback',
     // Read nothing of anybody.
     'GET /health',
     'GET /ready',
@@ -401,6 +408,7 @@ describe('[p10] the routes auth serves itself', () => {
     expect(findMisclassified(second, ownClasses)).toEqual([
       ['DELETE /health'],
       ['DELETE /ready'],
+      ['DELETE /link-only-sign-ins/providers/:provider/callback'],
       ['DELETE /organizations/:organization/join-requests'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);

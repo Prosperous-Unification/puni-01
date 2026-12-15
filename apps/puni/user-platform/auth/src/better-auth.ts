@@ -38,6 +38,11 @@ import {
 } from './organization-scope';
 import { samlReturnHook } from './saml-form-page';
 import {
+  enforcedSignUpHookOf,
+  refuseEnforcedPersonOf,
+  refuseEnforcedSessionOf,
+} from './sso-enforcement';
+import {
   isCreatedByScim,
   type PuniScimResolver,
   refuseTakenAddressOf,
@@ -155,6 +160,7 @@ const guardsOf = (
     id: 'puni-auth-guards',
     hooks: {
       before: [
+        enforcedSignUpHookOf(linkingGuard),
         signInNumberHookOf(linkingGuard),
         organizationScopeHook(organizationScope),
         accountChangeHookOf(accountChangeRefusal),
@@ -189,10 +195,13 @@ function databaseHooksOf(
   const { user, session, verification } = ssoDatabaseHooksOf(ssoResolver);
   const { notePerson, guardLink, refuseEndedLink } = linkingHooksOf(linkingGuard);
   const refuseEndedPasswordChange = refuseEndedPasswordChangeOf(linkingGuard);
+  const refuseEnforcedPerson = refuseEnforcedPersonOf(linkingGuard);
+  const refuseEnforcedSession = refuseEnforcedSessionOf(linkingGuard);
   return {
     user: {
       create: {
         before: async (person, context) => {
+          await refuseEnforcedPerson(person, context);
           await refuseTakenAddress(person, context);
           await notePerson(person);
           // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
@@ -219,6 +228,7 @@ function databaseHooksOf(
     session: {
       create: {
         before: async (row, context) => {
+          await refuseEnforcedSession(row, context);
           const stamped = await session.create.before(row, context);
           // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
           return { data: { ...stamped?.data, ...signInColumnsOf(row, context) } };

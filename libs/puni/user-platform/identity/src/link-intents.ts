@@ -8,35 +8,75 @@ import {
 } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniClock,
+  PuniLinkedMethodRepository,
   PuniLinkIntent,
   PuniLinkIntentRepository,
   PuniLockPort,
   PuniMembershipRepository,
+  PuniPersonRepository,
   PuniSessionRepository,
+  PuniSignInCounter,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
+import { endedSignInRefusal, type PuniRequestOfPerson } from './ended-sign-ins';
+import { enforcingClaimOf, type PuniEnforcementScopePorts } from './enforcement-scope';
 import { accountChangeRefusal, type PuniAccountChangePorts, sessionEnded } from './session-stamp';
 
 const intentLifetimeMs = 10 * 60_000;
 
-export interface PuniIntentReadingPorts {
+export interface PuniIntentReadingPorts extends PuniEnforcementScopePorts {
   readonly clock: PuniClock;
   readonly locks: PuniLockPort;
+  readonly people: Pick<PuniPersonRepository, 'byId'>;
   readonly memberships: Pick<PuniMembershipRepository, 'byKey'>;
   readonly sessions: PuniSessionRepository;
   readonly linkIntents: PuniLinkIntentRepository;
+  readonly linkedMethods: Pick<PuniLinkedMethodRepository, 'ofPerson'>;
 }
 
 export interface PuniLinkStartPorts extends PuniIntentReadingPorts, PuniAccountChangePorts {
   readonly transactionRunner: PuniTransactionRunner;
+  readonly signInCounter: Pick<PuniSignInCounter, 'endedOf'>;
 }
 
-interface PuniLinkStart {
+interface PuniLinkStart extends PuniRequestOfPerson {
   /** Of the new intent, new and random. */
   readonly id: string;
-  readonly person: string;
-  readonly session: string;
+  /** None where the request has itself just proven the account: the link-only sign-in. */
+  readonly session: string | undefined;
   readonly connection: string;
+}
+
+const connectionNotFound: PuniNamedErrorBody = {
+  error: 'sso-connection-not-found',
+  error_description: 'no organization you are a member of has this SSO connection',
+};
+
+const identityLinkedAlready: PuniNamedErrorBody = {
+  error: 'sso-identity-linked-already',
+  error_description:
+    'your account has an identity of this connection already: sign in through the identity provider',
+};
+
+/**
+ * Whether the person's own address is at a domain `organization` holds verified while it enforces
+ * SSO, which has closed every other way in to them: it stands in for a membership where an intent
+ * has no session.
+ */
+async function isAtEnforcingDomain(
+  ports: Pick<PuniIntentReadingPorts, 'people' | 'domainClaims' | 'rollouts'>,
+  { person, organization }: { readonly person: string; readonly organization: string },
+): Promise<boolean> {
+  const email = (await ports.people.byId(person))?.email;
+  const claim = email === undefined ? undefined : await enforcingClaimOf(ports, email);
+  return claim?.organization === organization;
+}
+
+export async function hasIdentityOf(
+  { linkedMethods }: Pick<PuniIntentReadingPorts, 'linkedMethods'>,
+  { person, connection }: { readonly person: string; readonly connection: string },
+): Promise<boolean> {
+  return (await linkedMethods.ofPerson(person)).some(({ provider }) => provider === connection);
 }
 
 /** Whether `session` is the person's and lives, which its lock keeps true until the transaction ends. */
@@ -50,32 +90,38 @@ async function lockLiveSession(
 }
 
 /**
- * Writes the wish of a session's person to link the identity they next sign in with through
- * `connection`. A link is a way in, so it is an account change, and a session that an identity
- * provider made is refused before anything else, unless the provider's organization holds the
- * verified domain of the person's address. A connection of an organization they are no member of is
- * answered as one that does not exist.
+ * Writes the wish of a person to link the identity they next sign in with through `connection`. A
+ * link is a way in, so it is an account change: a session that an identity provider made is refused
+ * before anything else, unless the provider's organization holds the verified domain of the person's
+ * address, and an intent is written only where the person's sign-ins did not end after the request
+ * began. One without a session is made only by a request that has just proven the account, for a
+ * person with no identity of the connection yet. A connection of an organization the person may not
+ * link to is answered as one that does not exist.
  */
 export function createLinkIntent(
   ports: PuniLinkStartPorts,
-  { id, person, session, connection }: PuniLinkStart,
+  { id, person, session, connection, signInNumber }: PuniLinkStart,
 ): Promise<PuniNamedErrorBody | undefined> {
   const { clock, linkIntents, locks, memberships, ssoConnections, transactionRunner } = ports;
   return transactionRunner.run(async () => {
-    const refusal = await accountChangeRefusal(ports, session);
+    const refusal = session === undefined ? undefined : await accountChangeRefusal(ports, session);
     if (refusal !== undefined) return refusal;
     const found = await ssoConnections.byId(connection);
-    if (found !== undefined) await locks.lock(`organization:${found.organization}`);
-    const membership =
-      found && (await memberships.byKey({ organization: found.organization, person }));
-    if (membership === undefined) {
-      return {
-        error: 'sso-connection-not-found',
-        error_description: 'no organization you are a member of has this SSO connection',
-      };
+    if (found === undefined) return connectionNotFound;
+    const { organization } = found;
+    await locks.lock(`organization:${organization}`);
+    const isMember = (await memberships.byKey({ organization, person })) !== undefined;
+    const isAdmitted =
+      isMember ||
+      (session === undefined && (await isAtEnforcingDomain(ports, { person, organization })));
+    if (!isAdmitted) return connectionNotFound;
+    const ended = await endedSignInRefusal(ports, { person, signInNumber });
+    if (ended !== undefined) return ended;
+    if (session === undefined) {
+      if (await hasIdentityOf(ports, { person, connection })) return identityLinkedAlready;
+    } else if (!(await lockLiveSession(ports, { person, session }))) {
+      return sessionEnded;
     }
-    await locks.lock(`person:${person}`);
-    if (!(await lockLiveSession(ports, { person, session }))) return sessionEnded;
     const createdAt = clock.now();
     const expiresAt = new Date(createdAt.getTime() + intentLifetimeMs);
     await linkIntents.add({ id, person, session, connection, createdAt, expiresAt });
@@ -138,7 +184,10 @@ export async function linkReturnRefusal(
   return { error: endedIntent.error, error_description: endedIntent.reason };
 }
 
-/** What `intent` rests on, under the locks of its person and then its session. */
+/**
+ * What `intent` rests on, under the locks of its person and then its session. Without a session, an
+ * address at a domain the organization holds while it enforces SSO stands in for a membership.
+ */
 export async function lockIntentFacts(
   ports: PuniIntentReadingPorts,
   { person, session, authnRequest }: PuniLinkIntent,
@@ -148,10 +197,13 @@ export async function lockIntentFacts(
   const isLive = session !== undefined && (await lockLiveSession(ports, { person, session }));
   // A removal at this moment ends as one just after the link, so no lock of the organization is taken.
   const membership = await ports.memberships.byKey({ organization, person });
+  const isMember =
+    membership !== undefined ||
+    (session === undefined && (await isAtEnforcingDomain(ports, { person, organization })));
   return {
     person,
     authnRequest,
-    isMember: membership !== undefined,
+    isMember,
     session: session === undefined ? undefined : { id: session, isLive },
   };
 }

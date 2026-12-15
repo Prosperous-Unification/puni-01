@@ -6,6 +6,7 @@ import { userPlatformEmailModule } from '@puni-monorepo/user-platform-email';
 import {
   accountChangeRefusal,
   countRequest,
+  enforcementRefusal,
   keyedEmailHashOf,
   limitByEmail,
   limitByIp,
@@ -47,6 +48,7 @@ import { domainRequestsOf } from './domain-requests';
 import { joinPolicyRequestsOf } from './join-policy-requests';
 import { logFailure } from './log-failure';
 import { linkedMethodRequestsOf } from './linked-method-requests';
+import { linkOnlyLimitsOf, linkOnlySignInsOf } from './link-only-sign-ins';
 import type { PuniLinkingGuard } from './linking';
 import type { PuniOrganizationScope } from './organization-scope';
 import { membershipRequestsOf } from './membership-requests';
@@ -64,6 +66,7 @@ import { createDomainRoutes } from './transport/domain-routes';
 import { createHttpApp } from './transport/http-app';
 import { createJoinPolicyRoutes } from './transport/join-policy-routes';
 import { createLinkedMethodRoutes } from './transport/linked-method-routes';
+import { createLinkOnlyRoutes } from './transport/link-only-routes';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
 import { createPasskeyRoutes } from './transport/passkey-routes';
@@ -98,9 +101,11 @@ export async function composeAuth(
     linkedIdentities: container.resolve('linkedIdentities'),
     scimLinks: container.resolve('scimLinks'),
     linkIntents: container.resolve('linkIntents'),
+    rollouts: container.resolve('rollouts'),
+    linkedMethods: container.resolve('linkedMethods'),
   });
   const ssoResolver: PuniSsoResolver = {
-    resolveSsoUser: (signIn) => resolveSsoUser(ssoResolverPorts(), signIn),
+    resolveSsoUser: (signIn) => resolveSsoUser(addressProofPorts(), signIn),
     readSession: (headers) => readSessionOf(container.resolve('auth'), headers),
     linkReturnRefusal: (returned) => linkReturnRefusal(ssoResolverPorts(), returned),
     accountChangeRefusal: async (headers) => {
@@ -149,6 +154,7 @@ export async function composeAuth(
     readSignInNumber: () => container.resolve('signInCounter').read(),
     judgeLink: (link) => linkingGuardHook(linkingGuardPorts())(link),
     removeIfEnded: (request, written) => removeIfEnded(linkingGuardPorts(), request, written),
+    enforcementRefusal: (address) => enforcementRefusal(ssoResolverPorts(), address),
     passwordChangeRefusal: (request) => passwordChangeRefusal(linkingGuardPorts(), request),
   };
   const organizationScope: PuniOrganizationScope = {
@@ -214,6 +220,7 @@ export async function composeAuth(
     clock: container.resolve('clock'),
     hashEmail,
   });
+  const linkOnlyLimits = linkOnlyLimitsOf(rateLimitPorts);
   const { challengeToken, trustedProxies } = settings;
   const challengeVerifier = createTestChallengeVerifier({ token: challengeToken });
   const abuseGuards: PuniAbuseGuards = {
@@ -301,10 +308,8 @@ export async function composeAuth(
     const people = container.resolve('people');
     const transactionRunner = container.resolve('transactionRunner');
     const ssoRequests = ssoRequestsOf(auth, settings.url, {
-      ...ssoResolverPorts(),
-      transactionRunner,
+      ...linkingGuardPorts(),
       organizations: container.resolve('organizations'),
-      rollouts: container.resolve('rollouts'),
       idpCertificates: container.resolve('idpCertificates'),
       certificateReader,
       outboundFetch,
@@ -332,11 +337,15 @@ export async function composeAuth(
       ...addressProofPorts(),
       readSignInNumber: linkingGuard.readSignInNumber,
     });
-    const linkedMethodRequests = linkedMethodRequestsOf(auth, {
+    const linkedMethodRequests = linkedMethodRequestsOf(auth, linkingGuardPorts());
+    const linkOnlySignIns = linkOnlySignInsOf(auth, settings.url, {
       ...linkingGuardPorts(),
-      linkedMethods: container.resolve('linkedMethods'),
-      rollouts: container.resolve('rollouts'),
+      limitPasswordSignIn: linkOnlyLimits.limitPasswordSignIn,
     });
+    const judgeCaller = (headers: Headers, connection: string | undefined) => {
+      const judged = judgedHeadersOf(headers, connection, trustedProxies);
+      return { headers: judged, ip: clientIpOf(judged, trustedProxies) };
+    };
     return {
       auth,
       transactionRunner,
@@ -350,18 +359,18 @@ export async function composeAuth(
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
-        judgeCaller: (headers, connection) => {
-          const judged = judgedHeadersOf(headers, connection, trustedProxies);
-          return { headers: judged, ip: clientIpOf(judged, trustedProxies) };
-        },
+        judgeCaller,
         countOwnRequest: async (route, ip) => {
           const limited = limitedRouteOf(route);
-          const answer = limited && (await limitByIp(rateLimitPorts(), { route: limited, ip }));
+          const answer = limited
+            ? await limitByIp(rateLimitPorts(), { route: limited, ip })
+            : await linkOnlyLimits.countOwnStart(route, ip);
           return answer?.outcome === 'limited' ? answer.retryAfterSeconds : undefined;
         },
         readStore: () => people.byId('nobody'),
         ownRoutes: new Elysia()
           .use(createSsoRoutes(ssoRequests))
+          .use(createLinkOnlyRoutes(linkOnlySignIns, judgeCaller))
           .use(createPasskeyRoutes(passkeyRequests))
           .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
           .use(createAccountRoutes(accountRequests))
