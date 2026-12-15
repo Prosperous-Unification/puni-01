@@ -8,16 +8,55 @@ const routeHookCommand = `${routeCommand} || exit 1`;
 
 const routeTimeoutSeconds = 30;
 
-export function routeDirective(skillFiles: readonly string[]): string {
-  if (skillFiles.length === 0) {
-    return 'PUNI routes every request in this repository through its workflows, but its `puni` skill is not installed here. Before acting on a request that changes anything, say so and run `puni burokrat skills install`, then load the skill it installs.';
+/** `records` is the records checkout a session is in; its skill and its commands are the state checkout's. */
+export function routeDirective(
+  skillFiles: readonly string[],
+  { state, records }: { readonly state: string; readonly records?: string | undefined },
+): string {
+  const [canonical] = skillFiles;
+  const place = records === undefined ? 'here' : `in ${state}, which registers this repository`;
+  if (canonical === undefined) {
+    const command = '`puni burokrat skills install`';
+    const run = records === undefined ? command : `${command} there`;
+    return `PUNI routes every request in this repository through its workflows, but its \`puni\` skill is not installed ${place}. Before acting on a request that changes anything, say so and run ${run}, then load the skill it installs.`;
   }
+  const load =
+    records === undefined
+      ? [
+          'use the Skill tool where the harness has one, otherwise read the file in full:',
+          ...skillFiles.map((file) => `- ${file}`),
+        ]
+      : [
+          'read the file in full:',
+          `- ${canonical}`,
+          `Run every \`puni\` command from ${state}, whose puni.json registers this records repository.`,
+        ];
   return [
     'PUNI routes every request in this repository through its workflows.',
     'Before any other action this turn, load the `puni` skill unless this conversation already has:',
-    'use the Skill tool where the harness has one, otherwise read the file in full:',
-    ...skillFiles.map((file) => `- ${file}`),
+    ...load,
     'Then, for a new request, follow its routing protocol: run the workflow or route that fits, and act without one only where the skill allows it. Say which you chose, or why none fits. A reply within a running workflow, or a ticket of one, is no new request.',
+  ].join('\n');
+}
+
+export function missingStateDirective({
+  records,
+  clone,
+  problems,
+}: {
+  readonly records: string;
+  /** As its own `puni.json` registers it; a records repository need not have one. */
+  readonly clone?: { readonly url: string; readonly path: string } | undefined;
+  readonly problems: readonly string[];
+}): string {
+  const remedy =
+    clone === undefined
+      ? 'clone the system-state repository its AGENTS.md names beside it'
+      : `run \`git clone ${clone.url} ${clone.path}\``;
+  return [
+    `PUNI routes every request in ${records} through its workflows, but no system-state checkout beside it registers it.`,
+    ...problems.map((problem) => `- ${problem}`),
+    `Before acting on a request that changes anything, say so; ${remedy}, then run \`puni burokrat skills install\` in that checkout and load the skill it installs.`,
   ].join('\n');
 }
 
@@ -33,6 +72,8 @@ export interface PuniRoutedHooks {
   readonly group: number;
   readonly handler: number;
   readonly changed: boolean;
+  /** The earlier route hook that stood there, whose trust Codex may hold. */
+  readonly replaced?: Readonly<Record<string, unknown>> | undefined;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -59,6 +100,12 @@ function isCurrent(handler: unknown): boolean {
     Object.keys(handler).length === Object.keys(routeHandler).length &&
     Object.entries(routeHandler).every(([key, value]) => handler[key] === value)
   );
+}
+
+export function holdsRouteHook(document: unknown): boolean {
+  const hooks = isRecord(document) ? document['hooks'] : undefined;
+  const groups: unknown = isRecord(hooks) ? hooks['UserPromptSubmit'] : undefined;
+  return Array.isArray(groups) && groups.some((group) => handlersOf(group).some(runsRoute));
 }
 
 /** Codex keys trust by position: an earlier route hook is replaced in place, other hooks stay. */
@@ -94,7 +141,8 @@ export function withRouteHook(
     };
   }
   const [group, handler] = first;
-  if (found.length === 1 && isCurrent(handlersOf(groups[group])[handler])) {
+  const listedHandler = handlersOf(groups[group])[handler];
+  if (found.length === 1 && isCurrent(listedHandler)) {
     return { document, group, handler, changed: false };
   }
   const kept = groups.flatMap((entry, index) => {
@@ -110,6 +158,7 @@ export function withRouteHook(
     group,
     handler,
     changed: true,
+    replaced: isRecord(listedHandler) ? listedHandler : undefined,
   };
 }
 
@@ -123,14 +172,19 @@ function sortedKeys(value: unknown): unknown {
   );
 }
 
+const codexDefaultTimeoutSeconds = 600;
+
 /**
  * Codex runs a user's hook only once config.toml trusts this hash: `hook_hash` in Codex's
- * codex-rs/hooks/src/engine/discovery.rs, over the normalized handler with `async`. */
-export const codexRouteTrustHash = `sha256:${sha256(
-  JSON.stringify(
-    sortedKeys({ event_name: 'user_prompt_submit', hooks: [{ ...routeHandler, async: false }] }),
-  ),
-)}`;
+ * codex-rs/hooks/src/engine/discovery.rs, over the normalized handler with `timeout` and `async`. */
+export function codexTrustHashOf(handler: Readonly<Record<string, unknown>>): string {
+  const normalized = { timeout: codexDefaultTimeoutSeconds, ...handler, async: false };
+  return `sha256:${sha256(
+    JSON.stringify(sortedKeys({ event_name: 'user_prompt_submit', hooks: [normalized] })),
+  )}`;
+}
+
+export const codexRouteTrustHash = codexTrustHashOf(routeHandler);
 
 export function codexRouteTrustKey(hooksFile: string, group: number, handler: number): string {
   return `${hooksFile}:user_prompt_submit:${String(group)}:${String(handler)}`;
