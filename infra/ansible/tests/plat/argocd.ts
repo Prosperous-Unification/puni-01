@@ -73,13 +73,14 @@ async function prove(vm: string): Promise<number> {
       ...[vm, '--namespace', namespace, 'annotate', 'applicationset', 'platform'],
       ...['--overwrite', 'argocd.argoproj.io/application-set-refresh=true'],
     );
-    const condition = (type: string) => {
+    const condition = (type: string, key = 'status') => {
       const conditions = at(set(), 'status', 'conditions');
       const found = (Array.isArray(conditions) ? (conditions as unknown[]) : []).find(
         (one) => at(one, 'type') === type,
       );
-      return at(found, 'status');
+      return at(found, key);
     };
+    const message = (type: string) => condition(type, 'message');
     const generated = await until(
       180,
       () => condition('ErrorOccurred') === 'False' && condition('ParametersGenerated') === 'True',
@@ -87,7 +88,7 @@ async function prove(vm: string): Promise<number> {
     check(
       'the set platform reads the release files of the remote without an error',
       generated,
-      `ErrorOccurred ${String(condition('ErrorOccurred'))}, ParametersGenerated ${String(condition('ParametersGenerated'))}`,
+      `ErrorOccurred ${String(condition('ErrorOccurred'))}, ParametersGenerated ${String(condition('ParametersGenerated'))}: ${String(message('ErrorOccurred'))}`,
     );
     const owned = kubectl(
       ...[vm, '--namespace', namespace, 'get', 'applications', '-o'],
