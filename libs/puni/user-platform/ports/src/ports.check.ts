@@ -10,6 +10,9 @@ type Within<Names extends Allowed, Allowed> = Names;
 
 export interface PuniCheckedPorts {
   readonly agents: Asynchronous<ports.PuniAgentRepository>;
+  readonly authorizationCodes: Asynchronous<ports.PuniAuthorizationCodeRepository>;
+  readonly clientAuthenticator: Asynchronous<ports.PuniClientAuthenticator>;
+  readonly consentedGrants: Asynchronous<ports.PuniConsentedGrantRepository>;
   readonly challengeVerifier: Asynchronous<ports.PuniChallengeVerifier>;
   readonly dnsResolver: Asynchronous<ports.PuniDnsResolver>;
   readonly domainClaims: Asynchronous<ports.PuniDomainClaimRepository>;
@@ -28,12 +31,14 @@ export interface PuniCheckedPorts {
   readonly organizations: Asynchronous<ports.PuniOrganizationRepository>;
   readonly outboundFetch: Asynchronous<ports.PuniOutboundFetch>;
   readonly people: Asynchronous<ports.PuniPersonRepository>;
+  readonly refreshTokens: Asynchronous<ports.PuniRefreshTokenRepository>;
   readonly samlRegistrar: Asynchronous<ports.PuniSamlRegistrar>;
   readonly scimLinks: Asynchronous<ports.PuniScimLinkRepository>;
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;
   readonly signInCounter: Asynchronous<ports.PuniSignInCounter>;
   readonly ssoConnections: Asynchronous<ports.PuniSsoConnectionRepository>;
+  readonly tokenSigner: Asynchronous<ports.PuniTokenSigner>;
   readonly transactionRunner: Asynchronous<ports.PuniTransactionRunner>;
   readonly waysIn: Asynchronous<ports.PuniWaysInRepository>;
   readonly clock: ports.PuniClock;

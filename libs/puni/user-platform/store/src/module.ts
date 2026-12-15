@@ -9,12 +9,17 @@ import {
   createDomainClaimRepository,
   createJoinPolicyRepository,
 } from './repositories/domains.repository';
-import { createAgentRepository, createGrantRepository } from './repositories/grants.repository';
+import {
+  createAgentRepository,
+  createConsentedGrantRepository,
+  createGrantRepository,
+} from './repositories/grants.repository';
 import {
   createMembershipRepository,
   createOrganizationRepository,
   createPersonRepository,
 } from './repositories/people.repository';
+import { createRefreshTokenRepository } from './repositories/refresh-tokens.repository';
 import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
   createLinkedIdentityRepository,
@@ -92,6 +97,14 @@ export const storeRepositoryModule = DiBag.createBuilder()
     }),
     agents: DiBag.providerWithLifetime({ provider: createAgentRepository, lifetime: shared }),
     grants: DiBag.providerWithLifetime({ provider: createGrantRepository, lifetime: shared }),
+    consentedGrants: DiBag.providerWithLifetime({
+      provider: createConsentedGrantRepository,
+      lifetime: shared,
+    }),
+    refreshTokens: DiBag.providerWithLifetime({
+      provider: createRefreshTokenRepository,
+      lifetime: shared,
+    }),
     sessions: DiBag.providerWithLifetime({ provider: createSessionRepository, lifetime: shared }),
     ssoConnections: DiBag.providerWithLifetime({
       provider: createSsoConnectionRepository,
@@ -119,6 +132,8 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'joinPolicies',
       'agents',
       'grants',
+      'consentedGrants',
+      'refreshTokens',
       'sessions',
       'ssoConnections',
       'linkedIdentities',

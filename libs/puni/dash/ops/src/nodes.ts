@@ -4,6 +4,12 @@ export const nodeInventoryPath = 'dash/ops/nodes.json';
 
 export const k3sServerRole = 'k3s-server';
 
+/**
+ * The roles a server may hold beside the placement labels, which `infra/cluster/placement.json`
+ * lists (clusterPlacementOf).
+ */
+export const serverRoles = [k3sServerRole, 'bastion'] as const;
+
 export const nodeNamePattern = /^[a-z0-9][a-z0-9-]*$/u;
 
 /** Never starts with `-`, an ssh option; no `#` or `@`, which Ansible and `ssh -G` read apart. */

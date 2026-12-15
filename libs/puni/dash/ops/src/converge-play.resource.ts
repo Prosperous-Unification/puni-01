@@ -20,6 +20,7 @@ import { ensureImage } from './container-images.resource';
 import type { PuniConvergeControllerResource, PuniTestApplyRun } from './contract';
 import { changeIdOf, controllerArguments, keptOrWhy } from './controller-run';
 import type { PuniPinnedMachine } from './machine-pins.resource';
+import { type PuniClusterPlacement, placementVar } from './placement';
 import { onlyRolesVar } from './play-guards';
 import { type PuniPlayReach, refuseRoleConstants, setUpReach } from './play-reach.resource';
 import { readPlayReport } from './play-report';
@@ -62,6 +63,26 @@ export interface PuniConvergePlayTools {
    * `puni dash ops vm test` of its type at that tree of infra/ansible; undefined when one stands.
    */
   readonly stampGate: (cwd: string, commit: string, read: PuniConvergeNode) => string | undefined;
+  /**
+   * The placement labels of every server in the cluster, from the inventory `target` names and
+   * `infra/cluster/placement.json` at `commit`, refusing an inventory clusterPlacementOf refuses;
+   * undefined for a commit that has no placement file, whose roles read none.
+   */
+  readonly placementOf: (
+    target: PuniConvergeTarget,
+    commit: string,
+  ) => PuniClusterPlacement | undefined;
+}
+
+/** The extra vars every play is handed at the highest precedence, beside its vars file. */
+function puniExtraVars(
+  onlyRoles: readonly string[],
+  placement: PuniClusterPlacement | undefined,
+): Readonly<Record<string, unknown>> {
+  return {
+    [onlyRolesVar]: onlyRoles,
+    ...(placement === undefined ? {} : { [placementVar]: placement }),
+  };
 }
 
 /**
@@ -140,6 +161,7 @@ export function createConvergePlay(
     }
     return tools.withTree(target.cwd, request.commit, async (directory, ansible) => {
       refuseRoleConstants(tools, target, vars.vars, ansible);
+      const placement = tools.placementOf(target, request.commit);
       const image = ensureImage(
         { processRunner, fileSystem },
         'puni-ansible-controller',
@@ -166,6 +188,7 @@ export function createConvergePlay(
       const play = playerOf(tools, {
         ...{ directory, ansible, image, read, machine, files, mounts, connection, socket },
         ...{ confirmKeys, vars, commit: request.commit, telemetry: request.telemetry },
+        placement,
         signal: request.signal,
         // Whether puni manages the node and the approval are decided again right before each container, and before a
         // change is kept.
@@ -208,6 +231,7 @@ interface PuniPlayContext {
   readonly vars: ReturnType<PuniConvergePlayTools['varsOf']>;
   readonly commit: string;
   readonly telemetry: PuniConvergePlayOptions['telemetry'];
+  readonly placement: PuniClusterPlacement | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly onlyRoles?: readonly string[] | undefined;
   /** Refuses, by throwing, when the node may no longer be played as it was decided. */
@@ -268,7 +292,7 @@ function playerOf(tools: PuniConvergePlayTools, context: PuniPlayContext) {
         ...(vars.vars === undefined ? [] : ['--extra-vars', '@/puni/vars.json']),
         ...['--extra-vars', '@/puni/connection.json'],
         // Every play names its roles at extra-var precedence: no inventory or host var can skip one.
-        ...['--extra-vars', JSON.stringify({ [onlyRolesVar]: onlyRoles })],
+        ...['--extra-vars', JSON.stringify(puniExtraVars(onlyRoles, context.placement))],
       ],
     });
     const done = await tools.runContainer(read.name, argv, directory, signal, decideAgain);
@@ -342,6 +366,7 @@ export function createTestVmApply(tools: PuniConvergePlayTools) {
     const vars = tools.varsOf(target);
     return tools.withTree(target.cwd, request.commit, async (directory, ansible) => {
       refuseRoleConstants(tools, target, vars.vars, ansible);
+      const placement = tools.placementOf(target, request.commit);
       const { roles } = request;
       if (roles !== undefined) {
         const run = playbookRoles(
@@ -375,6 +400,7 @@ export function createTestVmApply(tools: PuniConvergePlayTools) {
         ...{ directory, ansible, image, read, machine: pinned.machine, files, vars },
         ...{ mounts: reach.mounts, connection: reach.connection, socket: reach.socket },
         ...{ confirmKeys: reach.confirmKeys, commit: request.commit, telemetry: request.telemetry },
+        placement,
         signal: request.signal,
         onlyRoles: roles,
         decideAgain: () => {

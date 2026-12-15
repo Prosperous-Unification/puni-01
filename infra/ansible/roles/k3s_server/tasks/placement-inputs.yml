@@ -1,0 +1,23 @@
+---
+- name: Refuse a play that puni handed no placement labels
+  ansible.builtin.assert:
+    that: puni_placement is defined
+    fail_msg: >-
+      converge hands the placement labels of every server in the cluster as puni_placement, read
+      from the inventory and infra/cluster/placement.json; this play has none, so converge the node
+      with puni dash ops node converge
+
+- name: Refuse test labels on a real node, or labels placement.json does not list
+  ansible.builtin.assert:
+    that:
+      - puni_test_machine or k3s_server_test_labels | length == 0
+      - k3s_server_test_labels | difference(puni_placement.labels) | length == 0
+    fail_msg: >-
+      k3s_server_test_labels gives a test VM labels of {{ puni_placement.labels | join(', ') }};
+      a real node takes its placement labels from its line in the inventory alone
+
+- name: Refuse a k3s server the inventory does not name as one
+  ansible.builtin.assert:
+    that: inventory_hostname in k3s_server_placement_nodes
+    fail_msg: >-
+      {{ inventory_hostname }} would run the k3s server, but the inventory gives it no role k3s-server

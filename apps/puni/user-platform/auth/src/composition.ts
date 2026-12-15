@@ -1,5 +1,6 @@
 import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
+import { Elysia } from 'elysia';
 import {
   accountChangeRefusal,
   linkingGuardHook,
@@ -9,10 +10,11 @@ import {
   resolveSsoUser,
   takenAddressRefusal,
 } from '@puni-monorepo/user-platform-identity';
+import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
-import { authOf, authPath, betterAuthOptionsOf, type PuniAuth } from './better-auth';
+import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import type { PuniLinkingGuard } from './linking';
 import { assertTrustedOriginsWorded } from './saml-form-page';
 import type { PuniScimResolver } from './scim-provisioning';
@@ -20,7 +22,9 @@ import { readAuthSettings } from './settings';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
 import type { PuniSsoResolver } from './sso-sign-in';
+import { type PuniTokenEndpoint, tokenPath } from './token-endpoint';
 import { createHttpApp } from './transport/http-app';
+import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createSsoRoutes } from './transport/sso-routes';
 
 const shared = 'singleton:one-per-container-tree';
@@ -78,6 +82,21 @@ export async function composeAuth(
     judgeLink: (link) => linkingGuardHook(linkingGuardPorts())(link),
     removeIfEnded: (request, written) => removeIfEnded(linkingGuardPorts(), request, written),
   };
+  // Made once the container is, since better-auth's options are there before the ports it reads.
+  let issuance: ReturnType<typeof createTokenEndpoint> | undefined;
+  const issuanceOf = () =>
+    (issuance ??= createTokenEndpoint({
+      transactionRunner: container.resolve('transactionRunner'),
+      clock: container.resolve('clock'),
+      sessions: container.resolve('sessions'),
+      grants: container.resolve('grants'),
+      consentedGrants: container.resolve('consentedGrants'),
+      refreshTokens: container.resolve('refreshTokens'),
+      issuer: settings.url,
+    }));
+  const tokenEndpoint: PuniTokenEndpoint = {
+    answer: (ports, request) => issuanceOf().answer(ports, request),
+  };
   const container = DiBag.createBuilder()
     .withInstalledModules([storeModule, storeRepositoryModule, secretsModule])
     .withServices({
@@ -98,7 +117,8 @@ export async function composeAuth(
         lifetime: shared,
       }),
       authOptions: DiBag.providerWithLifetime({
-        provider: () => betterAuthOptionsOf(settings, ssoResolver, scimResolver, linkingGuard),
+        provider: () =>
+          betterAuthOptionsOf(settings, ssoResolver, scimResolver, linkingGuard, tokenEndpoint),
         lifetime: shared,
       }),
       authAdapter: DiBag.providerWithLifetime({
@@ -149,7 +169,17 @@ export async function composeAuth(
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
         readStore: () => people.byId('nobody'),
-        ownRoutes: createSsoRoutes(ssoRequests),
+        ownRoutes: new Elysia().use(createSsoRoutes(ssoRequests)).use(
+          createMetadataRoutes(
+            authorizationServerMetadataOf({
+              url: settings.url,
+              authPath,
+              tokenPath,
+              grantTypes: issuanceOf().grantTypes(),
+              scopes: issuedScopes,
+            }),
+          ),
+        ),
       }),
       port: settings.port,
       close: () => container.close(),

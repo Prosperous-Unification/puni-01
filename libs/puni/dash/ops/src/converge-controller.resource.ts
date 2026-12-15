@@ -31,7 +31,9 @@ import {
   PuniNodeTypeMissing,
 } from './failures';
 import { infraTestStampPath, stampRefusal } from './infra-tests';
-import { nodeInventoryPath, puniCacheDirectory } from './nodes';
+import { refuserOf } from './node-inventory.resource';
+import { nodeInventoryPath, puniCacheDirectory, testInventoryFile } from './nodes';
+import { clusterPlacementOf, placementFilePath, readPlacementFile } from './placement';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText } from './play-report';
 import { createMachinePins } from './machine-pins.resource';
@@ -208,16 +210,17 @@ export function createConvergeController({
     }
   };
 
+  const recordsOf = (cwd: string) => {
+    const records = checkoutRegistry.resolve(checkoutRegistry.locate(cwd), 'system-records');
+    return { root: records.root, files: checkoutFiles.open(records.root, records.type) };
+  };
+
   const node = (target: PuniConvergeTarget): PuniConvergeNode => {
     let found;
     if (target.inventory === 'test-vms') {
       found = nodeInventory.findTestVm(testVms.directory(), target.node);
     } else {
-      const records = checkoutRegistry.resolve(
-        checkoutRegistry.locate(target.cwd),
-        'system-records',
-      );
-      found = nodeInventory.find(checkoutFiles.open(records.root, records.type), target.node);
+      found = nodeInventory.find(recordsOf(target.cwd).files, target.node);
     }
     if (found.type === undefined) throw new PuniNodeTypeMissing({ details: { name: found.name } });
     const settings = sshSettings(found.ssh, target.inventory);
@@ -234,6 +237,21 @@ export function createConvergeController({
       address: hostnameOf(settings) ?? '',
       ...(read !== undefined && 'refused' in read ? { addressRefusal: read.refused } : {}),
     };
+  };
+
+  const placementOf = (target: PuniConvergeTarget, commit: string) => {
+    const git = (...args: string[]) => run(['git', '-C', repositoryOf(target.cwd), ...args]);
+    // A commit from before the placement labels has no file: its roles read none.
+    if (git('ls-tree', '--name-only', commit, '--', placementFilePath).trim() === '') return;
+    const vms = testVms.directory();
+    const records = target.inventory === 'records' ? recordsOf(target.cwd) : undefined;
+    const path = records ? nodeInventoryPath : join(vms, testInventoryFile);
+    const file = records ? join(records.root, path) : path;
+    const nodes = records ? nodeInventory.list(records.files) : nodeInventory.listTestVms(vms);
+    const placement = readPlacementFile(git('show', `${commit}:${placementFilePath}`), (problem) =>
+      refuse(`${placementFilePath} at ${commit.slice(0, 12)} ${problem}`),
+    );
+    return clusterPlacementOf(nodes, placement, refuserOf(file, path));
   };
 
   const varsOf = (target: PuniConvergeTarget) => {
@@ -272,6 +290,7 @@ export function createConvergeController({
   const playTools = {
     ...{ processRunner, fileSystem, ambientEnvironment, home, refuse, node, machineOf },
     ...{ releaseCommitted, varsOf, withTree, runContainer, writeLog, stamp, stampGate },
+    placementOf,
     testVmsDirectory: () => testVms.directory(),
   };
 

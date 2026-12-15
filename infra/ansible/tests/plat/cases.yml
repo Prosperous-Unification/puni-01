@@ -111,6 +111,35 @@ cases:
       matches: ['^\s+enforce: baseline$', '^\s+warn: restricted$', '^\s+audit: restricted$']
     break: "sed -i 's/enforce: baseline/enforce: privileged/' /etc/rancher/k3s/pod-security.yaml"
 
+  # k3s lists a node's labels in the order of their names, as the role's k3s_server_own_labels is.
+  - id: plat.k3s.placement
+    leaf: '020.7'
+    claim: The server has exactly the placement labels it is given, and ingress, as Caddy runs on it.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -o pipefail; /usr/local/bin/k3s kubectl get node "$1" --no-headers --show-labels
+          | awk '{ print $NF }' | tr , '\n' | { grep '^puni\.dev/capability-' || true; } | paste -sd ' '
+        - labels
+        - '{{ inventory_hostname }}'
+    expect:
+      exit: 0
+      stdout: ['^{{ k3s_server_own_labels | map("regex_escape") | join(" ") }}$']
+    break: '/usr/local/bin/k3s kubectl label nodes --all puni.dev/capability-dev0-'
+
+  - id: plat.k3s.traefik-beside-caddy
+    leaf: '020.7'
+    claim: Traefik selects the server that runs Caddy, by its label ingress.
+    probe: { kind: file, path: /var/lib/rancher/k3s/server/manifests/puni-traefik-config.yaml }
+    expect:
+      exists: true
+      matches:
+        - '^    nodeSelector:\n      {{ (puni_placement.prefix ~ k3s_server_ingress_label) | regex_escape }}: "{{ puni_placement.value | regex_escape }}"$'
+    break: "sed -i '/capability-ingress/d' /var/lib/rancher/k3s/server/manifests/puni-traefik-config.yaml"
+
   - id: plat.caddy.runs
     leaf: '060.7'
     claim: Caddy runs from boot, as its own user.
@@ -168,6 +197,10 @@ scenarios:
     leaf: '040.9'
     claim: The firewall admits SSH from the bastion alone, from every network the node sits on, and a lockout is reverted.
     args: ['{{ vm }}']
+  - path: tests/plat/placement.ts
+    leaf: '020.7'
+    claim: With one label taken off, exactly the pods that select it wait while the others go on answering, and they run again once it is back.
+    args: ['{{ vm }}', '{{ controller_image }}']
 
 inventory:
   listening:
