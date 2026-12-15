@@ -140,6 +140,25 @@ cases:
         - '^    nodeSelector:\n      {{ (puni_placement.prefix ~ k3s_server_ingress_label) | regex_escape }}: "{{ puni_placement.value | regex_escape }}"$'
     break: "sed -i '/capability-ingress/d' /var/lib/rancher/k3s/server/manifests/puni-traefik-config.yaml"
 
+  # Asked of the server, as a key on disk does not say that the server encrypts with it. A second
+  # key, and `start` with a key named for its time, are each a rotation that stopped before every
+  # Secret was encrypted.
+  - id: plat.k3s.secrets-encrypted
+    leaf: 'delivery:020.1'
+    claim: k3s encrypts every Secret in its datastore, with its current key.
+    probe: { kind: command, argv: [/usr/local/bin/k3s, secrets-encrypt, status] }
+    expect:
+      exit: 0
+      stdout:
+        - '^Encryption Status: Enabled$'
+        - '^Current Rotation Stage: (start|reencrypt_finished)$'
+        - '^Server Encryption Hashes: All hashes match$'
+        - '^ \*\s+AES-CBC\s+aescbckey'
+      excludes:
+        - '^ +AES-CBC\s+aescbckey'
+        - '^Current Rotation Stage: start$[\s\S]*^ \*\s+AES-CBC\s+aescbckey-'
+    break: /usr/local/bin/k3s secrets-encrypt disable
+
   - id: plat.caddy.runs
     leaf: '060.7'
     claim: Caddy runs from boot, as its own user.
@@ -200,6 +219,10 @@ scenarios:
   - path: tests/plat/placement.ts
     leaf: '020.7'
     claim: With one label taken off, exactly the pods that select it wait while the others go on answering, and they run again once it is back.
+    args: ['{{ vm }}', '{{ controller_image }}']
+  - path: tests/plat/k3s.ts
+    leaf: 'delivery:020.1'
+    claim: A cluster that began without encryption has every Secret encrypted by an apply, the ones it had too, and a second apply changes nothing.
     args: ['{{ vm }}', '{{ controller_image }}']
 
 inventory:
