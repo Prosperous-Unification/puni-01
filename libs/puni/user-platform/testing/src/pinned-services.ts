@@ -1,54 +1,31 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, readlink } from 'node:fs/promises';
-import { type } from 'arktype';
+import { existsSync, readFileSync, readlinkSync } from 'node:fs';
 import { Client } from 'pg';
-import { describeCause, errnoOf } from '@puni-monorepo/shared-failures';
-import { PuniDockerMissing, PuniPinnedServiceRefused, PuniTestServiceNotStarted } from './failures';
-import { serviceVariables } from './local-hosts';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import {
+  isProcessOwnerGone,
+  ownerLabel,
+  type PuniTestService,
+  readPinnedService,
+  readProcessOwner,
+  serviceVariables,
+} from '@puni-monorepo/shared-test-services';
+import { PuniDockerMissing, PuniTestServiceNotStarted } from './failures';
 
-type PuniTestService = keyof typeof serviceVariables;
+export { ownerLabel } from '@puni-monorepo/shared-test-services';
 
-const workflowPath = '.github/workflows/ci.yml';
-const service = type({
-  image: type(/@sha256:[\da-f]{64}$/u).describe('an image pinned by its digest'),
-  'command?': 'string',
-  env: 'Record<string, string>',
-  ports: 'string[] == 1',
-  options: 'string',
-});
-const integrationWorkflow = type({
-  jobs: {
-    integration: {
-      services: { postgres: service, keycloak: service },
-      env: { PUNI_TEST_POSTGRES_URL: 'string', PUNI_TEST_KEYCLOAK_URL: 'string' },
-    },
-  },
-});
-
-/** The words of a command line, where double quotes keep spaces and a backslash is itself. */
-function wordsOf(line: string): readonly string[] {
-  return [...line.matchAll(/"([^"]*)"|(\S+)/gu)].map(([, quoted, plain]) => quoted ?? plain ?? '');
-}
+/** The files of this machine, which the pins and owners are read through. */
+const files = {
+  exists: (path: string) => existsSync(path),
+  readText: (path: string) => readFileSync(path, 'utf8'),
+  readLink: (path: string) => readlinkSync(path),
+};
+const checkoutRoot = new URL('../../../../../', import.meta.url).pathname;
 
 /** How CI's integration job runs `name` and is told of it, with `secret` for its run id. */
+// eslint-disable-next-line @typescript-eslint/require-await -- a refusal rejects, as before the pins were read in one place
 export async function pinnedServiceOf(name: PuniTestService, secret: string) {
-  const path = new URL(`../../../../../${workflowPath}`, import.meta.url);
-  const text = (await Bun.file(path).text()).replaceAll('${{ github.run_id }}', secret);
-  const workflow = integrationWorkflow(Bun.YAML.parse(text));
-  if (workflow instanceof type.errors) {
-    const problems = [...workflow].map(({ message }) => message);
-    throw new PuniPinnedServiceRefused({ details: { path: workflowPath, problems } });
-  }
-  const { services, env } = workflow.jobs.integration;
-  const { image, command = '', env: settings, ports, options } = services[name];
-  return {
-    image,
-    options: wordsOf(options),
-    command: wordsOf(command),
-    settings: Object.entries(settings).map(([setting, value]) => `${setting}=${value}`),
-    containerPort: ports[0]?.split(':').at(-1) ?? '',
-    url: new URL(env[serviceVariables[name]]),
-  };
+  return readPinnedService(files, checkoutRoot, name, secret);
 }
 
 async function runDocker(args: readonly string[]) {
@@ -72,39 +49,15 @@ async function requireDocker(name: PuniTestService): Promise<void> {
   if (version.exitCode !== 0) refuse(`its daemon does not answer (${version.stderr})`);
 }
 
-/** On each container started here: the process it was started for. */
-export const ownerLabel = 'puni.test-process';
-
-/** The id of a process and when it started, which no other process has until the machine restarts. */
-async function readProcess(id: string): Promise<string | undefined> {
-  try {
-    const stat = await readFile(`/proc/${id}/stat`, 'utf8');
-    // After the name in parentheses, which may itself hold spaces, the start is the 20th field.
-    const started = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? '';
-    return `${stat.split(' ', 1)[0] ?? ''} ${started}`;
-  } catch (cause) {
-    if (['ENOENT', 'ESRCH'].includes(errnoOf(cause) ?? '')) return undefined;
-    throw cause;
-  }
-}
-
-/** What a process id and its start time are told by: this start of the machine, and the namespace. */
-async function readProcessScope(): Promise<string> {
-  const boot = await readFile('/proc/sys/kernel/random/boot_id', 'utf8');
-  return `${boot.trim()} ${await readlink('/proc/self/ns/pid')}`;
-}
-
+// eslint-disable-next-line @typescript-eslint/require-await -- as above
 export async function readOwner(): Promise<string> {
-  return `${await readProcessScope()} ${(await readProcess('self')) ?? ''}`;
+  return readProcessOwner(files);
 }
 
 /** Whether `owner` is a process that could be seen here if it still ran, and is not. */
+// eslint-disable-next-line @typescript-eslint/require-await -- as above
 export async function isOwnerGone(owner: string): Promise<boolean> {
-  const scope = `${await readProcessScope()} `;
-  if (!owner.startsWith(scope)) return false;
-  const started = owner.slice(scope.length);
-  const id = /^(\d+) \d+$/u.exec(started)?.[1];
-  return id !== undefined && (await readProcess(id)) !== started;
+  return isProcessOwnerGone(owner, files);
 }
 
 /** Another start may be removing the same container, or have done so. */
