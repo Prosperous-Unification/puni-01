@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,9 +59,16 @@ function reservePort(): number {
   return port;
 }
 
-/** Runs `file` with Bun until `stop`, once it says it listens; it reads only `settings`. */
-async function startEntry(name: string, file: string, settings: Readonly<Record<string, string>>) {
-  const child = Bun.spawn([process.execPath, file], {
+/**
+ * Runs Bun with `args` until `stop`, once each of `names` says it listens; it reads only
+ * `settings`. Returns the port each said.
+ */
+async function startEntry(
+  names: readonly string[],
+  args: readonly string[],
+  settings: Readonly<Record<string, string>>,
+) {
+  const child = Bun.spawn([process.execPath, ...args], {
     env: { PATH: process.env['PATH'] ?? '', ...settings },
     stdout: 'pipe',
     stderr: 'inherit',
@@ -70,28 +77,78 @@ async function startEntry(name: string, file: string, settings: Readonly<Record<
     child.kill();
     await child.exited;
   };
+  const portSaidBy = (said: string, name: string) =>
+    new RegExp(`^${name}: listening on port (\\d+)$`, 'mu').exec(said)?.[1];
   const reader = child.stdout.getReader();
   const decoder = new TextDecoder();
   let said = '';
-  while (!said.includes('\n')) {
+  while (names.some((name) => portSaidBy(said, name) === undefined)) {
     const { done, value } = await reader.read();
     if (done) break;
     said += decoder.decode(value, { stream: true });
   }
   reader.releaseLock();
-  const port = new RegExp(`^${name}: listening on port (\\d+)$`, 'mu').exec(said)?.[1];
-  if (port === undefined) {
+  const ports = new Map(names.map((name) => [name, Number(portSaidBy(said, name))]));
+  const silent = names.find((name) => portSaidBy(said, name) === undefined);
+  if (silent !== undefined) {
     await stop();
     const reason = `it said ${JSON.stringify(said)} and exited with ${String(child.exitCode)}; its errors are above`;
-    throw new PuniToolUnstarted({ details: { tool: name, reason } });
+    throw new PuniToolUnstarted({ details: { tool: silent, reason } });
   }
-  return { port: Number(port), stop };
+  const portOf = (name: string) => ports.get(name) ?? 0;
+  return { portOf, stop };
+}
+
+/** A person's account at a social provider, which knows them by `id` whatever else changes. */
+interface PuniProviderAccount {
+  readonly id: number;
+  readonly name: string;
+  readonly email: string;
+  readonly emailVerified: boolean;
+}
+
+/** The provider whose page of approval each host serves. */
+const approvingHosts: Readonly<Record<string, string>> = {
+  'accounts.google.com': 'google',
+  'github.com': 'github',
+  'login.microsoftonline.com': 'microsoft',
+};
+
+/**
+ * Auth's entry, in a process whose fetches to Google, GitHub and Microsoft the provider stubs
+ * answer. The stubs keep the codes they give out, so the process also serves their approval to the
+ * test on a port of its own, which it names before auth does.
+ */
+const authWithProviderStubs = `
+  const { stubProviders } = await import(${JSON.stringify(join(import.meta.dir, 'provider-stubs.ts'))});
+  const providers = stubProviders();
+  const approvals = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const { provider, url, account } = await request.json();
+      return new Response(providers[provider].approve(url, account).url);
+    },
+  });
+  process.stdout.write('providers: listening on port ' + String(approvals.port) + '\\n');
+  await import(${JSON.stringify(entryFiles.auth)});
+`;
+
+/** One client of each social provider, which auth's stubbed providers know by any id. */
+function makeSocialClients(): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    ['GOOGLE', 'GITHUB', 'MICROSOFT'].flatMap((provider) => [
+      [`PUNI_AUTH_${provider}_CLIENT_ID`, randomUUID()],
+      [`PUNI_AUTH_${provider}_CLIENT_SECRET`, randomBytes(16).toString('hex')],
+    ]),
+  );
 }
 
 /**
  * The fe's server and auth on one origin, each a process of its own entry file: the pages built for
  * production, auth over an empty migrated store of `dialect`, writing its mail to an outbox that
- * `readLinkTokenTo` reads. All of it ends with `close`.
+ * `readLinkTokenTo` reads, with Google, GitHub and Microsoft stubbed, whose pages of approval a page
+ * reaches through `answerProvidersAs`. All of it ends with `close`.
  */
 export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
   const directory = mkdtempSync(join(tmpdir(), 'puni-fe-'));
@@ -112,18 +169,19 @@ export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
       throw new PuniToolUnstarted({ details: { tool: 'fe', reason } });
     }
     const authPort = reservePort();
-    const fe = await startEntry('fe', entryFiles.fe, {
+    const fe = await startEntry(['fe'], [entryFiles.fe], {
       PUNI_FE_PORT: '0',
       PUNI_FE_AUTH_ORIGIN: `http://127.0.0.1:${String(authPort)}`,
       PUNI_FE_ASSETS: directory,
     });
     started.push(fe.stop);
-    const origin = `http://localhost:${String(fe.port)}`;
+    const origin = `http://localhost:${String(fe.portOf('fe'))}`;
     const { storeConfig } = store;
     const outbox = join(directory, 'outbox');
     // What a page sends as the token of a passed challenge, where it signs up by email.
     const challengeToken = randomBytes(32).toString('base64url');
-    const auth = await startEntry('auth', entryFiles.auth, {
+    const auth = await startEntry(['providers', 'auth'], ['--eval', authWithProviderStubs], {
+      ...makeSocialClients(),
       PUNI_AUTH_URL: origin,
       PUNI_AUTH_PORT: String(authPort),
       PUNI_AUTH_SECRET: randomBytes(32).toString('base64'),
@@ -142,7 +200,23 @@ export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
       if (link === undefined) throw new Error(`no mail with a link was sent to ${to}`);
       return new URL(link).searchParams.get('token') ?? '';
     };
-    return { origin, store, challengeToken, readLinkTokenTo, close };
+    const approvals = `http://127.0.0.1:${String(auth.portOf('providers'))}`;
+    /** Has `account`'s person approve at each provider's page that `page` opens from now on. */
+    const answerProvidersAs = (page: Page, account: PuniProviderAccount) =>
+      page.route(
+        (url) => url.hostname in approvingHosts,
+        async (route) => {
+          const url = route.request().url();
+          const provider = approvingHosts[new URL(url).hostname];
+          const body = JSON.stringify({ provider, url, account });
+          const back = await fetch(approvals, { method: 'POST', body });
+          const location = await back.text();
+          await (back.ok
+            ? route.fulfill({ status: 302, headers: { location } })
+            : route.fulfill({ status: 502, body: `the stub of ${String(provider)} refused` }));
+        },
+      );
+    return { origin, store, challengeToken, readLinkTokenTo, answerProvidersAs, close };
   } catch (cause) {
     await close();
     throw cause;
