@@ -28,6 +28,8 @@ export interface PuniLeafProgress {
   readonly failures: ReadonlyMap<string, number>;
   readonly unknownEnds: ReadonlySet<string>;
   readonly pending: ReadonlySet<string>;
+  /** Not to start for now: they take no room, and what rests on them waits. None when absent. */
+  readonly held?: ReadonlySet<string>;
 }
 
 export interface PuniBlockedLeaf {
@@ -35,14 +37,15 @@ export interface PuniBlockedLeaf {
   readonly reason: 'operation-end-unknown';
 }
 
-/** `needs` names the unfinished leaves at the root of what it waits for; `paths`, the held leaves overlapping it. */
+/** `needs` names the unfinished leaves at the root of what it waits for; `paths`, the leaves holding paths it overlaps; `held`, a leaf told not to start. */
 export type PuniWaitingLeaf =
   | {
       readonly number: string;
       readonly reason: 'needs' | 'paths';
       readonly leaves: readonly string[];
     }
-  | { readonly number: string; readonly reason: 'room' };
+  | { readonly number: string; readonly reason: 'room' }
+  | { readonly number: string; readonly reason: 'held' };
 
 export interface PuniLeafSchedule {
   readonly start: readonly string[];
@@ -182,6 +185,8 @@ function needsOf(
   );
 }
 
+const noneHeld: ReadonlySet<string> = new Set();
+
 /** A leaf whose documentation home is no path it touches is refused: no change of it could change that home. */
 export function scheduleLeaves(
   plan: PuniSchedulablePlan,
@@ -192,7 +197,7 @@ export function scheduleLeaves(
   if (!Number.isInteger(room) || room < 1)
     refuse(`at most ${String(room)} may run at once, not a whole number from 1`);
   const leaves = leavesOf(plan.workItems);
-  const { done, running, failures, unknownEnds, pending } = progress;
+  const { done, running, failures, unknownEnds, pending, held = noneHeld } = progress;
   const session = sessionOf(plan.workItems, new Set(leaves.map(({ number }) => number)), done);
   const boundary = session.runUntilWorkBoundary();
   const frontier = new Set(
@@ -208,7 +213,9 @@ export function scheduleLeaves(
   const open = leaves.filter((leaf) => !settled.includes(leaf));
   const blocked = open.filter(({ number }) => unknownEnds.has(number));
   const owner = open.filter(({ number }) => (failures.get(number) ?? 0) >= triesPerLeaf);
-  const free = open.filter((leaf) => !blocked.includes(leaf) && !owner.includes(leaf));
+  const unstopped = open.filter((leaf) => !blocked.includes(leaf) && !owner.includes(leaf));
+  const onHold = unstopped.filter(({ number }) => held.has(number));
+  const free = unstopped.filter((leaf) => !onHold.includes(leaf));
   const ready = free
     .filter(({ number }) => frontier.has(number))
     .sort(
@@ -231,16 +238,23 @@ export function scheduleLeaves(
     running.has(number) || pending.has(number) || unknownEnds.has(number);
   const taken = leaves.filter(({ number }) => holding(number));
   const start: string[] = [];
-  const waiting: PuniWaitingLeaf[] = free
-    .filter(({ number }) => !frontier.has(number))
-    .map(({ number }) => ({ number, reason: 'needs', leaves: needsOf(snapshot, number) }));
+  const waiting: PuniWaitingLeaf[] = [
+    ...free
+      .filter(({ number }) => !frontier.has(number))
+      .map(({ number }) => ({
+        number,
+        reason: 'needs' as const,
+        leaves: needsOf(snapshot, number),
+      })),
+    ...onHold.map(({ number }) => ({ number, reason: 'held' as const })),
+  ];
   for (const leaf of ready) {
     if (running.size + start.length >= room) {
       waiting.push({ number: leaf.number, reason: 'room' });
       continue;
     }
     const holders = taken.filter((other) =>
-      leaf.touches.some((path) => other.touches.some((held) => pathsOverlap(path, held))),
+      leaf.touches.some((path) => other.touches.some((theirs) => pathsOverlap(path, theirs))),
     );
     if (holders.length > 0) {
       waiting.push({
@@ -265,6 +279,7 @@ export function scheduleLeaves(
 
 export function waitingText(wait: PuniWaitingLeaf): string {
   if (wait.reason === 'room') return `${wait.number} waits for room to run`;
+  if (wait.reason === 'held') return `${wait.number} is held, and is not started`;
   const leaves = wait.leaves.join(', ');
   return wait.reason === 'paths'
     ? `${wait.number} waits for ${leaves} to free the paths it touches`

@@ -1,5 +1,6 @@
 import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import {
+  type PuniJoinedLeaves,
   type PuniLeafJournal,
   type PuniLeafOutcome,
   type PuniLeafRunReport,
@@ -58,6 +59,7 @@ export interface PuniLeafBuildPorts {
   readonly deliveries: PuniLeafDeliveries;
   readonly journal: PuniLeafJournal;
   readonly taken: PuniTakenLeaves;
+  readonly joined?: PuniJoinedLeaves;
 }
 
 export interface PuniBuiltLeaves {
@@ -72,7 +74,7 @@ const changesCode = (leaf: PuniPlannedLeaf): boolean =>
 export async function buildLeaves(
   plan: PuniSchedulablePlan,
   limits: PuniLeafLimits,
-  { work, checks, deliveries, journal, taken }: PuniLeafBuildPorts,
+  { work, checks, deliveries, journal, taken, joined }: PuniLeafBuildPorts,
 ): Promise<PuniBuiltLeaves> {
   let turn: Promise<unknown> = Promise.resolve();
   const stopped = [...(await journal.read()).values()].flatMap((entry) =>
@@ -140,7 +142,12 @@ export async function buildLeaves(
     await taken.write(verdict.taken);
     return handed.cited;
   };
-  const report = await runLeaves(plan, limits, { start, findDelivery, journal });
+  const report = await runLeaves(plan, limits, {
+    start,
+    findDelivery,
+    journal,
+    ...(joined === undefined ? {} : { joined }),
+  });
   const kept = await taken.read();
   for (const [number, entry] of await journal.read()) {
     const leaf = kept.get(number);
