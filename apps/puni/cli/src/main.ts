@@ -37,6 +37,7 @@ import {
   resourcesCommandBindings,
   type PuniResourcesCommandSignatures,
 } from '@puni-monorepo/dash-resources';
+import { dashCiCommandBindings, type PuniDashCiCommandSignatures } from '@puni-monorepo/dash-ci';
 import {
   checkCommandBindings,
   type PuniCheckCommandSignatures,
@@ -86,6 +87,7 @@ export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniOpsCommandSignatures &
   PuniDashRunCommandSignatures &
   PuniResourcesCommandSignatures &
+  PuniDashCiCommandSignatures &
   PuniCheckCommandSignatures &
   PuniWikiCommandSignatures &
   PuniRepoCommandSignatures &
@@ -105,6 +107,7 @@ export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatur
   ...opsCommandBindings,
   ...dashRunCommandBindings,
   ...resourcesCommandBindings,
+  ...dashCiCommandBindings,
   ...checkCommandBindings,
   ...wikiCommandBindings,
   ...repoCommandBindings,
