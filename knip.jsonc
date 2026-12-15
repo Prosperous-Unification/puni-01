@@ -9,6 +9,10 @@
     "apps/puni/cli/src/package-workflow.ts",
     // The auth app, started by path.
     "apps/puni/user-platform/auth/src/main.ts",
+    // The fe's server, started by path, and the script and stylesheet index.html loads.
+    "apps/puni/user-platform/fe/src/server/main.ts",
+    "apps/puni/user-platform/fe/src/main.tsx",
+    "apps/puni/user-platform/fe/src/styles.css",
     // The canary, which its image starts by path.
     "apps/puni/canary/src/main.ts",
     "{apps,libs,tests}/**/*.test.{ts,tsx}",
@@ -19,7 +23,8 @@
     "libs/puni/shared/adapters/src/acp-agent.test-host.ts",
     "libs/puni/shared/adapters/src/bun-sqlite-checkpointer.resume.test-host.ts",
   ],
-  "project": ["apps/**/*.{ts,tsx}", "libs/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
+  // The fe's stylesheets too, which import Tailwind.
+  "project": ["apps/**/*.{ts,tsx,css}", "libs/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
   // Declarations of the text files a module imports, such as plan-draft.d.md.ts for plan-draft.md.
   "ignore": ["{apps,libs}/**/*.d.*.ts"],
   // `bun lint`, a Bun subcommand rather than a binary; yamllint and ansible-lint, Python tools
@@ -28,8 +33,5 @@
   // lefthook.yml makes it git's pre-commit hook; knip sees that use only through the hook it
   // installs under .git/hooks, absent after an install with --ignore-scripts or where
   // core.hooksPath points elsewhere, as in the agent sandboxes.
-  // The auth system's packages are pinned together before the code that imports them; the change
-  // that first imports one removes its line. playwright also pins the Chromium scripts/ci.ts installs
-  // for the browser tests.
-  "ignoreDependencies": ["lefthook", "playwright"],
+  "ignoreDependencies": ["lefthook"],
 }

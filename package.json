@@ -84,7 +84,11 @@
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "10.0.1",
     "@nx/eslint-plugin": "24.0.6",
+    "@tailwindcss/node": "4.3.5",
+    "@tailwindcss/oxide": "4.3.5",
     "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@typescript/native": "npm:typescript@7.0.2",
     "better-auth": "1.7.30",
     "drizzle-kit": "0.31.11",
@@ -99,6 +103,9 @@
     "lefthook": "2.2.2",
     "nx": "24.0.6",
     "playwright": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
     "typescript-eslint": "8.73.0"
   }
 }
