@@ -26,6 +26,8 @@ const statuses: Readonly<Record<string, number>> = {
   'sso-session-confined': 403,
   'untrusted-origin': 403,
   'sso-connection-not-found': 404,
+  'scim-connection-not-found': 404,
+  'scim-connection-inactive': 409,
   'invitation-not-found': 404,
   'domain-not-claimed': 404,
   'join-request-not-found': 404,

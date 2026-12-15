@@ -59,7 +59,15 @@ export {
   type PuniRateRule,
   rateAnswerOf,
 } from './rate-limits';
-export { decideScimUser, type PuniScimResolution } from './scim-user';
+export {
+  decideScimAddressChange,
+  decideScimUser,
+  mayManageScim,
+  type PuniScimResolution,
+  type PuniScimRole,
+  roleOfScimGroup,
+  scimRoleOf,
+} from './scim-user';
 export { isWithinConfinement, type PuniSsoConfinement } from './sso-confinement';
 export {
   isIdentityChange,

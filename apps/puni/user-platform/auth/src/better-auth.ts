@@ -45,6 +45,7 @@ import {
 } from './sso-enforcement';
 import {
   isCreatedByScim,
+  keepScimAddressVerifiedOf,
   type PuniScimResolver,
   refuseTakenAddressOf,
   scimPluginOf,
@@ -215,6 +216,7 @@ function databaseHooksOf(
           return changed;
         },
       },
+      update: { before: keepScimAddressVerifiedOf(scimResolver) },
     },
     account: {
       create: {

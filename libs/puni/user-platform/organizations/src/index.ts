@@ -11,13 +11,23 @@ export {
   setJoinPolicy,
 } from './join-policy';
 export {
+  applyDirectoryChange,
   changeMembership,
   createOrganization,
   joinOrganization,
+  type PuniDirectoryPorts,
   type PuniMembershipChange,
   type PuniMembershipPorts,
 } from './membership';
 export { readCertificates } from './certificates';
+export {
+  createScimConnection,
+  decommissionScimConnection,
+  listScimConnections,
+  pairScimConnection,
+  type PuniScimManagementPorts,
+  rotateScimCredential,
+} from './scim-connections';
 export {
   admitBySelfGrant,
   type PuniSelectionPorts,

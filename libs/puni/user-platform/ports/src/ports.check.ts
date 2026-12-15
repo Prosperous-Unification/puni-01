@@ -49,6 +49,7 @@ export interface PuniCheckedPorts {
   readonly refreshTokens: Asynchronous<ports.PuniRefreshTokenRepository>;
   readonly rollouts: Asynchronous<ports.PuniRolloutRepository>;
   readonly samlRegistrar: Asynchronous<ports.PuniSamlRegistrar>;
+  readonly scimConnections: Asynchronous<ports.PuniScimConnectionCatalog>;
   readonly scimLinks: Asynchronous<ports.PuniScimLinkRepository>;
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;

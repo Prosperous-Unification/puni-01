@@ -17,10 +17,8 @@ import {
   linkReturnRefusal,
   passwordChangeRefusal,
   removeIfEnded,
-  resolveScimUser,
   resolveSsoUser,
   selfGrantRefusal,
-  takenAddressRefusal,
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
 import {
@@ -54,8 +52,9 @@ import type { PuniLinkingGuard } from './linking';
 import type { PuniOrganizationScope } from './organization-scope';
 import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
+import { scimConnectionRequestsOf } from './scim-connection-requests';
 import { assertTrustedOriginsWorded } from './saml-form-page';
-import type { PuniScimResolver } from './scim-provisioning';
+import { scimResolverOf } from './scim-provisioning';
 import { selfGrantBoundsOver, sessionPolicyRequestsOf } from './session-policy-requests';
 import { readAuthSettings } from './settings';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
@@ -72,6 +71,7 @@ import { createLinkOnlyRoutes } from './transport/link-only-routes';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
 import { createPasskeyRoutes } from './transport/passkey-routes';
+import { createScimRoutes } from './transport/scim-routes';
 import { createSessionPolicyRoutes } from './transport/session-policy-routes';
 import { createSsoRoutes } from './transport/sso-routes';
 
@@ -116,17 +116,15 @@ export async function composeAuth(
       return session && accountChangeRefusal(ssoResolverPorts(), session.id);
     },
   };
-  const scimResolver: PuniScimResolver = {
-    resolveScimUser: (user) => resolveScimUser(ssoResolverPorts(), user),
-    takenAddressRefusal: (email) => takenAddressRefusal(ssoResolverPorts(), email),
-  };
   const linkingGuardPorts = () => ({
     ...ssoResolverPorts(),
     transactionRunner: container.resolve('transactionRunner'),
     grants: container.resolve('grants'),
     signInCounter: container.resolve('signInCounter'),
     waysIn: container.resolve('waysIn'),
+    organizations: container.resolve('organizations'),
   });
+  const scimResolver = scimResolverOf(linkingGuardPorts);
   const joinPolicyPorts = () => ({
     ...ssoResolverPorts(),
     transactionRunner: container.resolve('transactionRunner'),
@@ -378,6 +376,7 @@ export async function composeAuth(
           .use(createLinkedMethodRoutes(linkedMethodRequests))
           .use(createDomainRoutes(domainRequestsOf(auth, domainPorts)))
           .use(createJoinPolicyRoutes(joinPolicyRequestsOf(auth, joinPolicyPorts())))
+          .use(createScimRoutes(scimConnectionRequestsOf(auth, membershipPorts)))
           .use(createSessionPolicyRoutes(sessionPolicyRequestsOf(auth, membershipPorts)))
           .use(
             createConsentRoutes(

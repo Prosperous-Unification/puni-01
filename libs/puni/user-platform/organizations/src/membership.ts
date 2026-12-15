@@ -5,6 +5,7 @@ import {
   type PuniGrant,
   type PuniMembershipRefusalReason,
   type PuniOrganizationRole,
+  type PuniScimRole,
 } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniActivity,
@@ -221,9 +222,13 @@ function acceptInvitation(
   });
 }
 
+interface PuniRevocationPorts {
+  readonly grants: Pick<PuniGrantRepository, 'activeOfPerson' | 'activeChildrenOf' | 'replace'>;
+}
+
 /** The active grants of `roots` and every active one below them. */
 async function withDescendants(
-  { grants }: PuniMembershipPorts,
+  { grants }: PuniRevocationPorts,
   roots: readonly PuniGrant[],
 ): Promise<readonly PuniGrant[]> {
   const found = new Map<string, PuniGrant>();
@@ -236,7 +241,7 @@ async function withDescendants(
   return [...found.values()];
 }
 
-async function revokeGrants(ports: PuniMembershipPorts, roots: readonly PuniGrant[]) {
+async function revokeGrants(ports: PuniRevocationPorts, roots: readonly PuniGrant[]) {
   for (const grant of await withDescendants(ports, roots)) {
     const revoked = { ...grant, state: 'revoked', version: grant.version + 1 } as const;
     if ((await ports.grants.replace(revoked)) === 'stale') {
@@ -246,7 +251,7 @@ async function revokeGrants(ports: PuniMembershipPorts, roots: readonly PuniGran
 }
 
 /** The member's self grants and delegations in the organization, with every one below them. */
-async function revokeGrantsOfMember(ports: PuniMembershipPorts, member: PuniMembership) {
+async function revokeGrantsOfMember(ports: PuniRevocationPorts, member: PuniMembership) {
   const ofPerson = await ports.grants.activeOfPerson(member.person);
   await revokeGrants(
     ports,
@@ -369,4 +374,59 @@ export function changeMembership(
   if (change.kind === 'join') return joinOrganization(ports, change);
   if (change.kind === 'accept-invitation') return acceptInvitation(ports, change);
   return changeByMember(ports, change);
+}
+
+export interface PuniDirectoryPorts extends PuniActivityLogPorts, PuniRevocationPorts {
+  readonly transactionRunner: PuniTransactionRunner;
+  readonly locks: PuniLockPort;
+  readonly memberships: Pick<PuniMembershipRepository, 'byKey' | 'add' | 'replace' | 'remove'>;
+}
+
+/** The role a SCIM connection's directory gives the person now, or none where it holds them no more. */
+interface PuniDirectoryChange {
+  readonly organization: string;
+  readonly person: string;
+  readonly role: PuniScimRole | undefined;
+  readonly by: PuniActivityActor;
+}
+
+/**
+ * The membership path of a directory: under `organization:<id>`, taken before the membership is read,
+ * it joins, changes the role of or removes the person as its groups say, revokes their grants there
+ * on a removal or a demotion, and logs what changed. An owner is left as they are.
+ */
+export function applyDirectoryChange(
+  ports: PuniDirectoryPorts,
+  { organization, person, role, by }: PuniDirectoryChange,
+): Promise<PuniMembership | undefined> {
+  return ports.transactionRunner.run(async () => {
+    await ports.locks.lock(`organization:${organization}`);
+    const member = await ports.memberships.byKey({ organization, person });
+    if (member?.role === 'owner' || member?.role === role) return member;
+    const log = (action: string, summary: string) =>
+      recordActivity(ports, {
+        organization,
+        actor: by,
+        action,
+        target: `member:${person}`,
+        summary,
+      });
+    if (role === undefined) {
+      if (member === undefined) return undefined;
+      await revokeGrantsOfMember(ports, member);
+      await ports.memberships.remove(member);
+      await log('member.remove', `the directory removed a member with the role ${member.role}`);
+      return undefined;
+    }
+    const changed = { organization, person, role };
+    if (member === undefined) {
+      await ports.memberships.add(changed);
+      await log('member.join', `joined as ${role} by the directory`);
+      return changed;
+    }
+    await ports.memberships.replace(changed);
+    if (isDemotion(member.role, role)) await revokeGrantsOfMember(ports, member);
+    await log('member.role-change', `the directory changed a role from ${member.role} to ${role}`);
+    return changed;
+  });
 }
