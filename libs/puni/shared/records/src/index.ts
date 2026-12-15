@@ -127,5 +127,6 @@ export type {
   PuniRecordsRepository,
   PuniRunFiling,
 } from './run-candidate';
+export { isMockupFilePath } from './run-candidate';
 export { formatRecordPoints, readRecordPoints } from './record-points';
 export { statusFieldsOf } from './status-fields';
