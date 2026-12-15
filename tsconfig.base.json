@@ -46,6 +46,7 @@
       "@puni-monorepo/shared-nx": ["./libs/puni/shared/nx/src/index.ts"],
       "@puni-monorepo/shared-typescript": ["./libs/puni/shared/typescript/src/index.ts"],
       "@puni-monorepo/shared-records": ["./libs/puni/shared/records/src/index.ts"],
+      "@puni-monorepo/shared-releases": ["./libs/puni/shared/releases/src/index.ts"],
       "@puni-monorepo/shared-testing": ["./libs/puni/shared/testing/src/index.ts"],
       "@puni-monorepo/burokrat-check": ["./libs/puni/burokrat/check/src/index.ts"],
       "@puni-monorepo/burokrat-wiki": ["./libs/puni/burokrat/wiki/src/index.ts"],

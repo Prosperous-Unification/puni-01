@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+  namespace: stand-in-prod
+data:
+  PUNI_STORE_FILE: /data/stand-in.sqlite
