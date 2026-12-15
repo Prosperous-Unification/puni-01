@@ -148,6 +148,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/refresh-tokens.repository.ts': {
     none: 'writes refresh families and the digests of refresh tokens; no column of theirs holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/session-policies.repository.ts': {
+    none: 'reads the session policies of organizations; writes nothing',
+  },
   'libs/puni/user-platform/store/src/repositories/sign-in-counter.repository.ts': {
     none: 'writes the sign-in counter, its number on a person and that an address is verified',
   },

@@ -13,3 +13,9 @@ export const PuniTokenRefused = defineException({
   message: ({ error, error_description: description }: PuniNamedErrorBody) =>
     `the token request is refused: ${error}: ${description}`,
 });
+
+export const PuniGrantChangedUnderLock = defineException({
+  tag: 'puni/user-platform-issuance/GrantChangedUnderLock',
+  message: ({ grant }: { grant: string }) =>
+    `the grant ${grant} changed between its read and its revocation, though its organization and tree were locked`,
+});

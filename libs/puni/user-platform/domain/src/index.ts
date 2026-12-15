@@ -29,6 +29,15 @@ export {
   type PuniGrantKind,
 } from './grant';
 export {
+  cappedEndOf,
+  delegationDefaultSeconds,
+  delegationMostSeconds,
+  idleEndOf,
+  isIdleLapsed,
+  platformSessionPolicy,
+  type PuniSessionPolicy,
+} from './lifetimes';
+export {
   principalKindOf,
   type PuniPrincipalKind,
   type PuniSubProfile,

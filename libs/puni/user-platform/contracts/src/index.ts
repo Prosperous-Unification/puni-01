@@ -37,6 +37,7 @@ export {
   readSsoConnectionUpdate,
   readSsoLinkRequest,
 } from './sso';
+export { isReservedClaim } from './token-claims';
 export {
   accessTokenType,
   type PuniTokenRequest,

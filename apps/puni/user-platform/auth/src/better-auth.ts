@@ -230,14 +230,15 @@ export interface PuniDelegationHooks {
   readonly fetchClientMetadata: ClientMetadataResourceFetch;
 }
 
-/** All of better-auth's options but `database`, which `authOf` adds. */
+/** All of better-auth's options but `database`, which `authOf` adds; tokens carry `resources`' claims. */
 export function betterAuthOptionsOf(
   {
     url,
     secret,
     scimHashSecret,
     socialClients,
-  }: Pick<PuniAuthSettings, 'url' | 'secret' | 'scimHashSecret' | 'socialClients'>,
+    resources,
+  }: Pick<PuniAuthSettings, 'url' | 'secret' | 'scimHashSecret' | 'socialClients' | 'resources'>,
   ssoResolver: PuniSsoResolver,
   scimResolver: PuniScimResolver,
   linkingGuard: PuniLinkingGuard,
@@ -307,6 +308,7 @@ export function betterAuthOptionsOf(
         oauthOptions: oauth.options,
         jwtOptions: signing.options,
         issuer: url,
+        resources,
       }),
     ],
   } satisfies BetterAuthOptions;

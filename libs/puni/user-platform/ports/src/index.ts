@@ -29,6 +29,7 @@ export type {
 export type {
   PuniAgentRepository,
   PuniGrantRepository,
+  PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
 } from './grants.port';
 export type { PuniIds } from './ids.port';
@@ -48,6 +49,7 @@ export type {
   PuniConsentedGrantRepository,
   PuniRefreshFamily,
   PuniRefreshTokenRepository,
+  PuniRefreshTokenState,
   PuniSubjectTokenVerifier,
   PuniTokenSigner,
 } from './issuance.port';
@@ -71,6 +73,7 @@ export type {
   PuniSecretStore,
   PuniStoredSecret,
 } from './secret-store.port';
+export type { PuniSessionPolicyRepository } from './session-policy.port';
 export type { PuniSession, PuniSessionRepository } from './sessions.port';
 export type { PuniSignInCounter, PuniSignInsEnd } from './sign-in-counter.port';
 export type {

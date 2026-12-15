@@ -62,6 +62,7 @@ export function authorizationCodesOf(
   hashCode: (code: string) => Promise<string>,
 ): PuniAuthorizationCodeRepository {
   return {
+    hashOf: hashCode,
     async byCode(code) {
       const hash = await hashCode(code);
       const row = await internalAdapter.findVerificationValue(hash);

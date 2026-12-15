@@ -27,6 +27,18 @@ describe('[p20] what a device request asks of auth', () => {
     });
   });
 
+  test('may last 30 days, and no longer', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { readDeviceRequest } = await import('./index');
+    const asked = { dpop_jkt: thumbprint, agent: 'agent-1' };
+    expect(readDeviceRequest({ ...asked, lifetime_seconds: '2592000' }).value).toMatchObject({
+      lifetimeSeconds: 2_592_000,
+    });
+    expect(readDeviceRequest({ ...asked, lifetime_seconds: '2592001' }).problem).toBe(
+      'lifetime_seconds: a delegation lasts at most 2592000 seconds, 30 days',
+    );
+  });
+
   test('lasts 24 hours where it names no lifetime', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { readDeviceRequest } = await import('./index');
@@ -41,6 +53,7 @@ describe('[p20] what a device request asks of auth', () => {
     [{ dpop_jkt: thumbprint, agent: 'agent-1', new_agent_name: 'Builder' }, /agent/u],
     [{ dpop_jkt: thumbprint, agent: 'agent-1', targets: 'mcp:demo' }, /targets/u],
     [{ dpop_jkt: thumbprint, agent: 'agent-1', lifetime_seconds: '0' }, /lifetime_seconds/u],
+    [{ dpop_jkt: thumbprint, agent: 'agent-1', lifetime_seconds: '2678400' }, /30 days/u],
   ])('is refused naming what is wrong: %p', async (given, named) => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { readDeviceRequest } = await import('./index');

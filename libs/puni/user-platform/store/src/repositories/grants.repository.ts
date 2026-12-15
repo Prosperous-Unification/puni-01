@@ -1,5 +1,5 @@
 import { type } from 'arktype';
-import type { DBAdapter } from 'better-auth';
+import { type DBAdapter, getCurrentAdapter } from 'better-auth';
 import {
   type PuniAgent,
   type PuniGrant,
@@ -11,6 +11,7 @@ import type {
   PuniAgentRepository,
   PuniConsentedGrantRepository,
   PuniGrantRepository,
+  PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
@@ -51,6 +52,8 @@ const grantRow = type({
   state: "'active' | 'revoked'",
 });
 
+const useRow = type({ '+': 'delete', createdAt: 'Date', lastUsedAt: 'Date | null' });
+
 /** Lists every column, so that one a change of `PuniGrant` adds is not left out unnoticed. */
 function grantColumnsOf(grant: PuniGrant) {
   return {
@@ -75,21 +78,27 @@ function grantColumnsOf(grant: PuniGrant) {
   } satisfies Record<Exclude<keyof PuniGrant, 'id' | 'version'>, unknown>;
 }
 
+/** Grants, by an organization too, with the conditional writes of their last use and lapse. */
 export function createGrantRepository({
   authAdapter,
 }: {
   readonly authAdapter: DBAdapter;
-}): PuniGrantRepository & PuniOrganizationGrantRepository {
+}): PuniGrantRepository & PuniOrganizationGrantRepository & PuniGrantUseRepository {
   const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
+  const uses = storedTableOf({ authAdapter, table: 'grant', readRow: useRow });
   const byId = (id: PuniGrantId): Promise<PuniGrant | undefined> => grants.find({ id });
   return {
-    add: (grant) =>
-      grants.add({
+    add(grant) {
+      const createdAt = new Date();
+      // Its making is its first use.
+      return grants.add({
         id: grant.id,
         version: grant.version,
-        createdAt: new Date(),
+        createdAt,
+        lastUsedAt: createdAt,
         ...grantColumnsOf(grant),
-      }),
+      });
+    },
     byId,
     async ancestorsOf(id) {
       const grant = await byId(id);
@@ -110,6 +119,38 @@ export function createGrantRepository({
       grants.find({ kind: 'self', session, organization, state: 'active' }),
     activeChildrenOf: (parents) => grants.list({ parent: parents, state: 'active' }),
     replace: (grant) => grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant)),
+    async useOf(id) {
+      const row = await uses.find({ id });
+      return row && { madeAt: row.createdAt, lastUsedAt: row.lastUsedAt ?? row.createdAt };
+    },
+    async recordUse({ id, at, idleUntil, expiresAt }) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      const used = await adapter.updateMany({
+        model: 'grant',
+        where: [
+          { field: 'id', value: id },
+          { field: 'state', value: 'active' },
+          { field: 'idleUntil', operator: 'gt', value: at },
+        ],
+        update: { lastUsedAt: at, idleUntil, expiresAt },
+      });
+      return used === 0 ? 'idle' : 'recorded';
+    },
+    async lapse({ id, at, unusedSince }) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      const lapsed = await adapter.incrementOne<unknown>({
+        model: 'grant',
+        where: [
+          { field: 'id', value: id },
+          { field: 'state', value: 'active' },
+          { field: 'idleUntil', operator: 'lte', value: at, connector: 'OR' },
+          { field: 'lastUsedAt', operator: 'lte', value: unusedSince, connector: 'OR' },
+        ],
+        increment: { version: 1 },
+        set: { state: 'revoked' },
+      });
+      return lapsed === null ? 'live' : 'lapsed';
+    },
   };
 }
 

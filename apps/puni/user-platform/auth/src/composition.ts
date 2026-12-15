@@ -65,11 +65,13 @@ const secretLeaseSeconds = 300;
  * Auth as `variables`, the environment, configures it, and rejects naming a missing setting or
  * secret. better-auth and the repositories share one adapter, the one that encrypts and hashes the
  * columns that hold secrets. Auth's own outbound requests go through a safe fetch of `outbound`;
- * better-auth's go through the global one, which the entry file installs.
+ * better-auth's go through the global one, which the entry file installs. Its own rules read the
+ * time of `clock`, the system's where none is given.
  */
 export async function composeAuth(
   variables: Readonly<Record<string, string | undefined>>,
   outbound: PuniSafeFetchOptions,
+  { clock = { now: () => new Date() } }: { readonly clock?: PuniClock } = {},
 ) {
   const settings = readAuthSettings(variables);
   // Asked at each sign-in, since better-auth's options are there before all that rests on them.
@@ -143,8 +145,10 @@ export async function composeAuth(
   const issuanceOf = () =>
     (issuance ??= createTokenEndpoint({
       transactionRunner: container.resolve('transactionRunner'),
+      locks: container.resolve('storeLocks'),
       clock: container.resolve('clock'),
       sessions: container.resolve('sessions'),
+      sessionPolicies: container.resolve('sessionPolicies'),
       grants: container.resolve('grants'),
       agents: container.resolve('agents'),
       consentedGrants: container.resolve('consentedGrants'),
@@ -191,10 +195,7 @@ export async function composeAuth(
         }),
         lifetime: shared,
       }),
-      clock: DiBag.providerWithLifetime({
-        provider: () => ({ now: () => new Date() }),
-        lifetime: shared,
-      }),
+      clock: DiBag.providerWithLifetime({ provider: () => clock, lifetime: shared }),
       authOptions: DiBag.providerWithLifetime({
         provider: () =>
           betterAuthOptionsOf(settings, ssoResolver, scimResolver, linkingGuard, accountMail, {

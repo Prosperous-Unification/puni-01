@@ -4,6 +4,7 @@ import type { GenericEndpointContext } from 'better-auth';
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
 import type { PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
+import type { PuniClock } from '@puni-monorepo/user-platform-ports';
 import { openTestAuth } from './auth.test-host';
 
 const authUrl = 'http://auth.example.test';
@@ -38,9 +39,22 @@ function challengeOf(verifier: string): string {
  */
 export async function openTokenFlow(
   dialect: 'sqlite' | 'postgres',
-  { outbound }: { readonly outbound?: PuniSafeFetchOptions } = {},
+  {
+    outbound,
+    clock,
+    more,
+  }: {
+    readonly outbound?: PuniSafeFetchOptions;
+    readonly clock?: PuniClock;
+    readonly more?: Readonly<Record<string, string>>;
+  } = {},
 ) {
-  const flow = await openTestAuth({ dialect, ...(outbound && { outbound }) });
+  const flow = await openTestAuth({
+    dialect,
+    ...(outbound && { outbound }),
+    ...(clock && { clock }),
+    ...(more && { more }),
+  });
   const { auth, http, store } = flow;
   await flow.signUp('ada@people.example');
   const ada = await store.people.byEmail('ada@people.example');
