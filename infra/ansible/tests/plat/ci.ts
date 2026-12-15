@@ -26,11 +26,12 @@ import {
  * delivered by Argo CD from a throwaway remote of the tested commit as a release would deliver
  * them, run real workflows, and a CI pod is fenced in. From a pod of a workflow the internet
  * answers, and none of the node's addresses, another pod, an address of each private network or
- * the metadata address does, though each answers a pod outside ci; the API refuses every call, and
- * the code finds no token, not even the executor's beside it. The cluster refuses a pod or a
- * workflow outside the fence, a workflow beyond the quota waits and one past its deadline ends,
- * and the dashboard's account reads and is refused a change. Last, with the label ci taken off as
- * an inventory would, CI's pods wait while Argo CD and a workload of prod go on.
+ * the metadata address does, though each answers a pod outside ci or, if public, the node; the
+ * API refuses every call, and the code finds no token, not even the executor's beside it. The
+ * cluster refuses a pod or a workflow outside the fence, a workflow beyond the quota waits and
+ * one past its deadline ends, and the dashboard's account reads and is refused a change. Last,
+ * with the label ci taken off as an inventory would, CI's pods wait while Argo CD and a workload
+ * of prod go on.
  */
 
 type Check = (claim: string, held: boolean, detail?: string) => void;
@@ -124,9 +125,32 @@ function closedAddresses(vm: string): readonly string[] {
 const phaseOf = (vm: string, name: string) =>
   String(at(jsonOnVm(vm, '--namespace', ci, 'get', 'workflow', name), 'status', 'phase'));
 
+/** The node's addresses on the public interfaces of the test vars. */
+async function publicAddresses(vm: string): Promise<ReadonlySet<string>> {
+  const vars: unknown = await Bun.file(new URL('test-vars.json', import.meta.url)).json();
+  const devices = at(vars, 'platform_host_public_interfaces');
+  if (!Array.isArray(devices) || devices.length === 0) {
+    throw new Error('tests/plat/test-vars.json names no platform_host_public_interfaces');
+  }
+  const show = (device: unknown) =>
+    onVm(vm, ['ip', '-4', '-o', 'addr', 'show', 'dev', String(device), 'scope', 'global']);
+  const addresses = new Set(
+    devices.flatMap((device) =>
+      show(device)
+        .split('\n')
+        .map((line) => (line.trim().split(/\s+/u)[3] ?? '').replace(/\/\d+$/u, ''))
+        .filter((address) => address !== ''),
+    ),
+  );
+  if (addresses.size === 0) throw new Error(`${devices.join(', ')} hold no address on ${vm}`);
+  return addresses;
+}
+
 /**
  * A pod outside ci that serves on 8080, a listener on every address of the node, and the closed
- * addresses on a dummy interface, each answering it; the targets, and the control pod's own.
+ * addresses on a dummy interface, each answering it; the targets, and the control pod's own. The
+ * firewall keeps every pod off the node's public addresses but at the ports admitted publicly:
+ * there the listener answers the node itself, and Caddy's port 80 answers the pod.
  */
 async function prepareTargets(vm: string, check: Check): Promise<readonly string[]> {
   const closed = closedAddresses(vm);
@@ -175,13 +199,26 @@ async function prepareTargets(vm: string, check: Check): Promise<readonly string
       `systemd-run --quiet --collect --unit=${listener} python3 -m http.server ${String(port)} --bind 0.0.0.0 --directory /run/puni-ci-scenario`,
     ].join('\n'),
   ]);
+  const publics = await publicAddresses(vm);
   const targets = [...nodeAddresses(vm), ...closed].map((address) => `${address}:${String(port)}`);
+  const admitted = [...publics].map(
+    (address) =>
+      `if printf 'HEAD / HTTP/1.0\\r\\n\\r\\n' | nc -w 4 ${address} 80 | grep -q '^HTTP/'; then echo "admitted ${address}"; fi`,
+  );
   const said = kubectl(
     ...[vm, '--namespace', scenario, 'exec', 'control', '--'],
-    ...['sh', '-c', probeScript, 'control', ...targets],
+    ...['sh', '-c', [probeScript, ...admitted].join('\n'), 'control', ...targets],
   );
   for (const target of targets) {
-    check(`${target} answers a pod outside ci`, said.includes(`reach ${target} answered`));
+    const address = target.slice(0, target.lastIndexOf(':'));
+    if (!publics.has(address)) {
+      check(`${target} answers a pod outside ci`, said.includes(`reach ${target} answered`));
+      continue;
+    }
+    const node = testVmRoot(vm, ['curl', '-sfm4', '-o/dev/null', `http://${target}/`]);
+    check(`${target} answers the node`, node.exitCode === 0);
+    check(`${target}, public, refuses a pod outside ci`, said.includes(`reach ${target} refused`));
+    check(`${address}:80, admitted publicly, answers a pod`, said.includes(`admitted ${address}`));
   }
   const pod = ['get', 'pod', 'control', '-o', 'jsonpath={.status.podIP}'];
   return [...targets, `${kubectl(vm, '--namespace', scenario, ...pod)}:8080`];

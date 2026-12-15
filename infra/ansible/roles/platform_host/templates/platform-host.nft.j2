@@ -3,6 +3,7 @@
 {% set address = platform_host_private_address %}
 {% set public = '{ "' ~ (platform_host_public_interfaces | join('", "')) ~ '" }' %}
 {% set closed = '{ "' ~ ([private, platform_host_tailnet_interface] | join('", "')) ~ '" }' %}
+{% set pods = '{ "' ~ (platform_host_pod_interfaces | join('", "')) ~ '" }' %}
 {% set inside = '{ "' ~ ((platform_host_pod_interfaces + platform_host_container_bridges) | join('", "')) ~ '" }' %}
 # Written by puni's platform_host role for {{ inventory_hostname }}. Do not edit.
 # The platform server's one inbound firewall. k3s and its network keep tables of their own.
@@ -17,6 +18,14 @@ table inet puni-platform-host {
     icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, nd-redirect } accept
     ct state invalid drop
     iifname "{{ private }}" ip saddr {{ bastion }} ip daddr {{ address }} tcp dport {{ base_ssh_port }} accept
+    # A pod reaches this node's public addresses, as read at the apply, only where the internet
+    # does: a network policy cannot name them, and k3s listens on every address.
+{% for family, addresses in [('ip', __platform_host_public_ipv4), ('ip6', __platform_host_public_ipv6)] if addresses %}
+{% if platform_host_public_tcp_ports %}
+    iifname {{ pods }} {{ family }} daddr { {{ addresses | join(', ') }} } tcp dport { {{ platform_host_public_tcp_ports | join(', ') }} } accept
+{% endif %}
+    iifname {{ pods }} {{ family }} daddr { {{ addresses | join(', ') }} } ct state new drop
+{% endfor %}
     # Until the cluster's own ports are opened to its nodes, nothing else new comes in privately
     # or over the tailnet: not from another private address, not a port Kubernetes forwards.
     iifname {{ closed }} ct state new drop

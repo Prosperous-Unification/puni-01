@@ -1,0 +1,15 @@
+---
+# Read from the facts the role gathers: the global addresses of the public interfaces, which the
+# firewall keeps pods off. A name ending in * is a prefix, as in the interface classes.
+__platform_host_public_devices: >-
+  {{ ansible_facts.values() | select('mapping') | selectattr('device', 'defined')
+     | selectattr('device', 'match', '^(?:' ~ (platform_host_public_interfaces | map('regex_escape')
+     | map('replace', '\*', '.*') | join('|')) ~ ')$') | list }}
+__platform_host_public_ipv4: >-
+  {{ ((__platform_host_public_devices | map(attribute='ipv4', default={})
+       | map(attribute='address', default='') | list)
+     + (__platform_host_public_devices | map(attribute='ipv4_secondaries', default=[]) | flatten
+       | map(attribute='address') | list)) | select | unique | list }}
+__platform_host_public_ipv6: >-
+  {{ __platform_host_public_devices | map(attribute='ipv6', default=[]) | flatten
+     | selectattr('scope', 'equalto', 'global') | map(attribute='address') | unique | list }}

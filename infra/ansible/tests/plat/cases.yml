@@ -61,6 +61,20 @@ cases:
       matches: ['chain forward \{\s+type filter hook forward priority filter; policy drop;']
     break: 'nft delete table inet puni-platform-host'
 
+  # tests/plat/ci.ts tries it from pods: the node's public addresses refuse a pod at a port not listed.
+  - id: plat.firewall.pods-off-public
+    leaf: 'delivery:040.1'
+    claim: A pod starts nothing to the node's public addresses but at the TCP ports admitted publicly.
+    probe: { kind: nft, family: inet, table: puni-platform-host }
+    expect:
+      present: true
+      matches:
+        - >-
+          ^\s*iifname \{ "{{ platform_host_pod_interfaces | map('regex_escape') | join('", "') }}" \} ip6? daddr [^\n]+ ct state new drop$
+    break: >-
+      h=$(nft -a list chain inet puni-platform-host prerouting | sed -n 's/^.* daddr .* ct state new drop # handle \([0-9]*\)$/\1/p')
+      && [ -n "$h" ] && for n in $h; do nft delete rule inet puni-platform-host prerouting handle "$n" || exit 1; done
+
   - id: plat.firewall.base-table-off
     leaf: '040.9'
     claim: platform_host owns the one inbound firewall; base's own table is not loaded.
