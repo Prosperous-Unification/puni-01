@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-dash-ui",
+  "projectType": "library",
+  "tags": ["scope:dash", "type:group"],
+  "metadata": {
+    "readWhen": "changing how puni adds a UI kit component, runs a project's browser tests or writes the Design System tree",
+    "readFirst": "src/ui-services.feature.ts"
+  },
+  "sourceRoot": "libs/puni/dash/ui/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}
