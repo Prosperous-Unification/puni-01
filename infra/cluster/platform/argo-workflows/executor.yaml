@@ -1,0 +1,24 @@
+# What the controller adds to each pod of a workflow, as its containers init and wait: the
+# executor, by the digest of its tag, held to CI's quota and as tight as the controller.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: workflow-controller-configmap
+data:
+  executor: |
+    image: quay.io/argoproj/argoexec:v4.1.7@sha256:195c1edcd7a8130ebef15b07f12462c750da8ee610ad765c778ab9578ff6bffc
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+    securityContext:
+      # The image names no user of its own; 8737 is the one its makers give it.
+      runAsUser: 8737
+      runAsNonRoot: true
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]

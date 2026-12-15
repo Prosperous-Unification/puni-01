@@ -386,6 +386,15 @@ scenarios:
     leaf: '020.2'
     claim: The viewer logs in, reads and is refused a sync, admin cannot log in, and the set platform reads a throwaway remote of the tested commit's infra/cluster and finds nothing to deploy.
     args: ['{{ vm }}']
+  - path: tests/plat/ci.ts
+    leaf: 'delivery:040.1'
+    claim: >-
+      Argo Workflows and CI, delivered by Argo CD from a throwaway remote, are healthy and run a real workflow;
+      from a CI pod the internet answers, the node, another pod, each private network and the metadata address
+      do not, the API refuses every call and the code finds no token; the cluster refuses a pod or workflow
+      outside the fence; a workflow beyond the quota waits and one past its deadline ends; the dashboard's
+      account reads and is refused a change; with the label ci off CI's pods wait while Argo CD and prod go on.
+    args: ['{{ vm }}', '{{ controller_image }}']
   - path: tests/plat/k3s.ts
     leaf: 'delivery:020.1'
     claim: A cluster that began without encryption has every Secret encrypted by an apply, the ones it had too, and a second apply changes nothing.

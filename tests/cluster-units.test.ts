@@ -13,7 +13,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
-import { parseAllDocuments } from 'yaml';
+import { parseAllDocuments, parseDocument } from 'yaml';
 
 const scratch = removeScratchDirectoriesAfterEach();
 const cluster = new URL('../infra/cluster/', import.meta.url).pathname;
@@ -149,7 +149,7 @@ async function render(directory: string): Promise<Rendered> {
 
 type Unit =
   | { readonly kind: 'app'; readonly app: string; readonly environment: Environment }
-  | { readonly kind: 'platform' };
+  | { readonly kind: 'platform'; readonly name: string };
 
 const nameOf = (object: Fields) =>
   `${textOf(object['kind'])} ${textOf(fieldOf(object, 'metadata', 'name'))}`;
@@ -179,10 +179,21 @@ const clusterKinds = new Set([
 
 const routeKind = /^Ingress$|Route(?:TCP|UDP)?$|^Gateway$/u;
 
+/**
+ * A Secret that asks the cluster for a service account's token and holds nothing itself, as Argo's
+ * executor finds its token by one: no value of it stands in the repository.
+ */
+const isTokenRequest = (object: Fields) =>
+  object['type'] === 'kubernetes.io/service-account-token' &&
+  object['data'] === undefined &&
+  object['stringData'] === undefined;
+
 function kindProblems(object: Fields, unit: Unit): string[] {
   const kind = textOf(object['kind']);
   if (kind === 'Secret') {
-    return ['stands in a public repository: a secret comes from the owner-held vars file'];
+    return unit.kind === 'platform' && isTokenRequest(object)
+      ? []
+      : ['stands in a public repository: a secret comes from the owner-held vars file'];
   }
   if (unit.kind === 'platform') {
     return routeKind.test(kind)
@@ -203,9 +214,22 @@ function claimProblems(object: Fields, unit: Unit): string[] {
   return unit.kind === 'app' && claims ? [claimProblem] : [];
 }
 
-/** The images an object names: of its containers, and of volumes made of an image. */
+/** What a ConfigMap holds as YAML, such as the container Argo's controller adds to each pod. */
+function settingsAsYaml(object: Fields): unknown[] {
+  const held = object['kind'] === 'ConfigMap' ? fieldOf(object, 'data') : undefined;
+  return Object.values(isFields(held) ? held : {}).flatMap((value) => {
+    const document = parseDocument(textOf(value));
+    return document.errors.length === 0 ? [document.toJS() as unknown] : [];
+  });
+}
+
+/**
+ * The images an object names: of its containers, of volumes made of an image, and of a container
+ * a ConfigMap holds as YAML.
+ */
 function imagesOf(object: Fields): string[] {
-  return objectsIn(object)
+  return [object, ...settingsAsYaml(object)]
+    .flatMap(objectsIn)
     .map(({ image }) => textOf(isFields(image) ? image['reference'] : image))
     .filter((image) => image !== '');
 }
@@ -398,6 +422,58 @@ function placementProblems(
   });
 }
 
+/** The units of CI: their namespaces run the code of the repository's commits, or its engine. */
+const fencedUnits = new Set(['argo-workflows', 'ci']);
+
+const selectsEveryPod = (selector: unknown) =>
+  isFields(selector) &&
+  listOf(selector['matchExpressions']).length === 0 &&
+  Object.keys(isFields(selector['matchLabels']) ? selector['matchLabels'] : {}).length === 0;
+
+/**
+ * What each namespace of CI's units lacks of its fence: a quota on processors, memory, files and
+ * pods, a network policy that holds every pod in both ways, and no token for a pod by default.
+ */
+function fenceProblems(objects: readonly Fields[], unit: Unit): string[] {
+  if (unit.kind !== 'platform' || !fencedUnits.has(unit.name)) return [];
+  const inNamespace = (namespace: string, kind: string) =>
+    objects.filter(
+      (object) => object['kind'] === kind && fieldOf(object, 'metadata', 'namespace') === namespace,
+    );
+  const quotaKeys = ['limits.cpu', 'limits.memory', 'limits.ephemeral-storage', 'pods'];
+  return objects
+    .filter(({ kind }) => kind === 'Namespace')
+    .flatMap((namespace) => {
+      const name = textOf(fieldOf(namespace, 'metadata', 'name'));
+      const quoted = inNamespace(name, 'ResourceQuota').some((quota) =>
+        quotaKeys.every((key) => fieldOf(quota, 'spec', 'hard', key) !== undefined),
+      );
+      const fenced = inNamespace(name, 'NetworkPolicy').some(
+        (policy) =>
+          selectsEveryPod(fieldOf(policy, 'spec', 'podSelector')) &&
+          ['Ingress', 'Egress'].every((type) =>
+            listOf(fieldOf(policy, 'spec', 'policyTypes')).includes(type),
+          ),
+      );
+      const tokenless = inNamespace(name, 'ServiceAccount').some(
+        (account) =>
+          fieldOf(account, 'metadata', 'name') === 'default' &&
+          account['automountServiceAccountToken'] === false,
+      );
+      return [
+        ...(quoted ? [] : [`has no quota that sets ${quotaKeys.join(', ')}`]),
+        ...(fenced
+          ? []
+          : ['has no network policy that holds each of its pods in, both coming and going']),
+        ...(tokenless
+          ? []
+          : [
+              'gives its pods a token by default: its service account default must set automountServiceAccountToken false',
+            ]),
+      ].map((problem) => `Namespace ${name} ${problem}`);
+    });
+}
+
 function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): string[] {
   if ('refused' in rendered) {
     return [`does not render from this repository's files alone: ${rendered.refused}`];
@@ -408,7 +484,7 @@ function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): str
     unit.kind === 'app'
       ? new Map([[`${unit.app}-${unit.environment}`, unit.environment]])
       : rolesOfNamespaces(objects, placement);
-  return objects.flatMap((object) => {
+  const ofObjects = objects.flatMap((object) => {
     const kinds = kindProblems(object, unit);
     // The rest of a kind that is refused whole would only repeat it.
     if (kinds.length > 0) return kinds.map((problem) => `${nameOf(object)} ${problem}`);
@@ -426,6 +502,7 @@ function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): str
       ...(role === undefined ? [] : placementProblems(object, role, placement)),
     ].map((problem) => `${nameOf(object)} ${problem}`);
   });
+  return [...ofObjects, ...fenceProblems(objects, unit)];
 }
 
 const quantityUnits: Readonly<Record<string, number>> = {
@@ -509,7 +586,7 @@ async function treeProblems(tree: string): Promise<string[]> {
     ),
     ...directoriesIn(join(tree, 'platform')).map((name) => ({
       path: `platform/${name}`,
-      unit: { kind: 'platform' } as const,
+      unit: { kind: 'platform', name } as const,
     })),
   ];
   const judged = await Promise.all(
@@ -536,7 +613,9 @@ async function faultsOf(kind: 'apps' | 'platform', fault: string): Promise<strin
   const placement = readPlacement();
   const rendered = await render(join(fixtures, 'refused', kind, fault));
   const unit: Unit =
-    kind === 'apps' ? { kind: 'app', app: 'stand-in', environment: 'prod' } : { kind: 'platform' };
+    kind === 'apps'
+      ? { kind: 'app', app: 'stand-in', environment: 'prod' }
+      : { kind: 'platform', name: fault };
   return [
     ...unitProblems(rendered, unit, placement),
     ...(unit.kind === 'platform' && 'objects' in rendered
@@ -649,6 +728,103 @@ test(
   },
   renderTimeout,
 );
+
+/** The object a YAML text of a test writes, indented as the test is. */
+function objectOf(text: string): Fields {
+  const lines = text.split('\n').filter((line) => line.trim() !== '');
+  const indent = Math.min(...lines.map((line) => line.length - line.trimStart().length));
+  const object: unknown = parseDocument(lines.map((line) => line.slice(indent)).join('\n')).toJS();
+  if (!isFields(object)) throw new Error(`the test's YAML is no object: ${text}`);
+  return object;
+}
+
+test(
+  '[p20] the CI namespace without its quota, network policy or token setting is refused',
+  async () => {
+    const placement = readPlacement();
+    const unit = { kind: 'platform', name: 'ci' } as const;
+    const rendered = await render(join(cluster, 'platform/ci'));
+    const objects = 'objects' in rendered ? rendered.objects : [];
+    /** The unit's problems with each object as `change` gives it back, or without it. */
+    const changed = (change: (object: Fields) => Fields | undefined) =>
+      unitProblems({ objects: objects.flatMap((object) => change(object) ?? []) }, unit, placement);
+    /** Without every object of a kind, or without the one object named in full. */
+    const without = (name: string) => (object: Fields) =>
+      [object['kind'], nameOf(object)].includes(name) ? undefined : object;
+    const tokenOfDefault = (object: Fields) =>
+      nameOf(object) === 'ServiceAccount default'
+        ? { ...object, automountServiceAccountToken: true }
+        : object;
+    const partly = (object: Fields) =>
+      object['kind'] === 'NetworkPolicy'
+        ? { ...object, spec: { podSelector: { matchLabels: { app: 'one' } } } }
+        : object;
+    expect(unitProblems(rendered, unit, placement)).toEqual([]);
+    expect(changed(without('ResourceQuota'))).toEqual([
+      'Namespace ci has no quota that sets limits.cpu, limits.memory, limits.ephemeral-storage, pods',
+    ]);
+    const unfenced = 'Namespace ci has no network policy that holds each of its pods in';
+    expect(changed(without('NetworkPolicy')).join()).toStartWith(unfenced);
+    expect(changed(partly).join()).toStartWith(unfenced);
+    const token = 'Namespace ci gives its pods a token by default';
+    expect(changed(tokenOfDefault).join()).toStartWith(token);
+    expect(changed(without('ServiceAccount default')).join()).toStartWith(token);
+  },
+  renderTimeout,
+);
+
+test(
+  '[p20] Argo Workflows runs its kept install as locked, each image by its digest',
+  async () => {
+    const unit = join(cluster, 'platform/argo-workflows');
+    const lockFile = join(unit, 'install.lock.json');
+    expect(existsSync(lockFile)).toBe(true);
+    if (!existsSync(lockFile)) return;
+    const lock = JSON.parse(readFileSync(lockFile, 'utf8')) as {
+      manifest: string;
+      checksum: string;
+    };
+    const kept = readFileSync(join(unit, lock.manifest));
+    const checksum = `sha256:${new Bun.CryptoHasher('sha256').update(kept).digest('hex')}`;
+    expect(checksum).toBe(lock.checksum);
+    const rendered = await render(unit);
+    const images = ('objects' in rendered ? rendered.objects : []).flatMap(imagesOf);
+    expect(images.map(repositoryOf).sort()).toEqual([
+      'quay.io/argoproj/argocli',
+      'quay.io/argoproj/argoexec',
+      'quay.io/argoproj/workflow-controller',
+    ]);
+    const byTag = objectOf(`
+      kind: ConfigMap
+      metadata: { name: workflow-controller-configmap, namespace: argo-workflows }
+      data:
+        executor: |
+          image: quay.io/argoproj/argoexec:v4.1.7
+    `);
+    expect(imageProblems(byTag, { kind: 'platform', name: 'argo-workflows' })).toEqual([
+      'runs quay.io/argoproj/argoexec:v4.1.7, which names no digest',
+    ]);
+  },
+  renderTimeout,
+);
+
+test('[p20] a unit of the platform may ask for a token of a service account, and holds no secret', () => {
+  const unit = { kind: 'platform', name: 'ci' } as const;
+  const request = {
+    kind: 'Secret',
+    metadata: { name: 'executor.service-account-token', namespace: 'ci' },
+    type: 'kubernetes.io/service-account-token',
+  };
+  expect(kindProblems(request, unit)).toEqual([]);
+  for (const held of ['data: { token: eA== }', 'stringData: { token: x }']) {
+    expect(kindProblems({ ...request, ...objectOf(held) }, unit).join()).toStartWith(
+      'stands in a public repository',
+    );
+  }
+  expect(kindProblems({ ...request, type: 'Opaque' }, unit).join()).toStartWith(
+    'stands in a public repository',
+  );
+});
 
 test('[p20] each fixture of a fault is judged by a test', () => {
   const faults = (kind: string) => directoriesIn(join(fixtures, 'refused', kind));

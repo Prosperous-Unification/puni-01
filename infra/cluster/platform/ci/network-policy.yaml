@@ -1,0 +1,41 @@
+# The fence of CI's pods, which run code of any of the repository's own commits. Nothing comes in.
+# Out go names to the cluster's DNS, the internet and the API, and nothing else: no pod, service
+# or node of the cluster, no private network, the tailnet's included, and no metadata address.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fence
+  namespace: ci
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # IPv4 alone: with no rule for IPv6, a cluster that has it lets none of it out.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+    # Argo's executor in each pod reports to the API with a token of its own. The API's service
+    # leads to the server's own address, which no policy may name here; without a token the API
+    # refuses every call.
+    - ports:
+        - { protocol: TCP, port: 6443 }

@@ -1,0 +1,52 @@
+# Argo Workflows, CI's engine: it runs workflows in the namespace ci and nowhere else, and its
+# server is the read-only dashboard, which `puni dash ops dashboard workflows` opens with a token
+# of dashboard-viewer.
+#
+# install.yaml is the makers' install for one namespace, kept whole: their source at
+# install.lock.json's tag, manifests/namespace-install built by the kustomize of
+# infra/cluster/versions.json with ../base/crds/minimal in place of ../base/crds/full and their
+# images set to the tag, as their release does. It equals their released namespace-install.yaml
+# but for the definitions, whose full schema makes that file 12 MB. install.lock.json gives the
+# file's checksum, which tests/cluster-units.test.ts holds it to, so it is changed only by a new
+# lock; .prettierignore keeps the gate from formatting it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argo-workflows
+resources:
+  - install.yaml
+  - namespace.yaml
+  - fence.yaml
+  - viewer.yaml
+# Each image of the install by the digest of its tag.
+images:
+  - name: quay.io/argoproj/workflow-controller
+    newTag: v4.1.7@sha256:a6f0bdc079aef5b1ff0fe2c02239585228ec668850fa0747c7c93bd1be59ddca
+  - name: quay.io/argoproj/argocli
+    newTag: v4.1.7@sha256:7f886a22ed526562d887c132883d99bbef7575d2db7bf123440e59305a65d73f
+patches:
+  # The makers' class puts the controller above every app; CI comes last, so it takes the
+  # default, and CI's pods the class ci of CI's unit, below it.
+  - patch: |-
+      $patch: delete
+      apiVersion: scheduling.k8s.io/v1
+      kind: PriorityClass
+      metadata:
+        name: workflow-controller
+  # The controller's rights, a Role of the makers', become a ClusterRole that grants nothing by
+  # itself: the makers' binding gives them here, and CI's unit gives the same in ci alone.
+  - target: { kind: Role, name: argo-role }
+    patch: |-
+      - op: replace
+        path: /kind
+        value: ClusterRole
+      - op: replace
+        path: /metadata/name
+        value: argo-workflows-controller
+  - target: { kind: RoleBinding, name: argo-binding }
+    patch: |-
+      - op: replace
+        path: /roleRef/kind
+        value: ClusterRole
+  - path: controller.yaml
+  - path: server.yaml
+  - path: executor.yaml

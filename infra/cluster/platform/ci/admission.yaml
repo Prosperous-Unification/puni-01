@@ -1,0 +1,82 @@
+# What the cluster itself refuses in ci, whoever asks: a CI pod runs the repository's code, so it
+# holds no token, sees no other container's processes, comes last and runs where the label ci is.
+# init and wait are the containers Argo's controller adds to each pod; they alone get the
+# executor's token, which may only report a step's result.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ci-pods
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ci
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: tokens
+      expression: >-
+        object.spec.?volumes.orValue([]).filter(v, v.?secret.?secretName.orValue('').endsWith('.service-account-token')).map(v, v.name)
+    - name: code
+      expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([])).filter(c, !(c.name in ['init', 'wait']))
+  validations:
+    - expression: object.spec.?automountServiceAccountToken.orValue(true) == false
+      message: A CI pod mounts no token of its service account; automountServiceAccountToken must be false.
+    - expression: >-
+        object.spec.?volumes.orValue([]).all(v, v.?projected.?sources.orValue([]).all(s, !has(s.serviceAccountToken)))
+      message: A CI pod projects no service account token.
+    - expression: >-
+        variables.code.all(c, c.?volumeMounts.orValue([]).all(m, !(m.name in variables.tokens)) &&
+        c.?env.orValue([]).all(e, !e.?valueFrom.?secretKeyRef.?name.orValue('').endsWith('.service-account-token')) &&
+        c.?envFrom.orValue([]).all(e, !e.?secretRef.?name.orValue('').endsWith('.service-account-token')))
+      message: Only Argo's containers init and wait may hold the executor's token.
+    - expression: object.spec.?shareProcessNamespace.orValue(false) == false
+      message: The containers of a CI pod do not see each other's processes.
+    - expression: object.spec.?priorityClassName.orValue('') == 'ci'
+      message: A CI pod has the priority class ci, below every other pod.
+    - expression: >-
+        has(object.spec.nodeSelector) && object.spec.nodeSelector[?'puni.dev/capability-ci'].orValue('') == 'true'
+      message: A CI pod selects the label ci, so it runs where the inventory puts CI.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ci-pods
+spec:
+  policyName: ci-pods
+  validationActions: [Deny]
+---
+# A workflow ends at its deadline, so one that hangs gives CI's share back: two hours at the most,
+# which a whole gate stays below though it queues within the share.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ci-workflow-deadline
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ci
+    resourceRules:
+      - apiGroups: [argoproj.io]
+        apiVersions: ['*']
+        operations: [CREATE, UPDATE]
+        resources: [workflows]
+  validations:
+    - expression: >-
+        object.spec.?activeDeadlineSeconds.orValue(0) > 0 && object.spec.activeDeadlineSeconds <= 7200
+      message: A CI workflow sets activeDeadlineSeconds, of 7200 at the most.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ci-workflow-deadline
+spec:
+  policyName: ci-workflow-deadline
+  validationActions: [Deny]

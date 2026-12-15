@@ -1,0 +1,86 @@
+# Who may do what in ci. Each kind of CI pod runs under a service account of its own, and no pod
+# mounts its account's token: the repository's code finds none.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: ci
+automountServiceAccountToken: false
+---
+# Argo's executor, the containers init and wait beside the code, reports each step's result with
+# this account, which may do that alone. The controller finds its token by this Secret's name and
+# mounts it into those two containers only; the cluster fills it, so it holds nothing here.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: executor
+  namespace: ci
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: executor.service-account-token
+  namespace: ci
+  annotations:
+    kubernetes.io/service-account.name: executor
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: executor
+  namespace: ci
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflowtaskresults]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: executor
+  namespace: ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: executor
+subjects:
+  - kind: ServiceAccount
+    name: executor
+    namespace: ci
+---
+# Argo Workflows' controller runs the workflows here, by the rights its unit names.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argo-workflows-controller
+  namespace: ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: argo-workflows-controller
+subjects:
+  - kind: ServiceAccount
+    name: argo
+    namespace: argo-workflows
+---
+# The dashboard's account reads CI's workflows and their logs here, and nowhere else. Argo's
+# server reads the same for its own cache of templates; whatever a dashboard asks, it asks with
+# the token given, so the server's own account needs no more.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dashboard-viewer
+  namespace: ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: argo-workflows-viewer
+subjects:
+  - kind: ServiceAccount
+    name: dashboard-viewer
+    namespace: argo-workflows
+  - kind: ServiceAccount
+    name: argo-server
+    namespace: argo-workflows

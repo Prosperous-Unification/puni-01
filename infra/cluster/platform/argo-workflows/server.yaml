@@ -1,0 +1,33 @@
+# The server is the dashboard and nothing else. It takes only a client's own token and acts with
+# it, so the dashboard can do what the token may, which for dashboard-viewer is to read. No Service
+# or route publishes it: it is reached by a port forward alone.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argo-server
+spec:
+  template:
+    spec:
+      nodeSelector:
+        puni.dev/capability-ci: 'true'
+      tolerations:
+        - key: puni.dev/joined
+          operator: Exists
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: argo-server
+          args:
+            - server
+            - --namespaced
+            - --managed-namespace=ci
+            - --auth-mode=client
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 192Mi

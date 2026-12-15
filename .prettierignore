@@ -3,3 +3,5 @@ dist/
 coverage/
 node_modules/
 CLAUDE.md
+# Kept as its makers built it, so it keeps the checksum its lock gives.
+infra/cluster/platform/argo-workflows/install.yaml

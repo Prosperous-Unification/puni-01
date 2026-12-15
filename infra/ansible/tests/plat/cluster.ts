@@ -1,12 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { testVmRoot } from '../vm-root';
 
 /**
- * What the scenarios on a plat test VM share: kubectl on the VM as root, and a throwaway git
- * remote inside its cluster that serves infra/cluster of the tested commit on main, as the
- * repository Argo CD reads. `puni dash ops vm test` runs each scenario from a tree of that commit
- * holding infra/ansible and infra/cluster side by side.
+ * What the scenarios on a plat test VM share: kubectl on the VM as root, a throwaway git remote
+ * inside its cluster that serves infra/cluster of the tested commit on main, as the repository
+ * Argo CD reads, units of the platform delivered from it, and the k3s server role's placement
+ * labels set as an inventory would set them. `puni dash ops vm test` runs each scenario from a
+ * tree of that commit holding infra/ansible and infra/cluster side by side.
  */
 
 const ansible = resolve(import.meta.dirname, '../..');
@@ -185,4 +187,228 @@ export async function throwawayRemote(vm: string): Promise<{ readonly close: () 
     throw new Error(`the throwaway remote did not become ready in ${remoteNamespace}`);
   }
   return { close };
+}
+
+/** The placement labels, as infra/cluster/placement.json names them. */
+export interface Placement {
+  readonly prefix: string;
+  readonly value: string;
+  readonly namespaceLabel: string;
+  readonly joinedTaint: string;
+  readonly labels: readonly string[];
+}
+
+export function readPlacement(): Placement {
+  const file = resolve(clusterDirectory(), 'placement.json');
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  const text = (...keys: readonly string[]) => {
+    const found = at(parsed, ...keys);
+    if (typeof found !== 'string') throw new Error(`${file} gives no ${keys.join('.')}`);
+    return found;
+  };
+  const shares = at(parsed, 'shares');
+  if (typeof shares !== 'object' || shares === null) throw new Error(`${file} gives no shares`);
+  return {
+    prefix: text('nodeLabel', 'prefix'),
+    value: text('nodeLabel', 'value'),
+    namespaceLabel: text('namespaceLabel'),
+    joinedTaint: text('joinedTaint'),
+    labels: Object.keys(shares),
+  };
+}
+
+/**
+ * Runs the k3s server role's placement tasks from the controller image, with the VM holding
+ * `labels`, as a changed line of the inventory and a converge would: the labels change and the
+ * pods of a label taken off are made again, to wait for it.
+ */
+export function placeLabels(
+  vm: string,
+  image: string,
+  placement: Placement,
+  labels: readonly string[],
+): void {
+  if (!image || image.startsWith('-')) throw new Error('name the controller image');
+  if (!Bun.which('docker')) throw new Error('Docker is required to run the controller image');
+  const vms = join(Bun.env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'puni/test-vms');
+  const directory = mkdtempSync(join(tmpdir(), 'puni-placement-'));
+  try {
+    chmodSync(directory, 0o755);
+    const play = [
+      '- hosts: all',
+      '  become: true',
+      '  gather_facts: false',
+      '  tasks:',
+      '    - ansible.builtin.include_role: { name: k3s_server, tasks_from: placement-inputs }',
+      '    - ansible.builtin.include_role: { name: k3s_server, tasks_from: placement }',
+      '',
+    ].join('\n');
+    writeFileSync(join(directory, 'play.yml'), play, { mode: 0o644 });
+    const host = {
+      ansible_host: vm,
+      ansible_ssh_args: `-F ${join(vms, 'ssh_config')} -o ControlMaster=no -o ControlPath=none`,
+      puni_test_machine: true,
+    };
+    writeFileSync(
+      join(directory, 'inventory.json'),
+      JSON.stringify({ all: { hosts: { [vm]: host } } }),
+      { mode: 0o644 },
+    );
+    const { prefix, value, namespaceLabel } = placement;
+    const inputs = { prefix, value, namespaceLabel, labels: placement.labels, nodes: {} };
+    writeFileSync(
+      join(directory, 'vars.json'),
+      JSON.stringify({ puni_placement: inputs, k3s_server_test_labels: labels }),
+      { mode: 0o644 },
+    );
+    const child = Bun.spawnSync([
+      ...['docker', 'run', '--rm', '--network', 'host', '--workdir', '/work'],
+      ...['-v', `${ansible}:/work:ro`, '-v', `${directory}:/puni:ro`, '-v', `${vms}:${vms}:ro`],
+      ...['-e', 'ANSIBLE_CONFIG=/work/ansible.cfg', image],
+      ...['ansible-playbook', '--inventory', '/puni/inventory.json', '/puni/play.yml'],
+      ...['--extra-vars', '@/puni/vars.json'],
+    ]);
+    if (child.exitCode !== 0) {
+      const output = `${child.stdout.toString()}${child.stderr.toString()}`;
+      throw new Error(
+        `the placement tasks failed (exit ${String(child.exitCode)}):\n${output.trimEnd().split('\n').slice(-12).join('\n')}`,
+      );
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/** The name of the scenario's Application of a platform unit, as the set platform would name it. */
+export const scenarioApplication = (unit: string) => `puni-scenario-${unit}`;
+
+/**
+ * Delivers the platform unit `unit` from the throwaway remote by an Application of the project
+ * platform, which syncs it as the set platform syncs a released unit. Deleting that Application
+ * deletes what it made, so the VM is left as it was.
+ */
+export function deliverUnit(vm: string, unit: string): void {
+  const set = JSON.parse(
+    kubectl(vm, '--namespace', 'argocd', 'get', 'applicationset', 'platform', '-o', 'json'),
+  ) as unknown;
+  const template = at(set, 'spec', 'template', 'spec');
+  applyOnVm(vm, {
+    apiVersion: 'argoproj.io/v1alpha1',
+    kind: 'Application',
+    metadata: {
+      name: scenarioApplication(unit),
+      namespace: 'argocd',
+      finalizers: ['resources-finalizer.argocd.argoproj.io'],
+    },
+    spec: {
+      project: at(template, 'project'),
+      source: {
+        repoURL: remoteUrl,
+        targetRevision: 'main',
+        path: `infra/cluster/platform/${unit}`,
+      },
+      destination: at(template, 'destination'),
+      syncPolicy: at(template, 'syncPolicy'),
+    },
+  });
+}
+
+/** Whether the scenario's Application of `unit` is synced and healthy. */
+export function isDelivered(vm: string, unit: string): boolean {
+  const child = testVmRoot(vm, [
+    ...['/usr/local/bin/k3s', 'kubectl', '--namespace', 'argocd', 'get', 'application'],
+    ...[scenarioApplication(unit), '-o', 'jsonpath={.status.sync.status} {.status.health.status}'],
+  ]);
+  return child.exitCode === 0 && child.stdout.toString().trim() === 'Synced Healthy';
+}
+
+/** Deletes the scenario's Applications of `units`, last first, and with them what each made. */
+export function removeUnits(vm: string, units: readonly string[]): void {
+  for (const unit of [...units].reverse()) {
+    testVmRoot(vm, [
+      ...['/usr/local/bin/k3s', 'kubectl', '--namespace', 'argocd', 'delete', 'application'],
+      ...[scenarioApplication(unit), '--ignore-not-found', '--wait=true', '--timeout=300s'],
+    ]);
+  }
+}
+
+/** What kubectl on the VM prints as JSON for `args`. */
+export const jsonOnVm = (vm: string, ...args: string[]): unknown =>
+  JSON.parse(kubectl(vm, ...args, '-o', 'json')) as unknown;
+
+/** What the cluster says to `object` made by a dry run on the server: empty when it takes it. */
+export function refusalOf(vm: string, object: unknown): string {
+  const child = testVmRoot(vm, [
+    'bash',
+    '-c',
+    'printf %s "$1" | /usr/local/bin/k3s kubectl create --dry-run=server -f - 2>&1 >/dev/null',
+    'create',
+    JSON.stringify(object),
+  ]);
+  return child.exitCode === 0 ? '' : child.stdout.toString().trim();
+}
+
+/** Each pod of a namespace, or those with `selector`, as uid|phase|deletionTimestamp. */
+export function podsOf(vm: string, namespace: string, selector = ''): readonly string[] {
+  return kubectl(
+    ...[vm, '--namespace', namespace, 'get', 'pods', ...(selector ? ['-l', selector] : []), '-o'],
+    'jsonpath={range .items[*]}{.metadata.uid}|{.status.phase}|{.metadata.deletionTimestamp}{"\\n"}{end}',
+  )
+    .split('\n')
+    .filter((line) => line.trim() !== '');
+}
+
+/** Whether there are pods and each runs, none being deleted. */
+export const allRunning = (pods: readonly string[]) =>
+  pods.length > 0 && pods.every((pod) => pod.endsWith('|Running|'));
+
+/** The node's own IPv4 addresses, but those of the cluster's interfaces and the scenarios' own. */
+export function nodeAddresses(vm: string): readonly string[] {
+  return onVm(vm, ['ip', '-4', '-o', 'addr', 'show', 'scope', 'global'])
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/u))
+    .filter(([, device = '']) => !/^(?:cni|flannel|veth|puni-)/u.test(device))
+    .map((fields) => (fields[3] ?? '').replace(/\/\d+$/u, ''))
+    .filter((address) => address !== '');
+}
+
+/**
+ * A Deployment in `namespace` that selects `label` and answers /ping, on Traefik's own image,
+ * which the server holds already.
+ */
+export function pingWorkload(
+  vm: string,
+  placement: Placement,
+  namespace: string,
+  label: string,
+): unknown {
+  const image = kubectl(
+    ...[vm, '--namespace', 'kube-system', 'get', 'deployment', 'traefik'],
+    ...['-o', 'jsonpath={.spec.template.spec.containers[0].image}'],
+  );
+  const name = `placed-${label}`;
+  const container = {
+    name: 'ping',
+    image,
+    imagePullPolicy: 'IfNotPresent',
+    args: ['--ping=true', '--entryPoints.web.address=:8080', '--ping.entryPoint=web'],
+    readinessProbe: { httpGet: { path: '/ping', port: 8080 }, periodSeconds: 2 },
+    resources: { limits: { cpu: '100m', memory: '96Mi' } },
+  };
+  return {
+    apiVersion: 'apps/v1',
+    kind: 'Deployment',
+    metadata: { name, namespace },
+    spec: {
+      replicas: 1,
+      selector: { matchLabels: { app: name } },
+      template: {
+        metadata: { labels: { app: name } },
+        spec: {
+          nodeSelector: { [`${placement.prefix}${label}`]: placement.value },
+          containers: [container],
+        },
+      },
+    },
+  };
 }
