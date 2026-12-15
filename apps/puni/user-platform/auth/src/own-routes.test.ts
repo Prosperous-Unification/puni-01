@@ -154,7 +154,7 @@ const exemptions: Readonly<Record<string, string>> = {
 
 /** The routes auth serves itself, whose guards are their own. */
 const ownClasses = {
-  accountChanges: ['POST /sso-connections/:connection/links'],
+  accountChanges: ['POST /sso-connections/:connection/links', 'POST /passkeys'],
   /** Each asks the origin, the session and the role of its person in the organization. */
   organizationScoped: ['POST /organizations/:organization/sso-connections'],
   exemptions: [
@@ -404,8 +404,8 @@ describe('[p10] the routes auth serves itself', () => {
     await stampSessions(routes);
     for (const route of ownClasses.accountChanges) {
       const [method = '', path = ''] = route.split(' ');
-      const pages = { callbackUrl: '/linked', errorUrl: '/refused' };
-      const answer = await routes.ask(method, path, pages);
+      const body = { callbackUrl: '/linked', errorUrl: '/refused', response: {} };
+      const answer = await routes.ask(method, path, body);
       expect([route, answer.status]).toEqual([route, 403]);
       expect(await answer.json()).toMatchObject({ error: 'sso-session-confined' });
     }

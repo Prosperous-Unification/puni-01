@@ -12,6 +12,11 @@ export const PuniCleanupUndone = defineException({
     `the cleanup of a never-verified account was rolled back: ${because}`,
 });
 
+export const PuniPasskeyRegistrationUndone = defineException({
+  tag: 'puni/user-platform-identity/PasskeyRegistrationUndone',
+  message: () => 'the passkey plugin refused the registration, so all it wrote is rolled back',
+});
+
 export const PuniGrantNotRevoked = defineException({
   tag: 'puni/user-platform-identity/GrantNotRevoked',
   message: ({ grant }: { grant: string }) =>
