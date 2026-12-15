@@ -3,7 +3,7 @@ import { defineException } from 'application-exception';
 export const PuniGrantChanged = defineException({
   tag: 'puni/user-platform-organizations/GrantChanged',
   message: ({ grant }: { grant: string }) =>
-    `the grant ${grant} was changed under its organization's lock, so the membership change is rolled back`,
+    `the grant ${grant} was changed under its organization's lock, so the change asked under it is rolled back`,
 });
 
 export const PuniOrganizationNotCreated = defineException({

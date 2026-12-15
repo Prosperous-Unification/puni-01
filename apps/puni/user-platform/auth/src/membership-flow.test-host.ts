@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { onTestFinished, spyOn } from 'bun:test';
 import type { PuniGrant, PuniOrganizationRole } from '@puni-monorepo/user-platform-domain';
-import { joinOrganization } from '@puni-monorepo/user-platform-organizations';
 import type { PuniPerson } from '@puni-monorepo/user-platform-ports';
 import { addFlow1Fixtures } from '@puni-monorepo/user-platform-testing';
 import { openTestAuth, type PuniTestBrowser } from './auth.test-host';
@@ -50,7 +49,6 @@ export async function openMembershipFlow(auth: Auth) {
   const { adapter } = await auth.auth.$context;
   const fixtures = await addFlow1Fixtures(store);
   const { organization } = fixtures.automatic;
-  const joinPorts = { ...store, clock: { now: () => new Date() } };
 
   /** A new verified person of no organization. */
   const addPerson = async (name = 'person') => {
@@ -66,8 +64,7 @@ export async function openMembershipFlow(auth: Auth) {
   /** A new verified person who joins the organization with `role`. */
   const addMember = async (role: PuniOrganizationRole, at = organization.id) => {
     const person = await addPerson(role);
-    const join = { kind: 'join', organization: at, person: person.id, role } as const;
-    await joinOrganization(joinPorts, { ...join, by: { kind: 'system' } });
+    await auth.join({ organization: at, person: person.id, role });
     return person;
   };
   const ask = async (browser: PuniTestBrowser, method: string, path: string, body?: object) => {

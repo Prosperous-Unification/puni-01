@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { expect, onTestFinished, spyOn, test } from 'bun:test';
 import { describeOnEachDialect } from '@puni-monorepo/user-platform-testing';
 
 async function openFlow(dialect: 'sqlite' | 'postgres') {
@@ -269,9 +270,9 @@ describeOnEachDialect("auth's membership path and organization selection", (dial
       flow.changeRole(byFirst, second, 'admin'),
       flow.changeRole(bySecond, first, 'admin'),
     ]);
-    // The second asks as an admin by then, who may not touch an owner.
+    // The second asks demoted by then, which revoked the self grant it asks with.
     expect(statusesOf(answers)).toEqual([200, 403]);
-    expect(answers.map(flow.errorOf).filter(Boolean)).toEqual(['not-permitted']);
+    expect(answers.map(flow.errorOf).filter(Boolean)).toEqual(['self-grant-required']);
     expect(await flow.readOwners()).toHaveLength(1);
   });
 
@@ -320,5 +321,119 @@ describeOnEachDialect("auth's membership path and organization selection", (dial
     expect([200, 403]).toContain(selected.status);
     expect(await flow.readSelfGrants(member)).toEqual([]);
     expect(await flow.readMembership(member)).toBeUndefined();
+  });
+
+  test('[p10] a session renewed since its selection gets its self grant renewed by the next selection, never an expired one', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { liveSelfGrantOf } = await import('@puni-monorepo/user-platform-organizations');
+    const flow = await openFlow(dialect);
+    const { owner, member } = flow.fixtures.automatic;
+    const byOwner = await flow.signInAndSelect(owner);
+    const [grant] = await flow.readSelfGrants(owner);
+    if (grant === undefined) throw new Error('the selection made no self grant');
+    // As after the session's renewal: its row outlives the expiry the grant took from it.
+    const past = new Date(Date.now() - 1000);
+    const stale = { ...grant, expiresAt: past, idleUntil: past, version: grant.version + 1 };
+    expect(await flow.auth.store.grants.replace(stale)).toBe('replaced');
+    const key = { session: String(grant.session), organization: flow.organization.id };
+    expect(await liveSelfGrantOf(flow.membershipPorts, key)).toBeUndefined();
+    expect(flow.errorOf(await flow.remove(byOwner, member))).toBe('self-grant-required');
+
+    const selected = await flow.select(byOwner);
+    expect(selected).toMatchObject({ status: 200, body: { grant: grant.id } });
+    const { expiresAt } = selected.body as { readonly expiresAt: string };
+    expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
+    expect((await liveSelfGrantOf(flow.membershipPorts, key))?.id).toBe(grant.id);
+    expect(await flow.readSelfGrants(owner)).toHaveLength(1);
+    expect((await flow.remove(byOwner, member)).status).toBe(204);
+  });
+
+  test('[p10] an account whose email address is not verified creates no organization', async () => {
+    const flow = await openFlow(dialect);
+    const person = await flow.addPerson();
+    const { adapter } = await flow.auth.auth.$context;
+    const where = [{ field: 'id', value: person.id }];
+    await adapter.updateMany({ model: 'user', where, update: { emailVerified: false } });
+    const browser = await flow.auth.signInWithPassword(person);
+    const slug = `unverified-${crypto.randomUUID().slice(0, 8)}`;
+    const answer = await flow.create(browser, { name: 'Unverified', slug });
+    expect(answer).toMatchObject({ status: 403, body: { error: 'email-not-verified' } });
+    expect(await flow.readOrganizationBySlug(slug)).toBeNull();
+  });
+
+  test("[p10] a demotion writes itself, the revocation of the member's self grants and delegations there and its log row in one transaction", async () => {
+    const flow = await openFlow(dialect);
+    const { owner, admin, member } = flow.fixtures.automatic;
+    const byOwner = await flow.signInAndSelect(owner);
+    const byAdmin = await flow.signInAndSelect(admin);
+    const delegation = await flow.addDelegation(admin);
+    const child = await flow.addDelegation(admin, { parent: delegation, depth: 1 });
+    const other = flow.fixtures.inviteOnly.organization.id;
+    const elsewhere = await flow.addDelegation(admin, { organization: other });
+
+    flow.failNextActivity();
+    expect((await flow.changeRole(byOwner, admin, 'member')).status).toBe(500);
+    expect(await flow.readMembership(admin)).toMatchObject({ role: 'admin' });
+    expect(await flow.readSelfGrants(admin)).toHaveLength(1);
+    expect((await flow.readGrant(delegation))?.state).toBe('active');
+
+    expect((await flow.changeRole(byOwner, admin, 'member')).status).toBe(200);
+    expect(await flow.readSelfGrants(admin)).toEqual([]);
+    expect((await flow.readGrant(delegation))?.state).toBe('revoked');
+    expect((await flow.readGrant(child))?.state).toBe('revoked');
+    expect((await flow.readGrant(elsewhere))?.state).toBe('active');
+    expect(flow.errorOf(await flow.remove(byAdmin, member))).toBe('self-grant-required');
+    expect((await flow.readActivity()).at(-1)).toMatchObject({
+      action: 'member.role-change',
+      summary: 'changed a role from admin to member',
+    });
+
+    const promoted = await flow.addDelegation(member);
+    expect((await flow.changeRole(byOwner, member, 'admin')).status).toBe(200);
+    expect((await flow.readGrant(promoted))?.state).toBe('active');
+  });
+
+  test('[p10] a deletion removes only the connections it locked, not one registered while it runs', async () => {
+    const flow = await openFlow(dialect);
+    const { owner } = flow.fixtures.automatic;
+    const known = await flow.addConnection();
+    const byOwner = await flow.signInAndSelect(owner);
+    const { grants, ssoConnections } = flow.membershipPorts;
+    const locked: string[] = [];
+    const removedUnlocked: string[] = [];
+    const lock = ssoConnections.lock.bind(ssoConnections);
+    const remove = ssoConnections.remove.bind(ssoConnections);
+    const lockSpy = spyOn(ssoConnections, 'lock').mockImplementation(async (id) => {
+      locked.push(id);
+      await lock(id);
+    });
+    const removeSpy = spyOn(ssoConnections, 'remove').mockImplementation(async (id) => {
+      if (!locked.includes(id)) removedUnlocked.push(id);
+      await remove(id);
+    });
+    // A registration writes its connection outside any transaction, as the SSO plugin does.
+    const outside = AsyncLocalStorage.snapshot();
+    let registering: Promise<string> | undefined;
+    const read = grants.activeOfOrganization.bind(grants);
+    const readSpy = spyOn(grants, 'activeOfOrganization');
+    readSpy.mockImplementationOnce(async (id) => {
+      registering = outside(() => flow.addConnection());
+      // SQLite writes it only once the deletion ends; Postgres at once.
+      await Promise.race([registering, Bun.sleep(300)]);
+      return read(id);
+    });
+    onTestFinished(() => {
+      lockSpy.mockRestore();
+      removeSpy.mockRestore();
+      readSpy.mockRestore();
+    });
+    await flow.openConnections(2);
+    expect((await flow.deleteOrganization(byOwner)).status).toBe(204);
+    const late = await registering;
+    expect(removedUnlocked).toEqual([]);
+    expect(locked).toContain(known);
+    expect(await flow.auth.ssoConnections.byId(known)).toBeUndefined();
+    // It stays for its own registration, which finds no member left, to remove under its lock.
+    expect(await flow.auth.ssoConnections.byId(String(late))).toBeDefined();
   });
 });

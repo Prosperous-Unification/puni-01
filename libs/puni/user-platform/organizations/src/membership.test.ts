@@ -416,7 +416,8 @@ describe('[p10] the membership path', () => {
   test("a creation is logged in the plugin's transaction, and the plugin's refusal rolls it back", async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { createOrganization } = await import('./index');
-    const { ports, activity } = openPorts();
+    const adaPerson = { id: 'ada', name: 'Ada', email: 'ada@people.example', emailVerified: true };
+    const { ports, activity } = openPorts({ people: [adaPerson] });
     const outcomes: string[] = [];
     const transactionRunner = {
       run: async <T>(work: (transaction: unknown) => Promise<T>) => {
@@ -451,5 +452,92 @@ describe('[p10] the membership path', () => {
     });
     expect(outcomes).toEqual(['committed', 'rolled back']);
     expect(activity).toEqual([]);
+  });
+
+  test('an account whose email address is not verified makes no organization', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { createOrganization } = await import('./index');
+    const unverified = {
+      id: 'ada',
+      name: 'Ada',
+      email: 'ada@people.example',
+      emailVerified: false,
+    };
+    const { ports, activity } = openPorts({ people: [unverified] });
+    let created = 0;
+    const answer = await createOrganization(ports, ada, () => {
+      created += 1;
+      return Promise.resolve({ organization: 'org-2' });
+    });
+    expect(answer).toMatchObject({ refusal: { error: 'email-not-verified' } });
+    expect(created).toBe(0);
+    expect(activity).toEqual([]);
+  });
+
+  test('a demotion revokes the self grants and delegations of the member there; a promotion revokes none', async () => {
+    const { changeMembership } = await loadPath();
+    const grants = [
+      grantOf('root'),
+      grantOf('child', { parent: 'grant_root', depth: 1 }),
+      grantOf('elsewhere', { organization: 'org-2' }),
+    ];
+    const members: PuniMembership[] = [
+      { organization, person: 'ada', role: 'owner' },
+      { organization, person: 'bob', role: 'member' },
+    ];
+    const opened = openPorts({ members, grants });
+    const changeTo = (role: 'admin' | 'member') =>
+      changeMembership(opened.ports, {
+        kind: 'change-role',
+        organization,
+        person: 'bob',
+        role,
+        by: ada,
+      });
+    expect(await changeTo('admin')).toEqual({
+      membership: { organization, person: 'bob', role: 'admin' },
+    });
+    expect(opened.readGrant('self-bob')?.state).toBe('active');
+    expect(opened.readGrant('root')?.state).toBe('active');
+
+    expect(await changeTo('member')).toEqual({
+      membership: { organization, person: 'bob', role: 'member' },
+    });
+    for (const id of ['self-bob', 'root', 'child']) {
+      expect([id, opened.readGrant(id)?.state]).toEqual([id, 'revoked']);
+    }
+    expect(opened.readGrant('elsewhere')?.state).toBe('active');
+    expect(opened.readGrant('self-ada')?.state).toBe('active');
+    expect(opened.activity.map(({ summary }) => summary)).toEqual([
+      'changed a role from member to admin',
+      'changed a role from admin to member',
+    ]);
+  });
+
+  test('a deletion removes only the connections it locked, not one registered after it read them', async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({ members: [...owners], connections: ['sso-a'] });
+    const { grants, ssoConnections } = opened.ports;
+    const removed: string[] = [];
+    opened.ports = {
+      ...opened.ports,
+      grants: {
+        ...grants,
+        activeOfOrganization: (id) => {
+          opened.connections.push('sso-late');
+          return grants.activeOfOrganization(id);
+        },
+      },
+      ssoConnections: {
+        ...ssoConnections,
+        remove: (id) => {
+          removed.push(id);
+          return ssoConnections.remove(id);
+        },
+      },
+    };
+    await changeMembership(opened.ports, { kind: 'delete-organization', organization, by: ada });
+    expect(removed).toEqual(['sso-a']);
+    expect(opened.connections).toEqual(['sso-late']);
   });
 });

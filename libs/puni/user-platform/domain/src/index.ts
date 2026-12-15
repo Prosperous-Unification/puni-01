@@ -26,6 +26,7 @@ export {
   subProfileOf,
 } from './principal';
 export {
+  isDemotion,
   membershipRefusalReason,
   type PuniMembershipFacts,
   type PuniMembershipRefusalReason,

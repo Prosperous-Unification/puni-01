@@ -10,6 +10,7 @@ import type {
   PuniSessionRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
+import { PuniGrantChanged } from './failures';
 
 export interface PuniLiveSelfGrantPorts {
   readonly clock: PuniClock;
@@ -17,13 +18,14 @@ export interface PuniLiveSelfGrantPorts {
   readonly grants: Pick<PuniOrganizationGrantRepository, 'activeSelfGrantOf'>;
 }
 
+/** `grants.replace` renews the self grant of a session renewed since it was made. */
 export interface PuniSelectionPorts extends PuniLiveSelfGrantPorts {
   readonly transactionRunner: PuniTransactionRunner;
   readonly locks: PuniLockPort;
   readonly ids: PuniIds;
   readonly memberships: Pick<PuniMembershipRepository, 'byKey'>;
   readonly grants: Pick<PuniOrganizationGrantRepository, 'activeSelfGrantOf'> &
-    Pick<PuniGrantRepository, 'add'>;
+    Pick<PuniGrantRepository, 'add' | 'replace'>;
   /** What a self grant stands for at; the audience of the tokens minted from it. */
   readonly selfGrantAudience: string;
   /** Why the session may take no self grant in the organization, its membership aside. */
@@ -80,7 +82,21 @@ export function selectOrganization(
       return { refusal: notAMember };
     }
     const held = await grants.activeSelfGrantOf({ session, organization });
-    if (held !== undefined) return { grant: held };
+    if (held !== undefined && held.expiresAt.getTime() >= found.expiresAt.getTime())
+      return { grant: held };
+    if (held !== undefined) {
+      // The session was renewed since: its self grant lives as long as its row, so it follows.
+      const renewed = {
+        ...held,
+        expiresAt: found.expiresAt,
+        idleUntil: found.expiresAt,
+        version: held.version + 1,
+      };
+      if ((await grants.replace(renewed)) === 'stale') {
+        throw new PuniGrantChanged({ details: { grant: held.id } });
+      }
+      return { grant: renewed };
+    }
     const grant: PuniGrant = {
       id: `grant_${ids.unique()}`,
       kind: 'self',

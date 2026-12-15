@@ -53,4 +53,15 @@ describe('[p10] the rules of a membership change', () => {
     expect(await reasonOf({ ...asked, actorRole: 'owner' })).toBeUndefined();
     expect(await reasonOf({ ...asked, actorRole: 'admin' })).toBe('not-permitted');
   });
+
+  test('a demotion is a change to a role that leaves out a permission of the one before', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { isDemotion } = await import('./index');
+    expect(isDemotion('owner', 'admin')).toBe(true);
+    expect(isDemotion('admin', 'member')).toBe(true);
+    expect(isDemotion('owner', 'member')).toBe(true);
+    expect(isDemotion('member', 'admin')).toBe(false);
+    expect(isDemotion('admin', 'owner')).toBe(false);
+    expect(isDemotion('admin', 'admin')).toBe(false);
+  });
 });

@@ -17,6 +17,7 @@ function openPorts({
   const grants: PuniGrant[] = [];
   const sessions = new Map(stored.map((session) => [session.id, session]));
   let count = 0;
+  const clock = { now };
   const ports: PuniSelectionPorts = {
     transactionRunner: { run: (work) => work(undefined) },
     locks: {
@@ -25,7 +26,7 @@ function openPorts({
         return Promise.resolve();
       },
     },
-    clock: { now: () => now },
+    clock: { now: () => clock.now },
     ids: {
       unique: () => {
         count += 1;
@@ -41,6 +42,12 @@ function openPorts({
         grants.push(grant);
         return Promise.resolve();
       },
+      replace: (grant) => {
+        const index = grants.findIndex(({ id }) => id === grant.id);
+        if (grants[index]?.version !== grant.version - 1) return Promise.resolve('stale');
+        grants.splice(index, 1, grant);
+        return Promise.resolve('replaced');
+      },
       activeSelfGrantOf: ({ session: id, organization }) =>
         Promise.resolve(
           grants.find((grant) => grant.session === id && grant.organization === organization),
@@ -49,7 +56,7 @@ function openPorts({
     selfGrantAudience: 'http://auth.example.test',
     selfGrantRefusal: () => Promise.resolve(undefined),
   };
-  return { ports, locks, grants, sessions };
+  return { ports, locks, grants, sessions, clock };
 }
 
 async function loadSelection() {
@@ -139,5 +146,23 @@ describe('[p10] organization selection', () => {
     expect((await liveSelfGrantOf(opened.ports, key))?.id).toBe('grant_1');
     opened.sessions.delete('session-1');
     expect(await liveSelfGrantOf(opened.ports, key)).toBeUndefined();
+  });
+
+  test('a session renewed since its selection has its self grant renewed with it, never an expired one', async () => {
+    const { liveSelfGrantOf, selectOrganization } = await loadSelection();
+    const opened = openPorts();
+    await selectOrganization(opened.ports, asked);
+    const renewed = new Date('2026-12-18T10:00:00Z');
+    opened.sessions.set('session-1', { ...ownSession, expiresAt: renewed });
+    opened.clock.now = new Date('2026-12-17T10:00:00Z');
+    const key = { session: 'session-1', organization: 'org-1' };
+    expect(await liveSelfGrantOf(opened.ports, key)).toBeUndefined();
+
+    const again = await selectOrganization(opened.ports, asked);
+    expect(again).toMatchObject({
+      grant: { id: 'grant_1', version: 2, expiresAt: renewed, idleUntil: renewed },
+    });
+    expect(opened.grants).toHaveLength(1);
+    expect((await liveSelfGrantOf(opened.ports, key))?.id).toBe('grant_1');
   });
 });

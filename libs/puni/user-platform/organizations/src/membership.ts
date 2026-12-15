@@ -1,5 +1,6 @@
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import {
+  isDemotion,
   membershipRefusalReason,
   type PuniGrant,
   type PuniMembershipRefusalReason,
@@ -91,14 +92,14 @@ const refusals: Readonly<Record<PuniRefusalName, string>> = {
   'member-not-found': 'the organization has no such member',
   'last-owner': 'the organization would be left without an owner',
   'already-a-member': 'the person is a member of the organization already',
-  'email-not-verified': 'verify your email address before you accept an invitation',
+  'email-not-verified': 'verify your email address first',
   'invitation-not-found': 'the organization has no pending invitation of this id',
   'not-the-invitee': 'the invitation is for another email address',
   'organization-not-found': 'there is no such organization',
   'self-grant-required': 'this needs a live self grant for the organization: select it first',
 };
 
-function refuse(name: PuniRefusalName): PuniMembershipAnswer {
+function refuse(name: PuniRefusalName): { readonly refusal: PuniNamedErrorBody } {
   return { refusal: { error: name, error_description: refusals[name] } };
 }
 
@@ -143,16 +144,24 @@ export function joinOrganization(
 
 /**
  * Makes an organization by `create`, the plugin's endpoint, which joins this transaction and makes
- * its creator the owner, and logs it there. A refusal of the plugin rolls back all it wrote.
+ * its creator the owner, and logs it there. A refusal of the plugin rolls back all it wrote; an
+ * account whose email address is not verified is refused as `email-not-verified` before it.
  */
 export async function createOrganization<Refusal>(
-  ports: PuniActivityLogPorts & { readonly transactionRunner: PuniTransactionRunner },
+  ports: PuniActivityLogPorts & {
+    readonly transactionRunner: PuniTransactionRunner;
+    readonly people: Pick<PuniPersonRepository, 'byId'>;
+  },
   by: PuniSignedInActor,
   create: () => Promise<{ readonly organization: string } | { readonly refusal: Refusal }>,
-): Promise<{ readonly organization: string } | { readonly refusal: Refusal }> {
-  let refused: { readonly refusal: Refusal } | undefined;
+): Promise<{ readonly organization: string } | { readonly refusal: Refusal | PuniNamedErrorBody }> {
+  let refused: { readonly refusal: Refusal | PuniNamedErrorBody } | undefined;
   try {
     return await ports.transactionRunner.run(async () => {
+      if ((await ports.people.byId(by.person))?.emailVerified !== true) {
+        refused = refuse('email-not-verified');
+        throw new PuniOrganizationNotCreated({ details: {} });
+      }
       const created = await create();
       if ('refusal' in created) {
         refused = created;
@@ -234,6 +243,15 @@ async function revokeGrants(ports: PuniMembershipPorts, roots: readonly PuniGran
   }
 }
 
+/** The member's self grants and delegations in the organization, with every one below them. */
+async function revokeGrantsOfMember(ports: PuniMembershipPorts, member: PuniMembership) {
+  const ofPerson = await ports.grants.activeOfPerson(member.person);
+  await revokeGrants(
+    ports,
+    ofPerson.filter((grant) => grant.organization === member.organization),
+  );
+}
+
 type PuniHeldChange = PuniChangeByMember & {
   readonly organization: string;
   readonly by: PuniSignedInActor;
@@ -247,16 +265,18 @@ function memberOf(change: PuniHeldChange): string | undefined {
 async function applyChange(
   ports: PuniMembershipPorts,
   change: PuniHeldChange,
-  member: PuniMembership | undefined,
+  {
+    member,
+    connections,
+  }: { readonly member: PuniMembership | undefined; readonly connections: readonly string[] },
 ): Promise<PuniMembershipAnswer> {
   const { organization } = change;
   if (change.kind === 'delete-organization') {
     await revokeGrants(ports, await ports.grants.activeOfOrganization(organization));
     const target = `organization:${organization}`;
     await record(ports, change, { action: 'organization.delete', target, summary: 'deleted' });
-    for (const id of await ports.ssoConnections.idsOfOrganization(organization)) {
-      await ports.ssoConnections.remove(id);
-    }
+    // Only those it locked: one registered since finds no member, so its registration removes it.
+    for (const id of connections) await ports.ssoConnections.remove(id);
     await ports.organizations.remove(organization);
     return { membership: undefined };
   }
@@ -266,15 +286,12 @@ async function applyChange(
     if (member.role === change.role) return { membership: member };
     const changed = { ...member, role: change.role };
     await ports.memberships.replace(changed);
+    if (isDemotion(member.role, change.role)) await revokeGrantsOfMember(ports, member);
     const summary = `changed a role from ${member.role} to ${change.role}`;
     await record(ports, change, { action: 'member.role-change', target, summary });
     return { membership: changed };
   }
-  const ofPerson = await ports.grants.activeOfPerson(member.person);
-  await revokeGrants(
-    ports,
-    ofPerson.filter((grant) => grant.organization === organization),
-  );
+  await revokeGrantsOfMember(ports, member);
   await ports.memberships.remove(member);
   const [action, summary] =
     change.kind === 'leave'
@@ -288,15 +305,16 @@ async function applyChange(
 async function changeHeld(
   ports: PuniMembershipPorts,
   change: PuniHeldChange,
-  connections: readonly string[],
+  locked: readonly string[],
 ): Promise<PuniMembershipAnswer | 'more-to-lock'> {
   const { organization, by } = change;
   await ports.locks.lock(`organization:${organization}`);
   await ports.locks.lock(`session:${by.session}`);
-  if (change.kind === 'delete-organization') {
-    const now = await ports.ssoConnections.idsOfOrganization(organization);
-    if (now.some((id) => !connections.includes(id))) return 'more-to-lock';
-  }
+  const connections =
+    change.kind === 'delete-organization'
+      ? await ports.ssoConnections.idsOfOrganization(organization)
+      : [];
+  if (connections.some((id) => !locked.includes(id))) return 'more-to-lock';
   const grant = await liveSelfGrantOf(ports, { session: by.session, organization });
   if (grant?.person !== by.person) return refuse('self-grant-required');
   const members = await ports.memberships.ofOrganization(organization);
@@ -310,7 +328,9 @@ async function changeHeld(
     newRole: change.kind === 'change-role' ? change.role : undefined,
     owners: members.filter(({ role }) => role === 'owner').length,
   });
-  return reason === undefined ? applyChange(ports, change, member) : refuse(reason);
+  return reason === undefined
+    ? applyChange(ports, change, { member, connections })
+    : refuse(reason);
 }
 
 async function changeByMember(
@@ -336,9 +356,9 @@ async function changeByMember(
 /**
  * The one path of every membership change. In one transaction it takes the lock row
  * `organization:<id>` before it reads roles, the invitation or the membership, makes the change,
- * revokes the self grants and delegations that rested on what it removed, and writes the change's
- * row of the activity log. A change asked by a member needs their live self grant there. A join
- * needs fewer ports, so the fixtures call `joinOrganization` itself; `createOrganization` makes one.
+ * revokes the member's self grants and delegations there on a removal or a demotion (`isDemotion`),
+ * and writes the change's row of the activity log. A change asked by a member needs their live self
+ * grant there. A join needs fewer ports, so the fixtures call `joinOrganization` itself.
  */
 export function changeMembership(
   ports: PuniMembershipPorts,

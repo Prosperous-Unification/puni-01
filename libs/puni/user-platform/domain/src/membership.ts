@@ -43,3 +43,9 @@ export function membershipRefusalReason(
   }
   return isOwnerLost(facts) ? 'last-owner' : undefined;
 }
+
+/** Whether `to` leaves out a permission of `from`, so what rested on `from` may no longer stand. */
+export function isDemotion(from: PuniOrganizationRole, to: PuniOrganizationRole): boolean {
+  const kept = permissionsOfRole(to);
+  return permissionsOfRole(from).some((permission) => !kept.includes(permission));
+}
