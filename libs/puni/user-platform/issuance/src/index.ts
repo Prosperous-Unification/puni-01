@@ -7,6 +7,11 @@ export { deviceCodeGrantType } from './device';
 export { dpopSigningAlgorithms } from './dpop';
 export { tokenExchangeGrantType } from './exchange';
 export {
+  introspect,
+  type PuniIntrospectionAnswer,
+  type PuniIntrospectionPorts,
+} from './introspection';
+export {
   createTokenEndpoint,
   type PuniTokenAnswer,
   type PuniTokenEndpointRequestPorts,

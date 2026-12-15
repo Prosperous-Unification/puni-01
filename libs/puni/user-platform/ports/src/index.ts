@@ -47,6 +47,7 @@ export type {
   PuniConsentChoice,
   PuniConsentChoiceRepository,
   PuniConsentedGrantRepository,
+  PuniGrantFamilyRepository,
   PuniRefreshFamily,
   PuniRefreshTokenRepository,
   PuniRefreshTokenState,

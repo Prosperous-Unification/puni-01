@@ -24,12 +24,17 @@ interface PuniMintedToken {
  * The one place an access token is made, so the one place that decides whom it names: `sub` and
  * `sub_profile` come from `grant` and its kind, never from the request. A token lasts five minutes
  * and never past its grant; a revoked, ended or idle grant, an audience the grant does not name and
- * an unknown kind mint nothing, with a problem that says which.
+ * an unknown kind mint nothing, with a problem that says which. A token of a bearer refresh family
+ * names it, by which introspection judges the token.
  */
 export async function mint(
   { tokenSigner, clock, issuer }: PuniMintPorts,
   grant: PuniGrant,
-  { resource, keyThumbprint }: { readonly resource: string; readonly keyThumbprint?: string },
+  {
+    resource,
+    keyThumbprint,
+    family,
+  }: { readonly resource: string; readonly keyThumbprint?: string; readonly family?: string },
 ): Promise<PuniValueOrProblem<PuniMintedToken>> {
   const { value: kind, problem } = grantKindOf(grant.kind);
   if (kind === undefined) return { problem };
@@ -59,6 +64,7 @@ export async function mint(
     org_id: grant.organization,
     puni_grant: grant.id,
     puni_fence: grant.version,
+    puni_family: family,
     act: isAgent ? { sub: grant.person } : undefined,
     cnf: keyThumbprint === undefined ? undefined : { jkt: keyThumbprint },
   });

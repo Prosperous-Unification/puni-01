@@ -22,6 +22,11 @@ export {
   readLinkOnlyPasswordRequest,
   readLinkOnlyProviderRequest,
 } from './home-realm';
+export {
+  type PuniIntrospectionBody,
+  readIntrospectionBody,
+  readIntrospectionRequest,
+} from './introspection';
 export type { PuniUnlinkedBody } from './linked-methods';
 export {
   type PuniMembershipBody,

@@ -14,9 +14,17 @@ const socialClientSettings = {
   microsoft: ['PUNI_AUTH_MICROSOFT_CLIENT_ID', 'PUNI_AUTH_MICROSOFT_CLIENT_SECRET'],
 } as const;
 
-/** Claims each resource's tokens carry besides auth's own, by the resource's URI, as JSON. */
+/**
+ * By each resource's URI, as JSON: the claims its tokens carry besides auth's own, and the client
+ * of its server, the one that alone introspects them.
+ */
 const resourceConfiguration = type('string.json.parse')
-  .to({ '[string]': { claims: { '[string]': 'string | number | boolean' } } })
+  .to({
+    '[string]': {
+      claims: { '[string]': 'string | number | boolean' },
+      'introspectionClient?': 'string > 0',
+    },
+  })
   .narrow((resources, context) => {
     const reserved = Object.entries(resources).flatMap(([resource, { claims }]) =>
       Object.keys(claims)
