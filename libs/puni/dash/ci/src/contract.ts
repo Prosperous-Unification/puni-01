@@ -6,10 +6,10 @@ interface PuniCiVersionRequest {
   readonly kind: 'dash ci version';
 }
 
-interface PuniCiVersion {
+type PuniCiVersion = {
   /** Such as `2026.12.14-a05afce5`, and `2026.12.14-a05afce5-dirty` for a tree with changes. */
   readonly version: string;
-}
+};
 
 export interface PuniTreeVersions {
   /** A git that does not start is `unstarted`; one that cannot read the commit or the tree, a `failure`. */
