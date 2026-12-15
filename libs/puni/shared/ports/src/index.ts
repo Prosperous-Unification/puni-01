@@ -56,6 +56,13 @@ export type {
   PuniProcessRunner,
 } from './process-runner.port';
 export type { PuniTestServiceHost } from './test-service-host.port';
+export type {
+  PuniAttachedSession,
+  PuniAttachedSessions,
+  PuniSignalGuard,
+  PuniStartedSession,
+  PuniUnstartedSession,
+} from './attached-session.port';
 export type { PuniWorkingTreeDigest } from './working-tree-digest.port';
 export type {
   PuniResolvedSecret,

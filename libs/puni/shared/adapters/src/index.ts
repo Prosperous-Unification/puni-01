@@ -3,6 +3,7 @@ export { gitCallerConfigEnvUnset, gitRepositoryPointerEnvUnset } from './bun-git
 export { digestDestination } from './bun-git-publishing.repository';
 export { createTraceSender } from './trace-sender.repository';
 export { createBunProcessRunner } from './bun-process-runner.repository';
+export { createBunAttachedSessions } from './bun-attached-sessions.repository';
 export { createNodeFileSystem } from './node-file-system.repository';
 export { nodeHostModule } from './module';
 export { createSystemClock } from './system-clock.repository';
