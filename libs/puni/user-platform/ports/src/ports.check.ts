@@ -41,6 +41,7 @@ export interface PuniCheckedPorts {
   readonly oidcRegistrar: Asynchronous<ports.PuniOidcRegistrar>;
   readonly organizationGrants: Asynchronous<ports.PuniOrganizationGrantRepository>;
   readonly selfGrantHistory: Asynchronous<ports.PuniSelfGrantHistoryRepository>;
+  readonly selfGrantEnds: Asynchronous<ports.PuniSelfGrantEndRepository>;
   readonly organizations: Asynchronous<ports.PuniOrganizationRepository>;
   readonly outboundFetch: Asynchronous<ports.PuniOutboundFetch>;
   readonly rateCounter: Asynchronous<ports.PuniRateCounter>;

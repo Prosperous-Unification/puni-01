@@ -144,6 +144,14 @@ function openPorts({
         stored.splice(indexOf(id), 1, { ...used, expiresAt: expiresAt ?? grant.expiresAt });
         return Promise.resolve('recorded');
       },
+      endSelfGrant: ({ id, at }) => {
+        const grant = stored[indexOf(id)];
+        if (grant?.state === 'active') {
+          const ended = { state: 'revoked', expiresAt: at, idleUntil: at } as const;
+          stored.splice(indexOf(id), 1, { ...grant, ...ended, version: grant.version + 1 });
+        }
+        return Promise.resolve();
+      },
       lapse: ({ id, at, unusedSince }) => {
         const grant = stored[indexOf(id)];
         const lastUse = lastUses.get(id) ?? now;

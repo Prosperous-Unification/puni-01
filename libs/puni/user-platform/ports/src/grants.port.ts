@@ -60,6 +60,14 @@ export interface PuniSelfGrantHistoryRepository {
   }): Promise<PuniLastUse | undefined>;
 }
 
+export interface PuniSelfGrantEndRepository {
+  /**
+   * One conditional write that revokes an active self grant and moves both its deadlines to `at`,
+   * so that no later policy lengthens it; nothing where it is not active.
+   */
+  endSelfGrant(end: { readonly id: PuniGrantId; readonly at: Date }): Promise<void>;
+}
+
 export interface PuniAgentRepository {
   add(agent: PuniAgent): Promise<void>;
   byId(id: string): Promise<PuniAgent | undefined>;

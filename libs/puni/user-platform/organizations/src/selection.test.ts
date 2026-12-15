@@ -43,6 +43,7 @@ function openPorts({
   const rows: StoredGrant[] = [];
   const uses: [string, Date][] = [];
   const lapses: string[] = [];
+  const ends: string[] = [];
   const sessions = new Map(stored.map((session) => [session.id, session]));
   let count = 0;
   const clock = { now };
@@ -96,6 +97,15 @@ function openPorts({
         };
         return Promise.resolve('recorded');
       },
+      endSelfGrant: ({ id, at }) => {
+        const row = rowOf(id);
+        if (row?.grant.state === 'active') {
+          ends.push(id);
+          const ended = { state: 'revoked', expiresAt: at, idleUntil: at } as const;
+          row.grant = { ...row.grant, ...ended, version: row.grant.version + 1 };
+        }
+        return Promise.resolve();
+      },
       lapse: ({ id, at, unusedSince }) => {
         const row = rowOf(id);
         const isIdle = row && (row.grant.idleUntil <= at || row.lastUsedAt <= unusedSince);
@@ -130,7 +140,8 @@ function openPorts({
     selfGrantBounds: ({ session, lastUse, now: at }) => {
       const { policy: current } = settings;
       const from = session.signedInAt;
-      const usedIdleUntil = idleEndOf({ lastUse: at, policy: current });
+      const lifetimeEnd = new Date(from.getTime() + current.lifetimeSeconds * 1000);
+      const usedIdleUntil = idleEndOf({ lastUse: at, policy: current, expiresAt: lifetimeEnd });
       const idleEnds = lastUse
         ? [idleEndOf({ lastUse: lastUse.at, policy: current }), lastUse.idleUntil]
         : [usedIdleUntil];
@@ -144,7 +155,7 @@ function openPorts({
     selfGrantAudience: 'http://auth.example.test',
     selfGrantRefusal: () => Promise.resolve(undefined),
   };
-  return { ports, locks, rows, uses, lapses, sessions, clock, settings };
+  return { ports, locks, rows, uses, lapses, ends, sessions, clock, settings };
 }
 
 async function loadSelection() {
@@ -246,7 +257,12 @@ describe('[p10] organization selection', () => {
 
     const again = await selectOrganization(opened.ports, asked);
     expect(again).toMatchObject({
-      grant: { id: 'grant_1', version: 2, expiresAt: renewed, idleUntil: hoursAfterNow(9 * 24) },
+      grant: {
+        id: 'grant_1',
+        version: 2,
+        expiresAt: renewed,
+        idleUntil: hoursAfterNow(7 * 24 - 1),
+      },
     });
     expect(opened.rows).toHaveLength(1);
     expect((await admitBySelfGrant(opened.ports, key))?.id).toBe('grant_1');
@@ -280,7 +296,7 @@ describe('[p10] organization selection', () => {
     const opened = openPorts({ policy: { lifetimeSeconds: 7200, idleTimeoutSeconds: 86_400 } });
     // Signed in an hour before now, so the two hours end an hour after it.
     expect(await selectOrganization(opened.ports, asked)).toMatchObject({
-      grant: { expiresAt: hoursAfterNow(1), idleUntil: hoursAfterNow(24) },
+      grant: { expiresAt: hoursAfterNow(1), idleUntil: hoursAfterNow(1) },
     });
     opened.clock.now = hoursAfterNow(1);
     expect(await selectOrganization(opened.ports, asked)).toMatchObject({
@@ -386,6 +402,31 @@ describe('[p10] admission by a self grant', () => {
     expect(await admitBySelfGrant(before.ports, key)).toMatchObject({
       idleUntil: hoursAfterNow(24.5),
     });
+  });
+
+  test("ends a self grant for good at a use past the organization's lifetime, and at its stored deadline where none came: a longer lifetime revives it on no path", async () => {
+    const { admitBySelfGrant, selectOrganization } = await loadSelection();
+    const twoHours = { lifetimeSeconds: 7200, idleTimeoutSeconds: 86_400 };
+    const lapsedRefusal = { refusal: { error: 'self-grant-lapsed' } };
+    // Signed in an hour before now, so two hours end an hour after it.
+    const used = openPorts();
+    await selectOrganization(used.ports, asked);
+    used.settings.policy = twoHours;
+    used.clock.now = hoursAfterNow(1.5);
+    expect(await admitBySelfGrant(used.ports, key)).toBeUndefined();
+    expect(used.ends).toEqual(['grant_1']);
+    used.settings.policy = platformSessionPolicy;
+    expect(await selectOrganization(used.ports, asked)).toMatchObject(lapsedRefusal);
+    expect(await admitBySelfGrant(used.ports, key)).toBeUndefined();
+    expect(used.rows).toHaveLength(1);
+
+    const unused = openPorts({ policy: twoHours });
+    await selectOrganization(unused.ports, asked);
+    unused.settings.policy = platformSessionPolicy;
+    unused.clock.now = hoursAfterNow(1.5);
+    expect(await selectOrganization(unused.ports, asked)).toMatchObject(lapsedRefusal);
+    expect(await admitBySelfGrant(unused.ports, key)).toBeUndefined();
+    expect(unused.rows.map(({ grant }) => grant.state)).toEqual(['revoked']);
   });
 
   test('records a use where one came between its finding the grant idle and the lapse, which finds it live', async () => {

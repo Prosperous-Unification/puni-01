@@ -31,6 +31,7 @@ export type {
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
+  PuniSelfGrantEndRepository,
   PuniSelfGrantHistoryRepository,
 } from './grants.port';
 export type { PuniIds } from './ids.port';

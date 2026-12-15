@@ -17,6 +17,7 @@ import type {
   PuniLockPort,
   PuniMembershipRepository,
   PuniOrganizationGrantRepository,
+  PuniSelfGrantEndRepository,
   PuniSelfGrantHistoryRepository,
   PuniSignedInSession,
   PuniSignedInSessionRepository,
@@ -24,12 +25,13 @@ import type {
 } from '@puni-monorepo/user-platform-ports';
 import { PuniGrantChanged } from './failures';
 
-/** What every use of a self grant reads and writes: its session, its use and lapse, and the policy. */
+/** What every use of a self grant reads and writes: its session, its use, lapse and end, the policy. */
 export interface PuniLiveSelfGrantPorts {
   readonly clock: PuniClock;
   readonly sessions: Pick<PuniSignedInSessionRepository, 'signedInSessionOf'>;
   readonly grants: Pick<PuniOrganizationGrantRepository, 'activeSelfGrantOf'> &
-    Pick<PuniGrantUseRepository, 'useOf' | 'recordUse' | 'lapse'>;
+    Pick<PuniGrantUseRepository, 'useOf' | 'recordUse' | 'lapse'> &
+    PuniSelfGrantEndRepository;
   readonly selfGrantBounds: PuniSelfGrantBoundsOf;
 }
 
@@ -96,7 +98,7 @@ async function lastUseOf(
 }
 
 /**
- * The one judgement of every use of a self grant: refused past `bounds.expiresAt`, lapsed past
+ * The one judgement of every use of a self grant: ended past `bounds.expiresAt`, lapsed past
  * `bounds.idleUntil`, and otherwise recorded with the deadlines of a use now. A lapse and the use
  * are each one conditional write, so a lapse that finds a use come between goes on to record this
  * one, and a use that finds the grant lapsed or revoked is refused.
@@ -115,8 +117,12 @@ async function useSelfGrant(
     readonly endedGrant: PuniEndedGrant;
   },
 ): Promise<PuniSelfGrantUse> {
-  if (bounds.expiresAt <= now) return { refusal: sessionLifetimeEnded };
   const { id } = grant;
+  if (bounds.expiresAt <= now) {
+    // As a lapse past the idle timeout: no policy lengthened later makes it live again.
+    await grants.endSelfGrant({ id, at: now });
+    return { refusal: sessionLifetimeEnded };
+  }
   if (bounds.idleUntil <= now) {
     const lapsed = await grants.lapse({ id, at: now, unusedSince: bounds.unusedSince });
     if (lapsed === 'lapsed') return { refusal: selfGrantLapsed };

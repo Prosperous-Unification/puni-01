@@ -13,6 +13,7 @@ import type {
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
+  PuniSelfGrantEndRepository,
   PuniSelfGrantHistoryRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
@@ -86,8 +87,8 @@ function grantColumnsOf(grant: PuniGrant) {
 }
 
 /**
- * Grants, by an organization too, with the conditional writes of their last use and lapse, and the
- * last use of a session's self grants in an organization.
+ * Grants, by an organization too, with the conditional writes of their last use and lapse and of a
+ * self grant's end, and the last use of a session's self grants in an organization.
  */
 export function createGrantRepository({
   authAdapter,
@@ -96,7 +97,8 @@ export function createGrantRepository({
 }): PuniGrantRepository &
   PuniOrganizationGrantRepository &
   PuniGrantUseRepository &
-  PuniSelfGrantHistoryRepository {
+  PuniSelfGrantHistoryRepository &
+  PuniSelfGrantEndRepository {
   const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
   const uses = storedTableOf({ authAdapter, table: 'grant', readRow: useRow });
   const byId = (id: PuniGrantId): Promise<PuniGrant | undefined> => grants.find({ id });
@@ -180,6 +182,18 @@ export function createGrantRepository({
         set: { state: 'revoked' },
       });
       return lapsed === null ? 'live' : 'lapsed';
+    },
+    async endSelfGrant({ id, at }) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      await adapter.incrementOne<unknown>({
+        model: 'grant',
+        where: [
+          { field: 'id', value: id },
+          { field: 'state', value: 'active' },
+        ],
+        increment: { version: 1 },
+        set: { state: 'revoked', expiresAt: at, idleUntil: at },
+      });
     },
   };
 }

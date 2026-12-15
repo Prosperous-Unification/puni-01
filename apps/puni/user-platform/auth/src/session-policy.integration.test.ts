@@ -260,6 +260,35 @@ describeOnEachDialect("an organization's session policy", (dialect) => {
     expect((await flow.readMembership(person))?.role).toBe('member');
   });
 
+  test('[p10] a use past a shortened lifetime ends the self grant for good: after the lifetime is lengthened again, a selection, a guarded request and a membership change all refuse it', async () => {
+    const opened = await openFlow(dialect);
+    const { auth, flow, person, moveClockTo, setPolicy, listMembers, outcomeOf } = opened;
+    const { owner } = flow.fixtures.automatic;
+    const byPolicy = await auth.signInWithPassword(owner);
+    // One session for each path, each of whose grants a use past the lifetime has ended.
+    const bySelection = await flow.signInAndSelect(owner);
+    const byGuarded = await flow.signInAndSelect(owner);
+    const byChange = await flow.signInAndSelect(owner);
+    const made = await flow.readSelfGrants(owner);
+    expect(made).toHaveLength(3);
+
+    const short = { lifetimeSeconds: 300, idleTimeoutSeconds: 86_400 };
+    expect((await setPolicy(byPolicy, short)).status).toBe(200);
+    moveClockTo(6);
+    for (const browser of [bySelection, byGuarded, byChange]) {
+      expect(await outcomeOf(listMembers(browser))).toEqual(guardedRefusal);
+    }
+    for (const { id } of made) expect((await flow.readGrant(id))?.state).toBe('revoked');
+    expect((await setPolicy(byPolicy, defaults)).status).toBe(200);
+
+    moveClockTo(7);
+    expect(await outcomeOf(flow.select(bySelection))).toEqual([401, 'self-grant-lapsed']);
+    expect(await outcomeOf(listMembers(byGuarded))).toEqual(guardedRefusal);
+    expect(await outcomeOf(flow.changeRole(byChange, person, 'admin'))).toEqual(guardedRefusal);
+    expect(await flow.readSelfGrants(owner)).toEqual([]);
+    expect((await flow.readMembership(person))?.role).toBe('member');
+  });
+
   test('[p10] a use held while the idle lapse commits is refused, and leaves the grant lapsed with its last use where it was', async () => {
     const opened = await openFlow(dialect);
     const { auth, flow, moveClockTo, setPolicy, listMembers, outcomeOf, lastUseOf } = opened;

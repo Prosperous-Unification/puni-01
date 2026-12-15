@@ -26,6 +26,7 @@ import type {
   PuniRefreshTokenRepository,
   PuniRolloutRepository,
   PuniScimLinkRepository,
+  PuniSelfGrantEndRepository,
   PuniSelfGrantHistoryRepository,
   PuniSessionPolicyChangeRepository,
   PuniSessionPolicyRepository,
@@ -56,7 +57,8 @@ interface Ports {
   readonly grants: PuniGrantRepository &
     PuniOrganizationGrantRepository &
     PuniGrantUseRepository &
-    PuniSelfGrantHistoryRepository;
+    PuniSelfGrantHistoryRepository &
+    PuniSelfGrantEndRepository;
   readonly consentedGrants: PuniConsentedGrantRepository;
   readonly consentChoices: PuniConsentChoiceRepository;
   readonly refreshTokens: PuniRefreshTokenRepository & PuniGrantFamilyRepository;

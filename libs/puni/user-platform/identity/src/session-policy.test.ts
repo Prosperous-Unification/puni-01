@@ -64,13 +64,14 @@ describe('[p10] the session policy of an organization', () => {
     expect(effectiveSelfGrantExpiry({ session, lastUse, now, policy: long })).toEqual({
       expiresAt: hours(24),
       idleUntil: hours(23.5),
-      usedIdleUntil: hours(7 * 24),
+      usedIdleUntil: hours(7 * 24 - 1),
       unusedSince: hours(-7 * 24),
     });
     const twoHours = { lifetimeSeconds: 7200, idleTimeoutSeconds: 86_400 };
     expect(effectiveSelfGrantExpiry({ session, lastUse, now, policy: twoHours })).toMatchObject({
       expiresAt: hours(1),
       idleUntil: hours(23.5),
+      usedIdleUntil: hours(1),
     });
     const idleHour = { lifetimeSeconds: 86_400, idleTimeoutSeconds: 3600 };
     expect(effectiveSelfGrantExpiry({ session, lastUse, now, policy: idleHour })).toEqual({

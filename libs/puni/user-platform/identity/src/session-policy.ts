@@ -54,7 +54,8 @@ const notPermitted: PuniNamedErrorBody = {
  * plus the policy's lifetime, its last use plus the idle timeout and the idle deadline that use
  * stored. The policy is the organization's as it is now, so a change holds from the next use: a
  * shorter one ends the grant at once, and a longer one never revives a grant whose stored deadline
- * has passed, since it lapsed then. A session with no self grant there yet has no `lastUse`.
+ * has passed, since it lapsed then. A use stores an idle deadline no later than the lifetime's end,
+ * so a grant that reached it stays ended. A session with no self grant there yet has no `lastUse`.
  */
 export function effectiveSelfGrantExpiry({
   session,
@@ -67,10 +68,14 @@ export function effectiveSelfGrantExpiry({
   readonly now: Date;
   readonly policy: PuniSessionPolicy;
 }): PuniSelfGrantBounds {
-  const usedIdleUntil = idleEndOf({ lastUse: now, policy });
+  const { signedInAt: from } = session;
+  // Cut to the lifetime, not to the session's expiry, which a renewal moves: a grant that reaches
+  // its lifetime stays idle by the deadline it stored, however the policy changes after.
+  const lifetimeEnd = new Date(from.getTime() + policy.lifetimeSeconds * 1000);
+  const usedIdleUntil = idleEndOf({ lastUse: now, policy, expiresAt: lifetimeEnd });
   const idleEnds = lastUse && [idleEndOf({ lastUse: lastUse.at, policy }), lastUse.idleUntil];
   return {
-    expiresAt: cappedEndOf({ from: session.signedInAt, asked: session.expiresAt, policy }),
+    expiresAt: cappedEndOf({ from, asked: session.expiresAt, policy }),
     idleUntil: idleEnds
       ? new Date(Math.min(...idleEnds.map((end) => end.getTime())))
       : usedIdleUntil,
