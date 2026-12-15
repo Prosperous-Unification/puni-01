@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join } from 'node:path';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { delimiter, dirname, join, posix } from 'node:path';
 import {
   removeScratchDirectoriesAfterAll,
   removeScratchPath,
@@ -395,3 +403,64 @@ test('[p20] puni dash ui design-system fails as the program does, and is refused
   expect(refused.stderr).toContain('only in a repository that holds the design app');
   expect(refused.code).toBe(2);
 }, 60_000);
+
+/**
+ * Where an alias of the kit's components.json lands: through the paths `puni dash ui add` writes
+ * for its run, `@puni-monorepo/ui-kit/*` to `./src/*`, from the kit's directory.
+ */
+function resolveKitAlias(specifier: string): string | undefined {
+  if (!specifier.startsWith(alias)) return undefined;
+  return posix.normalize(posix.join('src', specifier.slice(alias.length)));
+}
+
+/** The specifiers `text` imports or re-exports, its comments left out. */
+function readImportSpecifiers(text: string): readonly string[] {
+  const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, '');
+  return [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]+)\1/gu)].map(
+    ([, , specifier]) => specifier ?? '',
+  );
+}
+
+test("[p20] components.json names new-york and resolves into the kit's src", () => {
+  const path = `${kit}/components.json`;
+  expect([path, existsSync(join(root, path))]).toEqual([path, true]);
+  const settings: unknown = JSON.parse(readFileSync(join(root, path), 'utf8'));
+  const read = (...keys: readonly string[]): unknown =>
+    keys.reduce<unknown>(
+      (value, key) =>
+        typeof value === 'object' && value !== null && key in value
+          ? (value as Record<string, unknown>)[key]
+          : undefined,
+      settings,
+    );
+  expect(['style', read('style')]).toEqual(['style', 'new-york']);
+
+  const aliases = read('aliases');
+  const fields = typeof aliases === 'object' && aliases !== null ? Object.entries(aliases) : [];
+  expect(fields).not.toEqual([]);
+  const landings = [
+    ...fields.map(([name, specifier]) => [
+      `aliases.${name}`,
+      typeof specifier === 'string' ? resolveKitAlias(specifier) : undefined,
+    ]),
+    ['tailwind.css', posix.normalize(String(read('tailwind', 'css')))],
+  ];
+  expect(landings.filter(([, landing]) => landing?.startsWith('src/') !== true)).toEqual([]);
+});
+
+test('[p20] kit files import each other by relative path', () => {
+  const directory = join(root, kit, 'src');
+  const modules = existsSync(directory)
+    ? readdirSync(directory, { recursive: true, encoding: 'utf8' }).filter((name) =>
+        /\.[cm]?[jt]sx?$/u.test(name),
+      )
+    : [];
+  // The build lays this leaf's test files over a base without the kit, so tests alone are no kit.
+  expect(modules.filter((name) => !/\.test\.[cm]?[jt]sx?$/u.test(name))).not.toEqual([]);
+  const unlinked = modules.flatMap((name) =>
+    readImportSpecifiers(readFileSync(join(directory, name), 'utf8'))
+      .filter((specifier) => specifier === 'cn' || `${specifier}/`.startsWith(alias))
+      .map((specifier) => `${kit}/src/${name}: ${specifier}`),
+  );
+  expect(unlinked).toEqual([]);
+});
