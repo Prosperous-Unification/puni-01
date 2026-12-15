@@ -92,6 +92,8 @@
     "@types/react-dom": "19.3.0",
     "@typescript/native": "npm:typescript@7.0.2",
     "better-auth": "1.7.30",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
     "elysia": "1.4.32",
@@ -105,8 +107,11 @@
     "nodemailer": "10.6.7",
     "nx": "24.0.6",
     "playwright": "1.66.0",
+    "radix-ui": "1.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "shadcn": "4.24.1",
+    "tailwind-merge": "3.7.3",
     "tailwindcss": "4.3.5",
     "typescript-eslint": "8.73.0"
   }
