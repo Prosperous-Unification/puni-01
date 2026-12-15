@@ -40,6 +40,12 @@ import {
 } from './scim-provisioning';
 import type { PuniAuthSettings } from './settings';
 import {
+  microsoftProviderOf,
+  noteSignInAccount,
+  signInColumnsOf,
+  unvouchedEmailHook,
+} from './sign-in-methods';
+import {
   linkIntentHook,
   providerFailureHook,
   type PuniSsoResolver,
@@ -67,6 +73,8 @@ export const disabledPaths = [
   '/refresh-token',
   '/get-access-token',
   '/account-info',
+  // It deletes an account but ends no session, takes no lock and keeps no enforcing organization's.
+  '/unlink-account',
   // The plugin has no hook on the passkey it writes, so auth's own route calls it under its guard.
   '/passkey/verify-registration',
   // Memberships change together with the grants that rest on them, and with their log row.
@@ -140,7 +148,7 @@ const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniL
         linkIntentHook,
         samlReturnHook,
       ],
-      after: [providerFailureHook, takenAddressHook, unverifiedSignInHook],
+      after: [providerFailureHook, takenAddressHook, unverifiedSignInHook, unvouchedEmailHook],
     },
   }) satisfies BetterAuthPlugin;
 
@@ -148,7 +156,7 @@ function socialProvidersOf({ google, github, microsoft }: PuniAuthSettings['soci
   return {
     ...(google && { google }),
     ...(github && { github }),
-    ...(microsoft && { microsoft: { ...microsoft, tenantId: 'common' } }),
+    ...(microsoft && { microsoft: microsoftProviderOf(microsoft) }),
   } satisfies BetterAuthOptions['socialProviders'];
 }
 
@@ -175,11 +183,24 @@ function databaseHooksOf(
       },
     },
     account: {
-      create: { before: guardLink, after: refuseEndedLink },
-      update: { before: refuseEndedPasswordChange },
+      create: {
+        before: guardLink,
+        after: async (account) => {
+          await refuseEndedLink(account);
+          await noteSignInAccount(account);
+        },
+      },
+      update: { before: refuseEndedPasswordChange, after: noteSignInAccount },
     },
     session: {
-      create: { before: session.create.before, after: refuseEndedSessionOf(linkingGuard) },
+      create: {
+        before: async (row, context) => {
+          const stamped = await session.create.before(row, context);
+          // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
+          return { data: { ...stamped?.data, ...signInColumnsOf(row, context) } };
+        },
+        after: refuseEndedSessionOf(linkingGuard),
+      },
       delete: { before: refuseEndedPasswordChange },
     },
     verification,

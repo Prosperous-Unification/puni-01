@@ -31,6 +31,12 @@ export type {
 } from './grants.port';
 export type { PuniIds } from './ids.port';
 export type {
+  PuniLinkedMethod,
+  PuniLinkedMethodRepository,
+  PuniRolloutRepository,
+  PuniRolloutState,
+} from './linked-methods.port';
+export type {
   PuniAccessTokenClaims,
   PuniAuthorizationCode,
   PuniAuthorizationCodeRepository,

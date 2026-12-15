@@ -150,6 +150,9 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
         });
         if (request !== undefined) {
           request.connection = signIn.providerId;
+          // The account hook runs only once the plugin's transaction commits, after the session.
+          const { accountId } = signIn.accountKey;
+          request.signInAccount = { providerId: signIn.providerId, accountId };
           request.linkedPerson = resolution.outcome === 'link' ? resolution.person : undefined;
         }
         return answerOf(resolution);

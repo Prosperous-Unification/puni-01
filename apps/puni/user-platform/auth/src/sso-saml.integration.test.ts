@@ -390,4 +390,22 @@ describeOnEachDialect('SSO through a SAML provider an admin registered', (dialec
     const elsewhere = { callbackURL: 'http://elsewhere.example/arrived' };
     await rejects(flow.startSignIn(connection, elsewhere), { message: 'no sign-in page: 403' });
   });
+
+  test('[p10] unlinking the identity a member signed in with ends the sessions it made, and not the one their password made', async () => {
+    const { auth, realm, connection, member, ...flow } = await openFlow(dialect);
+    const own = await realm.addPerson({ email: member.email });
+    const linking = await auth.signInWithPassword(member);
+    expect(await (await flow.finish(await flow.startLink(linking, connection), own))()).toBe(
+      '/linked',
+    );
+    const { browser: bySso, outcome } = await flow.signIn(connection, own);
+    expect(outcome).toBe('/welcome');
+    expect(await flow.readSignedIn(bySso)).toBe(member.email);
+    const byPassword = await auth.signInWithPassword(member);
+
+    expect(await flow.unlinkIdentity(byPassword, connection)).toBe(200);
+    expect(await flow.readSignedIn(bySso)).toBeUndefined();
+    expect(await flow.readSignedIn(byPassword)).toBe(member.email);
+    expect(await flow.readLinked(connection)).toEqual({});
+  });
 });

@@ -21,6 +21,7 @@ const disabled = [
   'POST /refresh-token',
   'POST /get-access-token',
   'GET /account-info',
+  'POST /unlink-account',
   'POST /organization/create',
   'POST /organization/delete',
   'POST /organization/set-active',
@@ -49,7 +50,6 @@ const accountChanges = [
   'POST /change-password',
   'POST /update-user',
   'POST /link-social',
-  'POST /unlink-account',
   'GET /passkey/generate-register-options',
   'POST /passkey/delete-passkey',
   'POST /passkey/update-passkey',
@@ -154,7 +154,11 @@ const exemptions: Readonly<Record<string, string>> = {
 
 /** The routes auth serves itself, whose guards are their own. */
 const ownClasses = {
-  accountChanges: ['POST /sso-connections/:connection/links', 'POST /passkeys'],
+  accountChanges: [
+    'POST /sso-connections/:connection/links',
+    'POST /passkeys',
+    'DELETE /linked-methods/:method',
+  ],
   /** Asks the origin and the session; the organization it makes has no grant yet. */
   creations: ['POST /organizations'],
   /** Each asks the origin, the session, and the membership or live self grant of its person there. */

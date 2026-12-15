@@ -26,7 +26,7 @@ const socialProviders: Readonly<Record<keyof PuniAuthSettings['socialClients'], 
   github: true,
   microsoft: true,
 };
-const isSocialProvider = (provider: string) => Object.hasOwn(socialProviders, provider);
+export const isSocialProvider = (provider: string) => Object.hasOwn(socialProviders, provider);
 
 /**
  * Every account of an address that counts as joined by it. A provider's address is trusted only

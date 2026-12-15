@@ -78,24 +78,22 @@ describe('[p10] a social provider', () => {
     },
   );
 
-  test.each([
-    ['google', '/in'],
-    ['github', '/in'],
-    ['microsoft', 'error=social-account-not-linked'],
-  ] as const)('%s, whose verified email has an account, comes to %p', async (provider, outcome) => {
-    const { send, signUp, readRaw, transactionRunner } = await openAuth(clientOf(provider));
-    await signUp('ada@people.example');
-    await transactionRunner.run((transaction) =>
-      transaction.update({
-        model: 'user',
-        where: [{ field: 'email', value: 'ada@people.example' }],
-        update: { emailVerified: true },
-      }),
-    );
-    expect(await signInAs(send, provider, 'ada@people.example')).toContain(outcome);
-    const joined = outcome === '/in' ? ['credential', provider] : ['credential'];
-    expect((await readRaw('account', 'providerId')).sort()).toEqual(joined);
-  });
+  test.each(Object.keys(providers) as Provider[])(
+    '%s, whose verified email has an account, joins it',
+    async (provider) => {
+      const { send, signUp, readRaw, transactionRunner } = await openAuth(clientOf(provider));
+      await signUp('ada@people.example');
+      await transactionRunner.run((transaction) =>
+        transaction.update({
+          model: 'user',
+          where: [{ field: 'email', value: 'ada@people.example' }],
+          update: { emailVerified: true },
+        }),
+      );
+      expect(await signInAs(send, provider, 'ada@people.example')).toBe('/in');
+      expect((await readRaw('account', 'providerId')).sort()).toEqual(['credential', provider]);
+    },
+  );
 
   test.each(Object.keys(providers) as Provider[])(
     '%s signs in a person whom no account has the address of',

@@ -139,6 +139,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/grants.repository.ts': {
     none: 'writes grants and agents, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/linked-methods.repository.ts': {
+    none: 'reads accounts, the sessions they made and rollout states; writes nothing',
+  },
   'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
     none: 'writes people, organizations and memberships, none of whose columns holds failure text',
   },

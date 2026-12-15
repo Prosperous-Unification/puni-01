@@ -24,6 +24,9 @@ interface AnsweredRequest {
   linkedPerson?: string | undefined;
   /** The sign-in counter as the request found it, or as it was once the request had cleaned. */
   signInNumber?: number | undefined;
+  signInAccount?: { readonly providerId: string; readonly accountId: string };
+  /** Where Microsoft did not say it verified the address it gave. */
+  isEmailUnvouched?: boolean;
 }
 
 const startingLink = new AsyncLocalStorage<StartingLink>();

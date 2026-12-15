@@ -1,4 +1,5 @@
 import { defineException } from 'application-exception';
+import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 
 export const PuniSsoConnectionMissing = defineException({
   tag: 'puni/user-platform-identity/SsoConnectionMissing',
@@ -27,4 +28,22 @@ export const PuniPersonMissing = defineException({
   tag: 'puni/user-platform-identity/PersonMissing',
   message: ({ person }: { person: string }) =>
     `the password of ${person} was not reset: there is no such person, so all of it is rolled back`,
+});
+
+export const PuniUnlinkUndone = defineException({
+  tag: 'puni/user-platform-identity/UnlinkUndone',
+  message: (
+    details:
+      | { readonly because: 'more-to-lock' | 'person-missing' }
+      | { readonly because: 'refused'; readonly refusal: PuniNamedErrorBody },
+  ) => {
+    switch (details.because) {
+      case 'refused':
+        return `the unlink was refused as ${details.refusal.error}, so all it wrote is rolled back`;
+      case 'person-missing':
+        return 'the unlink found no row of the person to write the end of their sign-ins on, so all it wrote is rolled back';
+      case 'more-to-lock':
+        return 'the unlink was rolled back to lock an organization the person came to meanwhile';
+    }
+  },
 });
