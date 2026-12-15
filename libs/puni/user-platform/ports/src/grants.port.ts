@@ -15,12 +15,16 @@ export interface PuniGrantRepository {
 export interface PuniGrantUseRepository {
   /** When it was made and last used; absent for a grant that is not stored. */
   useOf(id: PuniGrantId): Promise<{ readonly madeAt: Date; readonly lastUsedAt: Date } | undefined>;
-  /** One conditional write: `idle`, and none, for a grant revoked or idle at `at`. */
+  /**
+   * One conditional write, which never moves last use back: `idle`, and none, for a grant revoked,
+   * ended or idle at `at`. A use that a later one passed is `recorded` by that one. `idleUntil` and
+   * `expiresAt`, where given, move with it.
+   */
   recordUse(use: {
     readonly id: PuniGrantId;
     readonly at: Date;
-    readonly idleUntil: Date;
-    readonly expiresAt: Date;
+    readonly idleUntil?: Date | undefined;
+    readonly expiresAt?: Date | undefined;
   }): Promise<'recorded' | 'idle'>;
   /**
    * One conditional write that revokes it: `live`, and none, unless it is active and either idle at
