@@ -33,5 +33,6 @@
   // lefthook.yml makes it git's pre-commit hook; knip sees that use only through the hook it
   // installs under .git/hooks, absent after an install with --ignore-scripts or where
   // core.hooksPath points elsewhere, as in the agent sandboxes.
-  "ignoreDependencies": ["lefthook"],
+  // shadcn is a CLI that `puni dash ui add` runs through bunx, and no file imports it.
+  "ignoreDependencies": ["lefthook", "shadcn"],
 }
