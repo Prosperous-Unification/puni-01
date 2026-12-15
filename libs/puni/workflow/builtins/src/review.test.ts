@@ -801,3 +801,36 @@ describe('[p20] publication of saved reviews', () => {
     );
   }
 });
+
+test("[p30] a code review takes a decision that says whose answer it is, and a reading is reported as a delegate's", async () => {
+  /** The report of a code review whose owner resolves its one point by `decision`. */
+  const reportOf = async (decision: object) => {
+    const root = mkdtempSync(join(tmpdir(), 'puni-review-'));
+    roots.push(root);
+    const { reply } = await startReview(root, codeReviewHost({ differences: [] }).puni, {
+      ...{ template: 'code-quality', subject: 'libs/a', instruction: 'Find bugs.' },
+      ...{ journal: join(root, 'review.json'), save: 'off', resolve: 'owner' },
+    });
+    await reply('find-code', findCode(candidate('improvement')));
+    await reply('merge', { duplicates: [] });
+    await reply('find-code', { run: 2, candidates: [] });
+    const weights = [
+      { option: 'a', weight: 80 },
+      { option: 'b', weight: 20 },
+    ];
+    const score = { point: 'f-1', impact: 40, rationale: 'It reads better.', other: 0, weights };
+    ticketOf(await reply('score', { scores: [score] }), 'resolve');
+    const done = await reply('resolve', {
+      decisions: [{ point: 'f-1', outcome: 'chosen', option: 'a', reason: 'So.', ...decision }],
+    });
+    expect(done).toMatchObject({ status: 'done' });
+    return done.status === 'done' ? String(done.outputs['report']) : '';
+  };
+
+  const unmarked = await reportOf({});
+  expect(unmarked).toContain('- Resolution: chosen: Take a. (owner: So.)');
+  expect(await reportOf({ said: 'words' })).toBe(unmarked);
+  expect(await reportOf({ said: 'reading' })).toBe(
+    unmarked.replace('(owner: So.)', '(delegate: So.)'),
+  );
+});

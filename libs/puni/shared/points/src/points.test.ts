@@ -368,6 +368,27 @@ describe('[p20] resolving points', () => {
     expect(decidedPoints(settled, [decision]).problem).toContain(problem);
   });
 
+  test('a decision marked as a reading is recorded as an agent’s, and one without a mark as today', () => {
+    const decide = (
+      points: readonly PuniWorkflowPoint[],
+      said: { readonly said?: 'words' | 'reading' },
+    ) =>
+      valueOf(
+        decidedPoints(points, [{ point: 'f-1', outcome: 'dismissed', reason: 'No.', ...said }]),
+      )[0];
+    const reply = { point: 'f-1', outcome: 'dismissed', reason: 'No.' };
+    expect(ownerDecisionSchema({ ...reply, said: 'reading' })).not.toBeInstanceOf(type.errors);
+    expect(ownerDecisionSchema({ ...reply, said: 'guess' })).toBeInstanceOf(type.errors);
+    const inWords = decide(settled, { said: 'words' });
+    expect(inWords).toMatchObject({ said: 'words', resolution: { by: 'owner' } });
+    const read = decide(settled, { said: 'reading' });
+    expect(read?.resolution?.by).toBe('delegate');
+    expect(read?.said).toBeUndefined();
+    const unmarked = decide(inWords === undefined ? settled : [inWords], {});
+    expect(unmarked?.resolution?.by).toBe('owner');
+    expect(unmarked?.said).toBeUndefined();
+  });
+
   test('overruling a change that is in the draft asks for it to be taken out, until it is seen gone', () => {
     const check = (points: readonly PuniWorkflowPoint[], holds: boolean) =>
       valueOf(

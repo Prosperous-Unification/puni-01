@@ -40,7 +40,7 @@ export function pointOptionsProblem({
   return undefined;
 }
 
-/** `delegate` is the run's agents deciding for an owner who delegated: the owner's acceptance ratifies it, unless the settings' `autonomy.accept` bars let a waiver stand for it. */
+/** `delegate` is the run's agents deciding for an owner who delegated, or reading the owner's words: the owner's acceptance ratifies it, unless the settings' `autonomy.accept` bars let a waiver stand for it. */
 export interface PuniWorkflowPointResolution {
   readonly outcome: 'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted';
   readonly option?: string | undefined;
@@ -89,6 +89,8 @@ export interface PuniWorkflowPoint extends PuniWorkflowPointCandidate {
   readonly recommended?: string | undefined;
   readonly confidence?: PuniPercent | undefined;
   readonly resolution?: PuniWorkflowPointResolution | undefined;
+  /** Beside the resolution, whose filed schema is closed: the owner resolved it in their own words. */
+  readonly said?: 'words' | undefined;
   readonly reopened?: string | undefined;
   readonly draftChanges?: readonly string[] | undefined;
   readonly verification?: PuniWorkflowPointVerification | undefined;
