@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import {
   type PuniCheckoutFilesResource,
   explainDefect,
@@ -102,7 +103,12 @@ export function createDashboards({
           reason: `port ${String(port)} on this machine is in use, so the forward cannot listen there; give another with --port`,
         };
       }
-      const answer = dashboardReach.answerOf(node.ssh, clusterAddressCommand(place), cwd);
+      // A test VM's name resolves only in the test VMs' own ssh_config, as converge reads it.
+      const destination =
+        input.testVm === undefined
+          ? [node.ssh]
+          : ['-F', join(testVms.directory(), 'ssh_config'), node.ssh];
+      const answer = dashboardReach.answerOf(destination, clusterAddressCommand(place), cwd);
       if (answer.kind === 'unstarted') {
         return { kind: 'defective', reason: `ssh could not start: ${answer.reason}` };
       }
@@ -111,7 +117,7 @@ export function createDashboards({
       if (cluster.kind === 'unread') return { kind: 'defective', reason: cluster.reason };
       const ran = dashboardReach.holdForward(
         forwardArguments(
-          node.ssh,
+          destination,
           { localPort: port, address: cluster.address, servicePort: place.servicePort },
           loginScript(place, port),
         ),

@@ -1,6 +1,6 @@
 import type { PuniFileSystem, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import type { PuniDashboardReachResource } from '../contract';
-import { buildSshArguments } from '../remote-shell.resource';
+import { quoteForPosixShell } from '../nodes';
 import { isPortListened } from './dashboards';
 
 export interface PuniDashboardReachRequirements {
@@ -17,7 +17,7 @@ export function createDashboardReach({
 }: PuniDashboardReachRequirements): PuniDashboardReachResource {
   return {
     answerOf: (destination, command, cwd) =>
-      processRunner.run(buildSshArguments(destination, command), { cwd }),
+      processRunner.run(['ssh', ...destination, '--', ...command.map(quoteForPosixShell)], { cwd }),
     holdForward: (argv, cwd) => processRunner.runAttached(argv, { cwd }),
     portUse(port) {
       const tables = tcpTables.filter((path) => fileSystem.exists(path));

@@ -160,7 +160,7 @@ export function loginScript(place: PuniDashboardPlace, port: number): string {
 
 /** ssh's arguments: the forward on 127.0.0.1 alone, ssh ends without it, and a terminal ties the session to it. */
 export function forwardArguments(
-  destination: string,
+  destination: readonly string[],
   forward: { readonly localPort: number; readonly address: string; readonly servicePort: number },
   script: string,
 ): readonly string[] {
@@ -174,7 +174,7 @@ export function forwardArguments(
     'ServerAliveInterval=30',
     '-L',
     `127.0.0.1:${String(forward.localPort)}:${target}:${String(forward.servicePort)}`,
-    destination,
+    ...destination,
     '--',
     ...['sh', '-c', script].map(quoteForPosixShell),
   ];

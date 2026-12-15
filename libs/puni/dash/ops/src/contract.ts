@@ -263,7 +263,7 @@ export interface PuniNodeShell {
 export interface PuniDashboardReachResource {
   /** What a command run on the node over SSH printed, each word quoted as for `node ssh`. */
   answerOf(
-    destination: string,
+    destination: readonly string[],
     command: readonly string[],
     cwd: string,
   ):

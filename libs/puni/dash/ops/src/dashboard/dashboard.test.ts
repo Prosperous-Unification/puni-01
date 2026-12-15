@@ -256,7 +256,12 @@ test('[p20] the Argo Workflows dashboard forwards its server and makes a read-on
   expect(outcome).toMatchObject({ kind: 'forwarded', node: 't1plat1', exitCode: 0 });
   const forward = ssh.calls()[1] ?? [];
   expect(forward[forward.indexOf('-L') + 1]).toBe(`127.0.0.1:${String(port)}:192.0.2.12:2746`);
-  expect(forward[forward.indexOf('-L') + 2]).toBe('t1plat1');
+  expect(forward.slice(forward.indexOf('-L') + 2, forward.indexOf('-L') + 5)).toEqual([
+    '-F',
+    '/w/vms/ssh_config',
+    't1plat1',
+  ]);
+  expect(ssh.calls()[0]?.slice(0, 3)).toEqual(['-F', '/w/vms/ssh_config', 't1plat1']);
   expect(forward.at(-1)).toContain(
     "token=$(k3s kubectl --namespace '\\''argo'\\'' create token '\\''dashboard-viewer'\\'' --duration 8h)",
   );
