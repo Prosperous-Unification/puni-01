@@ -363,7 +363,7 @@ describe('[p20] plan', () => {
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
       schema: 'puni.plan/7',
-      revision: 14,
+      revision: 15,
       run: {
         workflow: 'plan',
         definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
@@ -422,7 +422,7 @@ describe('[p20] plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 14,
+      revision: 15,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       points: [
@@ -552,6 +552,12 @@ describe('[p20] a plan whose points rest on one another', () => {
   });
 });
 
+/** What follow says each round: what PUNI understands and assumes, and what the work shows, if anything. */
+const understood = (
+  understanding = 'Tea is brewed at the office.',
+  shows: readonly { readonly kind: 'screen' | 'command'; readonly name: string }[] = [],
+) => ({ understanding, assumed: ['The office has power.'], shows, points: [] });
+
 describe('[p20] a plan made together with the person', () => {
   test('a run made together follows each round of answers with the questions they open, then drafts and files with nobody asked again', async () => {
     const values: PuniPlanSettings = {
@@ -563,7 +569,7 @@ describe('[p20] a plan made together with the person', () => {
     };
     const run = await begun(planWorkflow, values);
     expect(handedOut(await run.reply('score', scored), 'follow')).toMatchObject({ round: 0 });
-    const first = handedOut(await run.reply('follow', { points: [] }), 'ask');
+    const first = handedOut(await run.reply('follow', understood()), 'ask');
     expect(first['needsYou']).toMatchObject([{ id: 'f-1' }]);
     const kettle = {
       point: 'f-1',
@@ -575,7 +581,7 @@ describe('[p20] a plan made together with the person', () => {
     const following = handedOut(await run.reply('ask', { decisions: [kettle] }), 'follow');
     expect(following).toMatchObject({ round: 1, answers: [{ id: 'f-1' }], firstId: 'f-3' });
     const spoons = ['s1', 's2', 's3', 's4', 's5'].map((id) => decision(`Spoon ${id}`, ['a', 'b']));
-    handedOut(await run.reply('follow', { points: spoons }), 'score');
+    handedOut(await run.reply('follow', { ...understood(), points: spoons }), 'score');
     const weights = [
       { option: 'a', weight: 60 },
       { option: 'b', weight: 40 },
@@ -589,11 +595,14 @@ describe('[p20] a plan made together with the person', () => {
       (input['needsYou'] as readonly { readonly id: string }[]).map(({ id }) => id);
     expect(idsOf(weightiest)).toEqual(['f-7', 'f-6', 'f-5', 'f-4']);
     handedOut(await run.reply('ask', { decisions: [] }), 'follow');
-    const last = handedOut(await run.reply('follow', { points: [] }), 'ask');
+    const last = handedOut(await run.reply('follow', understood()), 'ask');
     expect(idsOf(last)).toEqual(['f-3']);
     handedOut(await run.reply('ask', { decisions: [] }), 'follow');
     const merges = { by: 'person', words: 'I merge the pieces myself.' };
-    handedOut(await run.reply('follow', { points: [], merges }), 'draft');
+    const feel = handedOut(await run.reply('follow', { ...understood(), merges }), 'feel');
+    expect(feel).toMatchObject({ choices: { merges: 'person' } });
+    const yes = { verdict: 'good', said: 'words', digest: feel['digest'] };
+    handedOut(await run.reply('feel', yes), 'draft');
     expect(await run.reply('draft', drafted)).toMatchObject({ status: 'done' });
     const { document } = fileOf(run.filed);
     expect(document).toMatchObject({
@@ -610,7 +619,197 @@ describe('[p20] a plan made together with the person', () => {
     });
     expect(document?.rounds.map(({ node }) => node)).toEqual([
       ...['explore', 'score', 'follow', 'ask', 'follow', 'score', 'ask', 'follow', 'ask'],
-      ...['follow', 'draft'],
+      ...['follow', 'feel', 'draft'],
+    ]);
+  });
+});
+
+describe('[p20] the mockup rounds and the one yes of a plan made together', () => {
+  const togetherUnasked: PuniPlanSettings = {
+    ...planSettings.defaults,
+    acceptance: 'waived',
+    autonomy: { mode: 'delegate', accept: { ownerAt: 70, agentFrom: 60 } },
+    together: true,
+  };
+  /** Scores sure of each point, so the person is asked nothing before the yes. */
+  const sure = {
+    scores: scored.scores.map((score) => ({
+      ...score,
+      weights: score.weights.map(({ option }, index) => ({ option, weight: [90, 10][index] })),
+    })),
+  };
+  const refusalOf = (answer: PuniWorkflowAnswer) =>
+    answer.status === 'needs_agent' ? answer.tasks[0]?.refusal : undefined;
+  const brewing = (...printed: readonly string[]) => ({
+    files: [{ name: 'sessions/brew.txt', text: ['$ tea brew', ...printed].join('\n') }],
+  });
+  const screens = (...shown: readonly string[]) => ({
+    files: [
+      { name: 'canvas.json', text: '{ "artboards": ["Brew"] }' },
+      {
+        name: 'Brew.dc.html',
+        text: [
+          '<script src="ds/components/lib/react19.js"></script>',
+          '<script src="support.js"></script>',
+          ...shown,
+        ].join('\n'),
+      },
+    ],
+    canvas: { artifact: 'tea-screens', version: String(shown.length), kit: 'puni-01@abcdef0' },
+  });
+  const cup = (said: 'words' | 'reading') => ({
+    ...{ point: 'f-2', outcome: 'chosen', option: 'c2', reason: 'The big cup.', said },
+  });
+
+  test('the mockup comes back until the yes, and a yes to an earlier round is refused', async () => {
+    const run = await begun(planWorkflow, togetherUnasked);
+    handedOut(await run.reply('score', sure), 'follow');
+    const shows = [{ kind: 'command', name: 'tea brew' }] as const;
+    const making = handedOut(await run.reply('follow', understood(undefined, shows)), 'mockup');
+    expect(making).toMatchObject({ round: 1, shows });
+    const address = ['10', '1', '2', '3'].join('.');
+    const leaking = await run.reply('mockup', brewing(`error: no kettle at ${address}`));
+    expect(refusalOf(leaking)).toMatch(/sessions\/brew\.txt line 2 holds an IPv4 address/u);
+    expect(refusalOf(leaking)).not.toContain(address);
+    const first = handedOut(await run.reply('mockup', brewing('error: no cup')), 'feel');
+    expect(first).toMatchObject({ mockup: { round: 1 } });
+    const change = { verdict: 'change', feedback: 'Say which cup is missing.' };
+    const again = handedOut(await run.reply('feel', change), 'mockup');
+    expect(again).toMatchObject({ round: 2, feedback: change.feedback, last: { round: 1 } });
+    const unsaid = await run.reply('mockup', brewing('error: no big cup'));
+    expect(refusalOf(unsaid)).toMatch(/changed/u);
+    const named = { ...brewing('error: no big cup'), changed: 'The error names the cup.' };
+    const second = handedOut(await run.reply('mockup', named), 'feel');
+    expect(second).toMatchObject({ mockup: { round: 2, changed: named.changed } });
+    expect(second['digest']).not.toBe(first['digest']);
+    const late = { verdict: 'good', said: 'words', digest: first['digest'] };
+    expect(refusalOf(await run.reply('feel', late))).toMatch(/digest/u);
+    handedOut(await run.reply('feel', { ...late, digest: second['digest'] }), 'draft');
+  });
+
+  test('work with nothing to show waits for a yes to the written summary, also when no question was asked, and a change goes through follow to a new one', async () => {
+    const run = await begun(planWorkflow, togetherUnasked);
+    handedOut(await run.reply('score', sure), 'follow');
+    const feel = handedOut(await run.reply('follow', understood()), 'feel');
+    expect(feel).not.toHaveProperty('mockup');
+    expect(feel['summary']).toBe(
+      [
+        'Understood: Tea is brewed at the office.',
+        '',
+        'Assumed:',
+        '- The office has power.',
+        '',
+        'Read out of your words:',
+        '- nothing',
+        '',
+        'Nothing will be shown: this summary is what you say yes to.',
+      ].join('\n'),
+    );
+    const change = { verdict: 'change', feedback: 'It is green tea.' };
+    const following = handedOut(await run.reply('feel', change), 'follow');
+    expect(following).toMatchObject({ change: change.feedback });
+    const green = understood('Green tea is brewed at the office.');
+    const renewed = handedOut(await run.reply('follow', green), 'feel');
+    expect(renewed['summary']).toMatch(/^Understood: Green tea/u);
+    expect(renewed['digest']).not.toBe(feel['digest']);
+    const old = { verdict: 'good', said: 'words', digest: feel['digest'] };
+    expect(refusalOf(await run.reply('feel', old))).toMatch(/digest/u);
+    handedOut(await run.reply('feel', { ...old, digest: renewed['digest'] }), 'draft');
+    expect(await run.reply('draft', drafted)).toMatchObject({ status: 'done' });
+    const { document } = fileOf(run.filed);
+    expect(document?.rounds.map(({ node }) => node)).toEqual([
+      ...['explore', 'score', 'follow', 'feel', 'follow', 'feel', 'draft'],
+    ]);
+  });
+
+  test('a choice decided with a yes to the summary leaves its text and digest as they were, and one that corrects a reading needs a new summary', async () => {
+    const run = await begun(planWorkflow, togetherUnasked);
+    handedOut(await run.reply('score', scored), 'follow');
+    handedOut(await run.reply('follow', understood()), 'ask');
+    const read = {
+      ...{ point: 'f-1', outcome: 'chosen', option: 'k2', reason: 'They want it quiet.' },
+      said: 'reading',
+    };
+    handedOut(await run.reply('ask', { decisions: [read] }), 'follow');
+    const feel = handedOut(await run.reply('follow', understood()), 'feel');
+    expect(feel['summary']).toContain('- f-1 Which kettle: Which kettle: k2. They want it quiet.');
+    expect(feel).toMatchObject({ readings: [{ id: 'f-1' }] });
+    const words = { ...read, option: 'k1', reason: 'I said k1.', said: 'words' };
+    const yes = { verdict: 'good', said: 'words', digest: feel['digest'] };
+    const correcting = await run.reply('feel', { ...yes, decisions: [words] });
+    expect(refusalOf(correcting)).toMatch(/send it as a change, which makes a new summary/u);
+    const readCup = await run.reply('feel', { ...yes, decisions: [cup('reading')] });
+    expect(refusalOf(readCup)).toMatch(/send it as a change/u);
+    const change = { verdict: 'change', feedback: 'The kettle is k1.', decisions: [words] };
+    handedOut(await run.reply('feel', change), 'follow');
+    const renewed = handedOut(await run.reply('follow', understood()), 'feel');
+    expect(renewed['summary']).toContain('Read out of your words:\n- nothing');
+    expect(renewed['digest']).not.toBe(feel['digest']);
+    const chosen = { ...yes, digest: renewed['digest'], decisions: [cup('words')] };
+    handedOut(await run.reply('feel', chosen), 'draft');
+    expect(await run.reply('draft', drafted)).toMatchObject({ status: 'done' });
+    const { document } = fileOf(run.filed);
+    expect(document?.points).toMatchObject([
+      { id: 'f-1', resolution: { option: 'k1', by: 'owner' } },
+      { id: 'f-2', resolution: { option: 'c2', by: 'owner' } },
+    ]);
+  });
+
+  test("a yes an agent read out of the person's words is refused, also in settings that delegate", async () => {
+    const run = await begun(planWorkflow, togetherUnasked);
+    handedOut(await run.reply('score', sure), 'follow');
+    const feel = handedOut(await run.reply('follow', understood()), 'feel');
+    const yes = { verdict: 'good', digest: feel['digest'] };
+    expect(refusalOf(await run.reply('feel', { ...yes, said: 'reading' }))).toMatch(
+      /ask the person/u,
+    );
+    expect(refusalOf(await run.reply('feel', yes))).toMatch(/said words/u);
+    handedOut(await run.reply('feel', { ...yes, said: 'words' }), 'draft');
+  });
+
+  test('a choice and who merges, decided with the yes or with a change while a mockup is shown, are kept, and the mockup step does not get them', async () => {
+    const run = await begun(planWorkflow, togetherUnasked);
+    handedOut(await run.reply('score', sure), 'follow');
+    const shows = [{ kind: 'screen', name: 'Brew' }] as const;
+    handedOut(await run.reply('follow', understood(undefined, shows)), 'mockup');
+    const first = handedOut(await run.reply('mockup', screens('<p>Brew</p>')), 'feel');
+    expect(first).toMatchObject({ choices: { merges: 'puni' } });
+    const merges = { by: 'person', words: 'I merge the pieces myself.' };
+    const change = {
+      ...{ verdict: 'change', feedback: 'Show the cup.', said: 'words' },
+      ...{ decisions: [cup('words')], merges },
+    };
+    const making = handedOut(await run.reply('feel', change), 'mockup');
+    for (const held of ['The big cup', 'I merge', 'Which cup', 'merges', 'decisions']) {
+      expect(JSON.stringify(making)).not.toContain(held);
+    }
+    const changed = { ...screens('<p>Brew</p>', '<p>Cup</p>'), changed: 'A cup is shown.' };
+    const second = handedOut(await run.reply('mockup', changed), 'feel');
+    const choices = second['choices'] as {
+      readonly merges: string;
+      readonly points: readonly { readonly id: string }[];
+    };
+    expect(choices.merges).toBe('person');
+    expect(choices.points.find(({ id }) => id === 'f-2')).toMatchObject({
+      resolution: { option: 'c2', by: 'owner' },
+    });
+    const kettle = {
+      point: 'f-1',
+      outcome: 'chosen',
+      option: 'k2',
+      reason: 'Quiet.',
+      said: 'words',
+    };
+    const yes = { verdict: 'good', said: 'words', digest: second['digest'], decisions: [kettle] };
+    handedOut(await run.reply('feel', yes), 'draft');
+    expect(await run.reply('draft', drafted)).toMatchObject({ status: 'done' });
+    const { document } = fileOf(run.filed);
+    expect(document?.points).toMatchObject([
+      { id: 'f-1', resolution: { option: 'k2', by: 'owner' } },
+      { id: 'f-2', resolution: { option: 'c2', by: 'owner' } },
+    ]);
+    expect(document?.rounds.map(({ node }) => node)).toEqual([
+      ...['explore', 'score', 'follow', 'mockup', 'feel', 'mockup', 'feel', 'draft'],
     ]);
   });
 });

@@ -36,8 +36,9 @@ import {
 } from './plan-run';
 import { isLastReview, reviewedPoints, reviewLimitsOf } from './plan-limits';
 import { askRoundsOf } from './plan-size';
-import { questionsOf } from './plan-together';
+import { createMockupTask, questionsOf } from './plan-together';
 import { refusedReply } from './reply-round';
+import { readingsOf, shownForYes, summaryOf } from './together-state';
 
 const askReply = type({
   '+': 'reject',
@@ -49,6 +50,15 @@ const designReply = type({
   verdict: "'approve' | 'change'",
   'digest?': 'string',
   'feedback?': 'string',
+});
+const feelReply = type({
+  '+': 'reject',
+  verdict: "'good' | 'change'",
+  'said?': "'words' | 'reading'",
+  'digest?': 'string',
+  'feedback?': 'string',
+  'decisions?': ownerDecisionSchema.array(),
+  'merges?': { '+': 'reject', by: "'puni' | 'person'", words: 'string > 0' },
 });
 const reviewReply = type({
   '+': 'reject',
@@ -152,7 +162,70 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
         route: (update) => (update.feedback === undefined ? 'route' : 'draft'),
       },
     }),
+    createFeelTask(puni),
+    createMockupTask(puni),
   ];
+}
+
+const feelText =
+  "Read what is shown: mockup, the round of screens and pretend sessions made for you, with what it changed; or, where nothing is shown, summary, the written summary that says so. Beside it stand understanding and assumed, what PUNI understood and took for granted; readings, the answers an agent read out of your words; and choices, what a mockup cannot show: the points, and who merges the pieces, PUNI unless you said that you merge. Reply verdict good, with the digest shown and said words, to say yes; or change, with feedback: what to change, gathered from your comments on the canvas and what you said in chat. With either you may decide choices: decisions in the form ask takes, each with its own said, and merges, by puni or person, with your own words. A decision replaces what PUNI chose. A yes ends the asking for good: nothing is asked again, and the plan is drafted. The yes is the person's own, whatever the settings delegate: an agent passes it on and never gives it, and a yes said as a reading is refused, so ask the person. A yes to the summary may not also decide or change an answer read out of your words, which the summary holds: send that as a change, which makes a new summary.";
+
+/**
+ * The one yes of a run made together, to the mockup or, where nothing is shown, to the summary; or a
+ * change, which makes a new round. Decisions and merges are taken with either verdict as ask takes
+ * them, so one replaces what PUNI had chosen; none goes to the mockup step. The yes is the person's
+ * own whatever the settings delegate: one said as a reading is refused.
+ */
+function createFeelTask(puni: PuniPlanSdk): PuniPlanRunTask {
+  return createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof feelReply>('feel', {
+    performer: 'person',
+    instructions: feelText,
+    input: (state) => ({
+      ...shownForYes(state),
+      understanding: state.understanding,
+      assumed: state.assumed ?? [],
+      readings: readingsOf(state.points),
+      choices: { points: rankedPoints(state.points), merges: state.merges?.by ?? 'puni' },
+    }),
+    reply: {
+      schema: feelReply,
+      judge: judgeAtRunPin(puni, 'feel', (reply, state, turn) => {
+        const { verdict, said, digest, feedback = '', decisions = [], merges } = reply;
+        const shown = shownForYes(state);
+        if (verdict === 'good' && said !== 'words') {
+          return said === 'reading'
+            ? refusedReply(
+                'reading',
+                "a yes read out of the person's words is not theirs; ask the person, and send their yes with said words",
+              )
+            : refusedReply(
+                'unsaid',
+                "a yes says whose it is, and only the person's own words are taken: said words",
+              );
+        }
+        if (verdict === 'good' && digest !== shown.digest) {
+          return refusedReply('another-digest', 'the digest is not the one of what is shown now');
+        }
+        if (verdict === 'change' && feedback.trim() === '') {
+          return refusedReply('empty-change', 'a change says what to change, in feedback');
+        }
+        const decided = takeFollowed(state, decisions);
+        if ('code' in decided) return refusedReply(decided.code, decided.reason);
+        const update = { ...decided.update, ...(merges === undefined ? {} : { merges }) };
+        if (verdict === 'change') return acceptReply({ ...update, change: feedback });
+        const summary = 'summary' in shown ? shown.summary : undefined;
+        if (summary !== undefined && summaryOf({ ...state, ...update }) !== summary) {
+          return refusedReply(
+            'reading-with-yes',
+            "this yes also decides an answer read out of the person's words, which the summary holds; send it as a change, which makes a new summary",
+          );
+        }
+        const approval = { by: turn.env.actor, at: turn.at, digest: shown.digest, summary };
+        return acceptReply({ ...update, approval });
+      }),
+    },
+    then: 'route',
+  });
 }
 
 function takeFollowed(state: PuniPlanRunState, decisions: Parameters<typeof takeDecisions>[1]) {
