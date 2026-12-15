@@ -11,6 +11,7 @@ import type {
   PuniIdpCertificateRepository,
   PuniInvitationRepository,
   PuniJoinPolicyRepository,
+  PuniJoinRequestRepository,
   PuniLinkedIdentityRepository,
   PuniLinkedMethodRepository,
   PuniLinkIntentRepository,
@@ -43,6 +44,7 @@ interface Ports {
   readonly invitations: PuniInvitationRepository;
   readonly domainClaims: PuniDomainClaimRepository;
   readonly joinPolicies: PuniJoinPolicyRepository;
+  readonly joinRequests: PuniJoinRequestRepository;
   readonly agents: PuniAgentRepository;
   readonly grants: PuniGrantRepository & PuniOrganizationGrantRepository;
   readonly consentedGrants: PuniConsentedGrantRepository;

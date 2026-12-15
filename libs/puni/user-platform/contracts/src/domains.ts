@@ -25,3 +25,28 @@ export interface PuniDomainClaimBody {
   readonly recordName: string;
   readonly missingSince?: string | undefined;
 }
+
+/** An automatic join never makes an owner. */
+const joinPolicyRequest = type({ '+': 'delete', mode: "'invite-only' | 'request-to-join'" }).or({
+  '+': 'delete',
+  mode: "'automatic'",
+  defaultRole: "'admin' | 'member'",
+});
+
+export type PuniJoinPolicyRequest = typeof joinPolicyRequest.infer;
+
+export function readJoinPolicyRequest(
+  received: unknown,
+): PuniValueOrProblem<PuniJoinPolicyRequest> {
+  const request = joinPolicyRequest(received);
+  return request instanceof type.errors ? { problem: problemOf(request) } : { value: request };
+}
+
+export type PuniJoinPolicyBody = PuniJoinPolicyRequest & { readonly domain: string };
+
+export interface PuniJoinRequestBody {
+  readonly id: string;
+  readonly organization: string;
+  readonly person: string;
+  readonly state: 'open' | 'approved' | 'refused';
+}

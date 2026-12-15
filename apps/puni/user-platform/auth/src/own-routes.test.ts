@@ -169,6 +169,10 @@ const ownClasses = {
     'PUT /organizations/:organization/domains/:domain/discovery-connection',
     'POST /organizations/:organization/domains',
     'POST /organizations/:organization/domains/:domain/verification',
+    'PUT /organizations/:organization/domains/:domain/join-policy',
+    'GET /organizations/:organization/join-requests',
+    'POST /organizations/:organization/join-requests/:request/approval',
+    'POST /organizations/:organization/join-requests/:request/refusal',
     'POST /organizations/:organization/selection',
     'POST /organizations/:organization/consent-choices',
     'PATCH /organizations/:organization/members/:person',
@@ -178,6 +182,8 @@ const ownClasses = {
   ],
   /** Each asks the origin and the session; the invitation names the person it is for. */
   invitations: ['POST /organizations/:organization/invitations/:invitation/acceptance'],
+  /** Asks the origin and the session; the join policy at the person's verified address decides. */
+  joinRequests: ['POST /organizations/:organization/join-requests'],
   exemptions: [
     // Starts a sign-in through a connection named by its id, as better-auth's disabled route did.
     'POST /sso-connections/:connection/sign-ins',
@@ -395,6 +401,7 @@ describe('[p10] the routes auth serves itself', () => {
     expect(findMisclassified(second, ownClasses)).toEqual([
       ['DELETE /health'],
       ['DELETE /ready'],
+      ['DELETE /organizations/:organization/join-requests'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);
   });
@@ -406,6 +413,7 @@ describe('[p10] the routes auth serves itself', () => {
       ...ownClasses.creations,
       ...ownClasses.organizationScoped,
       ...ownClasses.invitations,
+      ...ownClasses.joinRequests,
     ];
     expect(changing).toEqual(
       listed.filter((route) => !(ownClasses.exemptions as readonly string[]).includes(route)),

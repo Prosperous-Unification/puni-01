@@ -10,10 +10,11 @@ import type { PuniPerson, PuniPersonRepository } from '@puni-monorepo/user-platf
 import type { PuniAuth } from './better-auth';
 import type { PuniAccountRequests } from './transport/account-routes';
 
-type PuniAccountPorts = PuniLinkingGuardPorts & {
-  readonly people: Pick<PuniPersonRepository, 'byId' | 'byEmail'>;
-  readonly readSignInNumber: () => Promise<number>;
-};
+type PuniAccountPorts = PuniLinkingGuardPorts &
+  Pick<Parameters<typeof resetPassword>[0], 'domainClaims' | 'applyJoinPolicy'> & {
+    readonly people: Pick<PuniPersonRepository, 'byId' | 'byEmail'>;
+    readonly readSignInNumber: () => Promise<number>;
+  };
 
 const invalidToken = {
   refusal: { error: 'invalid-token', error_description: 'the link is wrong, spent or too old' },

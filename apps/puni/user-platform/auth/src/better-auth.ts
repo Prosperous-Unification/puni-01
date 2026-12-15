@@ -181,7 +181,12 @@ function databaseHooksOf(
           await notePerson(person);
           // eslint-disable-next-line id-denylist -- better-auth's hooks name the row so
           if (isCreatedByScim(context)) return { data: { emailVerified: true } };
-          return user.create.before(person, context);
+          const changed = await user.create.before(person, context);
+          // A verified account joins by the join policy once its first account is written.
+          if (person.emailVerified || changed !== undefined) {
+            await linkingGuard.lockDomainHolder(person.email);
+          }
+          return changed;
         },
       },
     },

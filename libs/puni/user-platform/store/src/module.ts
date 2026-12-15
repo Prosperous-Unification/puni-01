@@ -13,6 +13,7 @@ import {
 import {
   createDomainClaimRepository,
   createJoinPolicyRepository,
+  createJoinRequestRepository,
 } from './repositories/domains.repository';
 import {
   createAgentRepository,
@@ -110,6 +111,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createJoinPolicyRepository,
       lifetime: shared,
     }),
+    joinRequests: DiBag.providerWithLifetime({
+      provider: createJoinRequestRepository,
+      lifetime: shared,
+    }),
     agents: DiBag.providerWithLifetime({ provider: createAgentRepository, lifetime: shared }),
     grants: DiBag.providerWithLifetime({ provider: createGrantRepository, lifetime: shared }),
     consentedGrants: DiBag.providerWithLifetime({
@@ -167,6 +172,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'invitations',
       'domainClaims',
       'joinPolicies',
+      'joinRequests',
       'agents',
       'grants',
       'consentedGrants',

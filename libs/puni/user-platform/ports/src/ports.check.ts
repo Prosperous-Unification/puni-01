@@ -27,6 +27,7 @@ export interface PuniCheckedPorts {
   readonly introspectionClient: Asynchronous<ports.PuniIntrospectionClient>;
   readonly invitations: Asynchronous<ports.PuniInvitationRepository>;
   readonly joinPolicies: Asynchronous<ports.PuniJoinPolicyRepository>;
+  readonly joinRequests: Asynchronous<ports.PuniJoinRequestRepository>;
   readonly jwksSource: Asynchronous<ports.PuniJwksSource>;
   readonly keyHandle: Asynchronous<Omit<ports.PuniKeyHandle, 'alg'>>;
   readonly idpCertificates: Asynchronous<ports.PuniIdpCertificateRepository>;

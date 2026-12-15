@@ -1,4 +1,6 @@
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+import { emailDomainOf } from '@puni-monorepo/user-platform-domain';
+import type { PuniDomainClaimRepository } from '@puni-monorepo/user-platform-ports';
 import { endedSignInRefusal, type PuniRequestOfPerson } from './ended-sign-ins';
 import { PuniCleanupUndone, PuniPersonMissing } from './failures';
 import {
@@ -12,10 +14,33 @@ import {
   revokeGrants,
 } from './linking-guard';
 
+/** A proof of an address that marks a never-verified account verified joins by the join policy. */
+export interface PuniAddressProofPorts extends PuniLinkingGuardPorts {
+  readonly domainClaims: Pick<PuniDomainClaimRepository, 'verifiedClaimOf'>;
+  /** Under organization:<organization>, which the caller took before the person. */
+  readonly applyJoinPolicy: (join: {
+    readonly person: string;
+    readonly organization: string;
+  }) => Promise<unknown>;
+}
+
+async function domainHolderOf(ports: PuniAddressProofPorts, person: string) {
+  const email = (await ports.people.byId(person))?.email;
+  const domain = email === undefined ? undefined : emailDomainOf(email);
+  return domain && (await ports.domainClaims.verifiedClaimOf(domain))?.organization;
+}
+
+/** Those of the person's memberships and grants, with the holder of their address's domain. */
+async function readOrganizationsToLock(ports: PuniAddressProofPorts, person: string) {
+  const holder = await domainHolderOf(ports, person);
+  const joined = await readOrganizations(ports, person, await readGrantTrees(ports, person));
+  return { holder, organizations: inOrder([...joined, ...(holder === undefined ? [] : [holder])]) };
+}
+
 /** Begins with the locks of the organizations, so it rolls back, and frees them, to take more. */
-async function endSignInsOnce(ports: PuniLinkingGuardPorts, person: string): Promise<void> {
+async function endSignInsOnce(ports: PuniAddressProofPorts, person: string): Promise<void> {
   const { locks, people, signInCounter, waysIn } = ports;
-  const organizations = await readOrganizations(ports, person, await readGrantTrees(ports, person));
+  const { holder, organizations } = await readOrganizationsToLock(ports, person);
   for (const organization of organizations) await locks.lock(`organization:${organization}`);
   await locks.lock(`person:${person}`);
   const isNeverVerified = (await people.byId(person))?.emailVerified === false;
@@ -33,6 +58,8 @@ async function endSignInsOnce(ports: PuniLinkingGuardPorts, person: string): Pro
       { person, keeps: 'password' },
       { organizations, roots, sessions },
     );
+    // Only where this write marked the account verified.
+    if (holder !== undefined) await ports.applyJoinPolicy({ person, organization: holder });
   } else {
     const everyone = { ...end, among: 'everyone', marksVerified: false } as const;
     if ((await signInCounter.recordEnd(everyone)) === 'unmatched') {
@@ -48,7 +75,7 @@ async function endSignInsOnce(ports: PuniLinkingGuardPorts, person: string): Pro
   await waysIn.removeLinkIntentsOf(person);
 }
 
-async function endSignInsOfReset(ports: PuniLinkingGuardPorts, person: string): Promise<void> {
+async function endSignInsOfReset(ports: PuniAddressProofPorts, person: string): Promise<void> {
   try {
     await ports.transactionRunner.run(() => endSignInsOnce(ports, person));
     return;
@@ -65,11 +92,12 @@ async function endSignInsOfReset(ports: PuniLinkingGuardPorts, person: string): 
  * transaction this begins and there spends the mailed token, deletes the sessions and writes the
  * password. Before it, under the locks, the sign-ins that began earlier are ended and the grants made
  * from the sessions revoked. The mailed token proves the address, so a never-verified account is
- * marked verified in the same write and loses every way in but the password. A token that is spent
- * or wrong rolls all of it back.
+ * marked verified in the same write, loses every way in but the password, and joins by the join
+ * policy of its domain's holder, locked with its other organizations. A token that is spent or wrong
+ * rolls all of it back.
  */
 export async function resetPassword<Answer>(
-  ports: PuniLinkingGuardPorts,
+  ports: PuniAddressProofPorts,
   { person }: { readonly person: string },
   writePassword: () => Promise<Answer>,
 ): Promise<Answer> {
@@ -81,19 +109,28 @@ export async function resetPassword<Answer>(
 
 /**
  * Proves the person's address, as a mailed link checked by `checkToken` does, for a request that has
- * proven the password. A never-verified account keeps the password and loses every other way in;
- * the request is refused where the person's sign-ins ended after it began. A token `checkToken`
- * rejects rolls all of it back.
+ * proven the password. A never-verified account keeps the password, loses every other way in and
+ * joins by the join policy, as at a reset; the request is refused where the person's sign-ins ended
+ * after it began. A token `checkToken` rejects rolls all of it back.
  */
 export async function verifyAddress(
-  ports: PuniLinkingGuardPorts,
+  ports: PuniAddressProofPorts,
   { person, signInNumber }: PuniRequestOfPerson,
   checkToken: () => Promise<unknown>,
 ): Promise<{ readonly outcome: 'verified' } | { readonly refusal: PuniNamedErrorBody }> {
   return ports.transactionRunner.run(async () => {
+    // The holder in order with the person's organizations, which the cleanup then holds already.
+    const { holder, organizations } = await readOrganizationsToLock(ports, person);
+    for (const organization of organizations) {
+      await ports.locks.lock(`organization:${organization}`);
+    }
     const request = { person, keeps: 'password', marksVerified: true } as const;
     const cleanup = await cleanNeverVerified(ports, { ...request, begunWith: { signInNumber } });
     if (cleanup.outcome === 'refused') return { refusal: cleanup.refusal };
+    // `cleaned` only where its conditional write marked the account verified.
+    if (cleanup.outcome === 'cleaned' && holder !== undefined) {
+      await ports.applyJoinPolicy({ person, organization: holder });
+    }
     await checkToken();
     return { outcome: 'verified' };
   });
