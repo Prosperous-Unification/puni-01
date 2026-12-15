@@ -11,6 +11,10 @@ export function mayManageDomains(role: PuniOrganizationRole | undefined): boolea
   return role !== undefined && accessCatalogue.roles[role].includes('domain.manage');
 }
 
+export function mayDecideJoinRequests(role: PuniOrganizationRole | undefined): boolean {
+  return role !== undefined && accessCatalogue.roles[role].includes('member.manage');
+}
+
 export function challengeRecordNameOf(domain: string): string {
   return `_puni-challenge.${domain}`;
 }

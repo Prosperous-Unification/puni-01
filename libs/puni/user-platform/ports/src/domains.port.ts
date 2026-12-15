@@ -40,3 +40,30 @@ export interface PuniJoinPolicyRepository {
   /** Adds the domain's policy or takes the place of the one it has. */
   set(policy: PuniJoinPolicy): Promise<void>;
 }
+
+/** A person's request to join an organization, which an owner or admin approves or refuses. */
+export interface PuniJoinRequest {
+  readonly id: string;
+  readonly organization: string;
+  readonly person: string;
+  readonly state: 'open' | 'approved' | 'refused';
+  readonly decidedBy?: string | undefined;
+  readonly decidedAt?: Date | undefined;
+}
+
+export interface PuniJoinRequestRepository {
+  /** Rejects where the person has an open request in the organization already. */
+  add(request: PuniJoinRequest): Promise<void>;
+  byId(id: string): Promise<PuniJoinRequest | undefined>;
+  openOf(key: {
+    readonly organization: string;
+    readonly person: string;
+  }): Promise<PuniJoinRequest | undefined>;
+  openOfOrganization(organization: string): Promise<readonly PuniJoinRequest[]>;
+  /** Writes the decision on the request whatever its state. */
+  decide(
+    decision: Pick<PuniJoinRequest, 'id' | 'decidedBy' | 'decidedAt'> & {
+      readonly state: 'approved' | 'refused';
+    },
+  ): Promise<void>;
+}

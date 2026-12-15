@@ -5,13 +5,16 @@ import type {
   PuniDomainClaimRepository,
   PuniJoinPolicy,
   PuniJoinPolicyRepository,
+  PuniJoinRequestRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import type { PuniStoreTransactions } from '../running-transaction';
 import { join_policy as postgresPolicies } from '../tables/postgres';
 import { join_policy as sqlitePolicies } from '../tables/sqlite';
 import { storedRole } from './people.repository';
-import { storedTableOf } from './stored-table';
+import { optionalText, storedTableOf } from './stored-table';
+
+const optionalTime = type('Date | null').pipe((at) => at ?? undefined);
 
 const claimRow = type({
   '+': 'delete',
@@ -19,7 +22,17 @@ const claimRow = type({
   domain: 'string',
   challenge: 'string',
   state: "'pending' | 'verified' | 'lapsed'",
-  missingSince: type('Date | null').pipe((since) => since ?? undefined),
+  missingSince: optionalTime,
+});
+
+const requestRow = type({
+  '+': 'delete',
+  id: 'string',
+  organization: 'string',
+  person: 'string',
+  state: "'open' | 'approved' | 'refused'",
+  decidedBy: optionalText,
+  decidedAt: optionalTime,
 });
 
 const policyKey = { '+': 'delete', organization: 'string', domain: 'string' } as const;
@@ -85,5 +98,22 @@ export function createJoinPolicyRepository({
   return {
     byKey: (key) => policies.find({ organization: key.organization, domain: key.domain }),
     set,
+  };
+}
+
+export function createJoinRequestRepository({
+  authAdapter,
+}: {
+  readonly authAdapter: DBAdapter;
+}): PuniJoinRequestRepository {
+  const requests = storedTableOf({ authAdapter, table: 'join_request', readRow: requestRow });
+  return {
+    add: ({ id, organization, person, state, decidedBy, decidedAt }) =>
+      requests.add({ id, organization, person, state, decidedBy, decidedAt }),
+    byId: (id) => requests.find({ id }),
+    openOf: ({ organization, person }) => requests.find({ organization, person, state: 'open' }),
+    openOfOrganization: (organization) => requests.list({ organization, state: 'open' }),
+    decide: ({ id, state, decidedBy, decidedAt }) =>
+      requests.replace({ id }, { state, decidedBy, decidedAt }),
   };
 }
