@@ -69,10 +69,16 @@ async function prove(vm: string): Promise<number> {
   }
   const remote = await throwawayRemote(vm);
   try {
-    kubectl(
-      ...[vm, '--namespace', namespace, 'annotate', 'applicationset', 'platform'],
-      ...['--overwrite', 'argocd.argoproj.io/application-set-refresh=true'],
-    );
+    // Argo CD's first read of a remote just made can outlast its deadline, and it retries an
+    // erring set only minutes later; so the set is asked to refresh again each time it has taken
+    // the last ask, which it does by dropping the annotation, while its error stands.
+    const refresh = 'argocd.argoproj.io/application-set-refresh';
+    const askRefresh = () =>
+      kubectl(
+        ...[vm, '--namespace', namespace, 'annotate', 'applicationset', 'platform'],
+        ...['--overwrite', `${refresh}=true`],
+      );
+    askRefresh();
     const condition = (type: string, key = 'status') => {
       const conditions = at(set(), 'status', 'conditions');
       const found = (Array.isArray(conditions) ? (conditions as unknown[]) : []).find(
@@ -81,10 +87,13 @@ async function prove(vm: string): Promise<number> {
       return at(found, key);
     };
     const message = (type: string) => condition(type, 'message');
-    const generated = await until(
-      180,
-      () => condition('ErrorOccurred') === 'False' && condition('ParametersGenerated') === 'True',
-    );
+    const generated = await until(240, () => {
+      if (condition('ErrorOccurred') === 'False' && condition('ParametersGenerated') === 'True') {
+        return true;
+      }
+      if (at(set(), 'metadata', 'annotations', refresh) === undefined) askRefresh();
+      return false;
+    });
     check(
       'the set platform reads the release files of the remote without an error',
       generated,
