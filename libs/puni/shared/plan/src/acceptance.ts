@@ -7,6 +7,7 @@ import {
 import { type } from 'arktype';
 import {
   inPercent,
+  type PuniPlanAgreed,
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
 } from '@puni-monorepo/shared-records';
@@ -19,17 +20,23 @@ export function form2Digest(
   return digestOfDraft([plan, points]);
 }
 
+/** Binds a yes to what was `agreed` where a plan holds it, so an older plan keeps its digest. */
 export function acceptedForm2Digest({
   plan,
   points,
   replaces,
   reshaped,
   size,
+  agreed,
 }: Pick<PuniPlanForm2, 'replaces' | 'reshaped' | 'size'> & {
   readonly plan: PuniPlanForm2Draft;
   readonly points: readonly PuniWorkflowPoint[];
+  readonly agreed?: PuniPlanAgreed | undefined;
 }): string {
-  return digestOfDraft([plan, points, { replaces, reshaped, size }]);
+  const bound = { replaces, reshaped, size };
+  return digestOfDraft(
+    agreed === undefined ? [plan, points, bound] : [plan, points, bound, agreed],
+  );
 }
 
 /** The bars of `autonomy.accept` in the settings a plan was filed under; other keys may be there. */

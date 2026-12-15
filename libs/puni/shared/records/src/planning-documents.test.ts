@@ -99,6 +99,7 @@ describe('[p10] a plan', () => {
   test.each([
     ['extra', 1],
     ['schema', 'puni.plan/7'],
+    ['schema', 'puni.plan/8'],
     ['run.workflow', undefined],
     ['points.0.status', undefined],
     ['points.0.impact', 11],
@@ -117,6 +118,18 @@ describe('[p10] a plan', () => {
     ['run.startedAt', 'yesterday'],
   ] as const)('one whose %s is %p is invalid', (path, value) => {
     expect(read(change(path, value))).toMatchObject({ kind: 'invalid' });
+  });
+
+  test('one made together is read by puni.plan/8, which holds what was agreed and what can be tried', () => {
+    const together = JSON.parse(
+      readFileSync(join(import.meta.dir, 'filed-data', 'plan-8.json'), 'utf8'),
+    ) as PuniPlanForm2;
+    expect(read(together)).toEqual({ kind: 'document', document: together });
+    expect(read({ ...together, schema: 'puni.plan/7' })).toMatchObject({ kind: 'invalid' });
+    if (!('agreed' in together)) throw new Error('the sample agrees nothing');
+    expect(read({ ...together, agreed: { ...together.agreed, extra: 1 } })).toMatchObject({
+      kind: 'invalid',
+    });
   });
 
   test('one filed before plans had a block holds none', () => {

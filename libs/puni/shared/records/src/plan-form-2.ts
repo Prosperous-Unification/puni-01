@@ -10,7 +10,9 @@ import { type } from 'arktype';
 import { percentages, pointOf, type PuniPointScale, tenthsAndShares } from './point-schema';
 import {
   acceptanceSchema,
+  commitSchema,
   countFromZeroSchemaText,
+  digestSchema,
   recordRefSchema,
   recordValuesSchema,
   draftReviewSchema,
@@ -228,12 +230,90 @@ export const planForm2V6DataSchema = type({
     'plan?': filedDraftV6,
   });
 
-export const isPlanForm2Schema = (schema: unknown): schema is 'puni.plan/6' | 'puni.plan/7' =>
-  schema === 'puni.plan/6' || schema === 'puni.plan/7';
+/** What to try once the leaf `after` is built; `shows` names the mockup's screens and commands. */
+const tryAfter = type({
+  '+': 'reject',
+  after: number,
+  shows: texts,
+  look: textSchemaText,
+  commands: texts,
+});
+
+const filedDraftV8 = filedDraft.merge({ '+': 'reject', 'tries?': tryAfter.array() });
+
+/** A pretend session has no `canvas`, and a canvas may hold no `kit`. */
+const approvedMockup = type({
+  '+': 'reject',
+  'canvas?': {
+    '+': 'reject',
+    artifact: textSchemaText,
+    version: textSchemaText,
+    'kit?': commitSchema,
+  },
+  files: type({ '+': 'reject', name: textSchemaText, digest: digestSchema }).array(),
+});
+
+const agreedParts = {
+  '+': 'reject',
+  understanding: textSchemaText,
+  assumed: texts,
+  learned: texts,
+  /** `digest` is that of the `mockup` or the `summary` beside it. */
+  approval: draftReviewSchema.pick('by', 'at', 'digest'),
+} as const;
+
+/** The choices are not here: they are the plan's points. */
+const agreedSchema = type({ ...agreedParts, mockup: approvedMockup }).or({
+  ...agreedParts,
+  summary: textSchemaText,
+});
+
+export type PuniPlanAgreed = PuniDeepReadonly<typeof agreedSchema.infer>;
+
+const v8Parts = {
+  ...commonOf(percentages),
+  schema: "'puni.plan/8'",
+  'agreed?': agreedSchema,
+} as const;
+
+/** `puni.plan/7` with what was agreed and can be tried, which a migrated plan does not hold. */
+export const planForm2V8DataSchema = type({
+  ...v8Parts,
+  outcome: "'accepted'",
+  plan: filedDraftV8,
+  acceptance: acceptanceSchema,
+})
+  .or({ ...v8Parts, outcome: "'rejected'", plan: filedDraftV8 })
+  .or({
+    ...v8Parts,
+    outcome: "'abandoned' | 'conflict'",
+    reason: textSchemaText,
+    'plan?': filedDraftV8,
+  })
+  .or(
+    type(v8Parts)
+      .omit('run')
+      .merge({
+        '+': 'reject',
+        outcome: "'draft'",
+        reshaped: 'false',
+        rounds: type([]),
+        reviews: type([]),
+        plan: filedDraftV8,
+      }),
+  );
+
+/** Only `puni.plan/6` scores in tenths and shares; a check written for it stays true of `puni.plan/8`. */
+export const isPlanForm2Schema = (
+  schema: unknown,
+): schema is 'puni.plan/6' | 'puni.plan/7' | 'puni.plan/8' =>
+  schema === 'puni.plan/6' || schema === 'puni.plan/7' || schema === 'puni.plan/8';
 
 /** A filed form-2 draft or outcome. {@link inPercent} gives the scores as percentages across versions. */
 export type PuniPlanForm2 = PuniDeepReadonly<
-  typeof planForm2DataSchema.infer | typeof planForm2V6DataSchema.infer
+  | typeof planForm2DataSchema.infer
+  | typeof planForm2V6DataSchema.infer
+  | typeof planForm2V8DataSchema.infer
 >;
 
 /** A drafted leaf: `tests`/`docs` each a `list` or empty plus why `none`; no union (providers). */
@@ -278,12 +358,17 @@ export function draftOfReply(
 
 export type PuniPlanForm2Draft = PuniDeepReadonly<typeof filedDraft.infer>;
 
-/** `value` as a plan of form 2 of either version, or what is wrong with it. */
+/** `value` as a plan of form 2 of the version it names, or what is wrong with it. */
 export function judgePlanForm2(
   value: unknown,
 ): { readonly document: PuniPlanForm2 } | { readonly problem: string } {
   const schema = isRecord(value) ? value['schema'] : undefined;
-  const document = (schema === 'puni.plan/6' ? planForm2V6DataSchema : planForm2DataSchema)(value);
+  const document =
+    schema === 'puni.plan/6'
+      ? planForm2V6DataSchema(value)
+      : schema === 'puni.plan/8'
+        ? planForm2V8DataSchema(value)
+        : planForm2DataSchema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

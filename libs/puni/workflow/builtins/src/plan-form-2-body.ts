@@ -2,6 +2,7 @@ import { formatPoints, percentText, rankedPoints, relationsOf } from '@puni-mono
 import {
   namedTexts,
   oneLine,
+  type PuniPlanAgreed,
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
   planForm2Lines,
@@ -9,26 +10,27 @@ import {
 } from '@puni-monorepo/shared-records';
 import { listSection } from './body-text';
 
+const subsection = (heading: string, items: readonly string[]): string =>
+  listSection(heading, items).replace(/^## /u, '### ');
+
 function designSection({ design }: PuniPlanForm2Draft): string {
-  const part = (heading: string, items: readonly string[]) =>
-    listSection(heading, items).replace(/^## /u, '### ');
   return [
     `## Design\n\n${oneLine(design.overview)}`,
-    part(
+    subsection(
       'Requirements',
       design.requirements.map(
         ({ id, text, scenarios }) => `${id}: ${text}${namedTexts('Scenarios', scenarios)}`,
       ),
     ),
-    part(
+    subsection(
       'Components',
       design.components.map(
         ({ id, purpose, paths }) => `${id}: ${purpose}${namedTexts('Paths', paths)}`,
       ),
     ),
-    part('Interfaces', design.interfaces),
-    part('Risks', design.risks),
-    part('Left out', design.leftOut),
+    subsection('Interfaces', design.interfaces),
+    subsection('Risks', design.risks),
+    subsection('Left out', design.leftOut),
   ].join('\n\n');
 }
 
@@ -45,8 +47,48 @@ function tasksSection(plan: PuniPlanForm2Draft): string {
   ];
   return [
     listSection('Tasks', planForm2Lines(plan).work),
-    listSection('How they are done', facts).replace(/^## /u, '### '),
+    subsection('How they are done', facts),
   ].join('\n\n');
+}
+
+function approvedLines({ approval, ...agreed }: PuniPlanAgreed): readonly string[] {
+  const { by, at, digest } = approval;
+  const yes = `By ${by.kind} ${by.id} at ${at}, digest ${digest}.`;
+  if (!('mockup' in agreed)) return [yes, `The summary: ${oneLine(agreed.summary)}`];
+  const { canvas, files } = agreed.mockup;
+  const kit = canvas?.kit === undefined ? 'holding no kit' : `kit ${canvas.kit}`;
+  return [
+    yes,
+    canvas === undefined
+      ? 'The mockup, a pretend session on no canvas.'
+      : `The mockup on the canvas ${canvas.artifact} at version ${canvas.version}, ${kit}.`,
+    ...files.map(({ name, digest: held }) => `File ${name}: ${held}.`),
+  ];
+}
+
+/** The choices are the points, and who merges is said with how the tasks are done. */
+function agreedSection(agreed: PuniPlanAgreed): string {
+  const { understanding, assumed, learned } = agreed;
+  return [
+    `## What was agreed\n\n${oneLine(understanding)}`,
+    subsection('Assumed', assumed),
+    subsection('Learned', learned),
+    subsection('Approved', approvedLines(agreed)),
+  ].join('\n\n');
+}
+
+type PuniTryAfter = NonNullable<
+  NonNullable<Extract<PuniPlanForm2, { readonly schema: 'puni.plan/8' }>['plan']>['tries']
+>[number];
+
+function triesSection(tries: readonly PuniTryAfter[]): string {
+  return listSection(
+    'What can be tried',
+    tries.map(
+      ({ after, shows, look, commands }) =>
+        `After ${after}: ${look}${namedTexts('Shows', shows)}${namedTexts('Commands', commands)}`,
+    ),
+  );
 }
 
 function pointsText(points: PuniPlanForm2['points']): string {
@@ -117,7 +159,7 @@ function graphSection(
   });
   return [
     `## Decision graph\n\nAn arrow goes from a point to the point it relates to. \`puni navigator plan impact\` shows all that changing one decision reaches.\n\n${graph}`,
-    listSection('What rests on each point', restsOn).replace(/^## /u, '### '),
+    subsection('What rests on each point', restsOn),
   ];
 }
 
@@ -135,11 +177,13 @@ export function renderPlanForm2(document: PuniPlanForm2): string {
     `# ${oneLine(plan.record.title)}`,
     opening,
     listSection('Goal', [plan.goal]),
-    `${listSection('Scope', plan.scope.includes)}\n\n${listSection('Leaves out', plan.scope.leavesOut).replace(/^## /u, '### ')}`,
+    `${listSection('Scope', plan.scope.includes)}\n\n${subsection('Leaves out', plan.scope.leavesOut)}`,
+    ...('agreed' in document ? [agreedSection(document.agreed)] : []),
     `## Points\n\nConfidence of the plan: ${percentText(document.confidence)}. Recommendations the owner took: ${String(recommended.hits)} of ${String(recommended.of)}. Mean error of the forecasts: ${brier.score === null ? 'none' : brier.score.toFixed(2)}.\n\n${pointsText(points)}`,
     designSection(plan),
     ...graphSection(plan, points),
     tasksSection(plan),
+    ...('tries' in plan ? [triesSection(plan.tries)] : []),
     ...(document.replaces.length === 0
       ? []
       : [listSection('What came of what it replaces', planForm2Lines(plan).dispositions)]),

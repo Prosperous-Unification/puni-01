@@ -7,6 +7,7 @@ import {
 import { refuseCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/shared-service';
 import type { PuniRecordCommandSignatures, PuniRecordRequirements } from './contract';
 import { listRecords } from './record-listing';
+import { migrateRecords } from './record-migrate';
 import { createRecordStatusService } from './record-status';
 import { listFiledVersions } from './record-versions';
 
@@ -47,6 +48,12 @@ export function createRecordServices(schemas: PuniRecordDataSchemas) {
         recordsCatalog,
         checkoutFiles.open(repository.root, repository.type),
       );
+    }),
+    'burokrat record migrate': serviceOf('burokrat record migrate', (root, migration) => {
+      const found = checkoutRegistry.locate(root);
+      const repository = checkoutRegistry.resolve(found, 'system-records');
+      const files = checkoutFiles.open(repository.root, repository.type);
+      return migrateRecords(recordsCatalog, files, schemas, migration);
     }),
   });
 }

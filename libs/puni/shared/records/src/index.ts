@@ -37,6 +37,7 @@ export {
   isPlanForm2Schema,
   judgePlanForm2,
   notInSource,
+  type PuniPlanAgreed,
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
   planForm2DraftSchema,
@@ -51,6 +52,7 @@ export {
   readRecordData,
   type PuniRecordDataSchemas,
   recordDataSchemas,
+  recordTextWithData,
 } from './record-data';
 export { type PuniRecordRef, referToRecord } from './record-ref';
 export { authorOf } from './record-author';

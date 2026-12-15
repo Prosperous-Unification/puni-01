@@ -5,4 +5,8 @@ export type {
 } from './contract';
 export { recordCommandBindings, recordParser } from './group';
 export { burokratRecordModule } from './module';
-export type { PuniCandidateVerdict, PuniRecordStatusInput } from './contract';
+export type {
+  PuniCandidateVerdict,
+  PuniRecordMigrateInput,
+  PuniRecordStatusInput,
+} from './contract';

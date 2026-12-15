@@ -2,6 +2,7 @@ import { command, map, message, optional, or } from '@optique/core';
 import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
 import type { PuniRecordCommandBindings } from './contract';
 import { recordListCommandBinding, recordListParser } from './record-list.command';
+import { recordMigrateCommandBinding, recordMigrateParser } from './record-migrate.command';
 import { recordStatusCommandBinding, recordStatusParser } from './record-status.command';
 import { recordVersionsCommandBinding, recordVersionsParser } from './record-versions.command';
 
@@ -19,6 +20,9 @@ export const recordParser = map(
       command('versions', recordVersionsParser, {
         brief: message`Print, by kind, the data schema names that filed records of every status hold.`,
       }),
+      command('migrate', recordMigrateParser, {
+        brief: message`Rewrite the data blocks of a kind's records from one schema version to another.`,
+      }),
     ),
   ),
   (parsed) => parsed ?? helpRequest,
@@ -28,4 +32,5 @@ export const recordCommandBindings: PuniRecordCommandBindings = {
   'burokrat record list': recordListCommandBinding,
   'burokrat record status': recordStatusCommandBinding,
   'burokrat record versions': recordVersionsCommandBinding,
+  'burokrat record migrate': recordMigrateCommandBinding,
 };

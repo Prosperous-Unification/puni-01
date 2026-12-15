@@ -111,3 +111,9 @@ export const PuniRunLinkMissing = defineException({
   tag: 'puni/shared-records/RunLinkMissing',
   message: ({ reason }: { reason: string }) => reason,
 });
+
+export const PuniRecordDataBlockUnsettled = defineException({
+  tag: 'puni/shared-records/RecordDataBlockUnsettled',
+  message: ({ blocks }: { blocks: number }) =>
+    `the record holds ${String(blocks)} puni-data blocks, where one closed block is rewritten`,
+});

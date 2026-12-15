@@ -365,3 +365,42 @@ describe('[p20] burokrat record check in process, demo beside demo-records', () 
     }
   });
 });
+
+describe('[p10] burokrat record migrate in process, demo beside demo-records', () => {
+  test("puni burokrat record migrate --kind plan --from puni.plan/7 --to puni.plan/8 rewrites a records checkout's version-7 plans and prints each path", async () => {
+    const { state, records } = makeFilingPair();
+    const at = '2031-04-05T06:07:08.000Z';
+    const plan = {
+      schema: 'puni.plan/7',
+      revision: 1,
+      run: {
+        ...{ id: 'run-one', workflow: 'plan', definitionDigest: 'd'.repeat(64) },
+        ...{ startedAt: at, endedAt: at },
+      },
+      ...{ replaces: [], reshaped: false, size: 'normal', settings: {}, rounds: [], reviews: [] },
+      ...{ points: [], confidence: 100, outcome: 'abandoned', reason: 'No longer wanted.' },
+      calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+    };
+    const paths = ['2031-04-05-tea.md', '2031-04-06-coffee.md'].map(
+      (name) => `nav/plans/040-completed/${name}`,
+    );
+    const textOf = (document: object) =>
+      `---\npuni-doc-type: record\nkind: plan\ntitle: Tea\ndate: 2031-04-05\n---\n\n# Tea\n\n\`\`\`json puni-data\n${JSON.stringify(document, null, 2)}\n\`\`\`\n`;
+    mkdirSync(join(records, 'nav/plans/040-completed'), { recursive: true });
+    for (const path of paths) writeFileSync(join(records, path), textOf(plan));
+
+    const migrate = ['burokrat', 'record', 'migrate', '--kind', 'plan'];
+    const line = [...migrate, '--from', 'puni.plan/7', '--to', 'puni.plan/8'];
+    expect(await runPuni(line, state)).toEqual({
+      code: 0,
+      stdout: paths.map((path) => `${path}\n`).join(''),
+      stderr: '',
+    });
+    for (const path of paths) {
+      expect(readFileSync(join(records, path), 'utf8')).toBe(
+        textOf({ ...plan, schema: 'puni.plan/8' }),
+      );
+    }
+    expect(await runPuni(line, state)).toEqual({ code: 0, stdout: 'no records\n', stderr: '' });
+  });
+});

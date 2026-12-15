@@ -4,7 +4,8 @@ import { type as arktype } from 'arktype';
 import { buildReportSchema, buildReportV3Schema } from './build-report';
 import { convergenceReceiptSchema } from './convergence-receipt';
 import { ideaDataSchema, ideaDataV1Schema } from './idea-data';
-import { planForm2DataSchema, planForm2V6DataSchema } from './plan-form-2';
+import { PuniRecordDataBlockUnsettled } from './failures';
+import { planForm2DataSchema, planForm2V6DataSchema, planForm2V8DataSchema } from './plan-form-2';
 
 /** The data schemas of one record kind. */
 interface PuniRecordKindDataSchemas {
@@ -30,7 +31,7 @@ export const recordDataSchemas: PuniRecordDataSchemas = {
   },
   plan: {
     presence: 'optional',
-    versions: { 6: planForm2V6DataSchema, 7: planForm2DataSchema },
+    versions: { 6: planForm2V6DataSchema, 7: planForm2DataSchema, 8: planForm2V8DataSchema },
   },
   idea: { presence: 'optional', versions: { 1: ideaDataV1Schema, 2: ideaDataSchema } },
 };
@@ -189,6 +190,18 @@ export function readDataSchemaNames(
     else problems.push('has a puni-data block that names no schema');
   }
   return problems.length === 0 ? { names } : { problems };
+}
+
+/** `text` with its one closed data block holding `document` as filing writes it; other text as it was. */
+export function recordTextWithData(text: string, document: unknown): string {
+  const { blocks } = findDataBlocks(text, 'puni-data');
+  const [block] = blocks;
+  if (block?.closed !== true || blocks.length !== 1) {
+    throw new PuniRecordDataBlockUnsettled({ details: { blocks: blocks.length } });
+  }
+  const lines = text.split('\n');
+  const json = JSON.stringify(document, null, 2);
+  return [...lines.slice(0, block.start + 1), json, ...lines.slice(block.end)].join('\n');
 }
 
 /**

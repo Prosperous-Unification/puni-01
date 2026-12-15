@@ -467,6 +467,10 @@ describe('[p20] listCommands', () => {
         path: 'puni burokrat record versions',
         brief: 'Print, by kind, the data schema names that filed records of every status hold.',
       },
+      {
+        path: 'puni burokrat record migrate',
+        brief: "Rewrite the data blocks of a kind's records from one schema version to another.",
+      },
       { path: 'puni burokrat change', brief: 'Archive finished changes.' },
       { path: 'puni burokrat skills', brief: "Manage PUNI's repository skills." },
       {

@@ -46,6 +46,19 @@ interface PuniRecordVersionsRequest {
 
 type PuniRecordVersionsInput = Readonly<Record<string, never>>;
 
+export interface PuniRecordMigrateInput {
+  readonly kind: PuniRecordKind;
+  readonly from: string;
+  readonly to: string;
+}
+
+interface PuniRecordMigrateRequest {
+  readonly kind: 'burokrat record migrate';
+  readonly recordKind: PuniRecordKind;
+  readonly from: string;
+  readonly to: string;
+}
+
 export type PuniFiledVersions = Readonly<Partial<Record<PuniRecordKind, readonly string[]>>>;
 
 export interface PuniRecordRequirements {
@@ -79,6 +92,11 @@ export interface PuniRecordCommandSignatures {
     readonly request: PuniRecordVersionsRequest;
     readonly input: PuniRecordVersionsInput;
     readonly output: PuniFiledVersions;
+  };
+  readonly 'burokrat record migrate': {
+    readonly request: PuniRecordMigrateRequest;
+    readonly input: PuniRecordMigrateInput;
+    readonly output: readonly string[];
   };
 }
 

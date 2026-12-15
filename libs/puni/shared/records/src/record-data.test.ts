@@ -179,6 +179,7 @@ const frozenSchemas = {
   'idea/2': '27fe84e624914a3170e1f348271f1dfdd39ab3b94b37a91adb09cd06b05ed791',
   'plan/6': 'aede6e833b37ec5fc82fd3522d1bcbc235f3a00156cb5f8bec975573006cb88d',
   'plan/7': 'ac0375021163b0ee51bbb79d91584fa7c499021a91db42285e1932ab5a1e3a98',
+  'plan/8': '03fbee7911e101a26fc8354d46e16d89f20c187725f3b2fbcb35c7218b700c1a',
 };
 
 test('[p10] the schema of a data version never changes under its number', () => {
@@ -191,7 +192,10 @@ test('[p10] the schema of a data version never changes under its number', () => 
   expect(Object.fromEntries(digests)).toEqual(frozenSchemas);
 });
 
-/** Where one filed record of each data version keeps its data block, as `<kind>-<version>.json`. */
+/**
+ * Where one filed record of each data version keeps its data block, as `<kind>-<version>.json`; for
+ * the highest version of a kind, which no record may hold yet, a sample of one.
+ */
 const filedData = join(import.meta.dir, 'filed-data');
 
 test('[p10] a record filed under each data version still reads', () => {

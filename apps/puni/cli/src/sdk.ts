@@ -90,6 +90,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
         list: bind('burokrat record list'),
         status: bind('burokrat record status'),
         versions: bind('burokrat record versions'),
+        migrate: bind('burokrat record migrate'),
         current: bind('burokrat record current'),
         file: bind('burokrat record file'),
         check: bind('burokrat record check'),

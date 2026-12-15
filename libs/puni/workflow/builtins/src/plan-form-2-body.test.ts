@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { calibratePoints } from '@puni-monorepo/shared-points';
 import {
@@ -191,4 +191,65 @@ test('[p30] the body shows the decision graph, whose titles cannot break its fen
 
 test('[p30] the body has no decision graph where no point relates to another', () => {
   expect(renderPlanForm2(valid(document))).not.toContain('## Decision graph');
+});
+
+describe('[p20] a plan made together', () => {
+  test("the body of a plan made together shows what was agreed, the mockup's version or the summary, and what to try", () => {
+    type Together = Extract<
+      PuniPlanForm2,
+      { readonly schema: 'puni.plan/8'; readonly outcome: 'accepted' }
+    >;
+    const approval = { by: { kind: 'person', id: 'owner' }, at, digest: 'f'.repeat(64) } as const;
+    const told = {
+      understanding: 'Green tea,\nbrewed hot.',
+      assumed: ['One pot at a time.'],
+      learned: ['The last pot was too strong.'],
+      approval,
+    };
+    const mockup = {
+      canvas: { artifact: 'tea-kitchen', version: '3', kit: 'abcdef0' },
+      files: [{ name: 'Kitchen.dc.html', digest: 'e'.repeat(64) }],
+    };
+    const tries = [
+      { after: '1', shows: ['Kitchen'], look: 'The pot steams.', commands: ['puni tea brew'] },
+    ];
+    const together = (agreed: NonNullable<Together['agreed']>): Together => ({
+      ...document,
+      schema: 'puni.plan/8',
+      plan: { ...document.plan, tries, mayMerge: true },
+      agreed,
+    });
+
+    const shown = renderPlanForm2(valid(together({ ...told, mockup })));
+    expect([...shown.matchAll(/^## (.+)$/gmu)].map(([, name]) => name)).toEqual([
+      ...['Goal', 'Scope', 'What was agreed', 'Points', 'Design', 'Tasks'],
+      ...['What can be tried', 'What came of what it replaces'],
+    ]);
+    for (const said of [
+      '## What was agreed\n\nGreen tea, brewed hot.\n',
+      '### Assumed\n\n- One pot at a time.\n',
+      '### Learned\n\n- The last pot was too strong.\n',
+      `- By person owner at ${at}, digest ${'f'.repeat(64)}.\n`,
+      '- The mockup on the canvas tea-kitchen at version 3, kit abcdef0.\n',
+      `- File Kitchen.dc.html: ${'e'.repeat(64)}.\n`,
+      '### f-1 Which pot?',
+      '- Its build may merge.\n',
+      '## What can be tried\n\n- After 1: The pot steams. Shows: Kitchen. Commands: puni tea brew.\n',
+    ]) {
+      expect(shown).toContain(said);
+    }
+    const pretend = { files: mockup.files };
+    expect(renderPlanForm2(valid(together({ ...told, mockup: pretend })))).toContain(
+      '- The mockup, a pretend session on no canvas.\n',
+    );
+    const kitless = { ...mockup, canvas: { artifact: 'tea-kitchen', version: '4' } };
+    expect(renderPlanForm2(valid(together({ ...told, mockup: kitless })))).toContain(
+      'on the canvas tea-kitchen at version 4, holding no kit.\n',
+    );
+    const summed = renderPlanForm2(valid(together({ ...told, summary: 'Green tea,\nhot.' })));
+    expect(summed).toContain('- The summary: Green tea, hot.\n');
+    expect(summed).not.toContain('The mockup');
+    const migrated: Together = { ...document, schema: 'puni.plan/8' };
+    expect(renderPlanForm2(valid(migrated))).toBe(renderPlanForm2(valid(document)));
+  });
 });
