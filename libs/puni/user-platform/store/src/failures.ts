@@ -103,6 +103,12 @@ export const PuniAppliedMigrationDiffers = defineException({
     `the database has the migration ${name}, which is not the next one here or not the same: run the migrate step of the version that applied it, and change a database by a new migration, never by editing one`,
 });
 
+export const PuniRollBackOfNewerRefused = defineException({
+  tag: 'puni/user-platform-store/RollBackOfNewerRefused',
+  message: ({ name }: { name: string }) =>
+    `roll-back is refused: the database's last migration ${name} is newer than this version, which has no down.sql for it: roll back with the version that applied it`,
+});
+
 export const PuniMigrateCommandRefused = defineException({
   tag: 'puni/user-platform-store/MigrateCommandRefused',
   message: ({ reason }: { reason: string }) =>

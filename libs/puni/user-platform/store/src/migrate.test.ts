@@ -59,8 +59,14 @@ async function readTableNames(storeConfig: PuniStoreConfig): Promise<readonly un
   return names;
 }
 
-/** The committed migrations and a second one, `0001_more`, whose last statement is `last`. */
-async function writeMoreMigrations({ last }: { readonly last: string }): Promise<string> {
+/** The committed migrations and a second one, `name`, whose last statement is `last`. */
+async function writeMoreMigrations({
+  last,
+  name = '0001_more',
+}: {
+  readonly last: string;
+  readonly name?: string;
+}): Promise<string> {
   const directory = join(dirname(createStorePath()), 'migrations');
   cpSync(fileURLToPath(new URL('../migrations', import.meta.url)), directory, { recursive: true });
   for (const [dialect, table] of [
@@ -69,9 +75,9 @@ async function writeMoreMigrations({ last }: { readonly last: string }): Promise
   ] as const) {
     const path = (file: string) => join(directory, dialect, file);
     const up = `create table ${table} (id text);\n--> statement-breakpoint\n${last}`;
-    await Bun.write(path('0001_more.sql'), up);
-    await Bun.write(path('0001_more.down.sql'), `drop table ${table};`);
-    const journal = { entries: [{ tag: '0000_auth_tables' }, { tag: '0001_more' }] };
+    await Bun.write(path(`${name}.sql`), up);
+    await Bun.write(path(`${name}.down.sql`), `drop table ${table};`);
+    const journal = { entries: [{ tag: '0000_auth_tables' }, { tag: name }] };
     await Bun.write(path('meta/_journal.json'), JSON.stringify(journal));
   }
   return directory;
@@ -93,6 +99,15 @@ async function runStep(variables: Readonly<Record<string, string>>, ...args: str
   return { stdout, stderr, exitCode };
 }
 
+/** The variables a deployment gives the migrate step to name `storeConfig`. */
+function stepVariablesOf(storeConfig: PuniStoreConfig): Readonly<Record<string, string>> {
+  return storeConfig.dialect === 'sqlite'
+    ? { PUNI_STORE_FILE: storeConfig.file }
+    : { PUNI_STORE_DIALECT: 'postgres', PUNI_STORE_URL: storeConfig.url };
+}
+
+const printed = (stdout: string) => ({ stdout, stderr: '', exitCode: 0 });
+
 describe.each(reachedDialects)('[p10] the migrate step on %s', (dialect) => {
   test('makes the tables, which opening the store does not', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
@@ -105,11 +120,7 @@ describe.each(reachedDialects)('[p10] the migrate step on %s', (dialect) => {
 
   test('runs as a Bun script on the store its environment names', async () => {
     const storeConfig = await makeEmptyStore(dialect);
-    const variables: Readonly<Record<string, string>> =
-      storeConfig.dialect === 'sqlite'
-        ? { PUNI_STORE_FILE: storeConfig.file }
-        : { PUNI_STORE_DIALECT: 'postgres', PUNI_STORE_URL: storeConfig.url };
-    const printed = (stdout: string) => ({ stdout, stderr: '', exitCode: 0 });
+    const variables = stepVariablesOf(storeConfig);
     expect(await runStep(variables)).toEqual(printed('applied: 0000_auth_tables\n'));
     expect(await runStep(variables)).toEqual(printed('applied: nothing\n'));
     expect(await runStep(variables, 'roll-back')).toEqual(
@@ -159,15 +170,43 @@ describe.each(reachedDialects)('[p10] the migrate step on %s', (dialect) => {
     const storeConfig = await makeEmptyStore(dialect);
     const directory = await writeMoreMigrations({ last: 'select 1;' });
     await migrateUserPlatformStore({ storeConfig, directory });
-    const unknown = /has the migration 0001_more, which is not the next one here/u;
-    await rejects(migrateUserPlatformStore({ storeConfig }), unknown);
-    await rejects(rollBackUserPlatformStore({ storeConfig }), unknown);
+    const other = await writeMoreMigrations({ last: 'select 1;', name: '0001_less' });
+    const missing = /has the migration 0001_more, which is not the next one here/u;
+    await rejects(migrateUserPlatformStore({ storeConfig, directory: other }), missing);
+    await rejects(rollBackUserPlatformStore({ storeConfig, directory: other }), missing);
+    const reordered = await writeMoreMigrations({ last: 'select 1;' });
+    const entries = [{ tag: '0001_more' }, { tag: '0000_auth_tables' }];
+    await Bun.write(join(reordered, dialect, 'meta/_journal.json'), JSON.stringify({ entries }));
+    const outOfOrder = /has the migration 0000_auth_tables, which is not the next one here/u;
+    await rejects(migrateUserPlatformStore({ storeConfig, directory: reordered }), outOfOrder);
     appendFileSync(join(directory, dialect, '0000_auth_tables.sql'), '\n');
-    await rejects(
-      migrateUserPlatformStore({ storeConfig, directory }),
-      /has the migration 0000_auth_tables, which is not the next one here or not the same/u,
-    );
+    const changed =
+      /has the migration 0000_auth_tables, which is not the next one here or not the same/u;
+    await rejects(migrateUserPlatformStore({ storeConfig, directory }), changed);
+    await rejects(rollBackUserPlatformStore({ storeConfig, directory }), changed);
   });
+});
+
+test('[p20] a database that is ahead applies nothing', async () => {
+  const { migrateUserPlatformStore, rollBackUserPlatformStore } = await loadSteps();
+  for (const dialect of reachedDialects) {
+    const storeConfig = await makeEmptyStore(dialect);
+    const directory = await writeMoreMigrations({ last: 'select 1;' });
+    await migrateUserPlatformStore({ storeConfig, directory });
+    expect(await migrateUserPlatformStore({ storeConfig })).toEqual([]);
+    const variables = stepVariablesOf(storeConfig);
+    expect(await runStep(variables)).toEqual(
+      printed('applied: nothing; the database is ahead of this version with 0001_more\n'),
+    );
+    const newer = /the database's last migration 0001_more is newer than this version/u;
+    await rejects(rollBackUserPlatformStore({ storeConfig }), newer);
+    const rolledBack = await runStep(variables, 'roll-back');
+    expect(rolledBack.exitCode).toBe(1);
+    expect(rolledBack.stderr).toMatch(newer);
+    const names = await readTableNames(storeConfig);
+    expect(names).toContain('more');
+    expect(names).toContain('user');
+  }
 });
 
 describe('[p10] the migrate script', () => {
