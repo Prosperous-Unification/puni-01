@@ -333,10 +333,18 @@ describe('[p10] a social sign-in about to join an account', () => {
     expect(read()).toEqual({ ...squatted(), isVerified: true });
   });
 
-  test('by a provider whose word on addresses has no rule yet joins and cleans nothing', async () => {
+  test('by Microsoft, whose verified-email claim better-auth reads, joins and cleans as Google does', async () => {
+    const { ports, read } = openMemory(squatted());
+    expect(await judge(ports, { provider: 'microsoft', signInNumber: 6 })).toEqual({
+      signInNumber: 7,
+    });
+    expect(read()).toMatchObject({ accounts: {}, sessions: [], signInsEnded: 7 });
+  });
+
+  test('by a provider whose word on addresses has no rule joins and cleans nothing', async () => {
     for (const isVerified of [true, false]) {
       const { ports, steps } = openMemory({ ...squatted(), isVerified });
-      expect(await judge(ports, { provider: 'microsoft', signInNumber: 6 })).toMatchObject({
+      expect(await judge(ports, { provider: 'apple', signInNumber: 6 })).toMatchObject({
         refusal: { error: 'social-account-not-linked' },
       });
       expect(steps).toEqual([]);

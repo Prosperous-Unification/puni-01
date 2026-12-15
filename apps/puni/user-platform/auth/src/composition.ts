@@ -29,6 +29,7 @@ import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } fr
 import { consentChoiceRequestsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
 import { logFailure } from './log-failure';
+import { linkedMethodRequestsOf } from './linked-method-requests';
 import type { PuniLinkingGuard } from './linking';
 import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
@@ -43,6 +44,7 @@ import { createAccountRoutes } from './transport/account-routes';
 import { createConsentRoutes } from './transport/consent-routes';
 import { createDomainRoutes } from './transport/domain-routes';
 import { createHttpApp } from './transport/http-app';
+import { createLinkedMethodRoutes } from './transport/linked-method-routes';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
 import { createPasskeyRoutes } from './transport/passkey-routes';
@@ -233,6 +235,11 @@ export async function composeAuth(
       ...linkingGuardPorts(),
       readSignInNumber: linkingGuard.readSignInNumber,
     });
+    const linkedMethodRequests = linkedMethodRequestsOf(auth, {
+      ...linkingGuardPorts(),
+      linkedMethods: container.resolve('linkedMethods'),
+      rollouts: container.resolve('rollouts'),
+    });
     return {
       auth,
       transactionRunner,
@@ -250,6 +257,7 @@ export async function composeAuth(
           .use(createPasskeyRoutes(passkeyRequests))
           .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
           .use(createAccountRoutes(accountRequests))
+          .use(createLinkedMethodRoutes(linkedMethodRequests))
           .use(createDomainRoutes(domainRequestsOf(auth, domainPorts)))
           .use(
             createConsentRoutes(

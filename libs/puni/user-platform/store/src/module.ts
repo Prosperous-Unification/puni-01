@@ -20,6 +20,10 @@ import {
   createGrantRepository,
 } from './repositories/grants.repository';
 import {
+  createLinkedMethodRepository,
+  createRolloutRepository,
+} from './repositories/linked-methods.repository';
+import {
   createInvitationRepository,
   createMembershipRepository,
   createOrganizationRepository,
@@ -143,6 +147,11 @@ export const storeRepositoryModule = DiBag.createBuilder()
     }),
     signInCounter: DiBag.providerWithLifetime({ provider: createSignInCounter, lifetime: shared }),
     waysIn: DiBag.providerWithLifetime({ provider: createWaysInRepository, lifetime: shared }),
+    linkedMethods: DiBag.providerWithLifetime({
+      provider: createLinkedMethodRepository,
+      lifetime: shared,
+    }),
+    rollouts: DiBag.providerWithLifetime({ provider: createRolloutRepository, lifetime: shared }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -167,6 +176,8 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'linkIntents',
       'signInCounter',
       'waysIn',
+      'linkedMethods',
+      'rollouts',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });

@@ -11,6 +11,7 @@ import type {
   PuniInvitationRepository,
   PuniJoinPolicyRepository,
   PuniLinkedIdentityRepository,
+  PuniLinkedMethodRepository,
   PuniLinkIntentRepository,
   PuniLockPort,
   PuniMembershipRepository,
@@ -18,6 +19,7 @@ import type {
   PuniOrganizationRepository,
   PuniPersonRepository,
   PuniRefreshTokenRepository,
+  PuniRolloutRepository,
   PuniScimLinkRepository,
   PuniSessionRepository,
   PuniSignInCounter,
@@ -54,6 +56,8 @@ interface Ports {
   readonly linkIntents: PuniLinkIntentRepository;
   readonly signInCounter: PuniSignInCounter;
   readonly waysIn: PuniWaysInRepository;
+  readonly linkedMethods: PuniLinkedMethodRepository;
+  readonly rollouts: PuniRolloutRepository;
 }
 
 type BetterAuthDatabase = (options: ReturnType<typeof authSchemaOptions>) => DBAdapter;

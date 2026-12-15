@@ -251,6 +251,14 @@ export async function openSsoFlow(
       } | null;
       return session?.user.email;
     },
+    unlinkIdentity: async (browser: Browser, connection: string): Promise<number> => {
+      const listed = (await (await browser.send('GET', '/list-accounts')).json()) as readonly {
+        readonly id: string;
+        readonly providerId: string;
+      }[];
+      const method = listed.find(({ providerId }) => providerId === connection)?.id ?? 'none';
+      return (await browser.ask('DELETE', `/linked-methods/${encodeURIComponent(method)}`)).status;
+    },
     /** The ids of every session there is, in order. */
     readSessions: async (): Promise<readonly unknown[]> =>
       (await auth.readRaw('session', 'id')).sort(),

@@ -31,6 +31,9 @@ const statuses: Readonly<Record<string, number>> = {
   'challenge-not-found': 409,
   'domain-held': 409,
   'last-owner': 409,
+  'last-method': 409,
+  'sso-identity-required': 409,
+  'method-not-found': 404,
 };
 
 /** Answers `refusal` with `status`, or the one its name has. */
