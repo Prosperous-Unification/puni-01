@@ -12,6 +12,7 @@ import {
   PuniAppliedMigrationDiffers,
   PuniMigrateCommandRefused,
   PuniMigrationsRefused,
+  PuniRollBackOfNewerRefused,
 } from './failures';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
 import { createSqliteTransactionRunner } from './sqlite-transaction.repository';
@@ -155,27 +156,63 @@ async function transactAlone<T>(
   }
 }
 
-/** The migrations the database has, which must be the first of `migrations`, unchanged. */
+/** What the database has of the migrations here, and the names of newer ones it has after them. */
+interface AppliedMigrations {
+  readonly applied: readonly Migration[];
+  readonly newer: readonly string[];
+}
+
+/**
+ * The migrations the database has, which must be the first of `migrations`, unchanged. Records
+ * after all of them are newer migrations, of a later version that applied them before a rollback.
+ */
 async function readApplied(
   { records, send, readRecords }: MigrationTransaction,
   migrations: readonly Migration[],
-): Promise<readonly Migration[]> {
+): Promise<AppliedMigrations> {
   await send(
     sql`create table if not exists ${records} (name text primary key not null, hash text not null)`,
   );
-  const applied = await readRecords();
-  for (const [index, { name, hash }] of applied.entries()) {
+  const recorded = await readRecords();
+  for (const [index, { name, hash }] of recorded.slice(0, migrations.length).entries()) {
     const migration = migrations[index];
     if (migration?.name !== name || migration.hash !== hash) {
       throw new PuniAppliedMigrationDiffers({ details: { name } });
     }
   }
-  return migrations.slice(0, applied.length);
+  return {
+    applied: migrations.slice(0, recorded.length),
+    newer: recorded.slice(migrations.length).map(({ name }) => name),
+  };
 }
 
 interface MigrateOptions {
   readonly storeConfig: PuniStoreConfig;
   readonly directory?: string;
+}
+
+/** What a migrate step applied, and the newer migrations it found and left alone. */
+interface MigrationOutcome {
+  readonly applied: readonly string[];
+  readonly newer: readonly string[];
+}
+
+async function applyPendingMigrations({
+  storeConfig,
+  directory = committedMigrations,
+}: MigrateOptions): Promise<MigrationOutcome> {
+  const migrations = readMigrations(directory, storeConfig.dialect);
+  return transactAlone(storeConfig, async (transaction) => {
+    const { applied, newer } = await readApplied(transaction, migrations);
+    const pending = migrations.slice(applied.length);
+    for (const { name, hash, up } of pending) {
+      for (const statement of up) await transaction.send(sql.raw(statement));
+      await transaction.send(
+        sql`insert into ${transaction.records} (name, hash) values (${name}, ${hash})`,
+      );
+    }
+    return { applied: pending.map(({ name }) => name), newer };
+  });
 }
 
 /**
@@ -185,27 +222,20 @@ interface MigrateOptions {
  * `PUNI_STORE_FILE` and `PUNI_STORE_URL` name. With the argument `roll-back` the step undoes the
  * last migration.
  *
+ * A database ahead of this version, with all the migrations here first and unchanged and newer
+ * ones after them, gets nothing applied and the step says which it left, so the version before
+ * starts on it after a rollback; roll-back there is refused, as its last migration is not one
+ * here. A migration here that the database has changed, lacks or has out of order is refused.
+ *
  * To add a migration, run in the store's directory, for `sqlite` and, as `postgresql`, `postgres`:
  * `bunx drizzle-kit generate --dialect=sqlite --schema=src/tables/sqlite.ts
  * --out=migrations/sqlite --name=<name>`, with one name for both. Then write its `.down.sql`
  * beside it by hand, its statements parted by `--> statement-breakpoint`.
  */
-export async function migrateUserPlatformStore({
-  storeConfig,
-  directory = committedMigrations,
-}: MigrateOptions): Promise<readonly string[]> {
-  const migrations = readMigrations(directory, storeConfig.dialect);
-  return transactAlone(storeConfig, async (transaction) => {
-    const applied = await readApplied(transaction, migrations);
-    const pending = migrations.slice(applied.length);
-    for (const { name, hash, up } of pending) {
-      for (const statement of up) await transaction.send(sql.raw(statement));
-      await transaction.send(
-        sql`insert into ${transaction.records} (name, hash) values (${name}, ${hash})`,
-      );
-    }
-    return pending.map(({ name }) => name);
-  });
+export async function migrateUserPlatformStore(
+  options: MigrateOptions,
+): Promise<readonly string[]> {
+  return (await applyPendingMigrations(options)).applied;
 }
 
 /** Undoes the last migration applied by its down.sql; returns its name, or none if none was. */
@@ -215,7 +245,10 @@ export async function rollBackUserPlatformStore({
 }: MigrateOptions): Promise<readonly string[]> {
   const migrations = readMigrations(directory, storeConfig.dialect);
   return transactAlone(storeConfig, async (transaction) => {
-    const last = (await readApplied(transaction, migrations)).at(-1);
+    const { applied, newer } = await readApplied(transaction, migrations);
+    const newest = newer.at(-1);
+    if (newest !== undefined) throw new PuniRollBackOfNewerRefused({ details: { name: newest } });
+    const last = applied.at(-1);
     if (last === undefined) return [];
     for (const statement of last.down) await transaction.send(sql.raw(statement));
     await transaction.send(sql`delete from ${transaction.records} where name = ${last.name}`);
@@ -243,9 +276,16 @@ if (import.meta.main) {
     throw new PuniMigrateCommandRefused({ details: { reason } });
   }
   const storeConfig = readStepStore(process.env);
-  const [done, names] =
-    argument === undefined
-      ? ['applied', await migrateUserPlatformStore({ storeConfig })]
-      : ['rolled back', await rollBackUserPlatformStore({ storeConfig })];
-  process.stdout.write(`${done}: ${names.length === 0 ? 'nothing' : names.join(', ')}\n`);
+  const namesText = (names: readonly string[]) =>
+    names.length === 0 ? 'nothing' : names.join(', ');
+  if (argument === undefined) {
+    const { applied, newer } = await applyPendingMigrations({ storeConfig });
+    const aheadNote =
+      newer.length === 0 ? '' : `; the database is ahead of this version with ${namesText(newer)}`;
+    process.stdout.write(`applied: ${namesText(applied)}${aheadNote}\n`);
+  } else {
+    process.stdout.write(
+      `rolled back: ${namesText(await rollBackUserPlatformStore({ storeConfig }))}\n`,
+    );
+  }
 }
