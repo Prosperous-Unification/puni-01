@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
   realpathSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -275,6 +277,20 @@ describe('[p30] a test process using the owners', () => {
     } finally {
       sleeper.kill();
     }
+  });
+
+  test('the sweep also removes what a killed test made unreadable, and follows no link out', () => {
+    const temporaryDirectory = scratchDirectories.createDirectory('tmp-');
+    const outside = scratchDirectories.createDirectory('outside-');
+    chmodSync(outside, 0o500);
+    const locked = join(temporaryDirectory, `puni-test-${String(findEndedPid())}-ended0`, 'locked');
+    mkdirSync(join(locked, 'inner'), { recursive: true });
+    symlinkSync(outside, join(locked, 'link'));
+    chmodSync(join(locked, 'inner'), 0o000);
+    chmodSync(locked, 0o000);
+    const run = runChildTest(writeChildTest('unlocking', holdingChild), temporaryDirectory);
+    expect([run.code, readdirSync(temporaryDirectory)]).toEqual([0, []]);
+    expect(statSync(outside).mode & 0o777).toBe(0o500);
   });
 
   test('the sweep runs once per process, not each time the root is created again', () => {
