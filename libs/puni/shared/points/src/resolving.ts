@@ -214,13 +214,17 @@ function changesOnceHeld(point: PuniWorkflowPoint): readonly string[] | undefine
   return made === undefined ? undefined : [made];
 }
 
-/** A point `held` keeps its resolution, and the verification the verifier denied becomes the owner's, for that draft alone. */
+/**
+ * A point `held` keeps its resolution, and the verification the verifier denied becomes the owner's,
+ * for that draft alone. A decision `said` as a reading is a delegate's; only one `said` in the owner's
+ * words leaves the point `said: 'words'`.
+ */
 export function decidedPoints(
   points: readonly PuniWorkflowPoint[],
   decisions: readonly (typeof ownerDecisionSchema.infer)[],
 ): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const decided = new Map<string, PuniWorkflowPoint>();
-  for (const { point: id, outcome, option, text, reason } of decisions) {
+  for (const { point: id, outcome, option, text, reason, said } of decisions) {
     const point = points.find((candidate) => candidate.id === id);
     if (point === undefined) return { problem: `there is no point ${id}` };
     if (decided.has(id)) return { problem: `${id} is decided more than once` };
@@ -262,11 +266,12 @@ export function decidedPoints(
       ...(undo ? { undo, removed: draftChanges } : {}),
       ...(replaces.length > 0 ? { replaces } : {}),
       reason,
-      by: 'owner',
+      by: said === 'reading' ? 'delegate' : 'owner',
     };
     decided.set(id, {
       ...point,
       resolution,
+      said: said === 'words' ? said : undefined,
       reopened: undefined,
       verification: undefined,
       ...(draftChanges.length > 0 ? { draftChanges } : {}),

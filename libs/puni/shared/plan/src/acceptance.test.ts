@@ -1,5 +1,9 @@
-import { expect, test } from 'bun:test';
-import { calibratePoints, planConfidence } from '@puni-monorepo/shared-points';
+import { describe, expect, test } from 'bun:test';
+import {
+  calibratePoints,
+  planConfidence,
+  type PuniWorkflowPoint,
+} from '@puni-monorepo/shared-points';
 import { inPercent, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { acceptedForm2Digest, judgeForm2Acceptance } from './acceptance';
 import { judgeForm2 } from './form-2-checks';
@@ -287,4 +291,62 @@ test('[p20] a plan of puni.plan/6 is judged with its scores as percentages, deci
   expect(riskReasonOf(inPercent(filed(0.695)).points[0] ?? asFiled(0.695))).toBe(
     'f-1: impact 80% and a recommendation of 70%',
   );
+});
+
+describe('[p20] whose answer a point holds', () => {
+  test('a point the owner answered in their own words makes no plan risky, and one an agent read out of them does', () => {
+    const settings = {
+      ...{ source: 'nav/settings/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
+      ...{ overrides: {}, values: { acceptance: 'waived' } },
+    };
+    const answered = (by: 'owner' | 'delegate', reversible = true) =>
+      ({
+        id: 'f-1',
+        kind: 'decision',
+        title: 'Green tea?',
+        criteria: [],
+        evidence: [],
+        options: [
+          { id: 'a', text: 'Green.', consequences: 'Light.', effect: 'none', reversible },
+          { id: 'b', text: 'Black.', consequences: 'Strong.', effect: 'none', reversible: true },
+        ],
+        impact: 80,
+        forecast: [
+          { option: 'a', chance: 60 },
+          { option: 'b', chance: 40 },
+        ],
+        recommended: 'a',
+        confidence: 60,
+        resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by },
+        status: 'decided',
+      }) as const;
+    const inWords = { ...answered('owner'), said: 'words' } as const;
+    const read = answered('delegate');
+    const waived = (point: PuniWorkflowPoint & Accepted['points'][number]): Accepted => ({
+      ...accepted(),
+      settings,
+      points: [point],
+      confidence: planConfidence([point]),
+      calibration: calibratePoints([point]),
+      acceptance: {
+        kind: 'waived',
+        settings: { path: settings.source, commit: settings.commit, digest: hash },
+        irreversible: [],
+      },
+    });
+    const risky = 'f-1: impact 80% and a recommendation of 60%';
+
+    expect(riskReasonOf(inWords)).toBeUndefined();
+    expect(riskReasonOf(answered('owner'))).toBe(risky);
+    expect(riskReasonOf(read)).toBe(risky);
+    expect(riskReasonOf({ ...read, said: 'words' })).toBe(risky);
+    expect(riskReasonOf({ ...answered('owner', false), said: 'words' })).toBe(
+      'f-1: its option a cannot be undone',
+    );
+    expect(judgeForm2(waived(inWords), Infinity)).toEqual([]);
+    expect(judgeForm2Acceptance(waived(inWords))).toBeUndefined();
+    expect(judgeForm2Acceptance(waived(read))).toBe(
+      `a risky plan is accepted by its owner, never under a waiver: ${risky}`,
+    );
+  });
 });
