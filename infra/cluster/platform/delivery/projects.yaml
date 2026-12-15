@@ -1,0 +1,53 @@
+# One project per environment: its Applications read the units' repository alone, deliver only
+# to the namespaces of that environment, APP-ENVIRONMENT, on the named cluster, and make
+# namespaced kinds alone, so an app's manifests can make no namespace, role or definition. Each
+# names the account delivery that the environments unit makes in every app's namespace, which
+# Argo CD makes an app's objects as: the role argocd turns its impersonation on, so the cluster
+# itself refuses what that account may not make. The repository and cluster are values.yaml's.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: prod
+spec:
+  description: The apps of prod, released by an approved pull request of a release file on main.
+  sourceRepos: [units of values.yaml]
+  destinations:
+    - name: cluster of values.yaml
+      namespace: '*-prod'
+  clusterResourceWhitelist: []
+  destinationServiceAccounts:
+    - server: '*'
+      namespace: '*-prod'
+      defaultServiceAccount: delivery
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: stag
+spec:
+  description: The apps of stag, released by CI to the branch deploy/stag after each merge.
+  sourceRepos: [units of values.yaml]
+  destinations:
+    - name: cluster of values.yaml
+      namespace: '*-stag'
+  clusterResourceWhitelist: []
+  destinationServiceAccounts:
+    - server: '*'
+      namespace: '*-stag'
+      defaultServiceAccount: delivery
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dev0
+spec:
+  description: The apps of dev0, a commit on demand written to the branch deploy/dev0.
+  sourceRepos: [units of values.yaml]
+  destinations:
+    - name: cluster of values.yaml
+      namespace: '*-dev0'
+  clusterResourceWhitelist: []
+  destinationServiceAccounts:
+    - server: '*'
+      namespace: '*-dev0'
+      defaultServiceAccount: delivery
