@@ -45,9 +45,8 @@ function scrubbedUnder(value: unknown, keys: ReadonlySet<string>): unknown {
 }
 
 /**
- * `value` as a sink (a repository that persists or sends it) writes it: every string under a field
- * named in `keys`, at any depth, through {@link corj}'s `scrubText`; a `report` stays as its maker
- * redacted it. Arrays and plain objects are copied; any other value is returned as is.
+ * `value` as a sink (persists or sends it) writes it: strings under `keys` fields, any depth, via
+ * {@link corj}'s `scrubText`; a `report` stays as made. Arrays, plain objects copied; else as is.
  */
 export function scrubbedFields(
   value: Readonly<Record<string, unknown>>,

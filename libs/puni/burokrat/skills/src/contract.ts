@@ -41,9 +41,8 @@ export type PuniSkillsDefect = Extract<PuniCallStop, { kind: 'defective' }>;
 
 export interface PuniRouteHooksResource {
   /**
-   * Claude Code's hook goes in the committed `.claude/settings.json`. Codex trusts a hook by file
-   * path, so a checkout's own would need trust in every worktree: its hook and trust go in the
-   * user's Codex home. Checks every file; writes only on `apply`.
+   * Claude Code: hook in committed `.claude/settings.json`; Codex trusts by path (per-worktree
+   * trust otherwise), so hook and trust go in the user's Codex home. Checks all, writes on `apply`.
    */
   plan(
     root: string,

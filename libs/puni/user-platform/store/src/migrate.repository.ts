@@ -216,21 +216,14 @@ async function applyPendingMigrations({
 }
 
 /**
- * Applies the migrations the database lacks, all or none, and returns their names. It is a step
- * of its own, `bun libs/puni/user-platform/store/src/migrate.repository.ts`, run before the
- * service, since opening a store applies nothing; the store is the one `PUNI_STORE_DIALECT`,
- * `PUNI_STORE_FILE` and `PUNI_STORE_URL` name. With the argument `roll-back` the step undoes the
- * last migration.
- *
- * A database ahead of this version, with all the migrations here first and unchanged and newer
- * ones after them, gets nothing applied and the step says which it left, so the version before
- * starts on it after a rollback; roll-back there is refused, as its last migration is not one
- * here. A migration here that the database has changed, lacks or has out of order is refused.
- *
- * To add a migration, run in the store's directory, for `sqlite` and, as `postgresql`, `postgres`:
- * `bunx drizzle-kit generate --dialect=sqlite --schema=src/tables/sqlite.ts
- * --out=migrations/sqlite --name=<name>`, with one name for both. Then write its `.down.sql`
- * beside it by hand, its statements parted by `--> statement-breakpoint`.
+ * Applies missing migrations, all or none, and names them. Its own step, `bun <this file>`, before
+ * the service (opening a store applies nothing), on the store `PUNI_STORE_DIALECT`,
+ * `PUNI_STORE_FILE` and `PUNI_STORE_URL` name; `roll-back` undoes the last. A database ahead (these
+ * first, unchanged, newer after) gets nothing and says what it left, for the prior version after
+ * rollback; roll-back there: refused. A migration here changed, missing or reordered: refused. To
+ * add one, in the store dir, for `sqlite` and `postgresql` (`postgres`): `bunx drizzle-kit generate
+ * --dialect=sqlite --schema=src/tables/sqlite.ts --out=migrations/sqlite --name=<name>`, one name
+ * for both; hand-write its `.down.sql`, statements parted by `--> statement-breakpoint`.
  */
 export async function migrateUserPlatformStore(
   options: MigrateOptions,

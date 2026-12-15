@@ -2,7 +2,7 @@ import { type } from 'arktype';
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { problemOf } from './problem-text';
 
-const domainName = type('string')
+export const domainName = type('string')
   .pipe((name) => name.toLowerCase())
   .to(/^(?=.{1,253}$)(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z][a-z\d-]{0,61}[a-z\d]$/)
   .describe('a domain name');

@@ -54,10 +54,9 @@ export type PuniProbe =
 type PuniExpectation = Readonly<Record<string, unknown>>;
 
 /**
- * One named, read-only claim about a node. `leaf`: the plan leaf it proves (`040.11`, `proxy:5.1`,
- * `delivery:020.1`). `break`: a root shell command only `puni dash ops vm test` runs, on a test VM,
- * after which the case must fail and an apply make it pass again. `noBreak` (`no_break`): why none;
- * `breakAlone` (`break_alone`): why the break never shares a batch, as the file header says.
+ * Named read-only node claim. `leaf`: leaf proved (`040.11`, `proxy:5.1`, `delivery:020.1`).
+ * `break`: root command only `vm test` runs on test VMs; the case must then fail, an apply fix it.
+ * `noBreak` (`no_break`): why none; `breakAlone` (`break_alone`): why unbatched.
  */
 export interface PuniVerifyCase {
   readonly id: string;
@@ -94,9 +93,8 @@ interface PuniInventoryLists {
 }
 
 /**
- * A test no probe can make: a script under `tests/`, keyed `path` as the playbook scan refuses any
- * `script:` key. `puni dash ops vm test` runs it on this machine with `args` (each a
- * {@link scenarioArgumentPattern}) once the cases pass; `manual` says instead why a person does.
+ * A probe-less test: a `tests/` script, keyed `path` (scans refuse `script:`); `vm test` runs it
+ * here with `args` ({@link scenarioArgumentPattern}) once cases pass; `manual`: why a person does.
  */
 export interface PuniScenario {
   readonly path: string;
@@ -108,10 +106,7 @@ export interface PuniScenario {
 
 export interface PuniCaseFile {
   readonly cases: readonly PuniVerifyCase[];
-  /**
-   * The cases each role under `roles/` answers for, by id or prefix (`common.ssh`: ids starting
-   * `common.ssh.`), every case some role's; `vm test --quick` breaks a changed role's cases.
-   */
+  /** Role cases by id or prefix (`common.ssh.*`), all owned; `--quick` breaks a changed role's. */
   readonly roles: Readonly<Record<string, readonly string[]>>;
   readonly inventory: PuniInventoryLists;
   readonly scenarios: readonly PuniScenario[];

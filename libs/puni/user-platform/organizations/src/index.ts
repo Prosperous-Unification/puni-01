@@ -1,4 +1,6 @@
 export { recordActivity } from './activity-log';
+export { checkVerifiedDomains } from './daily-job';
+export { claimDomain, type PuniDomainPorts, recheckDomain, verifyDomain } from './domains';
 export {
   changeMembership,
   createOrganization,

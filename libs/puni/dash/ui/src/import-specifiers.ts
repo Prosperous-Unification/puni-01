@@ -1,7 +1,4 @@
-/**
- * A comment, an import with its specifier, or a string, whichever starts first: an import shown in
- * an `@example` or quoted in a string imports nothing.
- */
+/** First of a comment, an import with specifier, or a string: `@example` or quoted imports skip. */
 const commentImportOrString =
   /\/\*[\s\S]*?\*\/|\/\/[^\n]*|(\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]+)\2|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*`/gu;
 

@@ -15,10 +15,7 @@ import type { PuniRecordsCatalog } from '@puni-monorepo/shared-records';
 
 export { type PuniRuleFinding, formatFinding } from '@puni-monorepo/shared-failures';
 
-/**
- * A reference is judged where its existence is cached correctly: within a project by that
- * project's check, across projects by the cross-project run, which reads every file.
- */
+/** Judged where existence is cached: its project's check, or the cross-project run of all files. */
 export type PuniReferenceReach =
   | { readonly kind: 'all' }
   | { readonly kind: 'within-project'; readonly projects: readonly PuniRepositoryProject[] }

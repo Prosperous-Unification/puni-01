@@ -61,10 +61,7 @@ export class PuniRunningTransaction<Database> {
     this.#mark = parent === undefined ? { innermost: this } : parent.#mark;
   }
 
-  /**
-   * The transaction the call is made in, or undefined where every one around it has ended. Work
-   * left over from a nested one is refused: in the one around it, it would outlive a rollback.
-   */
+  /** The call's transaction, undefined once all end; nested leftovers refused: outlive rollback. */
   static current<Database>(
     context: PuniTransactionContext<Database>,
   ): PuniRunningTransaction<Database> | undefined {
@@ -77,9 +74,8 @@ export class PuniRunningTransaction<Database> {
   }
 
   /**
-   * Refuses `text`, sent through the store's own database, where the call is made in a transaction
-   * of `context`: there a read misses what the transaction wrote, and a write commits by itself or
-   * waits for that very transaction.
+   * Refuses `text` via the store's database inside a `context` transaction: reads miss its writes,
+   * writes commit alone or wait for it.
    */
   static assertOutside(context: PuniTransactionContext<unknown>, text: string): void {
     if (PuniRunningTransaction.current(context) === undefined) return;
@@ -93,9 +89,8 @@ export class PuniRunningTransaction<Database> {
   }
 
   /**
-   * Goes by the async context of the call, since all work on a connection shares one database
-   * object: a write from around an open savepoint would be lost if that rolled back, and waiting
-   * for the savepoint could wait for work that awaits the write.
+   * By the call's async context, as a connection's work shares one database object: a write around
+   * an open savepoint is lost on its rollback, and waiting could await work awaiting the write.
    */
   assertMaySend(text: string): void {
     if (!this.#isOpen()) throw this.#describeEnd();

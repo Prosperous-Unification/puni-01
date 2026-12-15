@@ -104,10 +104,7 @@ export function proofEligibilityProblem({
   return undefined;
 }
 
-/**
- * `none`: the point carries no proof. `unproven`: no test failed as claimed and some did not pass,
- * one broken, failed otherwise or not yet run among them, or the point names only unprovable reasons.
- */
+/** `none`: no proof. `unproven`: none failed as claimed and some did not pass, or only reasons. */
 export type PuniProofStanding = 'proven' | 'refuted' | 'unproven' | 'none';
 
 /** Proven when any test failed as claimed; else refuted only when every test passed. */

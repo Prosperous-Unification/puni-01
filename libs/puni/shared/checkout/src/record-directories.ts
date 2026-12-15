@@ -20,10 +20,7 @@ export const ideaRulesVersion = 14;
 /** From this rules version a current idea holds a data block: the day it is due and its go conditions. */
 export const ideaDataRulesVersion = 16;
 
-/**
- * An idea's sections in order: what it is, why it waits, when it is a go. `puni navigator idea add`
- * starts a body with them; `records.idea` requires each to say something.
- */
+/** Ordered idea sections; `idea add` seeds bodies with them, `records.idea` needs each filled. */
 export const ideaSections = ['Idea', 'Why not now', 'When it is a go'] as const;
 
 /** The rules version each kind of record is filed from. */

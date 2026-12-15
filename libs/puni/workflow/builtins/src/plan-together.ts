@@ -30,10 +30,7 @@ import { stepText } from './step-text';
 /** The most questions a run made together shows the person in one round of its interview. */
 const questionsPerRound = 4;
 
-/**
- * The questions `ask` shows: every point that waits for the owner, blockers first; in a run made
- * together, the four weightiest of those not shown before, so one left unanswered is not asked again.
- */
+/** `ask`'s questions: owner-waiting points, blockers first; together: four weightiest unseen. */
 export function questionsOf(state: PuniPlanRunState): readonly PuniWorkflowPoint[] {
   const ranked = rankedForOwner(state.points, { impact: riskyFrom, p: riskyBelow });
   if (valuesOf(state).together !== true) return ranked;

@@ -60,14 +60,12 @@ export interface PuniScratch {
 }
 
 /**
- * A path in a scratch that differs from its reviewed tree, as Git names it; a rename is a deletion
- * and an addition. `path` is strict UTF-8 with a leading byte-order mark kept; one that is not
- * UTF-8 is `unrepresentable`, each invalid byte and backslash written \xHH, and matches no proof
- * file. An added `mode` is Git's (`120000` a symlink, `160000` a nested repository); `content` is
- * base64 of its blob's exact bytes, unredacted, or a nested repository's commit id. Ignored files
- * and the adapter's `node_modules` link are no difference, so ignored files cannot reach a proof;
- * a handed-out round, run outside the sandbox, can write through that link into the source's
- * installed dependencies, which proof runs load, so handed-out rounds rely on their recipient.
+ * A scratch path differing from its reviewed tree, per Git (rename = deletion + addition). `path`
+ * is strict UTF-8, BOM kept; else `unrepresentable`, bad bytes and backslash as \xHH, matching no
+ * proof file. Added `mode` is Git's (`120000` symlink, `160000` nested repo); `content`: exact blob
+ * bytes in base64, unredacted, or a nested repo's commit. Ignored files and the `node_modules` link
+ * are no difference, so cannot reach a proof; an unsandboxed handed-out round can write via that
+ * link into deps proof runs load: it relies on its recipient.
  */
 export type PuniTreeDifference = (
   | {

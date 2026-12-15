@@ -18,10 +18,7 @@ interface PuniCanaryStart {
 const isEnvironment = (named: string): named is PuniCanaryEnvironment =>
   environments.some((environment) => environment === named);
 
-/**
- * What a canary starts with, or the problem that stops its start: a build that was put in at
- * build time, and an environment its settings name.
- */
+/** A canary's start (its build-time build, the environment its settings name) or what stops it. */
 export function canaryStartOf(
   build: Partial<PuniCanaryBuild>,
   settings: Readonly<Record<string, string | undefined>>,
@@ -45,9 +42,8 @@ export function canaryStartOf(
 }
 
 /**
- * GET /health answers 200 while it serves; GET /version answers its version, commit and
- * environment. Any other path is 404. It listens where Bun's default puts it: the port of the
- * setting `PORT`, or else 3000, the port of its unit.
+ * GET /health: 200 while serving; GET /version: version, commit, environment; else 404. Port:
+ * `PORT`, else Bun's default 3000, its unit's.
  */
 export function serveCanary({ build, environment }: PuniCanaryStart) {
   const answer = { version: build.version, commit: build.commit, environment };

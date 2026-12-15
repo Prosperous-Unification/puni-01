@@ -2,9 +2,8 @@ import { describeValue, isRecord } from '@puni-monorepo/shared-checkout';
 import type { PuniTestVmSize } from './contract';
 
 /**
- * A scenario's argument: `{{ vm }}` (the test VM's name), `{{ first_change_id }}` (the change id
- * of the apply that first converged it), `{{ controller_image }}`, `{{ NAME }}` or
- * `{{ NAME[N] }}` (a top-level value of the test vars, or an item of a list one), or plain text.
+ * An argument: `{{ vm }}` (VM name), `{{ first_change_id }}` (first converging apply's id), `{{
+ * controller_image }}`, `{{ NAME }}`, `{{ NAME[N] }}` (test var or its list item), or text.
  */
 export const scenarioArgumentPattern = /^\{\{ ([a-z_][a-z0-9_]*)(?:\[(\d+)\])? \}\}$/u;
 

@@ -22,6 +22,15 @@ export interface PuniSsoConnectionRepository {
   remove(id: string): Promise<void>;
   /** Nobody signs in through a connection before it. */
   markDomainVerified(id: string): Promise<void>;
+  markDomainVerifiedAt(key: {
+    readonly organization: string;
+    readonly domain: string;
+  }): Promise<void>;
+  /** Signs nobody in through the organization's connections at the domain, which lapsed. */
+  markDomainUnverifiedAt(key: {
+    readonly organization: string;
+    readonly domain: string;
+  }): Promise<void>;
 }
 
 /** An OIDC provider, with the endpoints its discovery document named. */

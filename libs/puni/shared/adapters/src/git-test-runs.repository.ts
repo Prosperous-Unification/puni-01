@@ -242,11 +242,10 @@ function ownSerialiser(): PuniSerialiser {
 }
 
 /**
- * `bun test` at a commit under {@link checkedEnvironment}, as the host user with no network or
- * filesystem isolation, so a replayed test reaches what that user can; broken past `timeLimit`. A
- * case is the one whose unredacted JUnit title equals the selector's: a describe, partial or shared
- * title is broken; the named case is listed first. What a run prints passes corj.scrubText; paths,
- * modes, ids and added contents are returned as Git names them ({@link treeDifferencesOf}).
+ * `bun test` at a commit under {@link checkedEnvironment}, as the host user, unisolated (replays
+ * reach what that user can); broken past `timeLimit`. The case is the one with the selector's
+ * unredacted JUnit title, listed first; a describe, partial or shared title is broken. Output
+ * passes corj.scrubText; paths, modes, ids, added contents are Git's ({@link treeDifferencesOf}).
  */
 export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTestRuns {
   const timeLimit = options.timeLimit ?? commandTimeLimit;

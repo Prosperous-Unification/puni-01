@@ -18,12 +18,10 @@ export interface PuniPluginAnswer<Answer> {
 }
 
 /**
- * Adds a passkey by `verifyRegistration`, the plugin's endpoint, which joins the transaction this
- * begins. The plugin has no hook on the passkey it writes, and a passkey removed after it was
- * written may have signed its holder in by then, so the person's lock is taken and the sign-in
- * counter compared before the endpoint runs. The request read its number before the transaction:
- * where the person's sign-ins were ended since, it is refused by name and the endpoint is not
- * called; a cleanup that waits for the lock finds the passkey and removes it.
+ * Adds a passkey by the plugin's `verifyRegistration`, in this transaction. The plugin has no hook
+ * on the passkey it writes, and a later-removed one may already have signed in, so the person's
+ * lock is taken and the counter compared first: if sign-ins ended since the request read its
+ * number, it is refused by name, the endpoint uncalled; a cleanup awaiting the lock removes it.
  */
 export async function registerPasskey<Answer>(
   ports: PuniPasskeyRegistrationPorts,

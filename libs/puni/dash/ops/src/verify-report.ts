@@ -342,10 +342,7 @@ function judgeCase(
   }
 }
 
-/**
- * The verdict of each case and list from the verify play's JSON report. A case whose values did
- * not resolve, or of which the report says nothing, fails; so does a list.
- */
+/** Verdicts of cases and lists from the verify JSON report; unresolved or unmentioned ones fail. */
 export function readVerifyRun(
   node: string,
   run: { readonly stdout: string; readonly exitCode: number | null },

@@ -4,10 +4,7 @@ export const nodeInventoryPath = 'dash/ops/nodes.json';
 
 export const k3sServerRole = 'k3s-server';
 
-/**
- * The roles a server may hold beside the placement labels, which `infra/cluster/placement.json`
- * lists (clusterPlacementOf).
- */
+/** Server roles beside the labels `infra/cluster/placement.json` lists (clusterPlacementOf). */
 export const serverRoles = [k3sServerRole, 'bastion'] as const;
 
 export const nodeNamePattern = /^[a-z0-9][a-z0-9-]*$/u;
@@ -52,10 +49,7 @@ export function puniCacheDirectory(
   return join(xdg !== undefined && xdg !== '' ? xdg : join(home, '.cache'), 'puni');
 }
 
-/**
- * The test VM `puni dash ops vm test` makes for a type, and its SSH port on 127.0.0.1: one per type,
- * so the types can be tested side by side, apart from the VMs a person starts by hand.
- */
+/** Each type's `vm test` VM, SSH on 127.0.0.1: types test side by side, apart from manual VMs. */
 export function testVmNameOf(type: PuniNodeType): string {
   return `t9${type}1`;
 }

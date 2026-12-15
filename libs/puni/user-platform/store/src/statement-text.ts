@@ -5,9 +5,8 @@ const beyondPlainSelect =
   /--|\/\*|\$(?!\d)|(?<![a-z_])(?:e''|into(?![a-z\d_])|for\s+(?:update|no\s+key|share|key\s+share))|;(?!\s*$)/iu;
 
 /**
- * Whether `text` is one select that locks no row, the only statement the store takes for a read.
- * What it cannot tell is a write, such as a read-only `with`. It does not see a select that calls
- * a writing function, which SQLite lacks and PostgreSQL has, so send none to PostgreSQL.
+ * Whether `text` is one row-lock-free select, the store's only read; doubt (`with`) is a write.
+ * Misses a select calling a writing function (PostgreSQL only), so send none to PostgreSQL.
  */
 export function isPlainSelect(text: string): boolean {
   const unquoted = text.replaceAll(quoted, "''");

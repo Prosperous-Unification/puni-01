@@ -2,10 +2,7 @@ import { describeCause, errorNameOf } from './cause';
 import { corj } from './corj';
 import { type PuniFailureReport, reportFailure } from './report-failure';
 
-/**
- * A span's OpenTelemetry `exception` event: the failure's name, redacted one-line reason, and
- * `exception.corj`, its full redacted corj report as JSON, bounded by the maker's `maxReportSize`.
- */
+/** OTel `exception` event: name, 1-line redacted reason, `exception.corj` full redacted report. */
 export interface PuniSpanException {
   readonly 'exception.type': string;
   readonly 'exception.message': string;

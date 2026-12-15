@@ -95,10 +95,7 @@ export interface PuniRecordCurrentInput {
   readonly kind: PuniRecordKind;
 }
 
-/**
- * What the services a planning run uses take and answer: the current records of a kind, and the
- * filing, check and publishing of the run's record. Only workflows call them; none is a command.
- */
+/** A planning run's workflow-only services: kind records; filing, check, publishing its record. */
 export interface PuniRecordWorkflowOperations {
   readonly 'burokrat record current': {
     readonly input: PuniRecordCurrentInput;

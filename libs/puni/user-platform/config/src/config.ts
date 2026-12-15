@@ -2,9 +2,8 @@ import { type } from 'arktype';
 import { PuniSettingsRefused } from './failures';
 
 /**
- * Reads the settings a service declares from its environment `variables`, and throws one
- * `PuniSettingsRefused` naming every missing or malformed one. An empty variable counts as
- * missing. No value is repeated in the failure, since a setting may be a secret.
+ * Reads a service's settings from `variables`; throws one `PuniSettingsRefused` naming each missing
+ * (empty counts) or malformed one, repeating no value, as a setting may be a secret.
  */
 export function readUserPlatformConfig<Settings extends type.Any>(
   settings: Settings,

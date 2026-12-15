@@ -109,6 +109,34 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     });
   });
 
+  test("mark the organization's connections at a domain verified and unverified, and no other", async () => {
+    const { ssoConnections, authAdapter } = await openStore(dialect);
+    const row = { issuer: 'https://idp.example', userId: 'ada', domainVerified: false };
+    for (const [providerId, organizationId, domain] of [
+      ['connection-2', 'second', 'a.example'],
+      ['connection-3', 'first', 'b.example'],
+    ] as const) {
+      await authAdapter.create({
+        model: 'ssoProvider',
+        // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+        data: { ...row, providerId, organizationId, domain },
+      });
+    }
+    const verified = async () =>
+      (
+        await authAdapter.findMany<{ providerId: string; domainVerified: boolean }>({
+          model: 'ssoProvider',
+        })
+      )
+        .filter(({ domainVerified }) => domainVerified)
+        .map(({ providerId }) => providerId);
+    await ssoConnections.markDomainVerifiedAt({ organization: 'first', domain: 'a.example' });
+    expect(await verified()).toEqual(['connection-1']);
+    await ssoConnections.markDomainVerifiedAt({ organization: 'third', domain: 'a.example' });
+    await ssoConnections.markDomainUnverifiedAt({ organization: 'first', domain: 'a.example' });
+    expect(await verified()).toEqual([]);
+  });
+
   test('count the connections a person registered, in every organization', async () => {
     const { ssoConnections, authAdapter } = await openStore(dialect);
     const row = { issuer: 'https://idp.example', domain: 'b.example', userId: 'ada' };

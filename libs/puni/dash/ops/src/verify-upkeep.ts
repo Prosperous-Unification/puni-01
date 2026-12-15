@@ -1,8 +1,6 @@
 /**
- * The preview tasks that report upkeep, not drift: a change the apply makes on a node configured
- * just right, as time passes. base refreshes the package lists once they are an hour old, so a
- * node converged more than an hour ago previews that change. Verify notes them and does not count
- * them; a test keeps each name a task of its role. Names are as Ansible reports them, `role : task`.
+ * Preview tasks of upkeep, not drift: time's change on a just-right node (base refreshes hour-old
+ * package lists). Verify notes them uncounted; tests keep each its role's. Names: `role : task`.
  */
 export const upkeepTasks: readonly string[] = [
   'base : Show that the apply refreshes the package lists, which are more than an hour old',

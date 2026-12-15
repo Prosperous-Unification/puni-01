@@ -40,9 +40,8 @@ export interface PuniBuildHostOperations {
     pullRequest: { readonly base: string; readonly head: string; readonly title: string },
   ): Promise<string>;
   /**
-   * No check reported yet is still waiting, so a build that may merge needs CI. So is `commit`
-   * until the forge names it as the last of `head`: just after a push it tells the checks of the
-   * commit before.
+   * An unreported check is still waiting, so a build that may merge needs CI; so is `commit` until
+   * the forge names it last of `head`: just after a push it tells the prior commit's checks.
    */
   pullRequestChecks(
     directory: string,

@@ -12,10 +12,7 @@ export const riskyBelow: PuniPercent = 70;
 const isInOwnersWords = ({ said, resolution }: PuniWorkflowPoint): boolean =>
   said === 'words' && resolution?.by === 'owner';
 
-/**
- * A point the owner resolved in their own words is risky only for an option that cannot be undone;
- * one an agent read out of their words is risky as one no owner answered.
- */
+/** Owner-worded resolutions are risky only if irreversible; agent-read ones as unanswered. */
 export function riskReasonOf(point: PuniWorkflowPoint): string | undefined {
   const { options, recommended, resolution, impact = 0, confidence = 0 } = point;
   const chosen = resolution?.outcome === 'chosen' ? resolution.option : undefined;

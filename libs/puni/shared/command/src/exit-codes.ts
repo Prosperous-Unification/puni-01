@@ -32,9 +32,7 @@ type PuniExitCodeName = keyof typeof puniExitCodes;
 /** A failure's tag to the code a command ended by it exits with. */
 export type PuniFailureExitCodes = Readonly<Record<string, PuniExitCodeName>>;
 
-/**
- * First code `codes` names for a tag along `caught`'s `cause` chain; a failure with none, `failed`.
- */
+/** First code `codes` gives a tag on `caught`'s `cause` chain; a failure with none: `failed`. */
 export function exitCodeOf(caught: unknown, codes: PuniFailureExitCodes): number {
   let at: unknown = caught;
   for (let depth = 0; depth < 16 && typeof at === 'object' && at !== null; depth += 1) {

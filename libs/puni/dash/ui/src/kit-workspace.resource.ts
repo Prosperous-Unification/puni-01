@@ -103,9 +103,8 @@ export function createKitWorkspace({
   };
 
   /**
-   * Gives `work` a directory laid out as the repository, holding the kit, byte for byte, and the
-   * installed packages. A program that overwrites, deletes or strays there changes no file of the
-   * repository.
+   * Gives `work` a repository-shaped directory with the kit, byte for byte, and installed packages;
+   * what a program writes, deletes or strays there touches no repository file.
    */
   const withKitCopy = <Value>(root: string, work: (copy: string) => Value): Value => {
     const copy = runFileTool(['mktemp', '-d', '-t', 'puni-ui-kit-XXXXXX']).trim();
