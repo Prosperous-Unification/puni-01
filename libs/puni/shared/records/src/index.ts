@@ -37,6 +37,7 @@ export {
   isPlanForm2Schema,
   judgePlanForm2,
   notInSource,
+  type PuniPlanAgreed,
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
   planForm2DraftSchema,

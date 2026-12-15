@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import {
   calibratePoints,
   planConfidence,
@@ -347,6 +348,46 @@ describe('[p20] whose answer a point holds', () => {
     expect(judgeForm2Acceptance(waived(inWords))).toBeUndefined();
     expect(judgeForm2Acceptance(waived(read))).toBe(
       `a risky plan is accepted by its owner, never under a waiver: ${risky}`,
+    );
+  });
+});
+
+describe('[p10] a plan made together with the person', () => {
+  test('the accepted digest of a puni.plan/8 plan changes with what was agreed', () => {
+    const agreed: Extract<Accepted, { readonly schema: 'puni.plan/8' }>['agreed'] = {
+      understanding: 'Ship it on Friday.',
+      assumed: ['The pipeline is green.'],
+      learned: [],
+      approval: { by: owner, at, digest: hash },
+      summary: 'Ship it on Friday, with the pipeline green.',
+    };
+    const tried = { ...work, tries: [{ after: '1', shows: [], look: 'It ships.', commands: [] }] };
+    /** A plan made together that holds `held`, its owner having accepted it as it held `seen`. */
+    const madeTogether = (held: typeof agreed, seen: typeof agreed = held): Accepted => {
+      const digest = acceptedForm2Digest({ plan: tried, points: [], ...unbound, agreed: seen });
+      const plan = accepted();
+      return {
+        ...plan,
+        schema: 'puni.plan/8',
+        plan: tried,
+        agreed: held,
+        reviews: plan.reviews.map((review) => ({ ...review, digest })),
+        acceptance: { kind: 'owner', digest, by: owner },
+      };
+    };
+    const asAccepted = madeTogether(agreed);
+    const moved = { ...agreed, understanding: 'Ship it on Monday.' };
+    const changed = madeTogether(moved, agreed);
+    const holds = acceptedForm2Digest({ plan: tried, points: [], ...unbound, agreed: moved });
+
+    expect(judgeForm2(asAccepted, Infinity)).toEqual([]);
+    expect(judgeForm2Acceptance(asAccepted)).toBeUndefined();
+    expect(holds).not.toBe(asAccepted.reviews[0]?.digest);
+    expect(judgeForm2Acceptance(changed)).toBe(
+      `its owner accepted ${asAccepted.reviews[0]?.digest ?? ''}, and it holds ${holds}`,
+    );
+    expect(acceptedForm2Digest({ plan: work, points: [], ...unbound })).toBe(
+      digestOfDraft([work, [], unbound]),
     );
   });
 });

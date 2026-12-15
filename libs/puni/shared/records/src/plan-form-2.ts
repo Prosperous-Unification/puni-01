@@ -10,7 +10,9 @@ import { type } from 'arktype';
 import { percentages, pointOf, type PuniPointScale, tenthsAndShares } from './point-schema';
 import {
   acceptanceSchema,
+  commitSchema,
   countFromZeroSchemaText,
+  digestSchema,
   recordRefSchema,
   recordValuesSchema,
   draftReviewSchema,
@@ -228,12 +230,122 @@ export const planForm2V6DataSchema = type({
     'plan?': filedDraftV6,
   });
 
-export const isPlanForm2Schema = (schema: unknown): schema is 'puni.plan/6' | 'puni.plan/7' =>
-  schema === 'puni.plan/6' || schema === 'puni.plan/7';
+/**
+ * What a person can try once the leaf `after` is built: the screens and commands of the mockup it
+ * `shows`, by their names there, what to `look` at, and the `commands` that start it.
+ */
+const tryAfter = type({
+  '+': 'reject',
+  after: number,
+  shows: texts,
+  look: textSchemaText,
+  commands: texts,
+});
 
-/** A filed form-2 draft or outcome. {@link inPercent} gives the scores as percentages across versions. */
+/** The work of a plan made together, with what can be tried after which leaf. */
+const filedDraftV8 = filedDraft.merge({ '+': 'reject', tries: tryAfter.array() });
+
+/**
+ * A mockup as it was approved: the `canvas` it was published on, at the `version` the person saw,
+ * none for a pretend session; the `kit` installed in that canvas, the commit its tokens name, none
+ * where it holds none; and each file's digest, the files being filed under the mockup's `digest`.
+ */
+const approvedMockup = type({
+  '+': 'reject',
+  'canvas?': {
+    '+': 'reject',
+    artifact: textSchemaText,
+    version: textSchemaText,
+    'kit?': commitSchema,
+  },
+  digest: digestSchema,
+  files: type({ '+': 'reject', name: textSchemaText, digest: digestSchema }).array(),
+});
+
+/** The person's yes, and when they gave it; `digest` is that of the mockup or the summary they approved. */
+const approval = draftReviewSchema.pick('by', 'at', 'digest');
+
+const agreedParts = {
+  '+': 'reject',
+  understanding: textSchemaText,
+  assumed: texts,
+  learned: texts,
+  approval,
+} as const;
+
+/**
+ * What the person and PUNI agreed before the draft: the understanding, what was assumed and learned,
+ * and the yes, given to the `mockup` or, where nothing was shown, to the `summary` of the
+ * understanding, assumptions and readings. The choices are not here: they are the plan's points.
+ */
+const agreedSchema = type({ ...agreedParts, mockup: approvedMockup }).or({
+  ...agreedParts,
+  summary: textSchemaText,
+});
+
+/** What a plan made together holds of its interview and its yes. */
+export type PuniPlanAgreed = PuniDeepReadonly<typeof agreedSchema.infer>;
+
+/**
+ * `puni.plan/8`, a plan made together with the person: `puni.plan/7` with what was agreed and what
+ * can be tried. A plan that ended before its yes may hold nothing agreed.
+ */
+export const planForm2V8DataSchema = type({
+  ...commonOf(percentages),
+  schema: "'puni.plan/8'",
+  outcome: "'accepted'",
+  plan: filedDraftV8,
+  acceptance: acceptanceSchema,
+  agreed: agreedSchema,
+})
+  .or({
+    ...commonOf(percentages),
+    schema: "'puni.plan/8'",
+    outcome: "'rejected'",
+    plan: filedDraftV8,
+    agreed: agreedSchema,
+  })
+  .or({
+    ...commonOf(percentages),
+    schema: "'puni.plan/8'",
+    outcome: "'abandoned' | 'conflict'",
+    reason: textSchemaText,
+    'plan?': filedDraftV8,
+    'agreed?': agreedSchema,
+  })
+  .or(
+    type(commonOf(percentages))
+      .omit('run')
+      .merge({
+        '+': 'reject',
+        schema: "'puni.plan/8'",
+        outcome: "'draft'",
+        reshaped: 'false',
+        rounds: type([]),
+        reviews: type([]),
+        plan: filedDraftV8,
+        agreed: agreedSchema,
+      }),
+  );
+
+/**
+ * Whether `schema` names a version of a plan of form 2: `puni.plan/6`, whose scores are tenths and
+ * shares, or `puni.plan/7` or `puni.plan/8`, whose scores are percentages; only a plan made together
+ * with the person is `puni.plan/8`.
+ */
+export const isPlanForm2Schema = (
+  schema: unknown,
+): schema is 'puni.plan/6' | 'puni.plan/7' | 'puni.plan/8' =>
+  schema === 'puni.plan/6' || schema === 'puni.plan/7' || schema === 'puni.plan/8';
+
+/**
+ * A filed form-2 draft or outcome of any version; one of `puni.plan/8` also holds what was agreed and
+ * what can be tried. {@link inPercent} gives the scores as percentages across versions.
+ */
 export type PuniPlanForm2 = PuniDeepReadonly<
-  typeof planForm2DataSchema.infer | typeof planForm2V6DataSchema.infer
+  | typeof planForm2DataSchema.infer
+  | typeof planForm2V6DataSchema.infer
+  | typeof planForm2V8DataSchema.infer
 >;
 
 /**
@@ -284,12 +396,17 @@ export function draftOfReply(
 
 export type PuniPlanForm2Draft = PuniDeepReadonly<typeof filedDraft.infer>;
 
-/** `value` as a plan of form 2 of either version, or what is wrong with it. */
+/** `value` as a plan of form 2 of any version, read by the version it names, or what is wrong with it. */
 export function judgePlanForm2(
   value: unknown,
 ): { readonly document: PuniPlanForm2 } | { readonly problem: string } {
   const schema = isRecord(value) ? value['schema'] : undefined;
-  const document = (schema === 'puni.plan/6' ? planForm2V6DataSchema : planForm2DataSchema)(value);
+  const document =
+    schema === 'puni.plan/6'
+      ? planForm2V6DataSchema(value)
+      : schema === 'puni.plan/8'
+        ? planForm2V8DataSchema(value)
+        : planForm2DataSchema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 
