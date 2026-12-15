@@ -1,16 +1,10 @@
-import {
-  acceptedForm2Digest,
-  riskReasonOf,
-  riskyBelow,
-  riskyFrom,
-} from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest, riskReasonOf } from '@puni-monorepo/shared-plan';
 import {
   acceptProblem,
   openPoints,
   needsOwner,
   ownerDecisionSchema,
   planConfidence,
-  rankedForOwner,
   rankedPoints,
   reviewInput,
   editedRelations,
@@ -42,6 +36,7 @@ import {
 } from './plan-run';
 import { isLastReview, reviewedPoints, reviewLimitsOf } from './plan-limits';
 import { askRoundsOf } from './plan-size';
+import { questionsOf } from './plan-together';
 import { refusedReply } from './reply-round';
 
 const askReply = type({
@@ -107,7 +102,7 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
           confidence: planConfidence(state.points),
           round: (state.asked ?? 0) + 1,
           rounds: askRoundsOf(size, valuesOf(state)),
-          needsYou: rankedForOwner(state.points, { impact: riskyFrom, p: riskyBelow }),
+          needsYou: questionsOf(state),
           resolved: rankedPoints(state.points.filter((point) => !needsOwner(point))),
         };
       },
@@ -116,9 +111,11 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
         judge: judgeAtRunPin(puni, 'ask', ({ decisions, size }, state) => {
           const decided = takeFollowed(state, decisions);
           if ('code' in decided) return refusedReply(decided.code, decided.reason);
+          const shown = questionsOf(state).map(({ id }) => id);
           return acceptReply({
             ...decided.update,
             asked: (state.asked ?? 0) + 1,
+            shown: [...(state.shown ?? []), ...shown],
             ...(size === undefined ? {} : { chosenSize: size }),
           });
         }),
