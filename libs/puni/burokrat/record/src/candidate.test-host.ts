@@ -2,7 +2,7 @@ import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import type { PuniRecordsCheck } from '@puni-monorepo/shared-records';
-import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
+import { credentialShapes, type PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import {
   type PuniPlanForm2,
@@ -123,6 +123,18 @@ const texts: Record<string, string> = {
 };
 const refTo = (path: string) => referToRecord(path, texts[path] ?? '');
 
+/** As the records check finds them: a credential in a file under `dash/` of the tree `checked`. */
+function listCredentials(checked: string): readonly PuniRuleFinding[] {
+  const paths = plain(checked, 'ls-files', '--', 'dash').split('\n').filter(Boolean);
+  return paths.flatMap((path) => {
+    const text = readFileSync(join(checked, path), 'utf8');
+    const shape = credentialShapes.find(({ pattern }) => pattern.test(text));
+    if (shape === undefined) return [];
+    const message = `holds ${shape.name}`;
+    return [{ rule: 'records.secrets', path, message, remedy: 'take it out' }];
+  });
+}
+
 export function buildCandidateTemplate(scratch: PuniScratchDirectoryOwner): string {
   const parent = scratch.createDirectory('puni-candidates-');
   const remote = join(parent, 'remote.git');
@@ -172,7 +184,7 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
       recordsCheck: () => ({
         judge: ((_cwd, checked, range) => {
           plain(checked, 'rev-parse', 'HEAD');
-          return range === undefined ? findings : [];
+          return range === undefined ? [...findings, ...listCredentials(checked)] : [];
         }) satisfies PuniRecordsCheck['judge'],
       }),
     })

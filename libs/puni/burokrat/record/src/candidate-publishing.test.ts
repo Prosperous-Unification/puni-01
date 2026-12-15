@@ -105,6 +105,25 @@ test('[p20] independent source repositories can publish to the same records hist
   expect(filings()).toHaveLength(3);
 });
 
+describe('[p20] the files of a filing', () => {
+  test('a file of a filing that holds a credential blocks the candidate, naming it', async () => {
+    const token = ['ghp', '0'.repeat(36)].join('_');
+    const path = `dash/mockups/${'d'.repeat(64)}/login.html`;
+    const start = host.tip();
+    const candidate = await host.file({
+      ...request(),
+      files: [{ path, text: `<input value="${token}">\n` }],
+    });
+    const { blocks } = await host.check(candidate);
+    expect(blocks).toEqual([expect.objectContaining({ rule: 'records.secrets', path })]);
+    await rejects(
+      host.publish(candidate),
+      (caught) => caught instanceof PuniServiceCallRefused && caught.message.includes(path),
+    );
+    expect(host.tip()).toBe(start);
+  });
+});
+
 describe('[p20] a remote that moved', () => {
   test('is answered, and the record is filed again on what it has', async () => {
     const first = await host.file(request());
