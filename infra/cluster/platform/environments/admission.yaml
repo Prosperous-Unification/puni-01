@@ -1,0 +1,174 @@
+# What the cluster itself refuses in the namespace of an app's environment, whoever asks: dev0 runs
+# a branch nobody judged and one Traefik serves every environment, so what the gate refuses in an
+# app the cluster refuses too. A namespace APP-ENVIRONMENT names its environment in the label
+# puni.dev/placement. Each rule here is Kubernetes' own, so nothing more is installed.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: app-pods
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: puni.dev/placement, operator: In, values: [prod, stag, dev0] }
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, replicasets, statefulsets, daemonsets]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  variables:
+    - name: environment
+      expression: namespaceObject.metadata.labels['puni.dev/placement']
+    - name: pod
+      expression: >-
+        request.kind.kind == 'Pod' ? object.spec :
+        request.kind.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        object.spec.template.spec
+    - name: images
+      expression: >-
+        (variables.pod.containers + variables.pod.?initContainers.orValue([]) +
+        variables.pod.?ephemeralContainers.orValue([])).map(c, c.?image.orValue('')) +
+        variables.pod.?volumes.orValue([]).filter(v, has(v.image)).map(v, v.image.?reference.orValue(''))
+    # infra/cluster/registries.json's apps, where an image may come from; the unit check holds the
+    # two the same. An image named without its registry is Docker Hub's.
+    - name: registries
+      expression: "['docker.io']"
+  validations:
+    - expression: variables.images.all(i, i.matches('@sha256:[0-9a-f]{64}$'))
+      message: An app's image names its digest; a tag alone may change what runs.
+    - expression: >-
+        variables.images.all(i, variables.registries.exists(r, i.startsWith(r + '/')) ||
+        ('docker.io' in variables.registries && (i.matches('^[^/]+$') ||
+        (i.matches('^[^/.:]+/') && !i.startsWith('localhost/')))))
+      message: An app's image comes from a registry that infra/cluster/registries.json lists for apps.
+    - expression: >-
+        variables.pod.?priorityClassName.orValue(variables.environment) == variables.environment
+      messageExpression: >-
+        'A pod of ' + namespaceObject.metadata.name + ' names no priority class but ' +
+        variables.environment + '.'
+    - expression: >-
+        variables.pod.?nodeSelector.orValue({})[?('puni.dev/capability-' + variables.environment)].orValue('') == 'true'
+      messageExpression: >-
+        'A pod of ' + namespaceObject.metadata.name + ' selects the label puni.dev/capability-' +
+        variables.environment + ', so it runs where the inventory puts its environment.'
+    # A claim of an app is the environments unit's to declare, so no release of the app deletes
+    # its data; an ephemeral volume would make one.
+    - expression: variables.pod.?volumes.orValue([]).all(v, !has(v.ephemeral))
+      message: A pod of an app makes no claim of its own by an ephemeral volume.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: app-pods
+spec:
+  policyName: app-pods
+  validationActions: [Deny]
+---
+# Traefik alone takes requests from outside the cluster.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: app-services
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: puni.dev/placement, operator: In, values: [prod, stag, dev0] }
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [services]
+  validations:
+    - expression: object.spec.?type.orValue('ClusterIP') == 'ClusterIP'
+      message: A Service of an app is a ClusterIP; Traefik alone takes requests from outside.
+    - expression: size(object.spec.?externalIPs.orValue([])) == 0
+      message: A Service of an app names no external address.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: app-services
+spec:
+  policyName: app-services
+  validationActions: [Deny]
+---
+# One Traefik serves every environment, so a route names the host of its own app and environment,
+# APP.ENVIRONMENT.internal, in each rule, and none answers for every host.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: app-routes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: puni.dev/placement, operator: In, values: [prod, stag, dev0] }
+    resourceRules:
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [ingresses]
+  variables:
+    - name: environment
+      expression: namespaceObject.metadata.labels['puni.dev/placement']
+    - name: host
+      expression: >-
+        namespaceObject.metadata.name.substring(0, size(namespaceObject.metadata.name) -
+        size(variables.environment) - 1) + '.' + variables.environment + '.internal'
+  validations:
+    - expression: >-
+        !has(object.spec.defaultBackend) && size(object.spec.?rules.orValue([])) > 0 &&
+        object.spec.rules.all(r, r.?host.orValue('') == variables.host) &&
+        object.spec.?tls.orValue([]).all(t, t.?hosts.orValue([]).all(h, h == variables.host))
+      messageExpression: >-
+        'A route of ' + namespaceObject.metadata.name + ' names its one host, ' + variables.host +
+        ', in each rule, and no other.'
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: app-routes
+spec:
+  policyName: app-routes
+  validationActions: [Deny]
+---
+# A route of an app is a plain Ingress, which app-routes judges: Traefik's own kinds and the
+# Gateway API's could name any host, or reach another namespace's service.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: app-route-kinds
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: puni.dev/placement, operator: In, values: [prod, stag, dev0] }
+    resourceRules:
+      - apiGroups: [traefik.io, traefik.containo.us, gateway.networking.k8s.io]
+        apiVersions: ['*']
+        operations: [CREATE, UPDATE]
+        resources: ['*']
+  validations:
+    - expression: 'false'
+      message: A route of an app is a plain Ingress; Traefik's own kinds and the Gateway API's are refused.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: app-route-kinds
+spec:
+  policyName: app-route-kinds
+  validationActions: [Deny]

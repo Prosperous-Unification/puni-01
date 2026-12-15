@@ -1,0 +1,11 @@
+# Held to the restricted pod policy, where the cluster's default is baseline. Argo CD never prunes
+# it by itself: what an app keeps in it goes with it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false

@@ -1,0 +1,19 @@
+# The account a release of the app is made with: it may make the kinds of app-delivery in this
+# namespace and nothing else. It holds no token by default.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: delivery
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: delivery
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: app-delivery
+subjects:
+  - kind: ServiceAccount
+    name: delivery

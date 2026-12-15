@@ -1,0 +1,20 @@
+# With the stand-in app's, prod and ci are each used up to their share in placement.json.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+  namespace: other-prod
+spec:
+  hard:
+    limits.cpu: '3000m'
+    limits.memory: 6144Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+  namespace: stand-in
+spec:
+  hard:
+    limits.cpu: '4'
+    limits.memory: 10Gi

@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: stand-in-dev0
+resources:
+  - ../../../../../platform/environments/namespace
+components:
+  - ../../../../../platform/environments/dev0

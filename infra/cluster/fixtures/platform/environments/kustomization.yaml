@@ -1,0 +1,9 @@
+# The stand-in of the environments unit: the stand-in app's namespaces as the unit makes them,
+# beside the namespaces of no app that the faults of a unit of the platform start from.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - stand-in
+  - namespaces.yaml
+  - quotas.yaml
+  - workload.yaml

@@ -1,0 +1,12 @@
+# The environments: per app and environment a namespace, APP-ENVIRONMENT, with its quota, limits,
+# the restricted pod policy, a network policy and the account a release of the app is made with;
+# the priorities of the environments; and what the cluster itself refuses in an app's namespace.
+# A platform unit, released by hand and before the apps, which need what it makes. A new app adds
+# its directory under apps, as canary's. Nothing of Argo CD or CI is here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - priorities.yaml
+  - admission.yaml
+  - delivery.yaml
+  - apps/canary

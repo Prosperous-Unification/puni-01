@@ -1,0 +1,7 @@
+# The namespaces of the stand-in app, made as the environments unit makes an app's.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - dev0
+  - stag
+  - prod
