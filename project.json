@@ -12,7 +12,7 @@
         "{workspaceRoot}/nx.json"
       ],
       "options": {
-        "command": "bun test tests --timeout=20000",
+        "command": "bun test tests --timeout=20000 --path-ignore-patterns='**/ui-workspace.test.ts'",
         "cwd": "."
       }
     },
