@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, chromium, type Page } from 'playwright';
 import { describeCause } from '@puni-monorepo/shared-failures';
+import { readFileOutbox } from '@puni-monorepo/user-platform-email';
 import { PuniToolUnstarted } from '@puni-monorepo/shared-service';
 import { PuniPublicCallsMade } from './failures';
 import { isLocalHost } from './local-hosts';
@@ -89,7 +90,8 @@ async function startEntry(name: string, file: string, settings: Readonly<Record<
 
 /**
  * The fe's server and auth on one origin, each a process of its own entry file: the pages built for
- * production, auth over an empty migrated store of `dialect`. All of it ends with `close`.
+ * production, auth over an empty migrated store of `dialect`, writing its mail to an outbox that
+ * `readLinkTokenTo` reads. All of it ends with `close`.
  */
 export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
   const directory = mkdtempSync(join(tmpdir(), 'puni-fe-'));
@@ -118,18 +120,26 @@ export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
     started.push(fe.stop);
     const origin = `http://localhost:${String(fe.port)}`;
     const { storeConfig } = store;
+    const outbox = join(directory, 'outbox');
     const auth = await startEntry('auth', entryFiles.auth, {
       PUNI_AUTH_URL: origin,
       PUNI_AUTH_PORT: String(authPort),
       PUNI_AUTH_SECRET: randomBytes(32).toString('base64'),
       PUNI_AUTH_SCIM_HASH_SECRET: randomBytes(32).toString('base64'),
       PUNI_SECRET_AUTH__COLUMN_KEY__V1: randomBytes(32).toString('base64'),
+      PUNI_EMAIL_OUTBOX: outbox,
       ...(storeConfig.dialect === 'postgres'
         ? { PUNI_STORE_DIALECT: 'postgres', PUNI_STORE_URL: storeConfig.url }
         : { PUNI_STORE_FILE: storeConfig.file }),
     });
     started.push(auth.stop);
-    return { origin, store, close };
+    const readLinkTokenTo = async (to: string): Promise<string> => {
+      const sent = (await readFileOutbox(outbox)).filter((message) => message.to === to).at(-1);
+      const link = /https?:\/\/\S+/u.exec(sent?.text ?? '')?.[0];
+      if (link === undefined) throw new Error(`no mail with a link was sent to ${to}`);
+      return new URL(link).searchParams.get('token') ?? '';
+    };
+    return { origin, store, readLinkTokenTo, close };
   } catch (cause) {
     await close();
     throw cause;
