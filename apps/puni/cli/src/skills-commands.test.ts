@@ -170,17 +170,10 @@ test('[p30] the sole skill routes every shipped workflow and exposes a standalon
 test('[p30] no installed skill holds a step prompt a workflow carries: each paragraph has one home', async () => {
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const checkout = new URL('../../../../', import.meta.url).pathname;
-  const paragraphs = [
-    'plan-draft',
-    'plan-explore',
-    'point-find',
-    'point-merge',
-    'point-score',
-    'point-verify',
-  ]
-    .map((step) =>
-      readFileSync(join(checkout, `libs/puni/workflow/builtins/src/${step}.md`), 'utf8'),
-    )
+  const steps = join(checkout, 'libs/puni/workflow/builtins/src');
+  const paragraphs = readdirSync(steps)
+    .filter((name) => name.endsWith('.md'))
+    .map((step) => readFileSync(join(steps, step), 'utf8'))
     .join('\n\n')
     .split(/\n{2,}/u)
     .map((paragraph) => paragraph.replace(/\s+/gu, ' ').trim())

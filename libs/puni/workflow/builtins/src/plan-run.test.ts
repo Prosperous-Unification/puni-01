@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { type PuniPlanSettings, planSettings } from '@puni-monorepo/shared-planning';
-import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
+import { delegatedPoints, type PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import type { PuniPlanForm2Draft } from '@puni-monorepo/shared-records';
 import { describeGraphWorkflow } from '@puni-monorepo/shared-workflow';
 import { planWorkflow } from './plan';
 import {
   designDigest,
   isBudgetSpent,
+  isDelegated,
   isDesignOnly,
   nextStage,
   type PuniPlanRunState,
@@ -37,6 +38,9 @@ const begun: PuniPlanRunState = {
   candidate: undefined,
   alsoFound: undefined,
   published: undefined,
+  followed: undefined,
+  shown: undefined,
+  merges: undefined,
   commit: 'c'.repeat(40),
   run: {
     id: 'run-1',
@@ -76,6 +80,14 @@ const kettle = (point: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   ...point,
 });
 
+/** Settings that plan together with the person: an interview, then decided for them by bars. */
+const together = settingsOf({
+  ...planSettings.defaults,
+  acceptance: 'waived',
+  autonomy: { mode: 'delegate', accept: { ownerAt: 70, agentFrom: 60 } },
+  together: true,
+});
+
 const design = {
   ...{ overview: 'A kettle.', requirements: [], components: [] },
   ...{ interfaces: [], risks: [], leftOut: [] },
@@ -108,6 +120,11 @@ const tasked = draft([
 /** One state of a run for each reason `nextStage` can give, as its rules are checked in order. */
 const cases: readonly (readonly [PuniPlanStageReason, Partial<PuniPlanRunState>])[] = [
   ['unscored-points', { points: [kettle({ impact: undefined })] }],
+  ['answers-to-follow', { points: [kettle()], settings: together }],
+  [
+    'questions-to-ask',
+    { points: [kettle({ resolution: undefined })], settings: together, followed: 0 },
+  ],
   ['owner-has-points', { points: [kettle({ resolution: undefined })] }],
   [
     'delegated-points',
@@ -273,6 +290,19 @@ describe('[p20] where a run of plan goes next', () => {
     expect(nextStage({ ...begun, ...approved })).toBe('tasks-not-drafted');
   });
 
+  test('follows each round of answers once, and asks no question shown before', () => {
+    const open = kettle({ resolution: undefined });
+    const interview = { ...begun, points: [open], settings: together };
+    expect(nextStage(interview)).toBe('answers-to-follow');
+    expect(nextStage({ ...interview, followed: 0 })).toBe('questions-to-ask');
+    expect(nextStage({ ...interview, asked: 1, followed: 0, shown: ['f-1'] })).toBe(
+      'answers-to-follow',
+    );
+    const asked = { ...interview, asked: 1, followed: 1, shown: ['f-1'] };
+    expect([nextStage(asked), isDelegated(asked)]).toEqual(['delegated-points', true]);
+    expect(isDelegated({ ...asked, followed: 0 })).toBe(false);
+  });
+
   test('is drawn from the node route, each step under the reasons that lead to it', () => {
     const read = describeGraphWorkflow(planWorkflow, null as never);
     if ('problem' in read) throw new Error(read.problem);
@@ -291,5 +321,25 @@ describe('[p20] where a run of plan goes next', () => {
       })),
     );
     expect(cases.map(([reason]): string => reason).sort()).toEqual(Object.keys(stageRoutes).sort());
+  });
+});
+
+describe('[p20] a run made together, after its interview', () => {
+  test('a point found after the interview is never asked, though rounds are left, and only an important and unsure one waits for the person', () => {
+    const rounds = settingsOf({ ...together.values, ask: { rounds: { small: 6, normal: 6 } } });
+    const found = (impact: number) =>
+      kettle({ impact, confidence: 55, recommended: 'k1', resolution: undefined });
+    const interview = { ...begun, settings: rounds, asked: 2, followed: 2, shown: [] };
+    expect(nextStage({ ...interview, points: [found(60)] })).toBe('questions-to-ask');
+    const ends = [
+      [60, 'waived'],
+      [75, 'owner-accepts'],
+    ] as const;
+    for (const [impact, end] of ends) {
+      const after = { ...interview, points: [found(impact)], proposal: tasked, stressed: true };
+      expect([impact, nextStage(after)]).toEqual([impact, 'delegated-points']);
+      const settled = { ...after, points: delegatedPoints(after.points) };
+      expect([impact, nextStage(settled)]).toEqual([impact, end]);
+    }
   });
 });

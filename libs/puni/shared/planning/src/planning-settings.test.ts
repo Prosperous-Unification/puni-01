@@ -38,6 +38,11 @@ const committed = {
   'plan/inert.json': '{"autonomy":{"mode":"delegate","accept":{"ownerAt":70,"agentFrom":70}}}',
   'plan/afk.json':
     '{"acceptance":"waived","autonomy":{"mode":"delegate","accept":{"ownerAt":70,"agentFrom":70}}}',
+  'plan/together.json':
+    '{"acceptance":"waived","autonomy":{"mode":"delegate","accept":{"ownerAt":70,"agentFrom":60}},"together":true}',
+  'plan/together-owned.json': '{"together":true}',
+  'plan/together-unbarred.json':
+    '{"acceptance":"waived","autonomy":{"mode":"delegate"},"together":true}',
   'plan/limits.json': '{"review":{"lowImpactPointsAfter":1,"lowImpactBelow":50,"maxReviews":2}}',
   'plan/text.json': 'not json',
   'plan/list.json': '[]',
@@ -294,5 +299,23 @@ describe("[p20] delegating the owner's decisions", () => {
 
   test("is the owner's where the settings say nothing of it", () => {
     expect(resolve({ definition: planSettings }).values.autonomy).toBeUndefined();
+  });
+});
+
+describe('[p20] planning together with the person', () => {
+  test('together is taken with a waived acceptance and the bars of autonomy.accept, and refused without either', () => {
+    const at = (name: string) => ({
+      definition: planSettings,
+      settings: `nav/settings/plan/${name}`,
+    });
+    const { values } = resolve(at('together.json'));
+    expect([values.together, values.autonomy?.accept]).toEqual([
+      true,
+      { ownerAt: 70, agentFrom: 60 },
+    ]);
+    const refusal = /together needs acceptance waived and the bars of autonomy\.accept/u;
+    refuses(at('together-owned.json'), refusal);
+    refuses(at('together-unbarred.json'), refusal);
+    expect(resolve(at('afk.json')).values.together).toBeUndefined();
   });
 });
