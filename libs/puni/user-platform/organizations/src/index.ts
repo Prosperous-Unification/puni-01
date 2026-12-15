@@ -18,7 +18,12 @@ export {
   type PuniMembershipPorts,
 } from './membership';
 export { readCertificates } from './certificates';
-export { liveSelfGrantOf, type PuniSelectionPorts, selectOrganization } from './selection';
+export {
+  admitBySelfGrant,
+  liveSelfGrantOf,
+  type PuniSelectionPorts,
+  selectOrganization,
+} from './selection';
 export {
   deleteSsoConnection,
   nameDiscoveryConnection,

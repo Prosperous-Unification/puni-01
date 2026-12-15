@@ -6,6 +6,12 @@ export const PuniGrantChanged = defineException({
     `the grant ${grant} was changed under its organization's lock, so the change asked under it is rolled back`,
 });
 
+export const PuniSelfGrantUseRefused = defineException({
+  tag: 'puni/user-platform-organizations/SelfGrantUseRefused',
+  message: ({ grant }: { grant: string }) =>
+    `the store found the self grant ${grant} not live when selection recorded its use under its locks, so the selection is rolled back`,
+});
+
 export const PuniOrganizationNotCreated = defineException({
   tag: 'puni/user-platform-organizations/OrganizationNotCreated',
   message: () => 'the organization plugin refused the creation, so all it wrote is rolled back',
