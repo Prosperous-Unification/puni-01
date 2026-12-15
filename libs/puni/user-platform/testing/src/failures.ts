@@ -59,3 +59,9 @@ export const PuniTestKeycloakRefused = defineException({
   message: ({ asked, reason }: { asked: string; reason: string }) =>
     `Keycloak did not ${asked}: ${reason}`,
 });
+
+export const PuniRawColumnMissing = defineException({
+  tag: 'puni/user-platform-testing/RawColumnMissing',
+  message: ({ table, columns }: { table: string; columns: readonly string[] }) =>
+    `the table ${table} of the test store has no column ${columns.join(', ')}: name columns the store's schema has`,
+});

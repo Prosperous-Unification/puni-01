@@ -1,7 +1,5 @@
 import { Elysia } from 'elysia';
-import { isSyntaxError } from '@puni-monorepo/shared-failures';
 import {
-  type PuniNamedErrorBody,
   type PuniOidcConnectionRequest,
   type PuniSamlConnectionRequest,
   type PuniSsoConnectionBody,
@@ -9,15 +7,7 @@ import {
   readSsoConnectionRequest,
   readSsoLinkRequest,
 } from '@puni-monorepo/user-platform-contracts';
-
-type PuniOrRefusal<Answer> = Answer | { readonly refusal: PuniNamedErrorBody };
-
-export interface PuniSignedIn {
-  readonly person: string;
-  readonly session: string;
-  /** Of the request, which better-auth's own endpoints read the session from again. */
-  readonly headers: Headers;
-}
+import { type PuniOrRefusal, type PuniSignedIn, readJson, readSignedIn, refuse } from './signed-in';
 
 export interface PuniSsoRequests {
   readonly readSession: (headers: Headers) => Promise<PuniSignedIn | undefined>;
@@ -36,51 +26,13 @@ export interface PuniSsoRequests {
   ) => Promise<PuniOrRefusal<{ readonly url: string; readonly cookies: readonly string[] }>>;
 }
 
-const statuses: Readonly<Record<string, number>> = {
-  'session-required': 401,
-  'not-permitted': 403,
-  'sso-connection-limit': 403,
-  'sso-session-confined': 403,
-  'untrusted-origin': 403,
-  'sso-connection-not-found': 404,
-};
-
-function refuse(refusal: PuniNamedErrorBody): Response {
-  return Response.json(refusal, { status: statuses[refusal.error] ?? 400 });
-}
-
-/** Nothing for a body that is no JSON, which is refused as a missing one. */
-async function readJson(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch (cause) {
-    if (isSyntaxError(cause)) return undefined;
-    throw cause;
-  }
-}
-
-/**
- * Auth's own routes of an organization's identity provider. better-auth checks the origin of the
- * requests it is sent and not of auth's own calls, so it is checked here.
- */
+/** Auth's own routes of an organization's identity provider. */
 export function createSsoRoutes(sso: PuniSsoRequests) {
-  const readSignedIn = async (
-    request: Request,
-  ): Promise<PuniOrRefusal<{ readonly signedIn: PuniSignedIn }>> => {
-    const origin = request.headers.get('origin');
-    if (origin === null || !(await sso.isTrusted(origin))) {
-      const reason = "the request's origin is none of auth's own";
-      return { refusal: { error: 'untrusted-origin', error_description: reason } };
-    }
-    const signedIn = await sso.readSession(request.headers);
-    if (signedIn !== undefined) return { signedIn };
-    return { refusal: { error: 'session-required', error_description: 'sign in first' } };
-  };
   return new Elysia()
     .post(
       '/organizations/:organization/sso-connections',
       async ({ request, params: { organization } }) => {
-        const reading = await readSignedIn(request);
+        const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);
         const { value, problem } = readSsoConnectionRequest(await readJson(request));
         if (value === undefined) {
@@ -95,7 +47,7 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
     .post(
       '/sso-connections/:connection/links',
       async ({ request, params: { connection } }) => {
-        const reading = await readSignedIn(request);
+        const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);
         const { value, problem } = readSsoLinkRequest(await readJson(request));
         if (value === undefined) {

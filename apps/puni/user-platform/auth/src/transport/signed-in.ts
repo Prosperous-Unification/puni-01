@@ -1,0 +1,61 @@
+import { isSyntaxError } from '@puni-monorepo/shared-failures';
+import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+
+export type PuniOrRefusal<Answer> = Answer | { readonly refusal: PuniNamedErrorBody };
+
+export interface PuniSignedIn {
+  readonly person: string;
+  readonly session: string;
+  /** Of the request, which better-auth's own endpoints read the session from again. */
+  readonly headers: Headers;
+}
+
+const statuses: Readonly<Record<string, number>> = {
+  'session-required': 401,
+  'not-permitted': 403,
+  'sign-in-ended': 403,
+  'sso-connection-limit': 403,
+  'sso-session-confined': 403,
+  'untrusted-origin': 403,
+  'sso-connection-not-found': 404,
+};
+
+/** Answers `refusal` with `status`, or the one its name has. */
+export function refuse(refusal: PuniNamedErrorBody, status?: number): Response {
+  return Response.json(refusal, { status: status ?? statuses[refusal.error] ?? 400 });
+}
+
+/** Nothing for a body that is no JSON, which is refused as a missing one. */
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch (cause) {
+    if (isSyntaxError(cause)) return undefined;
+    throw cause;
+  }
+}
+
+/**
+ * Who sent `request`, read by `readSession`, where it comes from one of auth's own origins.
+ * better-auth checks the origin of the requests it is sent and not of auth's own calls, so each own
+ * route that changes something checks it here.
+ */
+export async function readSignedIn<SignedIn>(
+  request: Request,
+  {
+    isTrusted,
+    readSession,
+  }: {
+    readonly isTrusted: (address: string) => Promise<boolean>;
+    readonly readSession: (headers: Headers) => Promise<SignedIn | undefined>;
+  },
+): Promise<PuniOrRefusal<{ readonly signedIn: SignedIn }>> {
+  const origin = request.headers.get('origin');
+  if (origin === null || !(await isTrusted(origin))) {
+    const reason = "the request's origin is none of auth's own";
+    return { refusal: { error: 'untrusted-origin', error_description: reason } };
+  }
+  const signedIn = await readSession(request.headers);
+  if (signedIn !== undefined) return { signedIn };
+  return { refusal: { error: 'session-required', error_description: 'sign in first' } };
+}

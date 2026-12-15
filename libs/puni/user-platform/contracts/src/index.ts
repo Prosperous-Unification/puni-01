@@ -1,4 +1,5 @@
 export { type PuniNamedErrorBody, readNamedErrorBody } from './named-error';
+export { type PuniPasskeyRegistrationRequest, readPasskeyRegistrationRequest } from './passkey';
 export { type PuniSamlProviderMetadata, readSamlProviderMetadata } from './saml-metadata';
 export {
   type PuniOidcConnectionRequest,
