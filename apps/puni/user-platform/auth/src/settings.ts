@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type } from 'arktype';
 import { readUserPlatformConfig } from '@puni-monorepo/user-platform-config';
+import { isReservedClaim } from '@puni-monorepo/user-platform-contracts';
 import type { PuniEmailSettings } from '@puni-monorepo/user-platform-email';
 import { readStoreConfig } from '@puni-monorepo/user-platform-store';
 
@@ -11,6 +12,19 @@ const socialClientSettings = {
   github: ['PUNI_AUTH_GITHUB_CLIENT_ID', 'PUNI_AUTH_GITHUB_CLIENT_SECRET'],
   microsoft: ['PUNI_AUTH_MICROSOFT_CLIENT_ID', 'PUNI_AUTH_MICROSOFT_CLIENT_SECRET'],
 } as const;
+
+/** Claims each resource's tokens carry besides auth's own, by the resource's URI, as JSON. */
+const resourceConfiguration = type('string.json.parse')
+  .to({ '[string]': { claims: { '[string]': 'string | number | boolean' } } })
+  .narrow((resources, context) => {
+    const reserved = Object.entries(resources).flatMap(([resource, { claims }]) =>
+      Object.keys(claims)
+        .filter(isReservedClaim)
+        .map((claim) => `${claim} of ${resource}`),
+    );
+    if (reserved.length === 0) return true;
+    return context.reject({ expected: `claims auth does not reserve, not ${reserved.join(', ')}` });
+  });
 
 const declaredSettings = type({
   PUNI_AUTH_URL: type(/^https?:\/\/[^\s/?#@]+$/u).describe(
@@ -32,6 +46,7 @@ const declaredSettings = type({
   'PUNI_EMAIL_OUTBOX?': 'string',
   'PUNI_EMAIL_SMTP_URL?': type(/^smtps?:\/\/\S+$/u).describe('an smtp: or smtps: address'),
   'PUNI_EMAIL_FROM?': 'string.email',
+  'PUNI_AUTH_RESOURCES?': resourceConfiguration,
 });
 type DeclaredSettings = typeof declaredSettings.infer;
 
@@ -100,6 +115,7 @@ export function readAuthSettings(variables: Readonly<Record<string, string | und
       microsoft: readSocialClient(given, 'microsoft'),
     },
     email: readEmailSettings(given),
+    resources: given.PUNI_AUTH_RESOURCES ?? {},
   };
 }
 

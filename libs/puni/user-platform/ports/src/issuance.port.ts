@@ -24,6 +24,8 @@ export interface PuniAuthorizationCode {
 }
 
 export interface PuniAuthorizationCodeRepository {
+  /** What a code is stored by, and its family names once it is spent. */
+  hashOf(code: string): Promise<string>;
   byCode(code: string): Promise<PuniAuthorizationCode | undefined>;
   /** By one conditional delete: absent for every caller but the one that removed the row. */
   consume(code: string): Promise<PuniAuthorizationCode | undefined>;
@@ -83,6 +85,20 @@ export interface PuniRefreshTokenRepository {
   issue(family: string, expiresAt: Date): Promise<string>;
   /** By one conditional write; absent for a token spent, expired or unknown. */
   spend(token: string, at: Date): Promise<PuniRefreshFamily | undefined>;
+  /** Spent or not, so that a second use is told from an unknown token. */
+  stateOf(token: string): Promise<PuniRefreshTokenState | undefined>;
+  familiesOfCode(codeHash: string): Promise<readonly PuniRefreshFamily[]>;
+  revokeFamily(family: string): Promise<void>;
+  revokeFamiliesOfKey(key: {
+    readonly grant: PuniGrantId;
+    readonly keyThumbprint: string;
+  }): Promise<void>;
+  revokeFamiliesOfGrants(grants: readonly PuniGrantId[]): Promise<void>;
+}
+
+export interface PuniRefreshTokenState {
+  readonly family: PuniRefreshFamily;
+  readonly spentAt?: Date | undefined;
 }
 
 /** What an access token says; `sub` and `sub_profile` come from the grant row alone. */

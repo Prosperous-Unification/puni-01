@@ -11,6 +11,28 @@ export interface PuniGrantRepository {
   replace(grant: PuniGrant): Promise<'replaced' | 'stale'>;
 }
 
+/** What issuance and refresh write of a grant's use: its last use, its lapse and its end. */
+export interface PuniGrantUseRepository {
+  /** When it was made and last used; absent for a grant that is not stored. */
+  useOf(id: PuniGrantId): Promise<{ readonly madeAt: Date; readonly lastUsedAt: Date } | undefined>;
+  /** One conditional write: `idle`, and none, for a grant revoked or idle at `at`. */
+  recordUse(use: {
+    readonly id: PuniGrantId;
+    readonly at: Date;
+    readonly idleUntil: Date;
+    readonly expiresAt: Date;
+  }): Promise<'recorded' | 'idle'>;
+  /**
+   * One conditional write that revokes it: `live`, and none, unless it is active and either idle at
+   * `at` by its stored deadline or not used since `unusedSince`, by its organization's idle timeout.
+   */
+  lapse(due: {
+    readonly id: PuniGrantId;
+    readonly at: Date;
+    readonly unusedSince: Date;
+  }): Promise<'lapsed' | 'live'>;
+}
+
 /** The grants of an organization, which its membership changes revoke and its selection finds. */
 export interface PuniOrganizationGrantRepository {
   activeOfOrganization(organization: string): Promise<readonly PuniGrant[]>;

@@ -100,6 +100,21 @@ describe('[p20] the settings auth starts with', () => {
     expect(await readRefusal(settings)).toContain('the trusted origin https://* cannot be named');
   });
 
+  test('stop start-up naming each claim auth reserves that a resource configuration sets', async () => {
+    const resources = {
+      'https://mcp.example.test/mcp': { claims: { tier: 'gold', sub_profile: 'user' } },
+      'https://notes.example.test/mcp': { claims: { puni_fence: 9 } },
+    };
+    const settings = { ...(await makeSettings()), PUNI_AUTH_RESOURCES: JSON.stringify(resources) };
+    const said = await readRefusal(settings);
+    expect(said).toMatch(
+      /^auth cannot start: .*PUNI_AUTH_RESOURCES must be claims auth does not reserve/u,
+    );
+    expect(said).toContain('sub_profile of https://mcp.example.test/mcp');
+    expect(said).toContain('puni_fence of https://notes.example.test/mcp');
+    expect(said).not.toContain('tier');
+  });
+
   test('let it start and answer when all are given, and not on a port in use', async () => {
     const auth = startAuth({ ...(await makeSettings()), PUNI_AUTH_PORT: '0' });
     try {

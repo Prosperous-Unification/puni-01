@@ -8,6 +8,7 @@ import type {
   PuniDomainClaimRepository,
   PuniDpopProofRepository,
   PuniGrantRepository,
+  PuniGrantUseRepository,
   PuniIdpCertificateRepository,
   PuniInvitationRepository,
   PuniJoinPolicyRepository,
@@ -23,6 +24,7 @@ import type {
   PuniRefreshTokenRepository,
   PuniRolloutRepository,
   PuniScimLinkRepository,
+  PuniSessionPolicyRepository,
   PuniSessionRepository,
   PuniSignInCounter,
   PuniSsoConnectionRepository,
@@ -46,13 +48,14 @@ interface Ports {
   readonly joinPolicies: PuniJoinPolicyRepository;
   readonly joinRequests: PuniJoinRequestRepository;
   readonly agents: PuniAgentRepository;
-  readonly grants: PuniGrantRepository & PuniOrganizationGrantRepository;
+  readonly grants: PuniGrantRepository & PuniOrganizationGrantRepository & PuniGrantUseRepository;
   readonly consentedGrants: PuniConsentedGrantRepository;
   readonly consentChoices: PuniConsentChoiceRepository;
   readonly refreshTokens: PuniRefreshTokenRepository;
   readonly deviceExtensions: PuniDeviceExtensionRepository;
   readonly dpopProofs: PuniDpopProofRepository;
   readonly sessions: PuniSessionRepository;
+  readonly sessionPolicies: PuniSessionPolicyRepository;
   readonly ssoConnections: PuniSsoConnectionRepository;
   readonly linkedIdentities: PuniLinkedIdentityRepository;
   readonly scimLinks: PuniScimLinkRepository;

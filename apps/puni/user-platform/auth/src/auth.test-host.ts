@@ -10,7 +10,7 @@ import { readFileOutbox } from '@puni-monorepo/user-platform-email';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import type { PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { joinOrganization } from '@puni-monorepo/user-platform-organizations';
-import type { PuniMembership, PuniPerson } from '@puni-monorepo/user-platform-ports';
+import type { PuniClock, PuniMembership, PuniPerson } from '@puni-monorepo/user-platform-ports';
 import {
   createTestDnsResolver,
   openTestStore,
@@ -117,10 +117,12 @@ export async function openTestAuth({
   dialect = 'sqlite',
   more = {},
   outbound = noOutbound,
+  clock,
 }: {
   readonly dialect?: 'sqlite' | 'postgres';
   readonly outbound?: PuniSafeFetchOptions;
   readonly more?: Readonly<Record<string, string>>;
+  readonly clock?: PuniClock;
 } = {}) {
   const opened = await openTestStore(dialect);
   const { storeConfig, transactions } = opened;
@@ -133,7 +135,11 @@ export async function openTestAuth({
       : { PUNI_STORE_FILE: storeConfig.file }),
     ...more,
   };
-  const composed = await composeAuth(settings, { transport: sendWithinMachine, ...outbound });
+  const composed = await composeAuth(
+    settings,
+    { transport: sendWithinMachine, ...outbound },
+    { ...(clock && { clock }) },
+  );
   onTestFinished(async () => {
     await composed.close();
     await opened.close();

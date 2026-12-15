@@ -31,6 +31,7 @@ import {
   createPersonRepository,
 } from './repositories/people.repository';
 import { createRefreshTokenRepository } from './repositories/refresh-tokens.repository';
+import { createSessionPolicyRepository } from './repositories/session-policies.repository';
 import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
   createIdpCertificateRepository,
@@ -138,6 +139,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       lifetime: shared,
     }),
     sessions: DiBag.providerWithLifetime({ provider: createSessionRepository, lifetime: shared }),
+    sessionPolicies: DiBag.providerWithLifetime({
+      provider: createSessionPolicyRepository,
+      lifetime: shared,
+    }),
     ssoConnections: DiBag.providerWithLifetime({
       provider: createSsoConnectionRepository,
       lifetime: shared,
@@ -181,6 +186,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'deviceExtensions',
       'dpopProofs',
       'sessions',
+      'sessionPolicies',
       'ssoConnections',
       'linkedIdentities',
       'scimLinks',

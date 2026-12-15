@@ -24,6 +24,7 @@ export interface PuniCheckedPorts {
   readonly emailSender: Asynchronous<ports.PuniEmailSender>;
   readonly eventFeed: Asynchronous<ports.PuniEventFeed>;
   readonly grants: Asynchronous<ports.PuniGrantRepository>;
+  readonly grantUses: Asynchronous<ports.PuniGrantUseRepository>;
   readonly introspectionClient: Asynchronous<ports.PuniIntrospectionClient>;
   readonly invitations: Asynchronous<ports.PuniInvitationRepository>;
   readonly joinPolicies: Asynchronous<ports.PuniJoinPolicyRepository>;
@@ -47,6 +48,7 @@ export interface PuniCheckedPorts {
   readonly scimLinks: Asynchronous<ports.PuniScimLinkRepository>;
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;
+  readonly sessionPolicies: Asynchronous<ports.PuniSessionPolicyRepository>;
   readonly signInCounter: Asynchronous<ports.PuniSignInCounter>;
   readonly ssoConnectionChanger: Asynchronous<ports.PuniSsoConnectionChanger>;
   readonly ssoConnections: Asynchronous<ports.PuniSsoConnectionRepository>;
