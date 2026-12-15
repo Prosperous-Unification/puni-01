@@ -35,9 +35,12 @@ export type {
   PuniAuthorizationCode,
   PuniAuthorizationCodeRepository,
   PuniClientAuthenticator,
+  PuniConsentChoice,
+  PuniConsentChoiceRepository,
   PuniConsentedGrantRepository,
   PuniRefreshFamily,
   PuniRefreshTokenRepository,
+  PuniSubjectTokenVerifier,
   PuniTokenSigner,
 } from './issuance.port';
 export type { PuniDnsAnswer, PuniDnsResolver, PuniOutboundFetch } from './outbound.port';
