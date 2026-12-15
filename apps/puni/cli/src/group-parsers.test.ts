@@ -375,6 +375,7 @@ describe('[p20] dashParser', () => {
         'authority',
         'mcp',
         'pool',
+        'ui',
       ] as const
     ).map((group) => [group, { kind: 'help', path: [group] }] as const),
     ['ops node ssh n1', { kind: 'dash ops node ssh', node: 'n1', command: [] }],
@@ -500,6 +501,12 @@ describe('[p20] dashParser', () => {
     ['resources remove p', { kind: 'dash resources remove', name: 'p', force: false }],
     ['resources remove p --force', { kind: 'dash resources remove', name: 'p', force: true }],
     ['ci version', { kind: 'dash ci version' }],
+    ['ui add button', { kind: 'dash ui add', component: 'button' }],
+    ['ui test-browser puni-ui-kit', { kind: 'dash ui test-browser', project: 'puni-ui-kit' }],
+    [
+      'ui design-system --title T --out tree',
+      { kind: 'dash ui design-system', title: 'T', out: 'tree' },
+    ],
   ] as const)('%j parses to %j', (line, value) => {
     expect(parse(dashParser, line.split(' ').filter(Boolean))).toEqual({ success: true, value });
   });
@@ -540,6 +547,9 @@ describe('[p20] dashParser', () => {
     'authority inspect',
     'mcp token',
     'pool import',
+    'ui add',
+    'ui test-browser',
+    'ui design-system tree',
   ])('%s is refused', (line) => {
     expect(parse(dashParser, line.split(' ')).success).toBe(false);
   });

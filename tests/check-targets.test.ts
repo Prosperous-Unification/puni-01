@@ -330,6 +330,7 @@ else console.log(await Bun.stdin.text());`,
       ['test-user-platform', 72],
       ['test-cli-1', 72],
       ['test-cli-2', 72],
+      ['ui', 72],
       ['infra-lint', 72],
       ['postgres', 72],
     ] as const) {

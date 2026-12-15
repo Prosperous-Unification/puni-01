@@ -104,6 +104,11 @@ jobs:
             budget: 72
             whole: bun run gate:test:cli:2
             affected: bun run gate:test:cli:2
+          # The puni dash ui commands' cases over scratch workspaces, which start the CLI and Nx.
+          - part: ui
+            budget: 72
+            whole: bun run gate:ui
+            affected: bun run gate:ui
           # infra/ansible is linted at every converge too; here a breach shows at its pull request.
           - part: infra-lint
             budget: 72
