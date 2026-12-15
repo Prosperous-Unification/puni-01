@@ -219,35 +219,43 @@ function expectKept(
   limits: PuniLeafLimits,
   schedule: PuniLeafSchedule,
 ): void {
-  const { done, running, failures, unknownEnds, pending } = progress;
+  const { done, running, failures, unknownEnds, pending, held } = progress;
   const needs = needsOracle(plan);
   const room = Math.min(limits.atOnce, limits.login);
   const settled = (leaf: string) => done.has(leaf) || running.has(leaf) || pending.has(leaf);
   const open = leafNumbers(plan).filter((leaf) => !settled(leaf));
   const toOwner = open.filter((leaf) => (failures.get(leaf) ?? 0) >= triesPerLeaf);
-  const held = [...running, ...pending, ...unknownEnds];
+  const holdingPaths = [...running, ...pending, ...unknownEnds];
   expect(schedule.start.length).toBeLessThanOrEqual(Math.max(0, room - running.size));
   expect(schedule.owner).toEqual(toOwner);
   expect(schedule.blocked.map(({ number }) => number)).toEqual(
     open.filter((leaf) => unknownEnds.has(leaf)),
   );
+  const onHold = open.filter(
+    (leaf) => held.has(leaf) && !toOwner.includes(leaf) && !unknownEnds.has(leaf),
+  );
+  expect(
+    schedule.waiting.flatMap(({ number, reason }) => (reason === 'held' ? [number] : [])),
+  ).toEqual(onHold);
   schedule.start.forEach((leaf, at) => {
     expect(open).toContain(leaf);
     expect(toOwner).not.toContain(leaf);
     expect(unknownEnds.has(leaf)).toBe(false);
+    expect(held.has(leaf)).toBe(false);
     expect([...(needs.get(leaf) ?? [])].filter((need) => !done.has(need))).toEqual([]);
-    expect(overlapsAny(plan, leaf, [...held, ...schedule.start.slice(0, at)])).toBe(false);
+    expect(overlapsAny(plan, leaf, [...holdingPaths, ...schedule.start.slice(0, at)])).toBe(false);
   });
   if (running.size + schedule.start.length < room) {
     const ready = open.filter(
       (leaf) =>
         !toOwner.includes(leaf) &&
         !unknownEnds.has(leaf) &&
+        !held.has(leaf) &&
         !schedule.start.includes(leaf) &&
         [...(needs.get(leaf) ?? [])].every((need) => done.has(need)),
     );
     for (const leaf of ready)
-      expect(overlapsAny(plan, leaf, [...held, ...schedule.start])).toBe(true);
+      expect(overlapsAny(plan, leaf, [...holdingPaths, ...schedule.start])).toBe(true);
   }
 }
 
@@ -256,7 +264,7 @@ const aLimits = fc.record({
   login: fc.integer({ min: 1, max: 4 }),
 });
 
-/** The progress of a run part way: each leaf in one state, with some failures behind it. */
+/** The progress of a run part way: each leaf in one state, with some failures behind it, and now and then held. */
 function aProgress(plan: PuniSchedulablePlan): fc.Arbitrary<PuniLeafProgress> {
   const leaves = leafNumbers(plan);
   return fc
@@ -267,8 +275,9 @@ function aProgress(plan: PuniSchedulablePlan): fc.Arbitrary<PuniLeafProgress> {
         ),
       ),
       fc.tuple(...leaves.map(() => fc.constantFrom(0, 0, 0, 1, triesPerLeaf - 1, triesPerLeaf))),
+      fc.tuple(...leaves.map(() => fc.constantFrom(false, false, false, true))),
     )
-    .map(([states, failed]) => {
+    .map(([states, failed, heldAt]) => {
       const inState = (state: string) => new Set(leaves.filter((_, at) => states[at] === state));
       return {
         done: inState('done'),
@@ -276,6 +285,7 @@ function aProgress(plan: PuniSchedulablePlan): fc.Arbitrary<PuniLeafProgress> {
         pending: inState('pending'),
         unknownEnds: inState('unknown'),
         failures: new Map(leaves.map((leaf, at) => [leaf, failed[at] ?? 0])),
+        held: new Set(leaves.filter((_, at) => heldAt[at] === true)),
       };
     });
 }
@@ -338,6 +348,7 @@ describe('[p20] one schedule', () => {
           pending: new Set<string>(),
           unknownEnds: new Set<string>(),
           failures: new Map<string, number>(),
+          held: new Set<string>(),
         };
         if (hasCycle(needsOracle(plan))) {
           throws(() => scheduleLeaves(plan, progress, limits), PuniLeafScheduleRefused);
@@ -380,6 +391,7 @@ describe('[p10] a run driven to its end', () => {
             pending: new Set(pending),
             unknownEnds,
             failures,
+            held: new Set<string>(),
           };
           last = scheduleLeaves(plan, progress, limits);
           expectKept(plan, progress, limits, last);
