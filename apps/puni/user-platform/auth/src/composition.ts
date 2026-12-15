@@ -14,6 +14,7 @@ import {
   takenAddressRefusal,
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
+import { checkVerifiedDomains } from '@puni-monorepo/user-platform-organizations';
 import { createSafeFetch, type PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import type {
   PuniClock,
@@ -26,6 +27,8 @@ import { accountMailOf } from './account-mail';
 import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { consentChoiceRequestsOf } from './consent-choices';
+import { domainRequestsOf } from './domain-requests';
+import { logFailure } from './log-failure';
 import type { PuniLinkingGuard } from './linking';
 import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
@@ -38,6 +41,7 @@ import type { PuniSsoResolver } from './sso-sign-in';
 import { type PuniTokenEndpoint, tokenPath } from './token-endpoint';
 import { createAccountRoutes } from './transport/account-routes';
 import { createConsentRoutes } from './transport/consent-routes';
+import { createDomainRoutes } from './transport/domain-routes';
 import { createHttpApp } from './transport/http-app';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
 import { createMembershipRoutes } from './transport/membership-routes';
@@ -218,6 +222,7 @@ export async function composeAuth(
       selfGrantRefusal: (asked: { readonly session: string; readonly organization: string }) =>
         selfGrantRefusal(ssoResolverPorts(), asked),
     };
+    const domainPorts = { ...membershipPorts, dnsResolver: outbound.dnsResolver, logFailure };
     const passkeyRequests = passkeyRequestsOf(auth, {
       transactionRunner,
       locks: container.resolve('storeLocks'),
@@ -235,6 +240,7 @@ export async function composeAuth(
       ssoConnections: container.resolve('ssoConnections'),
       signInCounter: container.resolve('signInCounter'),
       membershipPorts,
+      checkDomains: () => checkVerifiedDomains(domainPorts),
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
@@ -244,6 +250,7 @@ export async function composeAuth(
           .use(createPasskeyRoutes(passkeyRequests))
           .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
           .use(createAccountRoutes(accountRequests))
+          .use(createDomainRoutes(domainRequestsOf(auth, domainPorts)))
           .use(
             createConsentRoutes(
               consentChoiceRequestsOf(auth, {

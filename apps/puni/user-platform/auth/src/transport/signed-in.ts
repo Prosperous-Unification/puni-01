@@ -24,9 +24,12 @@ const statuses: Readonly<Record<string, number>> = {
   'untrusted-origin': 403,
   'sso-connection-not-found': 404,
   'invitation-not-found': 404,
+  'domain-not-claimed': 404,
   'member-not-found': 404,
   'organization-not-found': 404,
   'already-a-member': 409,
+  'challenge-not-found': 409,
+  'domain-held': 409,
   'last-owner': 409,
 };
 

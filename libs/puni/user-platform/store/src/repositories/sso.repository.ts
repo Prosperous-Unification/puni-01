@@ -65,6 +65,14 @@ export function createSsoConnectionRepository({
     lock: (id) => connections.replace({ providerId: id }, { providerId: id }),
     remove: (id) => connections.remove({ providerId: id }),
     markDomainVerified: (id) => connections.replace({ providerId: id }, { domainVerified: true }),
+    async markDomainVerifiedAt({ organization, domain }) {
+      const key = { organizationId: organization, domain };
+      await connections.replaceMatching(key, { domainVerified: true });
+    },
+    async markDomainUnverifiedAt({ organization, domain }) {
+      const key = { organizationId: organization, domain };
+      await connections.replaceMatching(key, { domainVerified: false });
+    },
   };
 }
 
