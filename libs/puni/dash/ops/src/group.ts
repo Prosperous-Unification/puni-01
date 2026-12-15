@@ -8,6 +8,7 @@ import {
   opsCertsIssueParser,
 } from './certs.command';
 import { opsConvergeCommandBinding, opsConvergeParser } from './converge.command';
+import { opsDashboardCommandBinding, opsDashboardParser } from './dashboard/dashboard.command';
 import { opsK3sCommandBinding, opsK3sParser } from './k3s.command';
 import { opsVerifyCommandBinding, opsVerifyParser } from './verify.command';
 import { opsTestCommandBinding, opsTestParser } from './test.command';
@@ -89,6 +90,9 @@ export const opsParser = map(
       command('certs', certsParser, {
         brief: message`Make the certificates servers send their telemetry with.`,
       }),
+      command('dashboard', opsDashboardParser, {
+        brief: message`Open Argo CD's or Argo Workflows' dashboard on this machine, read-only, until Ctrl-C.`,
+      }),
     ),
   ),
   (parsed) => parsed ?? helpRequest,
@@ -98,6 +102,7 @@ export const opsCommandBindings: PuniOpsCommandBindings = {
   'dash ops node list': opsNodeListCommandBinding,
   'dash ops node ssh': opsSshCommandBinding,
   'dash ops k3s': opsK3sCommandBinding,
+  'dash ops dashboard': opsDashboardCommandBinding,
   'dash ops node converge': opsConvergeCommandBinding,
   'dash ops node verify': opsVerifyCommandBinding,
   'dash ops vm test': opsTestCommandBinding,

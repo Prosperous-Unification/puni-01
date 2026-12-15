@@ -398,6 +398,14 @@ describe('[p20] dashParser', () => {
     ['ops k3s get --help', { kind: 'dash ops k3s', args: ['get', '--help'] }],
     ['ops k3s -- -n x get', { kind: 'dash ops k3s', args: ['-n', 'x', 'get'] }],
     [
+      'ops dashboard workflows',
+      { kind: 'dash ops dashboard', dashboard: 'workflows', port: undefined, testVm: undefined },
+    ],
+    [
+      'ops dashboard argocd --port 9443 --test-vm t1plat1',
+      { kind: 'dash ops dashboard', dashboard: 'argocd', port: 9443, testVm: 't1plat1' },
+    ],
+    [
       'ops node converge t1bast1 --test-vms',
       {
         kind: 'dash ops node converge',

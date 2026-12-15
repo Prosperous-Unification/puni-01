@@ -55,6 +55,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
           verify: bind('dash ops node verify'),
         },
         k3s: bind('dash ops k3s'),
+        dashboard: bind('dash ops dashboard'),
         vm: {
           up: bind('dash ops vm up'),
           down: bind('dash ops vm down'),

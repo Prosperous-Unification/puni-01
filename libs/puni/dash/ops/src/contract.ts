@@ -8,6 +8,7 @@ import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared
 import type { PuniNodeType } from './nodes';
 import type { PuniInfraTestScope, PuniInfraTestStamp } from './infra-tests';
 import type { PuniTestVarsFixtures } from './test-vars';
+import type { PuniDashboardName } from './dashboard/dashboards';
 import type { PuniInfraTestRun, PuniScriptRun } from './infra-test-run';
 import type { PuniScenario } from './verify-cases';
 import type { PuniCaseVerdict, PuniInventoryVerdict, PuniVerifyReadout } from './verify-report';
@@ -34,6 +35,14 @@ export interface PuniOpsSshRequest {
   readonly kind: 'dash ops node ssh';
   readonly node: string;
   readonly command: readonly string[];
+}
+
+/** `port` is the dashboard's own unless given; `testVm` names a test VM in place of the records' k3s server. */
+export interface PuniOpsDashboardRequest {
+  readonly kind: 'dash ops dashboard';
+  readonly dashboard: PuniDashboardName;
+  readonly port?: number | undefined;
+  readonly testVm?: string | undefined;
 }
 
 export interface PuniOpsK3sRequest {
@@ -250,6 +259,41 @@ export interface PuniNodeShell {
   runKubectl(cwd: string, args: readonly string[]): PuniNodeShellOutcome;
 }
 
+/** How `puni dash ops dashboard` reaches the k3s server, and what it asks of this machine. */
+export interface PuniDashboardReachResource {
+  /** What a command run on the node over SSH printed, each word quoted as for `node ssh`. */
+  answerOf(
+    destination: string,
+    command: readonly string[],
+    cwd: string,
+  ):
+    | {
+        readonly kind: 'exited';
+        readonly exitCode: number | null;
+        readonly stdout: string;
+        readonly stderr: string;
+      }
+    | { readonly kind: 'unstarted'; readonly reason: string };
+  /** Runs ssh with `argv` on this terminal until it ends, holding its forward that long. */
+  holdForward(argv: readonly string[], cwd: string): PuniAttachedProcessOutcome;
+  /** Whether something on this machine listens on `port`; unknown where the kernel does not say. */
+  portUse(port: number): 'in use' | 'free' | 'unknown';
+}
+
+/** A forward that ran: where it listened, and how its ssh ended. */
+export interface PuniOpsDashboardOutcome {
+  readonly kind: 'forwarded';
+  readonly dashboard: PuniDashboardName;
+  readonly node: string;
+  readonly address: string;
+  readonly exitCode: number;
+}
+
+export interface PuniDashboards {
+  /** Forwards a dashboard to this machine's loopback until the forward ends, which ends the call. */
+  openDashboard(cwd: string, input: PuniOpsDashboardInput): PuniOpsDashboardOutcome | PuniCallStop;
+}
+
 export interface PuniOpsRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
@@ -260,6 +304,8 @@ export interface PuniOpsRequirements {
 type PuniOpsSshInput = Omit<PuniOpsSshRequest, 'kind'>;
 
 type PuniOpsK3sInput = Omit<PuniOpsK3sRequest, 'kind'>;
+
+export type PuniOpsDashboardInput = Omit<PuniOpsDashboardRequest, 'kind'>;
 
 export type PuniOpsConvergeInput = Omit<PuniOpsConvergeRequest, 'kind'>;
 
@@ -384,6 +430,11 @@ export interface PuniOpsCommandSignatures {
     readonly request: PuniOpsK3sRequest;
     readonly input: PuniOpsK3sInput;
     readonly output: PuniAttachedProcessExited;
+  };
+  readonly 'dash ops dashboard': {
+    readonly request: PuniOpsDashboardRequest;
+    readonly input: PuniOpsDashboardInput;
+    readonly output: PuniOpsDashboardOutcome;
   };
   readonly 'dash ops node converge': {
     readonly request: PuniOpsConvergeRequest;

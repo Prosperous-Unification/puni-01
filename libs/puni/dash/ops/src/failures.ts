@@ -139,3 +139,10 @@ export const PuniInfraTestFileMissing = defineException({
   message: ({ path }: { readonly path: string }) =>
     `${path} is missing, and puni dash ops vm test reads it to test a node type`,
 });
+
+/** The argocd role's constants, where `puni dash ops dashboard argocd` finds Argo CD and its viewer. */
+export const PuniDashboardSettingsUnread = defineException({
+  tag: 'puni/dash-ops/DashboardSettingsUnread',
+  message: ({ path, problem }: { readonly path: string; readonly problem: string }) =>
+    `${path} ${problem}, and puni dash ops dashboard argocd reads Argo CD's namespace and viewer there`,
+});

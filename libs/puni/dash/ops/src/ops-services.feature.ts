@@ -143,7 +143,7 @@ export function createOpsServices({
   readonly workflowCatalog: PuniWorkflowCatalog;
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
-}): PuniServiceTable<PuniOpsCommandSignatures> {
+}): PuniServiceTable<Omit<PuniOpsCommandSignatures, 'dash ops dashboard'>> {
   const converge = async (
     input: PuniOpsConvergeInput,
     env: PuniServiceCallEnv,
