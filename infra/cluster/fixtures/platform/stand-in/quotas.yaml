@@ -1,0 +1,50 @@
+# Each label is used up to its share in placement.json.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+  namespace: stand-in-prod
+spec:
+  hard:
+    limits.cpu: '2'
+    limits.memory: 4Gi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+  namespace: other-prod
+spec:
+  hard:
+    limits.cpu: '2000m'
+    limits.memory: 4096Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+  namespace: stand-in-stag
+spec:
+  hard:
+    limits.cpu: '2'
+    limits.memory: 3Gi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+  namespace: stand-in-dev0
+spec:
+  hard:
+    limits.cpu: '2'
+    limits.memory: 3Gi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+  namespace: stand-in
+spec:
+  hard:
+    limits.cpu: '4'
+    limits.memory: 10Gi

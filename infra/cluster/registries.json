@@ -1,0 +1,4 @@
+{
+  "apps": ["docker.io"],
+  "platform": ["docker.io", "quay.io/argoproj"]
+}

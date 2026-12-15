@@ -1,0 +1,12 @@
+{
+  "nodeLabel": { "prefix": "puni.dev/capability-", "value": "true" },
+  "joinedTaint": "puni.dev/joined",
+  "namespaceLabel": "puni.dev/placement",
+  "shares": {
+    "delivery": { "memoryGiB": 3, "processors": 2 },
+    "ci": { "memoryGiB": 10, "processors": 4 },
+    "prod": { "memoryGiB": 8, "processors": 4 },
+    "stag": { "memoryGiB": 3, "processors": 2 },
+    "dev0": { "memoryGiB": 3, "processors": 2 }
+  }
+}

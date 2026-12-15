@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../apps/stand-in/prod
+patches:
+  - target:
+      kind: Deployment
+      name: stand-in
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: PEER, value: 'http://[2001:db8::10]:3000' }
