@@ -56,7 +56,7 @@ export const disabledPaths = [
   '/refresh-token',
   '/get-access-token',
   '/account-info',
-  // The passkey is in use before auth could refuse it.
+  // The plugin has no hook on the passkey it writes, so auth's own route calls it under its guard.
   '/passkey/verify-registration',
   // Memberships change together with the grants that rest on them.
   '/organization/remove-member',

@@ -8,6 +8,11 @@ export {
 } from './link-intents';
 export { linkingGuardHook } from './linking-guard';
 export {
+  type PuniPasskeyRegistrationPorts,
+  type PuniPluginAnswer,
+  registerPasskey,
+} from './passkey-registration';
+export {
   type PuniScimUser,
   resolveScimUser,
   takenAddress,

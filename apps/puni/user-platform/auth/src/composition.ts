@@ -16,6 +16,7 @@ import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import type { PuniLinkingGuard } from './linking';
+import { passkeyRequestsOf } from './passkey-requests';
 import { assertTrustedOriginsWorded } from './saml-form-page';
 import type { PuniScimResolver } from './scim-provisioning';
 import { readAuthSettings } from './settings';
@@ -25,6 +26,7 @@ import type { PuniSsoResolver } from './sso-sign-in';
 import { type PuniTokenEndpoint, tokenPath } from './token-endpoint';
 import { createHttpApp } from './transport/http-app';
 import { authorizationServerMetadataOf, createMetadataRoutes } from './transport/metadata-routes';
+import { createPasskeyRoutes } from './transport/passkey-routes';
 import { createSsoRoutes } from './transport/sso-routes';
 
 const shared = 'singleton:one-per-container-tree';
@@ -159,6 +161,12 @@ export async function composeAuth(
       outboundFetch: createSafeFetch(outbound),
       testHosts: outbound.testHosts,
     });
+    const passkeyRequests = passkeyRequestsOf(auth, {
+      transactionRunner,
+      locks: container.resolve('storeLocks'),
+      signInCounter: container.resolve('signInCounter'),
+      readSignInNumber: linkingGuard.readSignInNumber,
+    });
     return {
       auth,
       transactionRunner,
@@ -169,17 +177,20 @@ export async function composeAuth(
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
         readStore: () => people.byId('nobody'),
-        ownRoutes: new Elysia().use(createSsoRoutes(ssoRequests)).use(
-          createMetadataRoutes(
-            authorizationServerMetadataOf({
-              url: settings.url,
-              authPath,
-              tokenPath,
-              grantTypes: issuanceOf().grantTypes(),
-              scopes: issuedScopes,
-            }),
+        ownRoutes: new Elysia()
+          .use(createSsoRoutes(ssoRequests))
+          .use(createPasskeyRoutes(passkeyRequests))
+          .use(
+            createMetadataRoutes(
+              authorizationServerMetadataOf({
+                url: settings.url,
+                authPath,
+                tokenPath,
+                grantTypes: issuanceOf().grantTypes(),
+                scopes: issuedScopes,
+              }),
+            ),
           ),
-        ),
       }),
       port: settings.port,
       close: () => container.close(),
