@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-shared-test-services",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:shared"],
+  "metadata": {
+    "readWhen": "changing which services tests share, how their pins are read from CI, or when a container's owner is gone",
+    "readFirst": "src/index.ts"
+  },
+  "sourceRoot": "libs/puni/shared/test-services/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

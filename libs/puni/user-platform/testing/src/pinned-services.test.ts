@@ -80,3 +80,104 @@ test('keycloak', () => openTestKeycloak());
     }
   });
 });
+
+const shared = '@puni-monorepo/shared-test-services';
+
+/** The statements of the function `name` in `source`, whose body ends at the first closing line. */
+function bodyOf(source: string, name: string): string {
+  const start = source.indexOf(`export async function ${name}(`);
+  expect([name, start]).not.toEqual([name, -1]);
+  const open = source.indexOf('{\n', start) + 2;
+  return source.slice(open, source.indexOf('\n}', open)).trim();
+}
+
+test('[p20] the pin reader, owner check and variable map have one home', async () => {
+  const read = (name: string) => Bun.file(new URL(name, import.meta.url)).text();
+  const sources = {
+    pinned: await read('./pinned-services.ts'),
+    hosts: await read('./local-hosts.ts'),
+  };
+  for (const [file, source] of Object.entries(sources)) {
+    for (const own of [
+      'arktype',
+      'yaml',
+      'ci.yml',
+      '/proc',
+      'errnoOf',
+      'PUNI_TEST_',
+      'shared-adapters',
+    ]) {
+      expect([file, own, source.includes(own)]).toEqual([file, own, false]);
+    }
+  }
+  const imported = /import \{([^}]*)\} from '@puni-monorepo\/shared-test-services';/u.exec(
+    sources.pinned,
+  );
+  for (const [wrapper, home] of [
+    ['pinnedServiceOf', 'readPinnedService'],
+    ['readOwner', 'readProcessOwner'],
+    ['isOwnerGone', 'isProcessOwnerGone'],
+  ] as const) {
+    expect(imported?.[1]).toContain(home);
+    expect(bodyOf(sources.pinned, wrapper)).toMatch(
+      new RegExp(`^return ${home}\\([^;]*\\);$`, 'u'),
+    );
+  }
+  expect(sources.pinned).toContain(`export { ownerLabel } from '${shared}';`);
+  expect(sources.hosts).toContain(`export { serviceVariables } from '${shared}';`);
+});
+
+test("[p20] the testing library's exports are unchanged", async () => {
+  /* eslint-disable no-restricted-syntax -- a leaf test fails, not breaks, before its module exists */
+  const library = await import('./index');
+  const pinned = await import('./pinned-services');
+  const hosts = await import('./local-hosts');
+  /* eslint-enable no-restricted-syntax -- the imports above are all */
+  expect(Object.keys(library).toSorted()).toEqual([
+    'addFlow1Fixtures',
+    'createScimClient',
+    'createTestDnsResolver',
+    'describeOnEachDialect',
+    'openTestBrowser',
+    'openTestKeycloak',
+    'openTestOrigin',
+    'openTestStore',
+    'readRawRows',
+    'refusePublicCalls',
+    'runOnEachDialect',
+    'runWithoutPublicCalls',
+    'sendWithinMachine',
+    'stubProviders',
+  ]);
+  const exported = [...Object.keys(pinned), ...Object.keys(hosts)];
+  for (const name of [
+    'isOwnerGone',
+    'ownerLabel',
+    'pinnedServiceOf',
+    'readOwner',
+    'startUnnamedService',
+    'isLocalHost',
+    'isLoopbackAddress',
+    'isReservedName',
+    'serviceVariables',
+  ]) {
+    expect(exported).toContain(name);
+  }
+  // In a process of its own: a library imported statically here is never also imported lazily.
+  const script = `
+const pinned = await import(${JSON.stringify(new URL('./pinned-services.ts', import.meta.url).pathname)});
+const hosts = await import(${JSON.stringify(new URL('./local-hosts.ts', import.meta.url).pathname)});
+const home = await import('${shared}');
+console.log(JSON.stringify([pinned.ownerLabel === home.ownerLabel, hosts.serviceVariables === home.serviceVariables]));
+`;
+  const child = Bun.spawn([process.execPath, '-e', script], {
+    cwd: new URL('..', import.meta.url).pathname,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const [stdout, stderr] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect([await child.exited, stdout.trim(), stderr]).toEqual([0, '[true,true]', '']);
+}, 30_000);
