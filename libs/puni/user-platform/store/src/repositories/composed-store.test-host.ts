@@ -68,7 +68,10 @@ export async function openComposedStore(
 
   const transactions = container.resolve('storeTransactions');
   /** Rows as the database returns them, read past better-auth's adapter and any wrapper of it. */
-  const readRaw = async (table: 'agent' | 'organization', column: string): Promise<unknown[]> => {
+  const readRaw = async (
+    table: 'agent' | 'organization' | 'refresh_token',
+    column: string,
+  ): Promise<unknown[]> => {
     const name = sql.identifier(column);
     if (transactions.dialect === 'sqlite') {
       const from = sql.identifier(table);
@@ -93,6 +96,8 @@ export async function openComposedStore(
     joinPolicies: container.resolve('joinPolicies'),
     agents: container.resolve('agents'),
     grants: container.resolve('grants'),
+    consentedGrants: container.resolve('consentedGrants'),
+    refreshTokens: container.resolve('refreshTokens'),
     sessions: container.resolve('sessions'),
     ssoConnections: container.resolve('ssoConnections'),
     linkedIdentities: container.resolve('linkedIdentities'),

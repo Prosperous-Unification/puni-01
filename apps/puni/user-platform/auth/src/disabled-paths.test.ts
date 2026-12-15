@@ -25,5 +25,5 @@ test("[p10] a disabled route still answers auth's own call on the server", async
   const { openTestAuth } = await import('./auth.test-host');
   const { auth } = await openTestAuth();
   const { issuer } = await auth.api.getOAuthServerConfig();
-  expect(issuer).toBe('http://auth.example.test/api/auth');
+  expect(issuer).toBe('http://auth.example.test');
 });

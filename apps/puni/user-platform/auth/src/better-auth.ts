@@ -5,10 +5,13 @@ import {
   type BetterAuthPlugin,
   type DBAdapter,
 } from 'better-auth';
+import { jwt } from 'better-auth/plugins';
+import { accessCatalogue } from '@puni-monorepo/user-platform-domain';
 import { hashedClientSecrets, hashedVerifications } from '@puni-monorepo/user-platform-secrets';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import { accountChangeHookOf } from './account-changes';
 import { refuseEndedSessionOf, signInNumberHookOf } from './ended-sign-ins';
+import { PuniOAuthProviderUnmounted } from './failures';
 import {
   accountLinking,
   assertLinkingGuarded,
@@ -32,6 +35,7 @@ import {
   ssoDatabaseHooksOf,
   ssoPluginOf,
 } from './sso-sign-in';
+import { type PuniTokenEndpoint, tokenEndpointPluginOf } from './token-endpoint';
 
 /**
  * The routes better-auth and its plugins mount that answer 404, because each would go round a rule
@@ -80,6 +84,12 @@ export const disabledPaths = [
 ] as const;
 
 export const authPath = '/api/auth';
+
+/** The catalogue's scopes and offline_access; openid, profile and email are refused at authorize. */
+export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_access'];
+
+/** Those auth's own token endpoint redeems, so that oauth-provider registers no client for another. */
+const grantTypes = ['authorization_code', 'refresh_token'] as const;
 
 const guardsOf = ({ accountChangeRefusal }: PuniSsoResolver, linkingGuard: PuniLinkingGuard) =>
   ({
@@ -133,6 +143,12 @@ function databaseHooksOf(
   } satisfies BetterAuthOptions['databaseHooks'];
 }
 
+function isOAuthProvider<Plugin extends { readonly id: string }>(
+  plugin: Plugin,
+): plugin is Extract<Plugin, { readonly id: 'oauth-provider' }> {
+  return plugin.id === 'oauth-provider';
+}
+
 /** All of better-auth's options but `database`, which `authOf` adds. */
 export function betterAuthOptionsOf(
   {
@@ -144,10 +160,28 @@ export function betterAuthOptionsOf(
   ssoResolver: PuniSsoResolver,
   scimResolver: PuniScimResolver,
   linkingGuard: PuniLinkingGuard,
+  tokenEndpoint: PuniTokenEndpoint,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
     scimCredentialHashSecret: scimHashSecret,
   });
+  // The issuer is auth's address, which oauth-provider's authorize and every token name.
+  const signing = jwt({ jwt: { issuer: url } });
+  const mounted = plugins.map((plugin) => {
+    if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
+    if (plugin.id === 'scim') return scimPluginOf(plugin, scimResolver);
+    if (plugin.id === 'jwt') return signing;
+    return plugin.id === 'oauth-provider'
+      ? oauthProvider({
+          ...plugin.options,
+          ...hashedClientSecrets,
+          scopes: issuedScopes,
+          grantTypes: [...grantTypes],
+        })
+      : plugin;
+  });
+  const oauth = mounted.find(isOAuthProvider);
+  if (oauth === undefined) throw new PuniOAuthProviderUnmounted({ details: {} });
   return {
     ...schemaOptions,
     baseURL: url,
@@ -161,12 +195,10 @@ export function betterAuthOptionsOf(
     databaseHooks: databaseHooksOf(ssoResolver, scimResolver, linkingGuard),
     plugins: [
       guardsOf(ssoResolver, linkingGuard),
-      ...plugins.map((plugin) => {
-        if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
-        if (plugin.id === 'scim') return scimPluginOf(plugin, scimResolver);
-        return plugin.id === 'oauth-provider'
-          ? oauthProvider({ ...plugin.options, ...hashedClientSecrets })
-          : plugin;
+      ...mounted,
+      tokenEndpointPluginOf(tokenEndpoint, {
+        oauthOptions: oauth.options,
+        jwtOptions: signing.options,
       }),
     ],
   } satisfies BetterAuthOptions;

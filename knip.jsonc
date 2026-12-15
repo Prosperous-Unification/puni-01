@@ -29,5 +29,5 @@
   // The auth system's packages are pinned together before the code that imports them; the change
   // that first imports one removes its line. playwright also pins the Chromium scripts/ci.ts installs
   // for the browser tests.
-  "ignoreDependencies": ["lefthook", "jose", "playwright"],
+  "ignoreDependencies": ["lefthook", "playwright"],
 }
