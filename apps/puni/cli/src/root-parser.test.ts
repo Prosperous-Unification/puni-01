@@ -157,6 +157,7 @@ describe('readInvocation', () => {
     ['d ops', ['node', 'k3s', 'vm', 'certs']],
     ['d ops node', ['list', 'ssh', 'converge', 'verify']],
     ['d ops vm', ['up', 'down', 'test']],
+    ['d ui', ['add', 'test-browser', 'design-system']],
     ['n plan', ['add', 'export', 'impact']],
     ['n research', ['add']],
     ['n idea', ['add', 'due']],
@@ -167,7 +168,18 @@ describe('readInvocation', () => {
     ['b skills', ['install', 'route']],
     [
       'd',
-      ['ops', 'run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'],
+      [
+        'ops',
+        'run',
+        'progress',
+        'resources',
+        'release',
+        'admission',
+        'authority',
+        'mcp',
+        'pool',
+        'ui',
+      ],
     ],
     ['n', ['plan', 'research', 'idea', 'progress']],
   ])('[p30] %s --help lists %j', (line, names) => {
@@ -390,6 +402,16 @@ describe('[p20] listCommands', () => {
       },
       { path: 'puni dash mcp', brief: 'Issue credentials for the WBS MCP server.' },
       { path: 'puni dash pool', brief: 'Store the keys of agent pools.' },
+      {
+        path: 'puni dash ui',
+        brief: 'Add UI kit components, run browser tests and write the Design System.',
+      },
+      { path: 'puni dash ui add', brief: 'Add a shadcn component to the UI kit.' },
+      { path: 'puni dash ui test-browser', brief: 'Run the browser tests of a project.' },
+      {
+        path: 'puni dash ui design-system',
+        brief: 'Write the Design System tree Claude Design reads.',
+      },
       { path: 'puni burokrat', brief: 'Judge: decide whether it was done right.' },
       { path: 'puni burokrat check', brief: 'Judge the repository against its rules.' },
       {
