@@ -8,7 +8,6 @@ export interface PuniDashboardReachRequirements {
   readonly fileSystem: PuniFileSystem;
 }
 
-/** The kernel's TCP tables, which say what listens on this machine; Linux has them. */
 const tcpTables = ['/proc/net/tcp', '/proc/net/tcp6'];
 
 /** Reaches a node over its SSH alias, as `puni dash ops node ssh` does, its jump host included. */

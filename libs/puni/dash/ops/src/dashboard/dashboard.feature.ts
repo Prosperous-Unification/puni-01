@@ -33,10 +33,7 @@ import {
   type PuniDashboardPlace,
 } from './dashboards';
 
-/**
- * Argo CD's place is read from the argocd role in this checkout, so the command and the role
- * cannot name different viewers.
- */
+/** Argo CD's place is read from the argocd role in this checkout, so both name the same viewer. */
 function placeOf(
   { dashboard }: PuniOpsDashboardInput,
   readSettings: () => string | undefined,
@@ -70,7 +67,6 @@ export function createDashboards({
   readonly testVms: PuniTestVmsResource;
   readonly dashboardReach: PuniDashboardReachResource;
 }): PuniDashboards {
-  /** The k3s server of the records' inventory, or the test VM named. */
   const serverOf = (cwd: string, testVm: string | undefined): PuniOpsNode => {
     if (testVm !== undefined) return nodeInventory.findTestVm(testVms.directory(), testVm);
     const records = checkoutRegistry.resolve(checkoutRegistry.locate(cwd), 'system-records');
@@ -135,7 +131,6 @@ export function createDashboards({
   };
 }
 
-/** Every ops service: the dashboard's beside the others. */
 export function createDashOpsServices({
   opsServices,
   dashboards,

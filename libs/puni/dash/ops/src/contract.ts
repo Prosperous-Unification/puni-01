@@ -38,12 +38,12 @@ export interface PuniOpsSshRequest {
 }
 
 /** `port` is the dashboard's own unless given; `testVm` names a test VM in place of the records' k3s server. */
-export interface PuniOpsDashboardRequest {
+type PuniOpsDashboardRequest = {
   readonly kind: 'dash ops dashboard';
   readonly dashboard: PuniDashboardName;
   readonly port?: number | undefined;
   readonly testVm?: string | undefined;
-}
+};
 
 export interface PuniOpsK3sRequest {
   readonly kind: 'dash ops k3s';
@@ -280,7 +280,6 @@ export interface PuniDashboardReachResource {
   portUse(port: number): 'in use' | 'free' | 'unknown';
 }
 
-/** A forward that ran: where it listened, and how its ssh ended. */
 export interface PuniOpsDashboardOutcome {
   readonly kind: 'forwarded';
   readonly dashboard: PuniDashboardName;

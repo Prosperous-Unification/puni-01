@@ -3,7 +3,6 @@ import { isRecord } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { quoteForPosixShell } from '../nodes';
 
-/** The dashboards `puni dash ops dashboard` opens: Argo CD's and Argo Workflows'. */
 export const dashboardNames = ['argocd', 'workflows'] as const;
 
 export type PuniDashboardName = (typeof dashboardNames)[number];
@@ -15,7 +14,6 @@ export interface PuniDashboardPlace {
   readonly service: string;
   /** The service's port, which serves HTTPS with the server's own certificate. */
   readonly servicePort: number;
-  /** The port on this machine's loopback the forward listens on, unless another is given. */
   readonly localPort: number;
   /** For Argo CD, the account and the Secret its password is kept in; for Argo Workflows, the service account a token is made for. */
   readonly login:
@@ -23,13 +21,9 @@ export interface PuniDashboardPlace {
     | { readonly kind: 'token'; readonly serviceAccount: string };
 }
 
-/** Where the argocd role keeps its constants, which the role and this command read alike. */
 export const argoCdSettingsPath = 'infra/ansible/roles/argocd/vars/main.yml';
 
-/**
- * Argo Workflows' server and its read-only service account, which its platform unit makes: its
- * makers' install names the namespace argo and the service argo-server on 2746.
- */
+/** Argo Workflows' server (its makers' argo/argo-server on 2746) and the read-only account its unit makes. */
 export const argoWorkflowsPlace: PuniDashboardPlace = {
   product: 'Argo Workflows',
   namespace: 'argo',
@@ -39,13 +33,9 @@ export const argoWorkflowsPlace: PuniDashboardPlace = {
   login: { kind: 'token', serviceAccount: 'dashboard-viewer' },
 };
 
-/** How long a token for the Argo Workflows dashboard lasts. */
-export const workflowsTokenLifetime = '8h';
+const workflowsTokenLifetime = '8h';
 
-/**
- * Argo CD's place from the argocd role's constants: its namespace and viewer. The service is the
- * makers' argocd-server, whose 443 serves the dashboard.
- */
+/** Argo CD's place: the argocd role's namespace and viewer, and the makers' argocd-server on 443. */
 export function argoCdPlaceOf(
   settingsText: string,
 ): { readonly place: PuniDashboardPlace } | { readonly problem: string } {
@@ -82,7 +72,6 @@ export function argoCdPlaceOf(
   };
 }
 
-/** The kubectl call, on the node, that prints the address of a dashboard's service in the cluster. */
 export function clusterAddressCommand(place: PuniDashboardPlace): readonly string[] {
   return [
     'k3s',
@@ -97,7 +86,6 @@ export function clusterAddressCommand(place: PuniDashboardPlace): readonly strin
   ];
 }
 
-/** An IP literal, of either family: a name, or `None` for a headless service, is not one. */
 function isAddressLiteral(text: string): boolean {
   const ipv4 = text.split('.');
   if (ipv4.length === 4) {
@@ -106,10 +94,7 @@ function isAddressLiteral(text: string): boolean {
   return /^[0-9a-f:]+$/iu.test(text) && text.includes(':');
 }
 
-/**
- * What the node answered to {@link clusterAddressCommand}: the service's address, the dashboard
- * missing (kubectl's NotFound), or why the answer is no address.
- */
+/** The node's answer to {@link clusterAddressCommand}: an address, the dashboard missing, or why neither. */
 export function clusterAddressOf(
   answer: { readonly exitCode: number | null; readonly stdout: string; readonly stderr: string },
   place: PuniDashboardPlace,
@@ -140,16 +125,11 @@ export function clusterAddressOf(
   return { kind: 'address', address };
 }
 
-/** The address a person opens: the forward listens on loopback alone. */
 export function localAddressOf(port: number): string {
   return `https://127.0.0.1:${String(port)}`;
 }
 
-/**
- * The script the forward's session runs on the node as root: it reads the login, says where to
- * open the dashboard and how to log in, then waits on a terminal of its own: Ctrl-C there, or the
- * hang-up of a lost connection, ends it with 0, and nothing of it is left on the node.
- */
+/** Run on the node as root: prints where and how to log in, then waits; Ctrl-C or a hang-up ends it with 0. */
 export function loginScript(place: PuniDashboardPlace, port: number): string {
   const kubectl = `k3s kubectl --namespace ${quoteForPosixShell(place.namespace)}`;
   const where = `${place.product} answers at ${localAddressOf(port)}; its certificate is its own, so the browser asks once.`;
@@ -178,10 +158,7 @@ export function loginScript(place: PuniDashboardPlace, port: number): string {
   ].join('\n');
 }
 
-/**
- * ssh's arguments for the forward: on 127.0.0.1 alone, so nothing outside this machine reaches
- * it; ssh ends rather than run without it, and a terminal on the node ties its session to it.
- */
+/** ssh's arguments: the forward on 127.0.0.1 alone, ssh ends without it, and a terminal ties the session to it. */
 export function forwardArguments(
   destination: string,
   forward: { readonly localPort: number; readonly address: string; readonly servicePort: number },
@@ -203,13 +180,9 @@ export function forwardArguments(
   ];
 }
 
-/** TCP's listening state in /proc/net/tcp and tcp6. */
 const listening = '0A';
 
-/**
- * Whether a socket of the kernel's TCP tables (the text of /proc/net/tcp and tcp6) listens on
- * `port` at any address: one on another address would not stop the forward, but it is named.
- */
+/** Whether a socket in /proc/net/tcp or tcp6 listens on `port` at any address, so the refusal can name it. */
 export function isPortListened(tables: readonly string[], port: number): boolean {
   return tables.some((table) =>
     table
