@@ -38,9 +38,8 @@ export interface PuniPlayReach {
 }
 
 /**
- * Writes the play's SSH config, pinned known hosts and inventory to `files`; says how its container
- * reaches the node ({@link playSshConfigText}), other real nodes by the user's SSH directory. An
- * agentproxy node needs the owner's agent socket, given only when a person runs puni.
+ * Writes SSH config, pinned hosts, inventory to `files`; reach: its node via {@link
+ * playSshConfigText}, others via user SSH dir; agentproxy: owner's socket, only in a person's run.
  */
 export function setUpReach(
   tools: PuniPlayReachTools,

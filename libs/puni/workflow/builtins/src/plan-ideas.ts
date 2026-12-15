@@ -11,10 +11,7 @@ export interface PuniPlanDueIdea {
   readonly conditions: readonly { readonly id: string; readonly text: string }[];
 }
 
-/**
- * The ideas due today, asked for at the start of every plan run so the run weighs them against its
- * goal; none where the repository pins a rules version before ideas, as it has none to hold.
- */
+/** Today's due ideas, weighed at plan start against the goal; none if the pin predates ideas. */
 export async function dueIdeasOf(
   puni: PuniPlanSdk,
   found: PuniRegisteredRepository,
@@ -25,10 +22,7 @@ export async function dueIdeasOf(
   return output;
 }
 
-/**
- * The line a plan run ends with for the due ideas none of its points cites as evidence, so they come
- * up once without becoming points of a plan they do not touch; undefined when there are none.
- */
+/** Closing line for due ideas no point cites, raised once, not as points; undefined if none. */
 export function unraisedIdeasNote(
   dueIdeas: readonly PuniPlanDueIdea[],
   points: readonly { readonly evidence: readonly string[] }[],

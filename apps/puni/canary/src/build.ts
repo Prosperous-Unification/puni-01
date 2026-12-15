@@ -9,9 +9,8 @@ const runFiles = ['main.ts', 'canary.ts'];
 const plainValue = /^[0-9A-Za-z.-]+$/u;
 
 /**
- * Writes the canary as its image holds it into `out`, and returns the bun command line that
- * starts it there: its code, and a bunfig.toml whose defines put in `build` at build time, so the
- * running code says what it is whatever its image is named. Bun applies them as it loads the code.
+ * Writes the canary as its image holds it to `out`; returns the bun command starting it. Its
+ * bunfig.toml defines `build` at build time, set on load: it names itself whatever the image name.
  */
 export function buildCanary(build: PuniCanaryBuild, out: string): readonly string[] {
   mkdirSync(out, { recursive: true });

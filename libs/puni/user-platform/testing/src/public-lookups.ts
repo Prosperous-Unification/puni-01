@@ -43,10 +43,7 @@ function refusalOf(name: unknown, refuse: (target: string) => Error): Error | un
   return Object.assign(new Error(`query ENOTFOUND ${name}`), { code: 'ENOTFOUND' });
 }
 
-/**
- * Has `refuse` make the failure of every DNS lookup of a public name by Bun's `node:dns`, until what
- * it returns is called. A reserved name is missing without one, as the public resolvers would say.
- */
+/** Makes `refuse` fail public `node:dns` lookups until its undo is called; reserved: missing. */
 export function refusePublicLookups(refuse: (target: string) => Error): () => void {
   const restores: (() => void)[] = [];
   const replaceLookups = (

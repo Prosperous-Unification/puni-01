@@ -52,13 +52,10 @@ function guardQueries<Client extends Pool | PoolClient>(
 }
 
 /**
- * Transactions overlap here, each on a connection of the pool, and see what others commit between
- * two of their statements: work that must not overlap takes a lock row first. Reads and writes are
- * refused where the SQLite runner refuses them, but for a select that calls a writing function,
- * which `isPlainSelect` takes for a read: a read through `database` inside a transaction would wait
- * for a second connection, which other transactions may hold while they wait for this one. What
- * gets no connection within `connectionLimitMs` fails by name, be the pool used up or the server
- * silent.
+ * Transactions overlap on pool connections, seeing commits between statements; exclusive work locks
+ * a row first. Refuses as the SQLite runner does, but a select calling a writing function
+ * (`isPlainSelect`: a read): a `database` read inside would await a second connection others hold
+ * awaiting it. No connection in `connectionLimitMs` (pool spent, server silent) fails by name.
  */
 export function createPostgresTransactionRunner({
   url,

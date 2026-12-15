@@ -73,10 +73,7 @@ interface DataBlock {
   readonly end: number;
 }
 
-/**
- * Fences of Markdown `body` opened `json puni-data`, and lines that open one otherwise (other
- * words, or indented past three spaces); a fence shown inside a longer fence is its text.
- */
+/** `json puni-data` fences of `body` and misopened ones (other words, indent > 3); inner: text. */
 type RecordFence = 'puni-data' | 'puni-points';
 
 function findDataBlocks(
@@ -195,9 +192,8 @@ export function readDataSchemaNames(
 }
 
 /**
- * Reads a `kind` record's data block from `body` (after front matter) by `schemas`: where the kind
- * has a schema, at most one block, valid for the `puni.<kind>/<version>` its `schema` names,
- * exactly one if required. A block opened otherwise: invalid, not absent.
+ * Reads a `kind` record's data block from `body` (past front matter) by `schemas`: if schema'd, at
+ * most one, valid for its `puni.<kind>/<version>`, one if required; misopened: invalid, not absent.
  */
 export function readRecordData(
   kind: PuniRecordKind,

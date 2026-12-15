@@ -63,10 +63,7 @@ const variableOfUse: ReadonlyMap<PuniSecretUse, string> = new Map([
   ['bearerToken', 'ANTHROPIC_AUTH_TOKEN'],
 ]);
 
-/**
- * `--setting-sources ''` keeps the operator's settings, hooks and CLAUDE.md out of a round, so the
- * repository's AGENTS.md goes in as part of the system prompt instead.
- */
+/** `--setting-sources ''` drops operator settings, hooks, CLAUDE.md; AGENTS.md joins the prompt. */
 function appendedInstructions(agents: string | undefined): readonly string[] {
   return agents === undefined ? [] : ['--append-system-prompt', agents];
 }

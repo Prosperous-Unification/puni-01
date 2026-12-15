@@ -14,9 +14,8 @@ export const togetherChannels = {
 };
 
 /**
- * Where the interview of a run made together goes next, or nothing once it is over. Asking is over
- * for good once a draft exists, before rounds or questions are looked at: a point found after it is
- * settled by the bars of `autonomy.accept`, never asked though rounds are left.
+ * The together interview's next stage or nothing when over: over for good once a draft exists,
+ * before rounds or questions; later points use `autonomy.accept`, never asked.
  */
 export function togetherStage(state: PuniPlanRunState): PuniPlanStageReason | undefined {
   const { values } = requireKept(state.settings, 'settings');
