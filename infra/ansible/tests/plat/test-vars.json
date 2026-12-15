@@ -5,5 +5,6 @@
   "platform_host_public_interfaces": ["pub0"],
   "caddy_sites": [{ "host": "app.example.test", "tls": "internal" }],
   "k3s_server_test_labels": ["delivery", "ci", "prod", "stag", "dev0"],
+  "argocd_repository": "git://git.puni-remote.svc.cluster.local/puni-01",
   "verify_root_keys": ["${puni:vm_key}"]
 }

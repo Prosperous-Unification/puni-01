@@ -224,6 +224,19 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  test("the platform server installs Argo CD after k3s, and its guard's revert outlasts Argo CD's waits", () => {
+    const text = readFileSync(join(playbooks, 'plat.yml'), 'utf8');
+    const roles = playbookRoles(text);
+    expect(roles.indexOf('argocd')).toBeGreaterThan(roles.indexOf('k3s_server'));
+    // The change to SSH and the firewall is confirmed after the play: its revert must not come
+    // while Argo CD's first install waits for its definitions, its workloads and its viewer.
+    const vars = (parse(text) as { vars: { guard_timeout: number } }[])[0]?.vars;
+    const defaults = parse(
+      readFileSync(join(playbooks, '..', 'roles', 'argocd', 'defaults', 'main.yml'), 'utf8'),
+    ) as { argocd_timeout: number };
+    expect(vars?.guard_timeout ?? 0).toBeGreaterThanOrEqual(2 * defaults.argocd_timeout);
+  });
+
   test("the platform server's one inbound firewall is platform_host's; every other type keeps base's", () => {
     for (const type of nodeTypes) {
       const text = readFileSync(join(playbooks, `${type}.yml`), 'utf8');

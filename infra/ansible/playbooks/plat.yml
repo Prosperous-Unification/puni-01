@@ -1,6 +1,6 @@
 ---
 # The platform server: what every node has, its own inbound firewall that admits SSH from the
-# bastion only, then k3s with Traefik, and Caddy in front for TLS.
+# bastion only, then k3s with Traefik, Caddy in front for TLS, and Argo CD inside the cluster.
 - name: Converge a plat node
   hosts: plat
   become: true
@@ -12,8 +12,9 @@
     base_inbound_firewall: false
     platform_host_public_tcp_ports: [80, 443]
     # platform_host changes SSH and the firewall before k3s installs, and the controller confirms
-    # the change after the play, so its revert waits out the rest of the play.
-    guard_timeout: 900
+    # the change after the play, so its revert waits out the rest of the play: k3s, and Argo CD's
+    # first install, which pulls its images and waits for every workload (argocd_timeout).
+    guard_timeout: 1800
   # A role runs when puni_only_roles names it (onlyRolesVar, play-guards.ts); guard and base
   # always, and platform_host too, as it makes the change before the services start.
   roles:
@@ -28,6 +29,8 @@
       when: puni_only_roles is not defined or 'k3s_server' in puni_only_roles
     - role: caddy
       when: puni_only_roles is not defined or 'caddy' in puni_only_roles
+    - role: argocd
+      when: puni_only_roles is not defined or 'argocd' in puni_only_roles
   post_tasks:
     - name: Check that Caddy serves every site
       ansible.builtin.include_role:

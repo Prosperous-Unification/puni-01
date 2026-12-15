@@ -7,8 +7,9 @@ import type {
   PuniProcessRunner,
 } from '@puni-monorepo/shared-ports';
 import { ensureImage, mustRun } from './container-images.resource';
-import type { PuniTestVmsResource } from './contract';
-import { PuniConvergeRefused, PuniTestVmFailed } from './failures';
+import type { PuniTestVmSize, PuniTestVmsResource } from './contract';
+import { PuniConvergeRefused, PuniTestVmFailed, PuniTestVmHostShort } from './failures';
+import { defaultTestVmSize } from './infra-test-scenarios';
 import { ensureKeyPair } from './test-vm-keys.resource';
 import {
   nodeNamePattern,
@@ -76,15 +77,15 @@ export const forwardedPorts: readonly {
   { protocol: 'udp', port: 51820 },
 ];
 
-export const bootCommand = [
+const bootCommandOf = (size: PuniTestVmSize): readonly string[] => [
   'qemu-system-x86_64',
   '-enable-kvm',
   '-cpu',
   'host',
   '-m',
-  '3072',
+  String(size.memoryGiB * 1024),
   '-smp',
-  '2',
+  String(size.processors),
   '-nographic',
   '-serial',
   'file:/vm/console.log',
@@ -98,7 +99,13 @@ export const bootCommand = [
   `user,id=n0,${forwardedPorts.map(({ protocol, port }) => `hostfwd=${protocol}::${String(port)}-:${String(port)}`).join(',')}`,
   '-device',
   'virtio-net-pci,netdev=n0',
-] as const;
+];
+
+/** The memory this host has free for a new VM, in KiB, as /proc/meminfo's MemAvailable says. */
+function availableMemoryKiB(meminfo: string): number | undefined {
+  const found = /^MemAvailable:\s+(\d+) kB$/mu.exec(meminfo)?.[1];
+  return found === undefined ? undefined : Number(found);
+}
 
 export function createTestVms({
   processRunner,
@@ -229,9 +236,31 @@ export function createTestVms({
     writeNames();
   };
 
+  /** Refuses a VM of `size` before it starts, by name, where this host has less memory free. */
+  const refuseShortHost = (name: string, size: PuniTestVmSize) => {
+    const meminfo = '/proc/meminfo';
+    const available = fileSystem.exists(meminfo)
+      ? availableMemoryKiB(fileSystem.readText(meminfo))
+      : undefined;
+    if (available === undefined) {
+      throw new PuniTestVmFailed({
+        details: {
+          reason: `${meminfo} says no MemAvailable, so whether this host has the ${String(size.memoryGiB)} GiB ${name} needs is unknown`,
+        },
+      });
+    }
+    const needed = size.memoryGiB * 1024 * 1024;
+    if (available < needed) {
+      throw new PuniTestVmHostShort({
+        details: { name, neededGiB: size.memoryGiB, freeGiB: available / (1024 * 1024) },
+      });
+    }
+  };
+
   return {
     directory,
-    up(ansible, name, port) {
+    up(ansible, name, port, size = defaultTestVmSize) {
+      refuseShortHost(name, size);
       const vm = join(vms(), name);
       fileSystem.makeDirectory(vm);
       const base = baseImage(ansible);
@@ -265,7 +294,7 @@ export function createTestVms({
           '-b',
           '/base.img',
           '/vm/disk.qcow2',
-          '20G',
+          `${String(size.diskGiB)}G`,
         ]);
       }
       run([...initialize, 'cloud-localds', '/vm/seed.img', '/vm/user-data', '/vm/meta-data']);
@@ -275,7 +304,7 @@ export function createTestVms({
         ...['--publish', `127.0.0.1:${String(port)}:22`],
         ...mounts,
         image,
-        ...bootCommand,
+        ...bootCommandOf(size),
       ]);
       writeNames();
       let reached = false;

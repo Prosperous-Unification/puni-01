@@ -927,7 +927,8 @@ describe('[p10] the converge log', () => {
         ({
           kind: 'exited',
           exitCode: 0,
-          stdout: argv[0] === 'mktemp' ? '/tmp/t1\n' : '',
+          stdout:
+            argv[0] === 'mktemp' ? '/tmp/t1\n' : argv[3] === 'ls-tree' ? 'infra/ansible\n' : '',
           stderr: '',
         }) as const,
       runAwaited: () =>
@@ -1207,6 +1208,83 @@ describe('[p20] the test VMs', () => {
       'error: t2bast1 did not answer SSH within five minutes\n',
     ]);
   });
+});
+
+/**
+ * A controller whose repository /w/demo holds, at the commit c1, the files of `committed` by their
+ * paths there: `git archive` and `tar` put the archived paths' files where the tree is made.
+ */
+function controllerOfCommit(committed: Readonly<Record<string, string>>) {
+  const host = createMemoryHost({});
+  const fileSystem = host.services.fileSystem();
+  const ran: string[] = [];
+  let archived: readonly string[] = [];
+  const exited = (stdout = '') => ({ kind: 'exited', exitCode: 0, stdout, stderr: '' }) as const;
+  const tops = (paths: readonly string[]) =>
+    paths.filter((top) => Object.keys(committed).some((path) => path.startsWith(`${top}/`)));
+  const run = (argv: readonly string[]) => {
+    ran.push(argv.join(' '));
+    if (argv[3] === 'ls-tree') return exited(tops(argv.slice(argv.indexOf('--') + 1)).join('\n'));
+    if (argv[0] === 'mktemp') return exited('/tmp/puni-converge-1\n');
+    if (argv[3] === 'archive') archived = argv.slice(argv.indexOf('c1') + 1);
+    if (argv[0] === 'tar') {
+      for (const [path, text] of Object.entries(committed)) {
+        if (archived.some((top) => path.startsWith(`${top}/`)))
+          fileSystem.write(join('/tmp/puni-converge-1', path), text);
+      }
+    }
+    return exited();
+  };
+  const processRunner = {
+    run,
+    runAwaited: (argv: readonly string[]) => Promise.resolve(run(argv)),
+    runAttached: () => ({ kind: 'unstarted', reason: 'not here' }) as const,
+  };
+  const ambientEnvironment = { variables: () => ({}) };
+  const controller = createConvergeController({
+    ids: host.services.ids(),
+    processRunner,
+    fileSystem,
+    hostConfiguration: { read: () => Promise.resolve(undefined) },
+    ambientEnvironment,
+    clock: host.services.clock(),
+    checkoutRegistry: { locate: () => ({ root: '/w/demo', type: 'system-state' }) } as never,
+    checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
+    nodeInventory: {} as never,
+    testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+  });
+  return { controller, fileSystem, ran };
+}
+
+test('[p20] a scenario finds the units of the tested commit beside infra/ansible', async () => {
+  const playbook = '---\n- name: Converge a plat node\n  hosts: plat\n';
+  const placement = '{"shares": {"delivery": {"memoryGiB": 3, "processors": 2}}}\n';
+  const scenarioReads = async (committed: Readonly<Record<string, string>>) => {
+    const { controller, fileSystem, ran } = controllerOfCommit(committed);
+    const read = await controller.withTestedTree('/w/demo', 'c1', (ansible) => {
+      const units = join(ansible, '..', 'cluster', 'placement.json');
+      return Promise.resolve({
+        playbook: fileSystem.readText(join(ansible, 'playbooks', 'plat.yml')),
+        units: fileSystem.exists(units) ? fileSystem.readText(units) : undefined,
+      });
+    });
+    return { read, ran };
+  };
+  const both = await scenarioReads({
+    'infra/ansible/playbooks/plat.yml': playbook,
+    'infra/cluster/placement.json': placement,
+  });
+  expect(both.read).toEqual({ playbook, units: placement });
+  expect(both.ran).toContain(
+    'git -C /w/demo archive --format=tar --output /tmp/puni-converge-1/tree.tar c1 infra/ansible infra/cluster',
+  );
+  expect(both.ran.at(-1)).toBe('rm -rf -- /tmp/puni-converge-1');
+  // A commit from before infra/cluster is tested from its playbooks alone.
+  const older = await scenarioReads({ 'infra/ansible/playbooks/plat.yml': playbook });
+  expect(older.read).toEqual({ playbook, units: undefined });
+  expect(older.ran).toContain(
+    'git -C /w/demo archive --format=tar --output /tmp/puni-converge-1/tree.tar c1 infra/ansible',
+  );
 });
 
 describe('[p10] the confirmation of a change to SSH or the firewall', () => {
