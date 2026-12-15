@@ -228,7 +228,11 @@ function createFeelTask(puni: PuniPlanSdk): PuniPlanRunTask {
   });
 }
 
-function takeFollowed(state: PuniPlanRunState, decisions: Parameters<typeof takeDecisions>[1]) {
+/** Takes the person's decisions as ask, feel and review do: one replaces what PUNI had chosen. */
+export function takeFollowed(
+  state: Pick<PuniPlanRunState, 'points' | 'flagged'>,
+  decisions: Parameters<typeof takeDecisions>[1],
+) {
   const decided = takeDecisions(state.points, decisions);
   if ('code' in decided) return decided;
   const after = decided.update.points ?? state.points;

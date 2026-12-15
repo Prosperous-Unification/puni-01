@@ -107,17 +107,24 @@ const mockupText = stepText(
 
 /**
  * Makes a round of the mockup: the first where follow named something to show, then one for each
- * change the person asks. Its files are judged by {@link mockupProblem} before anything else, so a
- * refusal names file and line; no choice and no decision of the person is in its input.
+ * change the person asks. Its files are judged by {@link mockupProblem} against what follow named,
+ * before anything else; no choice and no decision of the person is in its input.
  */
 export function createMockupTask(puni: PuniPlanSdk): PuniPlanRunTask {
   const judged = judgeAtRunPin(puni, 'mockup', (reply: PuniMockup, state) => {
-    if (state.mockupRound !== undefined && reply.changed === undefined) {
+    const last = state.mockupRound;
+    if (last !== undefined && reply.changed === undefined) {
       return refusedReply('unchanged', 'a round after the first says in changed what it changed');
     }
-    const round = (state.mockupRound?.round ?? 0) + 1;
+    const digest = mockupDigest(reply);
+    if (digest === last?.digest) {
+      return refusedReply(
+        'no-change',
+        'the files and versions are those of the last round, whatever changed says; change what the feedback asks',
+      );
+    }
     return acceptReply({
-      mockupRound: { ...reply, digest: mockupDigest(reply), round },
+      mockupRound: { ...reply, digest, round: (last?.round ?? 0) + 1 },
       change: undefined,
     });
   });
@@ -137,7 +144,7 @@ export function createMockupTask(puni: PuniPlanSdk): PuniPlanRunTask {
       schema: mockupReplySchema,
       judge: (reply, state, env, made) => {
         const roots = hostRoots(requireKept(state.repositories, 'repositories'), env);
-        const problem = mockupProblem(reply, roots);
+        const problem = mockupProblem(reply, roots, state.shows);
         return problem === undefined
           ? judged(reply, state, env, made)
           : Promise.resolve(refusedReply('mockup', problem));

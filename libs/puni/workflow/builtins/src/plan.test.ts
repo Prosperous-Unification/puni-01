@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { ideaRulesVersion, type PuniRegisteredRepository } from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { type PuniPlanSettings, planSettings } from '@puni-monorepo/shared-planning';
+import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import { judgePlanForm2, type PuniRunFiling } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
@@ -25,6 +26,7 @@ import {
 import { DiBag } from 'di-bag';
 import { planWorkflow, type PuniPlanSdk } from './plan';
 import type { PuniPlanDueIdea } from './plan-ideas';
+import * as owner from './plan-owner';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -811,6 +813,63 @@ describe('[p20] the mockup rounds and the one yes of a plan made together', () =
     expect(document?.rounds.map(({ node }) => node)).toEqual([
       ...['explore', 'score', 'follow', 'mockup', 'feel', 'mockup', 'feel', 'draft'],
     ]);
+  });
+  test('a round that shows only a pretend session where follow named screens is refused, and feel never sees it', async () => {
+    const run = await begun(planWorkflow, togetherUnasked);
+    handedOut(await run.reply('score', sure), 'follow');
+    const shows = [
+      { kind: 'screen', name: 'Brew' },
+      { kind: 'command', name: 'tea brew' },
+    ] as const;
+    handedOut(await run.reply('follow', understood(undefined, shows)), 'mockup');
+    const sessionOnly = await run.reply('mockup', brewing('error: no cup'));
+    expect(refusalOf(sessionOnly)).toMatch(/follow named screens to show, .* no artboard/u);
+    handedOut(sessionOnly, 'mockup');
+    const screensOnly = await run.reply('mockup', screens('<p>Brew</p>'));
+    expect(refusalOf(screensOnly)).toMatch(/follow named commands to show, .* no pretend session/u);
+    const both = screens('<p>Brew</p>');
+    const shown = { ...both, files: [...both.files, ...brewing('error: no cup').files] };
+    const feel = handedOut(await run.reply('mockup', shown), 'feel');
+    expect(feel).toMatchObject({ mockup: { round: 1 } });
+  });
+
+  test('after feedback the same files with a new changed text are refused as no change, and the old digest starts no draft', async () => {
+    const run = await begun(planWorkflow, togetherUnasked);
+    handedOut(await run.reply('score', sure), 'follow');
+    const shows = [{ kind: 'command', name: 'tea brew' }] as const;
+    handedOut(await run.reply('follow', understood(undefined, shows)), 'mockup');
+    const first = handedOut(await run.reply('mockup', brewing('error: no cup')), 'feel');
+    const change = { verdict: 'change', feedback: 'Say which cup is missing.' };
+    handedOut(await run.reply('feel', change), 'mockup');
+    const same = { ...brewing('error: no cup'), changed: 'The error names the cup.' };
+    const unchanged = await run.reply('mockup', same);
+    expect(refusalOf(unchanged)).toMatch(/those of the last round, whatever changed says/u);
+    handedOut(unchanged, 'mockup');
+    const named = { ...brewing('error: no big cup'), changed: 'The error names the cup.' };
+    const second = handedOut(await run.reply('mockup', named), 'feel');
+    const late = { verdict: 'good', said: 'words', digest: first['digest'] };
+    expect(refusalOf(await run.reply('feel', late))).toMatch(/digest/u);
+    handedOut(await run.reply('feel', { ...late, digest: second['digest'] }), 'draft');
+  });
+
+  test('takeFollowed is exported, and a decision it takes replaces what PUNI had chosen', () => {
+    const { takeFollowed } = owner;
+    const options = ['k1', 'k2'].map((id) => ({
+      ...{ id, text: id, consequences: `${id} it is.` },
+      ...({ effect: 'none', reversible: true } as const),
+    }));
+    const chosen = { outcome: 'chosen', option: 'k1', effect: 'none', reason: 'Cheaper.' } as const;
+    const kettle: PuniWorkflowPoint = {
+      ...{ id: 'f-1', kind: 'decision', title: 'Which kettle', criteria: [], evidence: [] },
+      ...{ options, impact: 50, resolution: { ...chosen, by: 'delegate' } },
+    };
+    const decision = { point: 'f-1', outcome: 'chosen', option: 'k2', reason: 'Quiet.' } as const;
+    const decided = takeFollowed({ points: [kettle], flagged: undefined }, [
+      { ...decision, said: 'words' },
+    ]);
+    expect(decided).toMatchObject({
+      update: { points: [{ id: 'f-1', resolution: { option: 'k2', by: 'owner' } }] },
+    });
   });
 });
 

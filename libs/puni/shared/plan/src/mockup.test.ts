@@ -136,4 +136,24 @@ describe('[p20] the files of a mockup', () => {
       expect(mockupProblem(mockup, roots) ?? '').toMatch(refusal);
     }
   });
+
+  test('a link and a kit script whose tags span lines are read, so the broken link and the kit without canvas.kit are refused', () => {
+    const { mockupProblem } = plan;
+    const unversioned = { artifact: canvas.artifact, version: canvas.version };
+    const spanning = file(
+      'screens/Home.dc.html',
+      '<script',
+      '  src="../ds/components/lib/react19.js"></script>',
+      '<script src="../support.js"></script>',
+      '<a class="next"',
+      '  href="Gone.dc.html">Gone</a>',
+    );
+    expect(mockupProblem({ files: [canvasJson, spanning], canvas }, roots)).toBe(
+      'screens/Home.dc.html line 4 links to a screen that is not among the files',
+    );
+    const kitOnly = { ...spanning, text: spanning.text.split('\n').slice(0, 3).join('\n') };
+    expect(mockupProblem({ files: [canvasJson, kitOnly], canvas: unversioned }, roots)).toMatch(
+      /^the artboards load the installed kit from ds\/, and canvas\.kit names no version/u,
+    );
+  });
 });

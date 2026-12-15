@@ -87,15 +87,14 @@ interface Reference {
 /** `path` is below `project/`, or none where the reference leaves the canvas or climbs out of it. */
 function referencesOf(name: string, text: string): readonly Reference[] {
   const pattern = /<(a|script|link)\b[^>]*?\s(?:href|src)\s*=\s*(["'])(.*?)\2/giu;
-  return text.split('\n').flatMap((line, index) =>
-    [...line.matchAll(pattern)].flatMap(([, tag = '', , target = '']) => {
-      const bare = target.split(/[?#]/u)[0] ?? '';
-      if (bare === '' || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/iu.test(target)) return [];
-      const path = posix.normalize(posix.join(posix.dirname(name), bare));
-      const climbs = path === '..' || path.startsWith('../') || bare.startsWith('/');
-      return [{ tag: tag.toLowerCase(), path: climbs ? undefined : path, line: index + 1 }];
-    }),
-  );
+  return [...text.matchAll(pattern)].flatMap(({ index, 1: tag = '', 3: target = '' }) => {
+    const bare = target.split(/[?#]/u)[0] ?? '';
+    if (bare === '' || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/iu.test(target)) return [];
+    const path = posix.normalize(posix.join(posix.dirname(name), bare));
+    const climbs = path === '..' || path.startsWith('../') || bare.startsWith('/');
+    const line = text.slice(0, index).split('\n').length;
+    return [{ tag: tag.toLowerCase(), path: climbs ? undefined : path, line }];
+  });
 }
 
 /** What an artboard loads and links to, and whether it loads from the installed kit. */
@@ -129,6 +128,19 @@ function artboardProblem(
   return { loadsKit };
 }
 
+function shownMissing(
+  shows: readonly { readonly kind: 'screen' | 'command' }[],
+  names: readonly string[],
+): string | undefined {
+  const isNamed = (kind: 'screen' | 'command') => shows.some((shown) => shown.kind === kind);
+  if (isNamed('screen') && !names.some(isArtboard)) {
+    return 'follow named screens to show, and the round holds no artboard NAME.dc.html';
+  }
+  return isNamed('command') && !names.some((name) => name.startsWith('sessions/'))
+    ? 'follow named commands to show, and the round holds no pretend session under sessions/'
+    : undefined;
+}
+
 /**
  * Why a round of the mockup step cannot be shown, as it could not be filed: a name or line that
  * holds a credential, an address or a path of this host (a configuration file also by the rule
@@ -136,9 +148,14 @@ function artboardProblem(
  * in the reply; a file that is not the canvas's own or a pretend session, or is named twice; canvas
  * files without the canvas's artifact and version, or artboards loading the installed kit from
  * `ds/` while `canvas.kit` names no version; an artboard loading `support.js` before `react19.js`,
- * or a file that is not there; a link that leads to no screen among the files. Undefined when none.
+ * or a file that is not there; a link that leads to no screen among the files; where `shows` is
+ * given, no artboard for the screens or no session for the commands it names. Undefined when none.
  */
-export function mockupProblem(mockup: PuniMockup, roots: readonly string[]): string | undefined {
+export function mockupProblem(
+  mockup: PuniMockup,
+  roots: readonly string[],
+  shows: readonly { readonly kind: 'screen' | 'command' }[] = [],
+): string | undefined {
   const { files, canvas } = mockup;
   if (files.length === 0) return 'a mockup shows at least one file';
   const names = new Set<string>();
@@ -148,6 +165,8 @@ export function mockupProblem(mockup: PuniMockup, roots: readonly string[]): str
     if (names.has(name)) return `${name} is named twice`;
     names.add(name);
   }
+  const missing = shownMissing(shows, [...names]);
+  if (missing !== undefined) return missing;
   for (const { name, text } of files) {
     const problem = lineProblem(name, text, roots);
     if (problem !== undefined) return problem;
