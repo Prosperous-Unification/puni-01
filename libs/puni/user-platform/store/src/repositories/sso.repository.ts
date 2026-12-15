@@ -124,6 +124,8 @@ export function createSsoConnectionRepository({
     countOfPerson: async (person) => (await connections.list({ userId: person })).length,
     // It changes nothing, but holds the row, which the SSO plugin takes by the same update.
     lock: (id) => connections.replace({ providerId: id }, { providerId: id }),
+    pairScim: (id, { scimConnection, externalIdClaim }) =>
+      connections.replace({ providerId: id }, { scimConnection, externalIdClaim }),
     remove: (id) => connections.remove({ providerId: id }),
     markDomainVerified: (id) => connections.replace({ providerId: id }, { domainVerified: true }),
     async markDomainVerifiedAt({ organization, domain }) {

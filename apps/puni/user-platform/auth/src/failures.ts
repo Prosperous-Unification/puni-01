@@ -53,3 +53,15 @@ export const PuniStoredOidcSettingsUnreadable = defineException({
   message: ({ connection, problem }: { connection: string; problem: string }) =>
     `the stored OIDC settings of the connection ${connection} are not in the shape the SSO plugin 1.7.30 writes, so the installed plugin is another: ${problem}`,
 });
+
+export const PuniScimConnectionUnnamed = defineException({
+  tag: 'puni/user-platform-auth/ScimConnectionUnnamed',
+  message: ({ path }: { path: string }) =>
+    `the SCIM plugin wrote a person at ${path} without the connection of the request, which @better-auth/scim 1.7.30 sets before its endpoints run`,
+});
+
+export const PuniScimDecommissionDeadlocked = defineException({
+  tag: 'puni/user-platform-auth/ScimDecommissionDeadlocked',
+  message: ({ connection, attempts }: { connection: string; attempts: number }) =>
+    `PostgreSQL ended the decommissioning of the SCIM connection ${connection} as a deadlock at each of ${String(attempts)} attempts`,
+});

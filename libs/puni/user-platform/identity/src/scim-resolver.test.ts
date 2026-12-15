@@ -113,3 +113,35 @@ describe('[p10] the SCIM resolver', () => {
     ]);
   });
 });
+
+describe('[p10] a directory that moves a person to another address', () => {
+  async function loadRefusal() {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { scimAddressChangeRefusal } = await import('./index');
+    return scimAddressChangeRefusal;
+  }
+
+  test('keeps them verified within its verified domains, holding the address before the organization', async () => {
+    const scimAddressChangeRefusal = await loadRefusal();
+    const { ports, steps } = openMemory();
+    const moved = { organization: 'first', email: 'ada.new@people.example' };
+    expect(await scimAddressChangeRefusal(ports, moved)).toBeUndefined();
+    expect(steps).toEqual([
+      'lock email:ada.new@people.example',
+      'read ada.new@people.example',
+      'lock organization:first',
+    ]);
+  });
+
+  test('is refused by name at a domain of another organization or of none, and at a taken address', async () => {
+    const scimAddressChangeRefusal = await loadRefusal();
+    const { ports } = openMemory();
+    for (const email of ['ada@other.example', 'ada@elsewhere.example']) {
+      const refusal = await scimAddressChangeRefusal(ports, { organization: 'first', email });
+      expect([email, refusal?.error]).toEqual([email, 'scim-email-outside-domains']);
+      expect(refusal?.error_description).toContain('verified domain');
+    }
+    const taken = { organization: 'first', email: 'bob@people.example' };
+    expect((await scimAddressChangeRefusal(ports, taken))?.error).toBe('email-address-taken');
+  });
+});

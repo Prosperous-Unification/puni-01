@@ -169,6 +169,11 @@ const ownClasses = {
     'PATCH /organizations/:organization/sso-connections/:connection',
     'DELETE /organizations/:organization/sso-connections/:connection',
     'PUT /organizations/:organization/domains/:domain/discovery-connection',
+    'PUT /organizations/:organization/sso-connections/:connection/scim-pairing',
+    'POST /organizations/:organization/scim-connections',
+    'GET /organizations/:organization/scim-connections',
+    'POST /organizations/:organization/scim-connections/:connection/rotation',
+    'DELETE /organizations/:organization/scim-connections/:connection',
     'POST /organizations/:organization/domains',
     'POST /organizations/:organization/domains/:domain/verification',
     'PUT /organizations/:organization/domains/:domain/join-policy',
@@ -412,6 +417,7 @@ describe('[p10] the routes auth serves itself', () => {
       ['DELETE /ready'],
       ['DELETE /link-only-sign-ins/providers/:provider/callback'],
       ['DELETE /organizations/:organization/join-requests'],
+      ['DELETE /organizations/:organization/scim-connections'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);
   });

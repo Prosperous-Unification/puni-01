@@ -33,8 +33,14 @@ export {
   routeLimits,
 } from './rate-limits';
 export {
+  projectScimPerson,
+  type PuniScimProjection,
+  type PuniScimProjectionPorts,
+} from './scim-projection';
+export {
   type PuniScimUser,
   resolveScimUser,
+  scimAddressChangeRefusal,
   takenAddress,
   takenAddressRefusal,
 } from './scim-resolver';

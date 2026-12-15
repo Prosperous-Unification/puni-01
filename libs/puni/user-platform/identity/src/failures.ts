@@ -47,3 +47,11 @@ export const PuniUnlinkUndone = defineException({
     }
   },
 });
+
+export const PuniDeprovisionUndone = defineException({
+  tag: 'puni/user-platform-identity/DeprovisionUndone',
+  message: ({ because }: { readonly because: 'more-to-lock' | 'person-missing' }) =>
+    because === 'more-to-lock'
+      ? 'the deprovisioning was rolled back to lock a grant the person made meanwhile'
+      : 'the deprovisioning found no row of the person to write the end of their sign-ins on, so all it wrote is rolled back',
+});

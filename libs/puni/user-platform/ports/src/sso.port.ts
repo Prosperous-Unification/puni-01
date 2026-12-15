@@ -20,6 +20,8 @@ export interface PuniSsoConnectionRepository {
   countOfPerson(person: string): Promise<number>;
   /** Holds the connection as a sign-in through it does, until the running transaction ends. */
   lock(id: string): Promise<void>;
+  /** Pairs the connection with the SCIM connection whose people its `externalIdClaim` names. */
+  pairScim(id: string, pairing: Required<PuniScimPairing>): Promise<void>;
   remove(id: string): Promise<void>;
   /** Nobody signs in through a connection before it. */
   markDomainVerified(id: string): Promise<void>;

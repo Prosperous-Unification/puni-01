@@ -1,5 +1,6 @@
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import {
+  decideScimAddressChange,
   decideScimUser,
   emailDomainOf,
   type PuniScimResolution,
@@ -71,4 +72,27 @@ export async function takenAddressRefusal(
   const address = email.toLowerCase();
   await locks.lock(`email:${address}`);
   return (await people.byEmail(address)) === undefined ? undefined : takenAddress;
+}
+
+/**
+ * Why the directory of `organization` may not move a person to `email`, asked in the transaction
+ * that writes it, under email:<address> and then organization:<id>. Where it may, the person stays
+ * verified, as one it creates there is.
+ */
+export async function scimAddressChangeRefusal(
+  ports: {
+    readonly locks: PuniLockPort;
+    readonly people: Pick<PuniPersonRepository, 'byEmail'>;
+    readonly domainClaims: Pick<PuniDomainClaimRepository, 'verifiedClaimOf'>;
+  },
+  { organization, email }: { readonly organization: string; readonly email: string },
+): Promise<PuniNamedErrorBody | undefined> {
+  const taken = await takenAddressRefusal(ports, email);
+  if (taken !== undefined) return taken;
+  await ports.locks.lock(`organization:${organization}`);
+  const domain = emailDomainOf(email);
+  const claim = domain === undefined ? undefined : await ports.domainClaims.verifiedClaimOf(domain);
+  const decision = decideScimAddressChange({ organization, domainHolder: claim?.organization });
+  if (decision.outcome === 'keep-verified') return undefined;
+  return { error: decision.error, error_description: decision.reason };
 }
