@@ -1,0 +1,21 @@
+/* The kit's colours, the only ones the fe has: Tailwind's own palette is cleared. */
+@theme {
+  --color-*: initial;
+  --color-puni-canvas: oklch(0.985 0 0);
+  --color-puni-surface: oklch(1 0 0);
+  --color-puni-ink: oklch(0.21 0.006 285.9);
+  --color-puni-muted: oklch(0.552 0.016 285.9);
+  --color-puni-line: oklch(0.92 0.004 286.3);
+  --color-puni-accent: oklch(0.488 0.243 264.4);
+  --color-puni-accent-ink: oklch(0.985 0 0);
+  --color-puni-danger: oklch(0.577 0.245 27.3);
+  --color-puni-danger-ink: oklch(0.985 0 0);
+  --color-puni-danger-surface: oklch(0.971 0.013 17.4);
+}
+
+@layer base {
+  body {
+    background-color: var(--color-puni-canvas);
+    color: var(--color-puni-ink);
+  }
+}

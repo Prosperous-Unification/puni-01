@@ -6,6 +6,7 @@
  * for each run, and only what stands outside the system is stood in for.
  */
 export { createTestDnsResolver } from '@puni-monorepo/user-platform-dns';
+export { openTestBrowser, openTestOrigin } from './browser';
 export { describeOnEachDialect, runOnEachDialect } from './dialects';
 export { addFlow1Fixtures } from './flow-1-fixtures';
 export { openTestKeycloak } from './keycloak';
