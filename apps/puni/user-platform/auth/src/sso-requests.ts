@@ -9,7 +9,11 @@ import {
   registerSsoConnection,
   updateSsoConnection,
 } from '@puni-monorepo/user-platform-organizations';
-import type { PuniOidcRegistrar, PuniSamlRegistrar } from '@puni-monorepo/user-platform-ports';
+import type {
+  PuniOidcRegistrar,
+  PuniSamlRegistrar,
+  PuniSignInCounter,
+} from '@puni-monorepo/user-platform-ports';
 import { authPath, type PuniAuth } from './better-auth';
 import { logFailure } from './log-failure';
 import { connectionChangerOf } from './sso-changes';
@@ -88,7 +92,10 @@ function refusalOf(cause: unknown, what: string) {
 export function ssoRequestsOf(
   auth: PuniAuth,
   url: string,
-  ports: PuniLinkStartPorts & Omit<PuniSsoManagementPorts, 'logFailure'>,
+  ports: PuniLinkStartPorts &
+    Omit<PuniSsoManagementPorts, 'logFailure'> & {
+      readonly signInCounter: Pick<PuniSignInCounter, 'read' | 'endedOf'>;
+    },
 ): PuniSsoRequests {
   const managing = { ...ports, logFailure };
   return {
@@ -163,11 +170,13 @@ export function ssoRequestsOf(
       }
     },
     async startLink({ person, session, headers }, { connection, callbackUrl, errorUrl }) {
+      // Read as the request begins, so that a reset after it is found by the number.
+      const signInNumber = await ports.signInCounter.read();
       const body = { providerId: connection, callbackURL: callbackUrl, errorCallbackURL: errorUrl };
       try {
         const answer = await startLink(
           ports,
-          { id: randomUUID(), person, session, connection },
+          { id: randomUUID(), person, session, connection, signInNumber },
           (intent) =>
             startWithIntent(intent, () =>
               auth.api.signInSSO({ headers, body, returnHeaders: true }),

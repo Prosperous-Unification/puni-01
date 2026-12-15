@@ -5,9 +5,22 @@ import type { PuniLinkReturn, PuniLinkStartPorts } from './index';
 
 const now = new Date('2026-12-14T06:00:00Z');
 const later = new Date('2026-12-14T06:05:00Z');
-const asked = { id: 'intent-1', person: 'ada', session: 'session-1', connection: 'connection-1' };
+const asked = {
+  id: 'intent-1',
+  person: 'ada',
+  session: 'session-1' as string | undefined,
+  connection: 'connection-1',
+  signInNumber: 3 as number | undefined,
+};
 const adaSession: PuniSession = { id: 'session-1', person: 'ada', expiresAt: later };
-const adaIntent: PuniLinkIntent = { ...asked, createdAt: now, expiresAt: later };
+const adaIntent: PuniLinkIntent = {
+  id: 'intent-1',
+  person: 'ada',
+  session: 'session-1',
+  connection: 'connection-1',
+  createdAt: now,
+  expiresAt: later,
+};
 const organizations: Readonly<Record<string, string>> = {
   'connection-1': 'first',
   'connection-2': 'second',
@@ -16,10 +29,25 @@ const organizations: Readonly<Record<string, string>> = {
 interface World {
   readonly sessions?: readonly PuniSession[];
   readonly intents?: readonly PuniLinkIntent[];
+  /** The members of `first`. */
+  readonly members?: readonly string[];
+  /** The rollout of `first`, which holds people.example. */
+  readonly rollout?: 'off' | 'available' | 'enforced';
+  /** The number Ada's sign-ins were last ended with. */
+  readonly ended?: number;
+  /** The connections Ada has an identity of. */
+  readonly identities?: readonly string[];
 }
 
 /** Ports over memory, with the open intents and the steps taken. Ada is a member of `first`. */
-function openMemory({ sessions = [adaSession], intents = [] }: World = {}) {
+function openMemory({
+  sessions = [adaSession],
+  intents = [],
+  members = ['ada'],
+  rollout = 'off',
+  ended = 1,
+  identities = [],
+}: World = {}) {
   const steps: string[] = [];
   const open = new Map(intents.map((intent) => [intent.id, intent]));
   const ports: PuniLinkStartPorts = {
@@ -49,9 +77,19 @@ function openMemory({ sessions = [adaSession], intents = [] }: World = {}) {
     memberships: {
       byKey: ({ organization, person }) =>
         Promise.resolve(
-          organization === 'first' && person === 'ada'
+          organization === 'first' && members.includes(person)
             ? { organization, person, role: 'member' }
             : undefined,
+        ),
+    },
+    rollouts: {
+      stateOf: (organization) => Promise.resolve(organization === 'first' ? rollout : 'off'),
+    },
+    signInCounter: { endedOf: () => Promise.resolve(ended) },
+    linkedMethods: {
+      ofPerson: () =>
+        Promise.resolve(
+          identities.map((provider) => ({ id: provider, provider, subject: 'subject-1' })),
         ),
     },
     linkIntents: {
@@ -100,7 +138,7 @@ describe('[p10] the start of a link', () => {
     expect(await answer).toEqual({ started: 'page' });
     expect(started).toEqual(['intent-1']);
     expect([...open.values()]).toEqual([
-      { ...asked, createdAt: now, expiresAt: new Date('2026-12-14T06:10:00Z') },
+      { ...adaIntent, expiresAt: new Date('2026-12-14T06:10:00Z') },
     ]);
     expect(steps).toEqual([
       'lock organization:first',
@@ -160,6 +198,76 @@ describe('[p10] the start of a link', () => {
       expect([[...open], steps]).toEqual([[], []]);
     }
   });
+});
+
+describe('[p10] an intent of the link-only sign-in, which has no session', () => {
+  const sessionless = { ...asked, session: undefined };
+
+  async function create(world: World, changes: Partial<typeof asked> = {}) {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { createLinkIntent } = await import('./link-intents');
+    const memory = openMemory({ sessions: [], ...world });
+    const refusal = await createLinkIntent(memory.ports, { ...sessionless, ...changes });
+    return { ...memory, refusal };
+  }
+
+  test('is made for a member, under the organization and then the person, without a session', async () => {
+    const { refusal, open, steps } = await create({});
+    expect(refusal).toBeUndefined();
+    expect([...open.values()]).toEqual([
+      { ...adaIntent, session: undefined, expiresAt: new Date('2026-12-14T06:10:00Z') },
+    ]);
+    expect(steps).toEqual(['lock organization:first', 'lock person:ada', 'add intent-1']);
+  });
+
+  test('is made for one who is no member, whose own address is at a domain the organization holds while it enforces SSO', async () => {
+    expect((await create({ members: [], rollout: 'enforced' })).refusal).toBeUndefined();
+    for (const rollout of ['off', 'available'] as const) {
+      const { refusal, open } = await create({ members: [], rollout });
+      expect([refusal?.error, open.size]).toEqual(['sso-connection-not-found', 0]);
+    }
+  });
+
+  test('stands in for no membership where it has a session', async () => {
+    const { refusal } = await create(
+      { members: [], rollout: 'enforced', sessions: [adaSession] },
+      {
+        session: 'session-1',
+      },
+    );
+    expect(refusal?.error).toBe('sso-connection-not-found');
+  });
+
+  test('is refused by name to a person with an identity of the connection already', async () => {
+    for (const members of [['ada'], []]) {
+      const { refusal, open } = await create({
+        members,
+        rollout: 'enforced',
+        identities: ['connection-1'],
+      });
+      expect([refusal?.error, open.size]).toEqual(['sso-identity-linked-already', 0]);
+    }
+    expect((await create({ identities: ['connection-2'] })).refusal).toBeUndefined();
+  });
+
+  test.each([
+    ['without a session', undefined],
+    ['from a session', 'session-1'],
+  ])(
+    'writes nothing %s where the sign-ins ended after the request began, or it read no number',
+    async (_name, session) => {
+      for (const [ended, signInNumber] of [
+        [4, 3],
+        [1, undefined],
+      ] as const) {
+        const { refusal, open } = await create(
+          { ended, sessions: [adaSession] },
+          { session, signInNumber },
+        );
+        expect([refusal?.error, open.size]).toEqual(['sign-in-ended', 0]);
+      }
+    },
+  );
 });
 
 describe('[p10] the return of a link, before its AuthnRequest is spent', () => {

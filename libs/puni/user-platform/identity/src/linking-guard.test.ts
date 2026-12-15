@@ -190,6 +190,24 @@ const locks = [
 ];
 
 describe('[p10] the cleanup of an account nobody has verified', () => {
+  test("takes an organization its caller goes on to write in, by id with the person's own", async () => {
+    const { ports, steps } = openMemory({ ...squatted(), organizations: ['second'], grants: [] });
+    const request = {
+      ...nothingKept,
+      marksVerified: true,
+      alsoLocks: { organizations: ['first'] },
+    };
+    expect(await clean(ports, request)).toEqual({ outcome: 'cleaned', signInNumber: 7 });
+    expect(steps.slice(0, 6)).toEqual([
+      'lock organization:first',
+      'lock organization:second',
+      'lock person:ada',
+      'lock session:session-1',
+      'lock session:session-2',
+      'raise the counter',
+    ]);
+  });
+
   test('takes every lock in their order, the counter last, before its first write', async () => {
     const { ports, steps } = openMemory(squatted());
     expect(await clean(ports)).toEqual({ outcome: 'cleaned', signInNumber: 7 });

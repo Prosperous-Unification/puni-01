@@ -234,7 +234,10 @@ describeOnEachDialect('social sign-in methods', (dialect) => {
     ] as const) {
       await flow.addAccount(rex.id, connection, subject);
     }
-    const his = await auth.signInWithPassword(rex);
+    // Enforcement refuses his password a session, so his session is a fixture row.
+    await auth.readPassword(rex);
+    const his = auth.openBrowser();
+    await auth.addSessionIn(his, rex.id);
     expect(await store.memberships.ofPerson(rex.id)).toEqual([]);
     const hisMethods = await listMethods(his);
     const refusedOf = async (key: string) =>

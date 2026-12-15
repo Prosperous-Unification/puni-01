@@ -156,6 +156,10 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
           const { accountId } = signIn.accountKey;
           request.signInAccount = { providerId: signIn.providerId, accountId };
           request.linkedPerson = resolution.outcome === 'link' ? resolution.person : undefined;
+          // The account taken over has had its sign-ins ended, which this one goes on after.
+          if (resolution.outcome === 'link' && resolution.signInNumber !== undefined) {
+            request.signInNumber = resolution.signInNumber;
+          }
         }
         return answerOf(resolution);
       } catch (cause) {
