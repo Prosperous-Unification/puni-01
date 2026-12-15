@@ -1,0 +1,33 @@
+# The controller watches the namespace ci alone, where CI's unit gives it its rights, and runs
+# wherever the inventory puts the label ci, as every pod of CI does.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workflow-controller
+spec:
+  template:
+    spec:
+      priorityClassName: null
+      nodeSelector:
+        puni.dev/capability-ci: 'true'
+      tolerations:
+        - key: puni.dev/joined
+          operator: Exists
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: workflow-controller
+          args:
+            - --namespaced
+            - --managed-namespace=ci
+          # With the server's, within the quota of fence.yaml, a new pod of either beside its old
+          # one included.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 400m
+              memory: 384Mi

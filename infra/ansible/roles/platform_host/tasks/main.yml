@@ -79,6 +79,15 @@
       {{ base_ssh_port }} from the bastion only, so SSH must listen on that port alone
     quiet: true
 
+# The firewall keeps pods off the public interfaces' addresses, which it names.
+- name: Refuse public interfaces that carry no address
+  ansible.builtin.assert:
+    that: (__platform_host_public_ipv4 + __platform_host_public_ipv6) | length > 0
+    fail_msg: >-
+      {{ platform_host_public_interfaces | join(', ') }} carry no global address, which the
+      firewall needs to keep pods off the node's public addresses
+    quiet: true
+
 - name: Write the platform server's inbound firewall
   ansible.builtin.template:
     src: platform-host.nft.j2

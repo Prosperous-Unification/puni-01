@@ -1,0 +1,13 @@
+{
+  "version": "v4.1.7",
+  "source": {
+    "url": "https://github.com/argoproj/argo-workflows/archive/refs/tags/v4.1.7.tar.gz",
+    "checksum": "sha256:41a8332755224a3eccd5170a103ab6ff32d15797ea3bb5610de9d070352829f2"
+  },
+  "release": {
+    "url": "https://github.com/argoproj/argo-workflows/releases/download/v4.1.7/namespace-install.yaml",
+    "checksum": "sha256:a383e48701f00fe41ac2334d4c17907e97a449bdc315858ee6135b5f8211792c"
+  },
+  "manifest": "install.yaml",
+  "checksum": "sha256:8a92d826c1a47cf70a2ec864ca3edc864a7082db203d3b4f043404388a899c88"
+}

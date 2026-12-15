@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci
+  labels:
+    puni.dev/placement: ci
+---
+# CI comes last: its pods are the first to go when the server is short, and never push another
+# pod out to start.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: ci
+value: -1000
+preemptionPolicy: Never
+globalDefault: false
+description: CI's pods, below every other pod of the cluster.

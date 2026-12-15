@@ -1,0 +1,8 @@
+# Argo Workflows is CI's, so its namespace has the role ci: it moves with CI's label and its quota
+# is part of CI's share.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argo-workflows
+  labels:
+    puni.dev/placement: ci

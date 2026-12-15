@@ -1,0 +1,59 @@
+# What holds Argo Workflows' own namespace in, as CI's unit holds ci.
+#
+# Its quota and that of ci add up to CI's share in placement.json, so CI as a whole, engine and
+# workflows, never takes more than that share; the controller and the server fit, with a new pod
+# of either beside its old one.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+spec:
+  hard:
+    limits.cpu: '1'
+    limits.memory: 1Gi
+    limits.ephemeral-storage: 2Gi
+    pods: '4'
+---
+# What a container writes outside a volume, which the quota counts, where it names no limit itself.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: files
+spec:
+  limits:
+    - type: Container
+      default:
+        ephemeral-storage: 256Mi
+      defaultRequest:
+        ephemeral-storage: 64Mi
+---
+# Nothing comes in: the dashboard is reached by a port forward, which goes through no network.
+# Out go only names to the cluster's DNS and calls to the API, which both pods of Argo make.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fence
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # The API's service leads to the server's own address, which no policy may name here.
+    - ports:
+        - { protocol: TCP, port: 6443 }
+---
+# A pod given no service account of its own gets no token; Argo's two have their own.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+automountServiceAccountToken: false
