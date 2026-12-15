@@ -34,9 +34,8 @@ interface PuniUnprovable {
 }
 
 /**
- * The proof a point carries: the tests that claim it, or the named reasons no test can. It holds
- * one side, never both and never neither, and that side is never empty. Whether it proves the point
- * is derived by {@link proofStanding}, never stored.
+ * The tests that claim the point, or the named reasons no test can: exactly one side, never empty.
+ * Whether it proves the point is derived by {@link proofStanding}, never stored.
  */
 export type PuniPointProof =
   | { readonly tests: readonly [PuniProofTest, ...PuniProofTest[]] }
@@ -175,10 +174,7 @@ function testText({ name, run }: PuniProofTest): string {
   return `${name} ${outcomeTexts[outcome]} at ${source}`;
 }
 
-/**
- * The one text of a proof: its {@link proofStanding}, then each test's outcome and source, or
- * `not yet run`, or each reason no test can prove the point.
- */
+/** Its {@link proofStanding}, then each test's outcome and source or `not yet run`, or reasons. */
 export function proofText({ proof }: { readonly proof: PuniPointProof }): string {
   const parts =
     'tests' in proof

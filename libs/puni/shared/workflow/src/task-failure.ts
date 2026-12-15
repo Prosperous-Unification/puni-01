@@ -22,9 +22,8 @@ export interface PuniTaskFailureNote {
 }
 
 /**
- * Where a step takes its tasks' notes, under `configurable[failuresKey]`. A note is handed over
- * directly, not on the custom stream, as a chunk written there can stop LangGraph streaming the
- * failed task's own end.
+ * Under `configurable[failuresKey]`; notes come directly, not on the custom stream, as a chunk
+ * written there can stop LangGraph streaming the failed task's own end.
  */
 export interface PuniTaskFailureSink {
   note(note: PuniTaskFailureNote): void;
@@ -65,10 +64,9 @@ function failureOf(cause: unknown): { readonly failed: unknown; readonly noted: 
 }
 
 /**
- * `action`, whose failure LangGraph never checkpoints as it was thrown: it sees a
- * {@link PuniTaskFailed} of the redacted reason, whose `cause` is the failure for a caller of the
- * graph, after the full report is noted to the step's {@link PuniTaskFailureSink}. An interrupt or
- * a command to the parent graph passes as it is.
+ * `action`, whose failure LangGraph checkpoints as a {@link PuniTaskFailed} of the redacted reason
+ * (`cause` the failure, for a graph caller) once the full report is noted to the step's
+ * {@link PuniTaskFailureSink}. An interrupt or a command to the parent graph passes as it is.
  */
 export function reportingFailures<State, Result>(
   id: string,

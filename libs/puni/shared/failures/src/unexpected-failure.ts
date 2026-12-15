@@ -2,13 +2,9 @@ import { corj } from './corj';
 import { reportFailure } from './report-failure';
 
 /**
- * Where `PUNI_FAILURE_REPORT` sends the full redacted report of an unexpected failure:
- *
- * - `auto`, the default: a file, and stderr too unless stderr is a terminal, so an agent, CI or a
- *   pipe reads the report inline while a person reads one line naming the file.
- * - `stderr`: stderr only, no file.
- * - `file`: the file only.
- * - `both`: stderr and the file, terminal or not.
+ * Where `PUNI_FAILURE_REPORT` sends an unexpected failure's full redacted report: `auto` (default)
+ * a file, and stderr too unless it is a terminal, so an agent, CI or a pipe reads it inline while a
+ * person reads one line naming the file; `stderr` or `file` alone; `both` both, terminal or not.
  */
 export const failureReportModes = ['auto', 'stderr', 'file', 'both'] as const;
 
@@ -56,9 +52,8 @@ function readUnredacted(host: PuniUnexpectedFailureHost): boolean {
 }
 
 /**
- * With `PUNI_FAILURE_UNREDACTED=1`, the failure's corj report without redaction, for debugging a
- * value redaction hides. It goes only to a private file, never to stderr, records or telemetry,
- * and one line before the last names it.
+ * With `PUNI_FAILURE_UNREDACTED=1`, the corj report unredacted, to debug a value redaction hides:
+ * only to a private file, never to stderr, records or telemetry, named by the line before the last.
  */
 function writeUnredacted(
   caught: unknown,
@@ -77,10 +72,9 @@ function writeUnredacted(
 }
 
 /**
- * Reports an unexpected failure: the full redacted corj report on stderr or in a private file, as
- * {@link failureReportModes} says, then, last on stderr, one line naming its reference and where
- * the report is. A file that cannot be written puts the report on stderr, so it is never lost.
- * Nothing goes to stdout; the caller sets exit code 3.
+ * The full redacted corj report on stderr or in a private file per {@link failureReportModes},
+ * then, last on stderr, one line naming its reference and where it is; an unwritable file puts the
+ * report on stderr, so it is never lost. Nothing goes to stdout; the caller sets exit code 3.
  */
 export function reportUnexpectedFailure(
   caught: unknown,

@@ -3,10 +3,7 @@ import { isSyntaxError } from '@puni-monorepo/shared-failures';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import type { PuniAllowedListener } from './verify-cases';
 
-/**
- * The names of the verify play's tasks (`infra/ansible/tests/verify.yml`), by which its report is
- * read. A test keeps the play's names equal to these.
- */
+/** The task names `infra/ansible/tests/verify.yml`'s report is read by; a test keeps them equal. */
 export const verifyTasks = {
   resolveCases: 'Verify: resolve the cases',
   resolveInventory: 'Verify: resolve the inventory',
@@ -103,10 +100,7 @@ const escaped = (text: string) => text.replaceAll(/[.+?^${}()|[\]\\]/gu, '\\$&')
 /** A unit's instance, `name@instance.service`: everything from its first `@` to its suffix. */
 const unitInstance = /^([^@]+)@.+(\.[a-z]+)$/u;
 
-/**
- * `*` matches any text; a unit's instance matches its template's `name@.service`, whatever its
- * instance holds, dots and `@` too.
- */
+/** `*` is any text; an instance matches its template's `name@.service`, even with dots and `@`. */
 export function allows(patterns: readonly string[], name: string): boolean {
   const unit = name.replace(unitInstance, '$1@$2');
   return patterns.some((pattern) => {

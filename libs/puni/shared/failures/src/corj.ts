@@ -2,17 +2,13 @@ import { CorjMaker } from 'caught-object-report-json';
 import { failureRedaction } from './redaction';
 
 /**
- * The one configured caught-object-report-json maker. Every report of a caught value, here or in
- * any library, is made by it or from its options, so limits and redaction cannot drift.
- *
- * - `inspection: 'no-invoke'`: a report never runs a getter, `toString` or `toJSON` of the value.
- * - `maxDepth: 8`: corj follows `cause` and `errors` itself, so the depth reaches a root cause
- *   under two close-failure joins (each a failure and its AggregateError, two levels) over a
- *   cause chain of four.
- * - `maxChildren: 32`: more nodes with stacks than fit in `maxReportSize`, so the size bound
- *   decides what is cut, while the count still bounds the work on a wide AggregateError.
- * - `maxReportSize`: 16 KiB of compact JSON, in UTF-8 bytes.
- * - `redact`: {@link failureRedaction}.
+ * The one caught-object-report-json maker: every report of a caught value, here or in any library,
+ * is made by it or from its options, so limits and redaction cannot drift. `no-invoke`: a report
+ * never runs a getter, `toString` or `toJSON` of the value. corj follows `cause` and `errors`
+ * itself, so depth 8 reaches a root cause under two close-failure joins (each a failure and its
+ * AggregateError, two levels) over a cause chain of four. 32 children are more nodes with stacks
+ * than fit in `maxReportSize` (compact JSON), so size decides what is cut, while the count still
+ * bounds the work on a wide AggregateError.
  */
 export const corj = new CorjMaker({
   inspection: 'no-invoke',
@@ -31,11 +27,10 @@ const chunkLength = 262_144;
 const danglingKey = /(?:[=:]|bearer)\s*$/iu;
 
 /**
- * {@link corj}'s `scrubText` over text of any length, such as a play's whole output: corj
- * withholds a text over its input limit whole, as its replacement, and warns on stderr. The text
- * is scrubbed in chunks of whole lines (a longer line is withheld), a line ending in a key's `=` or `:`
- * kept with the next (up to three chunks' length), so a credential split over two lines is
- * scrubbed as one.
+ * {@link corj}'s `scrubText` over text of any length, such as a play's whole output (corj withholds
+ * a text over its input limit whole and warns on stderr): in chunks of whole lines, a longer line
+ * withheld, a line ending in a key's `=` or `:` kept with the next (up to three chunks' length), so
+ * a credential split over two lines is scrubbed as one.
  */
 export const longTextCorj = {
   scrubText(text: string): string {

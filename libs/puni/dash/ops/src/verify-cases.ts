@@ -6,10 +6,7 @@ import { readRoles } from './case-roles';
 import { scenarioArgumentPattern } from './infra-test-scenarios';
 import type { PuniNodeType } from './nodes';
 
-/**
- * Whose cases a file holds: a node type's, or `common`, those of the roles every type's playbook
- * runs (guard, base, the collector), which verify judges on every node beside its type's.
- */
+/** `common`: roles every playbook runs (guard, base, the collector), judged on each node. */
 export type PuniCaseScope = PuniNodeType | 'common';
 
 /** Where a scope's case file lives, under `infra/ansible`. */
@@ -17,11 +14,7 @@ export function caseFilePath(scope: PuniCaseScope): string {
   return `tests/${scope}/cases.yml`;
 }
 
-/**
- * What a probe reads on the node, every one read-only. A `port` and a `command` probe run in a
- * transient unit whose file system is read-only and that holds no capability but reading, as root
- * or as the user `as` names.
- */
+/** Each only reads; `port` and `command` run in `verifySandbox`, as root or as the user `as`. */
 export const probeKinds = [
   'file',
   'service',
@@ -60,10 +53,10 @@ export type PuniProbe =
 type PuniExpectation = Readonly<Record<string, unknown>>;
 
 /**
- * One named, read-only claim about a node: `leaf` is the plan leaf it proves, `040.11` for the
- * infrastructure plan's, `proxy:5.1` for the proxy plan's. `break` is a shell command, run as root
- * on a test VM only by `puni dash ops vm test`, after which this case must fail and an apply must
- * make it pass again; `noBreak` (`no_break` in the file) says why a case has none.
+ * One named, read-only claim about a node. `leaf`: the plan leaf it proves (`040.11`, or the proxy
+ * plan's `proxy:5.1`). `break`: a root shell command only `puni dash ops vm test` runs, on a test
+ * VM, after which the case must fail and an apply make it pass again. `noBreak` (`no_break`): why
+ * none; `breakAlone` (`break_alone`): why the break never shares a batch, as the file header says.
  */
 export interface PuniVerifyCase {
   readonly id: string;
@@ -73,9 +66,6 @@ export interface PuniVerifyCase {
   readonly expect: PuniExpectation;
   readonly break?: string;
   readonly noBreak?: string;
-  /**
-   * `break_alone` in the file: why the break never shares a batch, as the case file's header says.
-   */
   readonly breakAlone?: string;
 }
 
@@ -87,10 +77,7 @@ export interface PuniAllowedListener {
   readonly address?: Templated;
 }
 
-/**
- * What may exist on a node of the type beyond the image's baseline: anything else fails verify
- * and names itself. Each entry of a name list may be a template that fills to a list.
- */
+/** Allowed past the image's baseline, all else failing verify by name; a name may fill a list. */
 interface PuniInventoryLists {
   readonly listening: readonly PuniAllowedListener[];
   /** Units that may be enabled or running; `*` matches any text, `name@.service` any instance. */
@@ -106,10 +93,9 @@ interface PuniInventoryLists {
 }
 
 /**
- * A test that cannot be a probe, kept as a script under `tests/`. Its key is `path`: the playbook
- * scan refuses a `script:` key anywhere in the tree. `puni dash ops vm test` runs it on this machine
- * with `args`, each a {@link scenarioArgumentPattern}, once the cases have passed; `manual` says instead
- * why a person runs it by hand.
+ * A test no probe can make: a script under `tests/`, keyed `path` as the playbook scan refuses any
+ * `script:` key. `puni dash ops vm test` runs it on this machine with `args` (each a
+ * {@link scenarioArgumentPattern}) once the cases pass; `manual` says instead why a person does.
  */
 export interface PuniScenario {
   readonly path: string;
@@ -122,9 +108,8 @@ export interface PuniScenario {
 export interface PuniCaseFile {
   readonly cases: readonly PuniVerifyCase[];
   /**
-   * Which cases each role under `roles/` answers for, by case id or id prefix (`common.ssh` is
-   * every case whose id starts `common.ssh.`): `puni dash ops vm test --quick` breaks a role's cases
-   * when the role changed. Every case of the file is some role's.
+   * The cases each role under `roles/` answers for, by id or prefix (`common.ssh`: ids starting
+   * `common.ssh.`), every case some role's; `vm test --quick` breaks a changed role's cases.
    */
   readonly roles: Readonly<Record<string, readonly string[]>>;
   readonly inventory: PuniInventoryLists;
@@ -235,10 +220,7 @@ function keysOf(
 /** The nft families a table may be of. */
 const nftFamilies: readonly string[] = ['ip', 'ip6', 'inet', 'arp', 'bridge', 'netdev'];
 
-/**
- * An nft probe's family and table, each a plain word and never a template: nft reads its
- * arguments as its own command language, so the play hands it nothing else.
- */
+/** Family and table are plain words, never templates: nft reads its arguments as commands. */
 function nftTable(probe: Readonly<Record<string, unknown>>, where: string, refuse: Refuse) {
   const family = probe['family'];
   if (typeof family !== 'string' || !nftFamilies.includes(family)) {

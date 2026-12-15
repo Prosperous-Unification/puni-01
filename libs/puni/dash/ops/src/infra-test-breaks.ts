@@ -141,10 +141,9 @@ export function rolesOfCases(
 }
 
 /**
- * The breaks in batches run together: a case runs alone when {@link aloneBecause} says so, else
- * joins the first batch below {@link largestBatch} whose cases share no target with it
- * ({@link targetsOf}). A batch cannot tell a no-op break from a mate's that fails its case by a way
- * neither names: such a break says `break_alone`.
+ * Breaks in batches run together: a case runs alone if {@link aloneBecause} says so, else joins the
+ * first batch under {@link largestBatch} sharing no {@link targetsOf} target. A batch cannot tell a
+ * no-op break from a mate's failing its case in a way neither names: it says `break_alone`.
  */
 export function breakBatches<Case extends PuniVerifyCase>(
   cases: readonly Case[],
