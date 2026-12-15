@@ -36,4 +36,17 @@ describe('[p10] the ways in the sign-in page offers for the lookup of an address
       expect(signInMethodsOf(enforced, { isAnotherWayChosen })).toEqual(['sso', 'link-only']);
     }
   });
+  test('where the lookup refuses since no one connection is named, none', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { signInMethodsOf } = await import('./sign-in-methods');
+    const refused = {
+      signIn: 'none',
+      error: 'sso-connection-undecided',
+      error_description: "ask your organization's admin to name one",
+    } as const;
+
+    for (const isAnotherWayChosen of [false, true]) {
+      expect(signInMethodsOf(refused, { isAnotherWayChosen })).toEqual([]);
+    }
+  });
 });
