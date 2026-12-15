@@ -3,7 +3,9 @@ import { DiBag } from 'di-bag';
 import type {
   PuniAgentRepository,
   PuniConsentedGrantRepository,
+  PuniDeviceExtensionRepository,
   PuniDomainClaimRepository,
+  PuniDpopProofRepository,
   PuniGrantRepository,
   PuniJoinPolicyRepository,
   PuniLinkedIdentityRepository,
@@ -38,6 +40,8 @@ interface Ports {
   readonly grants: PuniGrantRepository;
   readonly consentedGrants: PuniConsentedGrantRepository;
   readonly refreshTokens: PuniRefreshTokenRepository;
+  readonly deviceExtensions: PuniDeviceExtensionRepository;
+  readonly dpopProofs: PuniDpopProofRepository;
   readonly sessions: PuniSessionRepository;
   readonly ssoConnections: PuniSsoConnectionRepository;
   readonly linkedIdentities: PuniLinkedIdentityRepository;
