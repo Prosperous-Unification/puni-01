@@ -1,0 +1,9 @@
+---
+# A restart the next step of the encryption needs now, not from the handler at the end of the play.
+- name: Refuse to restart k3s once guard's change is reverted
+  ansible.builtin.include_tasks: '{{ role_path }}/../guard/tasks/applying.yml'
+
+- name: Restart k3s with the encryption it was given
+  ansible.builtin.systemd_service:
+    name: k3s
+    state: restarted

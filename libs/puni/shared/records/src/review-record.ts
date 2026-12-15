@@ -61,10 +61,7 @@ export interface PuniReviewProofContext {
   readonly commit?: string | undefined;
 }
 
-/**
- * How a review writes its scores: `percent` as every review now does; `tenths` as reviews were filed
- * before, an impact from 1 to 10 and a confidence from 0 to 1.
- */
+/** How a review writes scores: `percent` now; `tenths` before: impact 1–10, confidence 0–1. */
 export type PuniReviewScale = 'percent' | 'tenths';
 
 function refuse(field: string, expected: string): never {

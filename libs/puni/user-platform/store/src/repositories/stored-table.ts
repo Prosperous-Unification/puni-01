@@ -68,6 +68,11 @@ export function storedTableOf<Row>({
       const changed = await adapter.updateMany({ model: table, where, update: withNulls(values) });
       if (changed === 0) throw new PuniStoredRowMissing({ details: { table, key } });
     },
+    /** Writes `values` on the rows `key` matches, if any, and returns how many it changed. */
+    async replaceMatching(key: Key, values: Values): Promise<number> {
+      const adapter = await getCurrentAdapter(authAdapter);
+      return adapter.updateMany({ model: table, where: whereOf(key), update: withNulls(values) });
+    },
     async remove(key: Key): Promise<void> {
       const adapter = await getCurrentAdapter(authAdapter);
       await adapter.deleteMany({ model: table, where: whereOf(key) });

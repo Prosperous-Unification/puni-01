@@ -54,10 +54,10 @@ export type PuniProbe =
 type PuniExpectation = Readonly<Record<string, unknown>>;
 
 /**
- * One named, read-only claim about a node. `leaf`: the plan leaf it proves (`040.11`, or the proxy
- * plan's `proxy:5.1`). `break`: a root shell command only `puni dash ops vm test` runs, on a test
- * VM, after which the case must fail and an apply make it pass again. `noBreak` (`no_break`): why
- * none; `breakAlone` (`break_alone`): why the break never shares a batch, as the file header says.
+ * One named, read-only claim about a node. `leaf`: the plan leaf it proves (`040.11`, `proxy:5.1`,
+ * `delivery:020.1`). `break`: a root shell command only `puni dash ops vm test` runs, on a test VM,
+ * after which the case must fail and an apply make it pass again. `noBreak` (`no_break`): why none;
+ * `breakAlone` (`break_alone`): why the break never shares a batch, as the file header says.
  */
 export interface PuniVerifyCase {
   readonly id: string;
@@ -145,7 +145,8 @@ const expectKeys: Readonly<Record<PuniProbeKind, readonly string[]>> = {
   command: ['exit?', 'stdout?', 'excludes?'],
 };
 
-const leafPattern = /^(?:\d{3}(?:\.\d+)+|proxy:\d+(?:\.\d+)*)$/u;
+// The infrastructure and delivery plans number their leaves alike, so the latter's has a prefix.
+const leafPattern = /^(?:(?:delivery:)?\d{3}(?:\.\d+)+|proxy:\d+(?:\.\d+)*)$/u;
 
 const isTemplate = (text: string) => text.includes('{{');
 
@@ -330,7 +331,7 @@ function readCase(value: unknown, where: string, type: PuniCaseScope, refuse: Re
   const leaf = text(entry['leaf'], `${where}.leaf`, refuse);
   if (!leafPattern.test(leaf)) {
     refuse(
-      `${where}.leaf is ${leaf}; expected the plan leaf the case proves, as 040.11, or proxy:5.1 for the proxy plan's`,
+      `${where}.leaf is ${leaf}; expected the plan leaf the case proves, as 040.11, or proxy:5.1 for the proxy plan's or delivery:020.1 for the delivery plan's`,
     );
   }
   const probe = readProbe(entry['probe'], `${where}.probe`, refuse);

@@ -19,6 +19,7 @@ import {
   createGrantRepository,
 } from './repositories/grants.repository';
 import {
+  createInvitationRepository,
   createMembershipRepository,
   createOrganizationRepository,
   createPersonRepository,
@@ -91,6 +92,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createMembershipRepository,
       lifetime: shared,
     }),
+    invitations: DiBag.providerWithLifetime({
+      provider: createInvitationRepository,
+      lifetime: shared,
+    }),
     domainClaims: DiBag.providerWithLifetime({
       provider: createDomainClaimRepository,
       lifetime: shared,
@@ -140,6 +145,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'people',
       'organizations',
       'memberships',
+      'invitations',
       'domainClaims',
       'joinPolicies',
       'agents',

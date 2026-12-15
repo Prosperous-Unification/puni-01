@@ -12,12 +12,21 @@ export interface PuniSignedIn {
 
 const statuses: Readonly<Record<string, number>> = {
   'session-required': 401,
+  'email-not-verified': 403,
+  'not-a-member': 403,
   'not-permitted': 403,
+  'not-the-invitee': 403,
+  'self-grant-required': 403,
   'sign-in-ended': 403,
   'sso-connection-limit': 403,
   'sso-session-confined': 403,
   'untrusted-origin': 403,
   'sso-connection-not-found': 404,
+  'invitation-not-found': 404,
+  'member-not-found': 404,
+  'organization-not-found': 404,
+  'already-a-member': 409,
+  'last-owner': 409,
 };
 
 /** Answers `refusal` with `status`, or the one its name has. */

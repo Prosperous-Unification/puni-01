@@ -75,7 +75,7 @@ describeOnEachDialect('joining a social sign-in to an account', (dialect) => {
     };
     await store.people.add(other);
     for (const id of ['first', 'second']) await store.organizations.add({ id, name: id, slug: id });
-    await store.memberships.add({ organization: 'second', person: person.id, role: 'member' });
+    await flow.auth.join({ organization: 'second', person: person.id, role: 'member' });
     await flow.addAccount(person.id, 'github');
     await flow.addPasskey(person.id);
     const ofPerson = { person: person.id, organization: 'first' };
@@ -349,7 +349,7 @@ describeOnEachDialect('joining a social sign-in to an account', (dialect) => {
       const connection = await sso.registerOwn(adminBrowser, organization.id, domain);
       const { browser, person } = await flow.signUp(email);
       const membership = { organization: organization.id, person: person.id };
-      await auth.store.memberships.add({ ...membership, role: 'member' });
+      await auth.join({ ...membership, role: 'member' });
       await sso.startLink(browser, connection);
       await sso.detachIntents();
       const [intent] = await sso.readIntents();

@@ -8,6 +8,9 @@ write-kubeconfig-mode: "0600"
 # which would expose Traefik on those ports, is off.
 disable:
   - servicelb
+# k3s encrypts each Secret in its datastore. Only the role's steps may first give this line to a
+# cluster that began without it (tasks/prepare-encryption.yml says why).
+secrets-encryption: true
 # Pods in ordinary namespaces may not use the host's network, files or privileges.
 kube-apiserver-arg:
   - admission-control-config-file=/etc/rancher/k3s/pod-security.yaml

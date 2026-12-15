@@ -41,9 +41,8 @@ const reportOf = (score: Type<number>) =>
   }) as const;
 
 /**
- * Its final review is a record filed by a `review` run of its own, judged by `judgeFinalReview`.
- * It ignores a key it does not declare, as it did when reports of this version were filed. Its
- * scores are percentages.
+ * Its final review is a record filed by its own `review` run, judged by `judgeFinalReview`. It
+ * ignores undeclared keys, as when reports of this version were filed. Scores are percentages.
  */
 export const buildReportSchema = type({
   schema: "'puni.assessment/4'",

@@ -51,9 +51,7 @@ export function formatPriorityFilter(id: string): string {
   return `bun test -t '\\[${id}\\] '`;
 }
 
-/**
- * Smoke membership is marked in a test or enclosing suite title and selected within affected projects.
- */
+/** Smoke membership: marked in a test's or enclosing suite's title, chosen in affected projects. */
 export const smokeTests = {
   run: 'bun run gate:smoke',
   runs: 'tests in Nx affected projects with `[smoke] ` in the test or enclosing suite title',

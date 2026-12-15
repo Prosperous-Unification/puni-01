@@ -302,6 +302,24 @@ cases:
     break: >-
       /usr/local/bin/k3s kubectl --namespace argocd patch service argocd-server
       -p '{"spec":{"type":"NodePort"}}'
+  # Asked of the server, as a key on disk does not say that the server encrypts with it. A second
+  # key, and `start` with a key named for its time, are each a rotation that stopped before every
+  # Secret was encrypted.
+  - id: plat.k3s.secrets-encrypted
+    leaf: 'delivery:020.1'
+    claim: k3s encrypts every Secret in its datastore, with its current key.
+    probe: { kind: command, argv: [/usr/local/bin/k3s, secrets-encrypt, status] }
+    expect:
+      exit: 0
+      stdout:
+        - '^Encryption Status: Enabled$'
+        - '^Current Rotation Stage: (start|reencrypt_finished)$'
+        - '^Server Encryption Hashes: All hashes match$'
+        - '^ \*\s+AES-CBC\s+aescbckey'
+      excludes:
+        - '^ +AES-CBC\s+aescbckey'
+        - '^Current Rotation Stage: start$[\s\S]*^ \*\s+AES-CBC\s+aescbckey-'
+    break: /usr/local/bin/k3s secrets-encrypt disable
 
   - id: plat.caddy.runs
     leaf: '060.7'
@@ -368,6 +386,10 @@ scenarios:
     leaf: '020.2'
     claim: The viewer logs in, reads and is refused a sync, admin cannot log in, and the set platform reads a throwaway remote of the tested commit's infra/cluster and finds nothing to deploy.
     args: ['{{ vm }}']
+  - path: tests/plat/k3s.ts
+    leaf: 'delivery:020.1'
+    claim: A cluster that began without encryption has every Secret encrypted by an apply, the ones it had too, and a second apply changes nothing.
+    args: ['{{ vm }}', '{{ controller_image }}']
 
 inventory:
   listening:

@@ -3,8 +3,9 @@
 # the collector). puni dash ops node verify judges these on every node beside its type's own file.
 #
 # A case: id, the plan leaf it proves (040.2 is the infrastructure plan's, proxy:5.1 the proxy
-# plan's), a one-sentence claim, a read-only probe and what it must find, and optionally a break
-# (a shell command, run as root on a test VM only, after which the case must fail), and
+# plan's, delivery:020.1 the delivery plan's), a one-sentence claim, a read-only probe and what it
+# must find, and optionally a break (a shell command, run as root on a test VM only, after which
+# the case must fail), and
 # break_alone, saying why that break must not share a batch with another: it can cut root's login
 # by key over loopback at the VM's port, or the controller's way in, or it fails other cases too,
 # or a mate's break could fail its case for it. Every other break shares a batch with breaks that

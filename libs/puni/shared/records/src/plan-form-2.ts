@@ -179,9 +179,8 @@ const form2DraftRecord = type(commonOf(percentages))
   });
 
 /**
- * The data of a `plan` record: points, design and tasks in one, every score a percentage. It checks
- * shape. A draft has work and scored points without an ended run. The records rule `records.plan`
- * uses `judgeForm2` of `@puni-monorepo/shared-plan` to judge the contents.
+ * A `plan` record's points, design and tasks, scores in percent, shape-checked; a draft has work
+ * and scored points but no ended run. `records.plan` judges contents by shared-plan's `judgeForm2`.
  */
 export const planForm2DataSchema = type({
   ...commonOf(percentages),
@@ -316,11 +315,10 @@ function pointInPercent({
 }
 
 /**
- * The points and confidence of `document` with every score a percentage, for a judge to compare with
- * one scale. A `puni.plan/6` impact `n` becomes `n × 10`; its chances and confidences keep their
- * precision, so a threshold decides as it did; the plan's confidence, which its points derive, is
- * rounded as a new one is. A point's `history`, which no judge reads, stays as filed. A digest is
- * taken of the document as filed, never of this.
+ * `document`'s points and confidence with every score a percentage, for a judge to compare on one
+ * scale: a `puni.plan/6` impact `n` becomes `n × 10`, its chances and confidences as
+ * {@link percentOfShare}; the plan's confidence, derived from its points, is rounded as a new one.
+ * A point's `history`, read by no judge, stays as filed; a digest is of the document as filed.
  */
 export function inPercent({
   schema,

@@ -27,10 +27,7 @@ function lowImpactRound(state: PuniPlanRunState): number | undefined {
   return reviewRounds[lowImpactPointsAfter - 1];
 }
 
-/**
- * Splits newly scored points: those added after the low-impact points limit with an impact below
- * `lowImpactBelow` are dropped, unless the draft traces them.
- */
+/** Splits off untraced new points past the low-impact limit with impact under `lowImpactBelow`. */
 export function droppedPoints(
   scored: readonly PuniWorkflowPoint[],
   state: PuniPlanRunState,

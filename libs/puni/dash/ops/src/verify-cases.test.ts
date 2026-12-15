@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, expect, test } from 'bun:test';
+import { describeCause } from '@puni-monorepo/shared-failures';
 import { readCaseFile } from './verify-cases';
 
 /** Passes when what `run` throws says `said`. */
@@ -316,4 +317,19 @@ prepare: tests/bast/prepare.ts
   test('refuses a file with no cases', () => {
     throwsSaying(() => read(`cases: []\n${inventory}`), 'cases is empty');
   });
+});
+
+test('[p20] a case may name a leaf of the delivery plan', () => {
+  const refusalOf = (leaf: string) => {
+    try {
+      read(oneCase(sshd).replace("'040.2'", `'${leaf}'`));
+      return undefined;
+    } catch (cause) {
+      return describeCause(cause);
+    }
+  };
+  expect(refusalOf('delivery:020.1')).toBeUndefined();
+  for (const leaf of ['deploy:020.1', 'delivery:', 'delivery:soon', 'delivery:proxy:5.1']) {
+    expect(refusalOf(leaf)).toContain(`cases[0].leaf is ${leaf}; expected the plan leaf`);
+  }
 });
