@@ -23,13 +23,11 @@ const ofOrganization = {
 } as const;
 
 /**
- * Auth's own tables, and what it adds to better-auth's: the one place that declares what auth
- * stores. The generator makes both dialects' tables from it, `unique` indexes included; those over
- * a nullable column or only some rows are in `conditionalUniqueIndexes`.
- *
- * Names are the domain's and the ports': `person`, `organization`, `session`, `agent` and
- * `connection` hold ids. Only an organization's settings reference its row. Every other row may
- * outlive what it names, as a grant its session and a device extension its spent code.
+ * Auth's own tables and additions to better-auth's: the one declaration of what auth stores. The
+ * generator makes both dialects' tables, `unique` indexes included; those over a nullable column or
+ * some rows are in `conditionalUniqueIndexes`. Names are the domain's and ports': `person`,
+ * `organization`, `session`, `agent`, `connection` hold ids. Only organization settings reference
+ * its row; other rows may outlive what they name (a grant its session, an extension its code).
  */
 export const userPlatformSchema = {
   id: 'puni-user-platform',
@@ -339,10 +337,7 @@ function scimPlugin(credentialHashSecret: string) {
   return { ...plugin, schema: Object.fromEntries(tables) };
 }
 
-/**
- * The options that decide which tables and columns better-auth has; auth mounts the same ones.
- * `scimCredentialHashSecret` has at least 32 characters.
- */
+/** Options deciding better-auth's tables, as auth mounts; `scimCredentialHashSecret` ≥ 32 chars. */
 export function authSchemaOptions({
   scimCredentialHashSecret,
 }: {

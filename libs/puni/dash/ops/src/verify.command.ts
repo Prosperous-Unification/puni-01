@@ -34,10 +34,7 @@ export const opsVerifyParser = object({
 // Loopback, any and documentation addresses say nothing of a real node.
 const keptAddress = /^(?:127\.|0\.0\.0\.0$|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)/u;
 
-/**
- * Text with every IPv4 and IPv6 address a real node could have put as `<address>`: what verify
- * prints never holds one. Ansible's whole output, in a private file, keeps them.
- */
+/** IPv4/6 addresses in text as `<address>`: verify prints none; Ansible's private log has them. */
 export function withoutAddresses(text: string): string {
   return (
     text

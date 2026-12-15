@@ -27,10 +27,7 @@ export type PuniTestVarsFixtures = Readonly<Record<(typeof testVarsFixtures)[num
 
 const placeholder = /\$\{puni:([^}]*)\}/gu;
 
-/**
- * A type's test vars with each `${puni:NAME}` in a text filled from `values`, the fixtures made
- * for one test VM; a name with no value, or a file that is not a JSON object, fails loudly.
- */
+/** A type's test vars, each `${puni:NAME}` from one VM's `values`; missing or non-object fails. */
 export function filledTestVars(
   file: string,
   text: string,

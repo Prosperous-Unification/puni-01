@@ -39,9 +39,8 @@ const resource = type({ id: 'string' });
 const memberValues = (ids: readonly string[]) => ids.map((value) => ({ value }));
 
 /**
- * Sends what an identity provider's directory sends to the SCIM endpoint `baseUrl`, which ends in
- * `/scim/v2`. A refusal is an answer as any other, since a test asks for it. A group is deactivated
- * by deleting it, as SCIM knows no inactive one.
+ * Sends what an IdP directory sends to SCIM `baseUrl` (ending `/scim/v2`). Refusals are answers, as
+ * tests ask for them. A group is deactivated by deletion: SCIM has no inactive group.
  */
 export function createScimClient({
   baseUrl,

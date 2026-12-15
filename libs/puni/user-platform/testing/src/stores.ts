@@ -42,9 +42,8 @@ function openContainer(storeConfig: StoreConfig) {
 const readRounds = 20;
 
 /**
- * Sends `count` of `read` together, again and again until the pool behind them has that many open
- * connections, whichever process holds it: the server tells through how many they reached it. It
- * counts every client's, so nothing else may query the database meanwhile; a vacuum may run.
+ * Sends `count` reads together until the pool behind them, any process's, has that many open
+ * connections (by server count of all clients: no other queries meanwhile; vacuum may run).
  */
 async function openConnections(
   url: string,
@@ -100,10 +99,9 @@ async function makeEmptyStore(dialect: 'sqlite' | 'postgres') {
 }
 
 /**
- * An empty migrated store of `dialect`, until `close`. On PostgreSQL it is the database
- * `PUNI_TEST_POSTGRES_URL` names, which a test so has to itself. An app run as its own process
- * opens the same store by `storeConfig`. The repositories write as auth does but for its secrets
- * wrapper, so a column that holds a secret is not written through them.
+ * An empty migrated `dialect` store until `close`; on PostgreSQL the database
+ * `PUNI_TEST_POSTGRES_URL` names, the test's alone. A separate app process opens it by
+ * `storeConfig`. Repositories write as auth does minus its secrets wrapper: no secret columns.
  */
 export async function openTestStore(dialect: 'sqlite' | 'postgres') {
   const { storeConfig, remove } = await makeEmptyStore(dialect);
@@ -122,9 +120,8 @@ export async function openTestStore(dialect: 'sqlite' | 'postgres') {
     agents: container.resolve('agents'),
     grants: container.resolve('grants'),
     /**
-     * A test of two requests at once calls it first, with a read of the process that answers them:
-     * while the second waits for its connection to open, the first may end, which hides a missing
-     * guard. SQLite has no connections to open.
+     * Call first in two-request tests, with a read of their process: while the second awaits a
+     * connection, the first may end, hiding a missing guard. SQLite has none to open.
      */
     async openConnections(asked: {
       readonly count: number;

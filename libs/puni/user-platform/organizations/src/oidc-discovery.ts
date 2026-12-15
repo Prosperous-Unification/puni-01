@@ -16,10 +16,7 @@ export interface PuniDiscoveryPorts {
   readonly outboundFetch: PuniOutboundFetch;
   /** Hosts that may be reached by plain http; the safe fetch takes them from a test program only. */
   readonly testHosts?: ReadonlyMap<string, string> | undefined;
-  /**
-   * Takes why a request failed. The person who registers is told only that it did, since the reason
-   * may name an address that was looked up, and so map a network they cannot see.
-   */
+  /** Takes why a request failed; registrants learn only that it did: it may map hidden networks. */
   readonly logFailure: (what: string, cause: unknown) => void;
 }
 

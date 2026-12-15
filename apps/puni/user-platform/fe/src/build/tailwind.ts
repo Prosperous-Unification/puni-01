@@ -3,10 +3,7 @@ import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import type { BunPlugin } from 'bun';
 
-/**
- * Tailwind v4 for Bun's bundler, written here because bun-plugin-tailwind asks for the npm package
- * `bun` as a peer, whose binary is a stub after an install with --ignore-scripts.
- */
+/** Tailwind v4 for Bun: bun-plugin-tailwind's peer, npm `bun`, is a stub after --ignore-scripts. */
 export const tailwindPlugin: BunPlugin = {
   name: 'puni-tailwind',
   setup(build) {

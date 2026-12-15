@@ -145,9 +145,8 @@ interface PuniDelegatedAcceptBars {
 }
 
 /**
- * The ids of the points decided for the owner that keep their acceptance: every one a delegate run
- * left open or deferred, every one it chose with no impact, and every one it chose at impact `ownerAt`
- * or more with confidence below `agentFrom`. Without bars, every point decided for the owner does.
+ * Ids of owner-decided points keeping acceptance: those a delegate run left open or deferred, chose
+ * without impact, or chose at impact ≥ `ownerAt` and confidence < `agentFrom`; no bars: all.
  */
 export function delegatedForOwner(
   points: readonly PuniWorkflowPoint[],
@@ -215,9 +214,8 @@ function changesOnceHeld(point: PuniWorkflowPoint): readonly string[] | undefine
 }
 
 /**
- * A point `held` keeps its resolution, and the verification the verifier denied becomes the owner's,
- * for that draft alone. A decision `said` as a reading is a delegate's; only one `said` in the owner's
- * words leaves the point `said: 'words'`.
+ * A `held` point keeps its resolution; the denied verification becomes the owner's for that draft.
+ * Only a decision `said` in the owner's words leaves `said: 'words'`; a reading is a delegate's.
  */
 export function decidedPoints(
   points: readonly PuniWorkflowPoint[],

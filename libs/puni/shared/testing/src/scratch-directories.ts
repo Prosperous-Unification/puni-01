@@ -128,10 +128,7 @@ function isQuietSince(root: string, since: number): boolean {
   }
 }
 
-/**
- * A process in another PID namespace, such as an agent's sandbox, is not seen from this one, so a
- * root counts as left only once nothing in it has changed for this long as well.
- */
+/** Other PID namespaces (agent sandboxes) are invisible, so a root also needs this long quiet. */
 const quietBeforeSweepMs = 3_600_000;
 
 function sweepStaleScratchRoots(temporaryDirectory: string): void {

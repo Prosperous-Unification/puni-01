@@ -7,11 +7,9 @@ import { refusePublicLookups } from './public-lookups';
 const guards = new Set<(target: string) => Error>();
 
 /**
- * Refuses each `fetch` and DNS lookup of this process that would leave the machine, until `restore`:
- * of Google, GitHub, Microsoft, a public resolver or any other host that no stub answers. The code
- * under test may handle the refusal, so `assertNone` fails by name for what was refused since it was
- * last called. A socket opened to an address is not seen. A program a test starts as a process of
- * its own calls this in its `.test-host.ts`.
+ * Refuses each `fetch` and DNS lookup off the machine until `restore`: Google, GitHub, Microsoft,
+ * public resolvers, any unstubbed host. Code may handle refusals, so `assertNone` fails by name for
+ * those since last call. Raw sockets go unseen. Child processes call it in `.test-host.ts`.
  */
 export function refusePublicCalls() {
   const refused: string[] = [];
@@ -48,9 +46,8 @@ function isThisMachine({ hostname }: URL): boolean {
 }
 
 /**
- * The `transport` for each safe fetch a test composes, since that sends by `Bun.fetch`, which no
- * guard can replace. It refuses an address off this machine before it sends, and the guard of
- * `refusePublicCalls` in force counts that among its refusals.
+ * Transport for a test's safe fetch (`Bun.fetch` defies guards): refuses off-machine addresses,
+ * counted by the `refusePublicCalls` guard in force.
  */
 export async function sendWithinMachine(url: URL, init: BunFetchRequestInit): Promise<Response> {
   if (isThisMachine(url)) return Bun.fetch(url, { ...init, redirect: 'manual' });

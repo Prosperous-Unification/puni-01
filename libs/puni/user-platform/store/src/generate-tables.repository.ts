@@ -138,11 +138,7 @@ async function formattedText(path: string, text: string): Promise<string> {
   return formatted;
 }
 
-/**
- * The text of the dialect's file in `tables/`, which `bun
- * libs/puni/user-platform/store/src/generate-tables.repository.ts` writes. Each table is exported
- * under its name in the database, where better-auth's Drizzle adapter looks for it.
- */
+/** The dialect's `tables/` text (this file writes it); tables export by db name for Drizzle. */
 export async function generateTables({
   dialect,
   options = authSchemaOptions({ scimCredentialHashSecret: placeholder }),

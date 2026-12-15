@@ -35,10 +35,7 @@ export const testAuthOptions = {
   ],
 } satisfies BetterAuthOptions;
 
-/**
- * An empty store of `dialect` for the running test, with better-auth's adapter over it wrapped as
- * the module of this library does it.
- */
+/** An empty `dialect` store for the test, its better-auth adapter wrapped as this module does. */
 export async function openSecretStore(dialect: 'sqlite' | 'postgres') {
   const store = await openTestStore(dialect);
   const container = DiBag.createBuilder()

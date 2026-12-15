@@ -13,10 +13,7 @@ import type {
 import type { PuniTelemetrySettings } from './round-telemetry';
 import { sha256 } from './sha256';
 
-/**
- * Holds no prompt or secret. `exception`, the span's one `exception` event, is the redacted report
- * of the failure that ended it in error, when a caught failure did.
- */
+/** Holds no prompt or secret; `exception`: the redacted report of a failure that ended it. */
 export interface PuniRunSpan {
   readonly name: string;
   readonly traceId: string;

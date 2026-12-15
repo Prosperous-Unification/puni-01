@@ -349,10 +349,7 @@ export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'a
   return kind === 'finding' || kind === 'assessment-review';
 }
 
-/**
- * A review filed before its scores were percentages, `Impact: 7` and `Confidence: 0.55` with no `%`,
- * reads with them as percentages: an impact `n` as `n × 10`, a confidence as the nearest percentage.
- */
+/** Reads pre-% reviews (`Impact: 7`, `Confidence: 0.55`): impact × 10, confidence to nearest %. */
 function readReviewBody(body: string, commit?: string): PuniReviewRecord {
   const markdown = beforeRecordPoints(body).replaceAll('\r\n', '\n').replace(/\n+$/u, '');
   return parseBody(markdown, filedPoints(body), commit);
