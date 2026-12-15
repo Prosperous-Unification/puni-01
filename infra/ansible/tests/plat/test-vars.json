@@ -4,5 +4,6 @@
   "platform_host_bastion_address": "${puni:ssh_source}",
   "platform_host_public_interfaces": ["pub0"],
   "caddy_sites": [{ "host": "app.example.test", "tls": "internal" }],
+  "k3s_server_test_labels": ["delivery", "ci", "prod", "stag", "dev0"],
   "verify_root_keys": ["${puni:vm_key}"]
 }

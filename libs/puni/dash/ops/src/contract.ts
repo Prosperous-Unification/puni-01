@@ -55,6 +55,11 @@ export interface PuniOpsNode {
   readonly puniManagedFrom?: string | undefined;
   // No playbook reads it yet: base is to admit the proxy's root keys only where it is set.
   readonly proxyRootReleased?: true | undefined;
+  /**
+   * The server's memory in GiB, which the shares of its placement labels may not exceed:
+   * required once it holds one (see clusterPlacementOf).
+   */
+  readonly memoryGiB?: number | undefined;
 }
 
 interface PuniOpsConvergeRequest {

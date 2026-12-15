@@ -4,6 +4,9 @@
     that: (k3s_server_dockerhub_username | length > 0) == (k3s_server_dockerhub_token | length > 0)
     fail_msg: give both k3s_server_dockerhub_username and k3s_server_dockerhub_token, or neither
 
+- name: Read the placement labels puni handed
+  ansible.builtin.import_tasks: placement-inputs.yml
+
 - name: Download the locked k3s binary
   ansible.builtin.get_url:
     url: '{{ k3s_server_package.url }}'
@@ -117,3 +120,6 @@
     state: started
     daemon_reload: true
   when: not (ansible_check_mode and k3s_server_unit is changed)
+
+- name: Label the servers of the cluster
+  ansible.builtin.import_tasks: placement.yml

@@ -1,0 +1,19 @@
+---
+# A label alone moves nothing that runs: the module also deletes the pods on a server that lost a
+# label they select, and refuses to take a label off a server that holds a claim of it.
+- name: Give every server of the cluster its placement labels, and the one Caddy runs on ingress
+  puni_node_labels:
+    k3s: /usr/local/bin/k3s
+    prefix: '{{ puni_placement.prefix }}'
+    value: '{{ puni_placement.value }}'
+    namespace_label: '{{ puni_placement.namespaceLabel }}'
+    nodes: >-
+      {{ k3s_server_placement_nodes | combine({inventory_hostname:
+      k3s_server_placement_nodes[inventory_hostname] + [k3s_server_ingress_label]}) }}
+    wait_for: '{{ inventory_hostname }}'
+  when: not (ansible_check_mode and (k3s_server_unit | default({})) is changed)
+
+- name: Show the placement labels no server holds, whose roles are not running
+  ansible.builtin.debug:
+    msg: 'not running, as no server holds its label: {{ k3s_server_unplaced_labels | join(", ") }}'
+  when: k3s_server_unplaced_labels | length > 0
