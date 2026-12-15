@@ -28,7 +28,16 @@ import {
 
 type Refuse = (problem: string, cause?: unknown) => never;
 
-const nodeKeys = ['name', 'ssh', 'roles', 'type', 'test', 'puniManagedFrom', 'proxyRootReleased'];
+const nodeKeys = [
+  'name',
+  'ssh',
+  'roles',
+  'type',
+  'test',
+  'puniManagedFrom',
+  'proxyRootReleased',
+  'memoryGiB',
+];
 const utcTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 
 function readString(
@@ -119,6 +128,16 @@ function readTimestamp(value: unknown, where: string, refuse: Refuse): string | 
   return value;
 }
 
+function readMemory(value: unknown, where: string, refuse: Refuse): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return refuse(
+      `${where} is ${describeValue(value)}; expected the server's memory in GiB, such as 31`,
+    );
+  }
+  return value;
+}
+
 function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
   if (!isRecord(value)) return refuse(`${where} is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, nodeKeys, where, refuse);
@@ -131,11 +150,13 @@ function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
   );
   const type = readType(value['type'], name, `${where}.type`, refuse);
   const managedFrom = readTimestamp(value['puniManagedFrom'], `${where}.puniManagedFrom`, refuse);
+  const memory = readMemory(value['memoryGiB'], `${where}.memoryGiB`, refuse);
   return {
     ...(type === undefined ? {} : { type }),
     ...(readFlag(value, 'test', where, refuse) ? { test: true } : {}),
     ...(managedFrom === undefined ? {} : { puniManagedFrom: managedFrom }),
     ...(readFlag(value, 'proxyRootReleased', where, refuse) ? { proxyRootReleased: true } : {}),
+    ...(memory === undefined ? {} : { memoryGiB: memory }),
     name,
     ssh: readString(
       value['ssh'],
@@ -172,7 +193,7 @@ function parseInventory(text: string, file: string, path: string): readonly Puni
   return nodes;
 }
 
-function refuserOf(file: string, path: string): Refuse {
+export function refuserOf(file: string, path: string): Refuse {
   return (problem, cause) => {
     const details = { rule: 'ops.inventory', path, file, problem } as const;
     throw cause === undefined

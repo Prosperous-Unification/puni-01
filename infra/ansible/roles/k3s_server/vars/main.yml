@@ -1,0 +1,18 @@
+---
+# The role's constants: a vars file that sets one is refused, so the placement labels come from
+# puni alone (wiki/concepts/cluster-roles.md).
+#
+# The label of the server Caddy runs on, which Traefik selects; the role gives it to no other.
+k3s_server_ingress_label: ingress
+# Every server of the cluster by name, with its placement labels: those of the inventory, which
+# converge hands as puni_placement; a test VM's own come from the test vars of its type.
+k3s_server_placement_nodes: >-
+  {{ {inventory_hostname: k3s_server_test_labels} if puni_test_machine else puni_placement.nodes }}
+# This server's labels as the cluster spells them, in order: its placement labels and ingress.
+k3s_server_own_labels: >-
+  {{ (k3s_server_placement_nodes[inventory_hostname] + [k3s_server_ingress_label]) | sort
+  | map('regex_replace', '^', puni_placement.prefix)
+  | map('regex_replace', '$', '=' ~ puni_placement.value) | list }}
+# The placement labels no server holds: their roles are not running.
+k3s_server_unplaced_labels: >-
+  {{ puni_placement.labels | difference(k3s_server_placement_nodes.values() | flatten) }}

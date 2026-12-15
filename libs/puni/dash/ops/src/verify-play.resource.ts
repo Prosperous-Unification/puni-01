@@ -3,6 +3,7 @@ import type { PuniNodeVerify } from './contract';
 import { ensureImage } from './container-images.resource';
 import { controllerArguments } from './controller-run';
 import type { PuniConvergePlayTools } from './converge-play.resource';
+import { placementVar } from './placement';
 import { nodeTypes } from './nodes';
 import { refuseRoleConstants, setUpReach } from './play-reach.resource';
 import { joinCaseFiles } from './case-files';
@@ -29,6 +30,7 @@ export function createNodeVerify(tools: PuniConvergePlayTools): PuniNodeVerify {
     const vars = tools.varsOf(target);
     return tools.withTree(target.cwd, run.commit, async (directory, ansible) => {
       refuseRoleConstants(tools, target, vars.vars, ansible);
+      const placement = tools.placementOf(target, run.commit);
       const type = nodeTypes.find((known) => known === read.type);
       if (type === undefined)
         return refuse(`${read.name} has the type ${read.type}, which no playbook serves`);
@@ -97,6 +99,10 @@ export function createNodeVerify(tools: PuniConvergePlayTools): PuniNodeVerify {
           ...['ansible-playbook', '--inventory', '/puni/inventory.yml', 'tests/verify.yml'],
           ...(vars.vars === undefined ? [] : ['--extra-vars', '@/puni/vars.json']),
           ...['--extra-vars', '@/puni/connection.json', '--extra-vars', '@/puni/verify.json'],
+          // The labels a case expects are those the play was handed.
+          ...(placement === undefined
+            ? []
+            : ['--extra-vars', JSON.stringify({ [placementVar]: placement })]),
         ],
       });
       const done = await tools.runContainer(

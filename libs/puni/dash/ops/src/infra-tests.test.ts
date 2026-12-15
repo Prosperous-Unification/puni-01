@@ -260,6 +260,7 @@ function playTools(node: PuniConvergeNode, refusal: string | undefined, ran: str
       ran.push(`stamp ${commit} ${read.name}`);
       return refusal;
     },
+    placementOf: () => undefined,
   } satisfies PuniConvergePlayTools;
 }
 

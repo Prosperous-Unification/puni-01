@@ -15,3 +15,6 @@ k3s_server_dockerhub_token: ''
 # The collector inside the cluster: its chart and image, locked in versions.json.
 k3s_server_collector_chart: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).otelCollectorChart }}"
 k3s_server_collector_image: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).otelcolContribImage }}"
+# The placement labels a test VM gives itself, from the test vars of its type. A real node takes
+# its labels from its line in the inventory alone, and refuses these.
+k3s_server_test_labels: []
