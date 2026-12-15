@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-fe",
+  "projectType": "application",
+  "tags": ["scope:user-platform", "layer:app"],
+  "metadata": {
+    "readWhen": "changing the browser app: its pages, kit, server or build",
+    "readFirst": "src/router.ts"
+  },
+  "sourceRoot": "apps/puni/user-platform/fe/src",
+  "targets": {
+    "test": {},
+    "test-browser": {},
+    "lint": {},
+    "typecheck": {},
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/puni/user-platform/fe"],
+      "options": {
+        "command": "bun apps/puni/user-platform/fe/src/build/main.ts dist/apps/puni/user-platform/fe/public"
+      }
+    },
+    "puni-bur-check": {}
+  }
+}
