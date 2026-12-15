@@ -12,6 +12,10 @@ import {
   type PuniSchedulablePlan,
 } from './index';
 
+/** The joined port, named through runLeaves so the tests import no name the base lacks. */
+type JoinedLeaves = NonNullable<Parameters<typeof runLeaves>[2]['joined']>;
+type JoinedWork = Awaited<ReturnType<JoinedLeaves['read']>>;
+
 interface Shape {
   readonly dependsOn?: readonly string[];
   readonly days?: number;
@@ -241,7 +245,32 @@ function memoryJournal(entries = new Map<string, PuniLeafJournalEntry>()): PuniL
   };
 }
 
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
+const pause = (ms = 1) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** A joined port: each `join` makes a new version, and `heard` settles once one is newer than it was given. */
+function joinedLeaves(): {
+  readonly port: JoinedLeaves;
+  readonly join: (more: Partial<Omit<JoinedWork, 'version'>>) => void;
+} {
+  let work: JoinedWork = { items: [], alsoWaitsFor: new Map(), held: new Set(), version: 0 };
+  let hear = () => {};
+  let next = new Promise<void>((resolve) => {
+    hear = resolve;
+  });
+  return {
+    port: {
+      read: () => Promise.resolve(work),
+      heard: (version) => (work.version > version ? Promise.resolve() : next),
+    },
+    join: (more) => {
+      work = { ...work, ...more, version: work.version + 1 };
+      hear();
+      next = new Promise<void>((resolve) => {
+        hear = resolve;
+      });
+    },
+  };
+}
 
 describe('[p10] [smoke] runLeaves', () => {
   test('fake agents deliver every leaf, in order, never two that overlap at once', async () => {
@@ -498,6 +527,193 @@ describe('[p10] [smoke] runLeaves', () => {
     });
     expect(started).toEqual(['020']);
     expect(report.done).toEqual(['010', '020']);
+  });
+
+  test('a piece that joins while others run is built before the pieces told to wait for it', async () => {
+    const plan = planOf(
+      workItem('010', { days: 1 }),
+      workItem('020', { days: 1 }),
+      workItem('030', { days: 1, dependsOn: ['020'] }),
+    );
+    const { port, join } = joinedLeaves();
+    const fix = workItem('040', { days: 1, dependsOn: ['010'] });
+    const log: string[] = [];
+    let fixStarted = () => {};
+    const fixStarts = new Promise<void>((resolve) => {
+      fixStarted = resolve;
+    });
+    const start = async ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
+      log.push(`start ${number}`);
+      if (number === '040') fixStarted();
+      if (number === '020') await Promise.race([fixStarts, pause(300)]);
+      else await pause(number === '040' ? 10 : 1);
+      if (number === '010') {
+        setTimeout(() => {
+          join({ items: [fix], alsoWaitsFor: new Map([['030', ['040']]]) });
+        }, 5);
+      }
+      log.push(`end ${number}`);
+      return { delivered: number };
+    };
+    const report = await runLeaves(plan, roomy, {
+      start,
+      findDelivery: () => Promise.resolve(undefined),
+      journal: memoryJournal(),
+      joined: port,
+    });
+    expect(log).toEqual([
+      'start 020',
+      'start 010',
+      'end 010',
+      'start 040',
+      'end 020',
+      'end 040',
+      'start 030',
+      'end 030',
+    ]);
+    expect(report.done.toSorted()).toEqual(['010', '020', '030', '040']);
+  });
+
+  test('a piece held is not started, nor what rests on it, and the rest is built with one at a time', async () => {
+    const plan = planOf(
+      workItem('010', { days: 3 }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+      workItem('030', { days: 1 }),
+      workItem('040', { days: 1 }),
+    );
+    const restarted = memoryJournal(new Map([['010', { state: 'started', failures: 1 } as const]]));
+    const { port, join } = joinedLeaves();
+    join({ held: new Set(['010']) });
+    const active = new Set<string>();
+    let most = 0;
+    const started: string[] = [];
+    const start = async ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
+      started.push(number);
+      active.add(number);
+      most = Math.max(most, active.size);
+      await pause();
+      active.delete(number);
+      return { delivered: number };
+    };
+    const report = await runLeaves(
+      plan,
+      { atOnce: 1, login: 4 },
+      { start, findDelivery: () => Promise.resolve(undefined), journal: restarted, joined: port },
+    );
+    expect(started).toEqual(['030', '040']);
+    expect(most).toBe(1);
+    expect(report.done).toEqual(['030', '040']);
+    expect(report.waiting).toEqual([
+      { number: '010', reason: 'held' },
+      { number: '020', reason: 'needs', leaves: ['010'] },
+    ]);
+    expect(restarted.entries.get('010')).toEqual({ state: 'started', failures: 1 });
+  });
+
+  test('a leaf held by the first worker as it starts is not started from the schedule of that turn', async () => {
+    const plan = planOf(workItem('010', { days: 1 }), workItem('020', { days: 1 }));
+    const { port, join } = joinedLeaves();
+    const started: string[] = [];
+    const start = async ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
+      started.push(number);
+      if (number === '010') join({ held: new Set(['020']) });
+      await pause();
+      return { delivered: number };
+    };
+    const journal = memoryJournal();
+    const report = await runLeaves(plan, roomy, {
+      start,
+      findDelivery: () => Promise.resolve(undefined),
+      journal,
+      joined: port,
+    });
+    expect(started).toEqual(['010']);
+    expect(report.done).toEqual(['010']);
+    expect(report.waiting).toEqual([{ number: '020', reason: 'held' }]);
+    expect(journal.entries.has('020')).toBe(false);
+  });
+
+  test('a piece joined before heard is asked is started while its announcer waits for it', async () => {
+    const { port, join } = joinedLeaves();
+    const fix = workItem('020', { days: 1 });
+    let fixStarted = () => {};
+    const fixStarts = new Promise<'started'>((resolve) => {
+      fixStarted = () => {
+        resolve('started');
+      };
+    });
+    const log: string[] = [];
+    const start = async (
+      { number }: PuniPlannedLeaf,
+      attempt: number,
+    ): Promise<PuniLeafOutcome> => {
+      log.push(`start ${number} try ${String(attempt)}`);
+      if (number === '020') {
+        fixStarted();
+        await pause();
+        return { delivered: number };
+      }
+      join({ items: [fix] });
+      const heard = await Promise.race([fixStarts, pause(200).then(() => 'stalled' as const)]);
+      log.push(`${number} ${heard}`);
+      return heard === 'started' ? { delivered: number } : { failure: 'the fix never started' };
+    };
+    const report = await runLeaves(planOf(workItem('010', { days: 1 })), roomy, {
+      start,
+      findDelivery: () => Promise.resolve(undefined),
+      journal: memoryJournal(),
+      joined: port,
+    });
+    expect(log).toEqual(['start 010 try 1', 'start 020 try 1', '010 started']);
+    expect(report.done.toSorted()).toEqual(['010', '020']);
+  });
+
+  test('a joined port that cannot be read starts nothing new, lets what runs end, and is thrown', async () => {
+    const plan = planOf(
+      workItem('010', { days: 2 }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+    );
+    const journal = memoryJournal();
+    let reads = 0;
+    const joined: JoinedLeaves = {
+      read: () =>
+        (reads += 1) > 3
+          ? Promise.reject(new Error('the words cannot be read'))
+          : Promise.resolve({ items: [], alsoWaitsFor: new Map(), held: new Set(), version: 0 }),
+      heard: () => new Promise(() => {}),
+    };
+    const started: string[] = [];
+    const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
+      started.push(number);
+      return Promise.resolve({ delivered: number });
+    };
+    await rejects(
+      runLeaves(plan, roomy, {
+        start,
+        findDelivery: () => Promise.resolve(undefined),
+        journal,
+        joined,
+      }),
+      { message: 'the words cannot be read' },
+    );
+    expect(started).toEqual(['010']);
+    expect(journal.entries.get('010')).toEqual({ state: 'done', failures: 0, delivery: '010' });
+  });
+
+  test('a piece that joins under a number an item has is refused before anything starts', async () => {
+    const { port, join } = joinedLeaves();
+    join({ items: [workItem('010', { days: 1 })] });
+    await rejects(
+      runLeaves(planOf(workItem('010', { days: 1 })), roomy, {
+        start: () => Promise.reject(new Error('nothing starts')),
+        findDelivery: () => Promise.resolve(undefined),
+        journal: memoryJournal(),
+        joined: port,
+      }),
+      (thrown: unknown) =>
+        thrown instanceof PuniLeafScheduleRefused &&
+        /010 joins the build, and an item already has that number/u.test(thrown.details.reason),
+    );
   });
 
   test('a crash starts nothing new, keeps what the leaves beside it did, and is thrown', async () => {

@@ -250,6 +250,34 @@ function portsOf(
 }
 
 describe('[p20] buildLeaves', () => {
+  test('passes on what joins: a piece that joins is built, and a piece held is not', async () => {
+    const performed: string[] = [];
+    const { ports, base } = portsOf({
+      candidates: (one) => {
+        performed.push(one.number);
+        return candidateOf(one.number);
+      },
+    });
+    const joined = {
+      read: () =>
+        Promise.resolve({
+          items: [leaf('030')],
+          alsoWaitsFor: new Map<string, readonly string[]>(),
+          held: new Set(['020']),
+          version: 1,
+        }),
+      heard: () => new Promise<void>(() => {}),
+    };
+    const built = await buildLeaves(
+      planOf(leaf('010'), leaf('020')),
+      { atOnce: 1, login: 1 },
+      { ...ports, joined },
+    );
+    expect(performed.toSorted()).toEqual(['010', '030']);
+    expect(base.toSorted()).toEqual(['m010', 'm030']);
+    expect(built.report.waiting).toEqual([{ number: '020', reason: 'held' }]);
+  });
+
   test('delivers taken leaves one at a time and keeps what it took of each', async () => {
     const { ports, base } = portsOf();
     const built = await buildLeaves(
