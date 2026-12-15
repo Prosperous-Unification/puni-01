@@ -1,0 +1,23 @@
+# An app's namespace in prod: its label, and its quota, a quarter of prod's share in placement.json.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Namespace
+    patch: |-
+      - op: add
+        path: /metadata/labels/puni.dev~1placement
+        value: prod
+  - target:
+      kind: ResourceQuota
+      name: share
+    patch: |-
+      - op: replace
+        path: /spec/hard/limits.cpu
+        value: '1'
+      - op: replace
+        path: /spec/hard/limits.memory
+        value: 2Gi
+      - op: replace
+        path: /spec/hard/limits.ephemeral-storage
+        value: 2Gi

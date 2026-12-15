@@ -409,6 +409,17 @@ scenarios:
       outside the fence; a workflow beyond the quota waits and one past its deadline ends; the dashboard's
       account reads and is refused a change; with the label ci off CI's pods wait while Argo CD and prod go on.
     args: ['{{ vm }}', '{{ controller_image }}']
+  - path: tests/plat/environments.ts
+    leaf: 'delivery:020.3'
+    claim: >-
+      The environments unit and the stand-in app's namespaces, delivered by Argo CD from a throwaway remote, are
+      healthy and the stand-in runs in each environment as its account delivery; from dev0 the cluster refuses a
+      kind of the whole cluster, another environment's namespace, an image by tag or from another registry, a
+      NodePort, a Service with external addresses, a claim, a route for prod's host or without a host, Traefik's
+      own route kinds, prod's priority class and a pod that does not select dev0's label, and takes each with its
+      rule removed; a pod of one environment reaches no app, the server and Traefik reach each, and the internet
+      answers.
+    args: ['{{ vm }}']
   - path: tests/plat/k3s.ts
     leaf: 'delivery:020.1'
     claim: A cluster that began without encryption has every Secret encrypted by an apply, the ones it had too, and a second apply changes nothing.

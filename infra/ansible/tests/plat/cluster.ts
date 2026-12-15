@@ -284,10 +284,14 @@ export const scenarioApplication = (unit: string) => `puni-scenario-${unit}`;
 
 /**
  * Delivers the platform unit `unit` from the throwaway remote by an Application of the project
- * platform, which syncs it as the set platform syncs a released unit. Deleting that Application
- * deletes what it made, so the VM is left as it was.
+ * platform, which syncs it as the set platform syncs a released unit; from `path` when the unit is
+ * a fixture's. Deleting that Application deletes what it made, so the VM is left as it was.
  */
-export function deliverUnit(vm: string, unit: string): void {
+export function deliverUnit(
+  vm: string,
+  unit: string,
+  path = `infra/cluster/platform/${unit}`,
+): void {
   const set = JSON.parse(
     kubectl(vm, '--namespace', 'argocd', 'get', 'applicationset', 'platform', '-o', 'json'),
   ) as unknown;
@@ -305,7 +309,7 @@ export function deliverUnit(vm: string, unit: string): void {
       source: {
         repoURL: remoteUrl,
         targetRevision: 'main',
-        path: `infra/cluster/platform/${unit}`,
+        path,
       },
       destination: at(template, 'destination'),
       syncPolicy: at(template, 'syncPolicy'),
@@ -364,14 +368,18 @@ export function removeUnits(vm: string, units: readonly string[]): void {
 export const jsonOnVm = (vm: string, ...args: string[]): unknown =>
   JSON.parse(kubectl(vm, ...args, '-o', 'json')) as unknown;
 
-/** What the cluster says to `object` made by a dry run on the server: empty when it takes it. */
-export function refusalOf(vm: string, object: unknown): string {
+/**
+ * What the cluster says to `object` made by a dry run on the server: empty when it takes it. It is
+ * made as the cluster's admin, or as the user `as`, such as an app's account delivery.
+ */
+export function refusalOf(vm: string, object: unknown, as = ''): string {
   const child = testVmRoot(vm, [
     'bash',
     '-c',
-    'printf %s "$1" | /usr/local/bin/k3s kubectl create --dry-run=server -f - 2>&1 >/dev/null',
+    'printf %s "$1" | /usr/local/bin/k3s kubectl create --dry-run=server ${2:+--as="$2"} -f - 2>&1 >/dev/null',
     'create',
     JSON.stringify(object),
+    as,
   ]);
   return child.exitCode === 0 ? '' : child.stdout.toString().trim();
 }
