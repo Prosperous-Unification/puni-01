@@ -1,14 +1,14 @@
 import { createHash, X509Certificate } from 'node:crypto';
 import type { PuniCertificateReader } from '@puni-monorepo/user-platform-ports';
 
-/** What OpenSSL throws for bytes that are no certificate, under Bun as under Node. */
+/**
+ * What the TLS library throws for bytes that are no certificate: OpenSSL's `ERR_OSSL_*` under Node
+ * and newer Bun, BoringSSL's `routines:OPENSSL_internal:` text under Bun 1.4.5.
+ */
 function isOpenSslRefusal(cause: unknown): boolean {
-  return (
-    cause instanceof Error &&
-    'code' in cause &&
-    typeof cause.code === 'string' &&
-    cause.code.startsWith('ERR_OSSL')
-  );
+  if (!(cause instanceof Error)) return false;
+  const code = 'code' in cause && typeof cause.code === 'string' ? cause.code : '';
+  return code.startsWith('ERR_OSSL') || /routines:OPENSSL_internal:/u.test(cause.message);
 }
 
 /** Reads a certificate by the runtime's X.509 parser; its fingerprint is SHA-256 of its DER bytes. */
