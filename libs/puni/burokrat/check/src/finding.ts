@@ -49,11 +49,10 @@ export interface PuniRuleBreach {
 }
 
 /**
- * A repository that passes keeps passing until it raises its pin: a rule made to refuse what it
- * accepted ships as two objects, the old one with `until: N`, the new one (same id allowed) with
- * `since: N`. An `until` with no successor is listed in `retiredRules`; deleting a rule is a
- * loosening and is not listed. A version that ends at or before the oldest pin a governed
- * repository holds is deleted: a repository pinned below that rules version loses it without a finding.
+ * A passing repository keeps passing until it raises its pin: a tightened rule ships as two
+ * objects, the old with `until: N`, the new (same id allowed) with `since: N`. An `until` with no
+ * successor is in `retiredRules`; a deleted rule loosens, unlisted. A version ending at or before
+ * the oldest pin governed repositories hold is deleted: one pinned below loses it, no finding.
  */
 export interface PuniRepositoryRule {
   readonly id: string;

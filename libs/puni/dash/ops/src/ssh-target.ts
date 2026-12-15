@@ -89,10 +89,7 @@ export function readKnownHost(
   };
 }
 
-/**
- * The entries of `ssh-keygen -F` output: each "[@cert-authority |@revoked ]type key", without
- * the host pattern; a line it cannot read is an error.
- */
+/** `ssh-keygen -F` entries as "[@cert-authority |@revoked ]type key" sans host; bad lines throw. */
 export function readKnownHostLines(
   stdout: string,
 ): { readonly entries: readonly string[] } | { readonly refused: string } {

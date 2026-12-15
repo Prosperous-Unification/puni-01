@@ -69,10 +69,7 @@ export function readRecordPoints(body: string) {
   return readRecordFence(body, fence, 'optional', decodeRecordPoints);
 }
 
-/**
- * The shared block as a record files it, with each point's status, complete score and any proof,
- * whose shape {@link pointProofSchema} holds.
- */
+/** The shared block as filed: points' status, full score, any {@link pointProofSchema} proof. */
 export function formatRecordPoints(points: readonly PuniWorkflowPoint[]): string {
   const held = decodeRecordPoints({ schema: version, points: withStatuses(points, undefined) });
   if ('problem' in held) throw new PuniRecordBodyRefused({ details: { problem: held.problem } });

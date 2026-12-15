@@ -9,10 +9,7 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniDueIdea } from './contract';
 
-/**
- * The ideas still waiting, in their first status and superseded by none, whose day is `on` or
- * before, or that name no day: earliest first, those naming none before all.
- */
+/** Ideas in first status, unsuperseded, due by `on` or undated: undated first, then earliest. */
 export function listDueIdeas(
   recordsCatalog: PuniRecordsCatalog,
   files: PuniCheckoutFiles,

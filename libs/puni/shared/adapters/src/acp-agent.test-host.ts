@@ -9,10 +9,7 @@ import {
   type ToolKind,
 } from '@agentclientprotocol/sdk';
 
-/**
- * `argv`: the log file, a behaviour (`reply` unless named) and comma-separated tool kinds.
- * Like codex-acp, it does not exit when its input closes.
- */
+/** `argv`: log, behaviour (`reply` default), tool kinds `a,b`; like codex-acp, outlives stdin. */
 const [logPath = '', behaviour = 'reply', kinds = ''] = process.argv.slice(2);
 const log = (entry: unknown) => {
   appendFileSync(logPath, `${JSON.stringify(entry)}\n`);

@@ -1,10 +1,7 @@
 import { isTypedException } from 'application-exception';
 import { corj } from './corj';
 
-/**
- * An Error's message; anything else as {@link corj} reports it, an object as JSON. Redacted and
- * bounded as every report is.
- */
+/** An Error's message, else as {@link corj} reports it (objects as JSON); redacted and bounded. */
 export function describeCause(cause: unknown): string {
   if (cause instanceof Error) return corj.scrubText(cause.message);
   const report = corj.makeReport(cause);
@@ -27,18 +24,12 @@ export function isMissingPath(cause: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR';
 }
 
-/**
- * Whatever its outcome: for a queue whose turn waits on the last, whose caller hears its failure,
- * or a best-effort call whose failure changes nothing.
- */
+/** Resolves either way: a queue turn awaits the last, whose caller hears it; or best effort. */
 export async function settled(promise: Promise<unknown>): Promise<void> {
   await Promise.allSettled([promise]);
 }
 
-/**
- * Always an AggregateError of the causes as they are, so one cause reads as many do. A report
- * follows each nested join itself, so none is unpacked here.
- */
+/** Always an AggregateError, even of one cause, so all read alike; reports unpack nested joins. */
 export function causeList(causes: readonly unknown[]): AggregateError {
   return new AggregateError(causes, `${String(causes.length)} causes`);
 }

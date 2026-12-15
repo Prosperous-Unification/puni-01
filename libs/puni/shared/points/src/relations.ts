@@ -1,9 +1,6 @@
 import type { PuniWorkflowPoint } from './point';
 
-/**
- * `reopen` withdraws the resolution and scores it again, `review` flags it for its owner, `order` only
- * puts it after the other when its owner is asked.
- */
+/** `reopen` rescores it, `review` flags it to its owner, `order` only asks the other first. */
 type PuniPointRelationEffect = 'reopen' | 'review' | 'order';
 
 export const relationKindNames = [
