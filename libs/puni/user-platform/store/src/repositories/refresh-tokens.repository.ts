@@ -3,6 +3,7 @@ import { type } from 'arktype';
 import { type DBAdapter, getCurrentAdapter } from 'better-auth';
 import type { PuniGrantId } from '@puni-monorepo/user-platform-domain';
 import type {
+  PuniGrantFamilyRepository,
   PuniRefreshFamily,
   PuniRefreshTokenRepository,
 } from '@puni-monorepo/user-platform-ports';
@@ -30,11 +31,12 @@ function digestOf(token: string): string {
   return createHash('sha256').update(token).digest('base64url');
 }
 
+/** Refresh families and their tokens, and, for introspection, the families of a grant. */
 export function createRefreshTokenRepository({
   authAdapter,
 }: {
   readonly authAdapter: DBAdapter;
-}): PuniRefreshTokenRepository {
+}): PuniRefreshTokenRepository & PuniGrantFamilyRepository {
   const families = storedTableOf({ authAdapter, table: 'refresh_family', readRow: familyRow });
   const tokens = storedTableOf({ authAdapter, table: 'refresh_token', readRow: tokenRow });
   return {
@@ -82,6 +84,7 @@ export function createRefreshTokenRepository({
       return { family, spentAt: row.spentAt };
     },
     familiesOfCode: (codeHash) => families.list({ codeHash }),
+    familiesOfGrant: (grant) => families.list({ grant }),
     async revokeFamily(family) {
       await families.replaceMatching({ id: family }, { state: 'revoked' });
     },

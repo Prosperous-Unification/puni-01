@@ -25,6 +25,7 @@ import {
   signInNumberHookOf,
 } from './ended-sign-ins';
 import { PuniOAuthProviderUnmounted } from './failures';
+import { introspectionPluginOf, type PuniIntrospectionEndpoint } from './introspection-endpoint';
 import {
   accountLinking,
   assertLinkingGuarded,
@@ -247,9 +248,13 @@ function isOAuthProvider<Plugin extends { readonly id: string }>(
   return plugin.id === 'oauth-provider';
 }
 
-/** What delegation reads of auth's own: its token endpoint, device requests and consent choices. */
+/**
+ * What delegation reads of auth's own: its token and introspection endpoints, device requests and
+ * consent choices.
+ */
 export interface PuniDelegationHooks {
   readonly tokenEndpoint: PuniTokenEndpoint;
+  readonly introspectionEndpoint: PuniIntrospectionEndpoint;
   readonly deviceExtensions: () => PuniDeviceExtensionRepository;
   readonly consentReferences: Parameters<typeof consentPostLoginOf>[0];
   /** Auth's safe fetch, which pins each address and checks each redirect. */
@@ -273,7 +278,13 @@ export function betterAuthOptionsOf(
   linkingGuard: PuniLinkingGuard,
   organizationScope: PuniOrganizationScope,
   accountMail: PuniAccountMail,
-  { tokenEndpoint, deviceExtensions, consentReferences, fetchClientMetadata }: PuniDelegationHooks,
+  {
+    tokenEndpoint,
+    introspectionEndpoint,
+    deviceExtensions,
+    consentReferences,
+    fetchClientMetadata,
+  }: PuniDelegationHooks,
   abuseGuards: PuniAbuseGuards,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
@@ -344,6 +355,7 @@ export function betterAuthOptionsOf(
         issuer: url,
         resources,
       }),
+      introspectionPluginOf(introspectionEndpoint, { oauthOptions: oauth.options }),
     ],
   } satisfies BetterAuthOptions;
 }

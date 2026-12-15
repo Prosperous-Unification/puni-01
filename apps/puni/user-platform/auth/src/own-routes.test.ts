@@ -150,6 +150,8 @@ const exemptions: Readonly<Record<string, string>> = {
   'POST /device/code': 'a device starts a request, which a person then decides on',
   'POST /device/deny': 'refuses a device request, so it gives nothing',
   'POST /oauth/token': "a client redeems what was granted to it, by oauth-provider's client check",
+  'POST /oauth/introspect':
+    "a resource server's client, proved by private_key_jwt, asks about a token of its own audience",
 };
 
 /** The routes auth serves itself, whose guards are their own. */

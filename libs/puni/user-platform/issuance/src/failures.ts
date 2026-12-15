@@ -19,3 +19,10 @@ export const PuniGrantChangedUnderLock = defineException({
   message: ({ grant }: { grant: string }) =>
     `the grant ${grant} changed between its read and its revocation, though its organization and tree were locked`,
 });
+
+/** A stored grant or chain that no effective grant can be computed from, which no write makes. */
+export const PuniGrantUnjudgeable = defineException({
+  tag: 'puni/user-platform-issuance/GrantUnjudgeable',
+  message: ({ grant, problem }: { grant: string; problem: string }) =>
+    `the grant ${grant} cannot be judged: ${problem}`,
+});

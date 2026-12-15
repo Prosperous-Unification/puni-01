@@ -182,6 +182,43 @@ describe('[p10] the effective grant', () => {
     expect(effectiveGrantOf(context).problem).toContain(reason);
   });
 
+  test('a chain with a parent of another organization or another person is refused by name', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { effectiveGrantOf } = await import('./index');
+    const child = await makeDelegation({ parent: 'grant_middle' });
+    const middle = await makeDelegation({ id: 'grant_middle', parent: 'grant_root' });
+    const root = await makeDelegation({ id: 'grant_root' });
+    const foreign: readonly (readonly [Partial<PuniGrant>, string])[] = [
+      [{ organization: 'B' }, 'is of the organization B, not A'],
+      [{ person: 'person-2' }, 'is of another person, person-2, not person-1'],
+    ];
+    for (const [change, reason] of foreign) {
+      const chains = [
+        {
+          ancestors: [
+            { ...middle, ...change },
+            { ...root, ...change },
+          ],
+          at: 'grant_child',
+        },
+        { ancestors: [middle, { ...root, ...change }], at: 'grant_middle' },
+      ];
+      for (const { ancestors, at } of chains) {
+        const context = await makeContext({ grant: child, ancestors });
+        const problem = effectiveGrantOf(context).problem;
+        expect(problem).toStartWith(`the chain breaks at ${at}: its parent`);
+        expect(problem).toContain(reason);
+        const decision = await decideOn(context, 'mcp-tool.read', 'org:A/mcp:demo');
+        expect(decision).toEqual({ outcome: 'refused', reason: problem ?? '' });
+      }
+    }
+    const whole = await makeContext({ grant: child, ancestors: [middle, root] });
+    expect(await decideOn(whole, 'mcp-tool.read', 'org:A/mcp:demo')).toEqual({
+      outcome: 'allowed',
+      via: ['grant_child', 'grant_middle', 'grant_root'],
+    });
+  });
+
   test('a scope the catalogue does not know, and an organization no target can name, are problems', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { effectiveGrantOf } = await import('./index');

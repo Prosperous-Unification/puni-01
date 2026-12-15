@@ -7,6 +7,7 @@ import type {
   PuniDeviceExtensionRepository,
   PuniDomainClaimRepository,
   PuniDpopProofRepository,
+  PuniGrantFamilyRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniIdpCertificateRepository,
@@ -52,7 +53,7 @@ interface Ports {
   readonly grants: PuniGrantRepository & PuniOrganizationGrantRepository & PuniGrantUseRepository;
   readonly consentedGrants: PuniConsentedGrantRepository;
   readonly consentChoices: PuniConsentChoiceRepository;
-  readonly refreshTokens: PuniRefreshTokenRepository;
+  readonly refreshTokens: PuniRefreshTokenRepository & PuniGrantFamilyRepository;
   readonly deviceExtensions: PuniDeviceExtensionRepository;
   readonly dpopProofs: PuniDpopProofRepository;
   readonly sessions: PuniSessionRepository;

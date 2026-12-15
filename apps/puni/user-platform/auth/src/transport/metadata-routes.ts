@@ -5,20 +5,22 @@ import { deviceCodeGrantType, dpopSigningAlgorithms } from '@puni-monorepo/user-
 const metadataPath = '/.well-known/oauth-authorization-server';
 
 /**
- * Auth's RFC 8414 document. It names only endpoints auth answers, its own token endpoint and none
- * of those it disables, and every address in it is under `url`, never the request's own, since a
- * server in front of auth forwards to it.
+ * Auth's RFC 8414 document. It names only endpoints auth answers, its own token and introspection
+ * endpoints and none of those it disables, and every address in it is under `url`, never the
+ * request's own, since a server in front of auth forwards to it.
  */
 export function authorizationServerMetadataOf({
   url,
   authPath,
   tokenPath,
+  introspectionPath,
   grantTypes,
   scopes,
 }: {
   readonly url: string;
   readonly authPath: string;
   readonly tokenPath: string;
+  readonly introspectionPath: string;
   readonly grantTypes: readonly string[];
   readonly scopes: readonly string[];
 }) {
@@ -30,6 +32,8 @@ export function authorizationServerMetadataOf({
     ...(grantTypes.includes(deviceCodeGrantType) && {
       device_authorization_endpoint: endpoint('/device/code'),
     }),
+    introspection_endpoint: endpoint(introspectionPath),
+    introspection_endpoint_auth_methods_supported: ['private_key_jwt'],
     jwks_uri: endpoint('/jwks'),
     scopes_supported: scopes,
     response_types_supported: ['code'],

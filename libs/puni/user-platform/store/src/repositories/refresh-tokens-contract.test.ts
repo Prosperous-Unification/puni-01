@@ -50,6 +50,21 @@ describe.each(dialects)('[p10] the repository of refresh tokens: %s', (dialect) 
     expect(await refreshTokens.spend(expiring, now)).toBeUndefined();
   });
 
+  test('lists the families of a grant, revoked ones too, and none of another grant', async () => {
+    const { refreshTokens } = await openStore(dialect);
+    const bearer = await refreshTokens.addFamily({ grant: grant.id, codeHash: 'code-hash' });
+    const bound = await refreshTokens.addFamily({ grant: grant.id, keyThumbprint: 'key-1' });
+    await refreshTokens.addFamily({ grant: 'grant_other' });
+    await refreshTokens.revokeFamily(bearer.id);
+    const listed = await refreshTokens.familiesOfGrant(grant.id);
+    expect([...listed].sort((left, right) => left.id.localeCompare(right.id))).toEqual(
+      [{ ...bearer, state: 'revoked' as const }, bound].sort((left, right) =>
+        left.id.localeCompare(right.id),
+      ),
+    );
+    expect(await refreshTokens.familiesOfGrant('grant_none')).toEqual([]);
+  });
+
   test('of two uses of one token at once, spends it for one', async () => {
     const { refreshTokens, transactionRunner, openConnections } = await openStore(dialect);
     const family = await refreshTokens.addFamily({ grant: grant.id });
