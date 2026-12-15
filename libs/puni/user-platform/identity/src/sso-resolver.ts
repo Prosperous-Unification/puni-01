@@ -1,4 +1,5 @@
 import {
+  accountNotLinkedRefusal,
   changedProvisioning,
   decideSsoLink,
   decideSsoSignIn,
@@ -13,19 +14,28 @@ import type {
   PuniDomainClaimRepository,
   PuniLinkedIdentity,
   PuniLinkedIdentityRepository,
+  PuniLinkIntent,
+  PuniMembershipRepository,
   PuniPersonRepository,
   PuniScimLinkRepository,
   PuniSsoConnectionRepository,
 } from '@puni-monorepo/user-platform-ports';
 import { PuniSsoConnectionMissing } from './failures';
-import { lockIntentFacts, type PuniIntentReadingPorts } from './link-intents';
+import { hasIdentityOf, lockIntentFacts, type PuniIntentReadingPorts } from './link-intents';
+import { cleanNeverVerified, type PuniLinkingGuardPorts } from './linking-guard';
 
-export interface PuniSsoResolverPorts extends PuniIntentReadingPorts {
+export interface PuniSsoResolverPorts extends PuniIntentReadingPorts, PuniLinkingGuardPorts {
   readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId'>;
   readonly domainClaims: Pick<PuniDomainClaimRepository, 'verifiedClaimOf'>;
   readonly linkedIdentities: Pick<PuniLinkedIdentityRepository, 'personOf'>;
-  readonly people: Pick<PuniPersonRepository, 'byEmail'>;
+  readonly people: Pick<PuniPersonRepository, 'byEmail' | 'byId'>;
+  readonly memberships: Pick<PuniMembershipRepository, 'byKey' | 'ofPerson'>;
   readonly scimLinks: PuniScimLinkRepository;
+  /** Under organization:<organization>, which the resolver took before the person. */
+  readonly applyJoinPolicy: (join: {
+    readonly person: string;
+    readonly organization: string;
+  }) => Promise<unknown>;
 }
 
 export interface PuniSsoSignIn
@@ -38,19 +48,70 @@ export interface PuniSsoSignIn
   readonly intent?: string | undefined;
 }
 
+/**
+ * Whether a link by `intent` joins its person by the join policy, as a new account at the domain
+ * would: one without a session, of a person who is no member and has no identity of the connection,
+ * so that a removal of somebody who linked holds.
+ */
+async function isJoiningByLink(
+  ports: PuniSsoResolverPorts,
+  { person, session, connection }: PuniLinkIntent,
+  organization: string,
+): Promise<boolean> {
+  if (session !== undefined) return false;
+  if ((await ports.memberships.byKey({ organization, person })) !== undefined) return false;
+  return !(await hasIdentityOf(ports, { person, connection }));
+}
+
 async function resolveLink(
   ports: PuniSsoResolverPorts,
-  { connection, id }: { readonly connection: string; readonly id: string },
+  {
+    connection,
+    id,
+    address,
+  }: { readonly connection: string; readonly id: string; readonly address: string },
   facts: PuniSsoFacts,
 ): Promise<PuniSsoResolution> {
-  const intent = await ports.linkIntents.byId(id);
+  const { locks, linkIntents } = ports;
+  const { organization } = facts;
+  const intent = await linkIntents.byId(id);
+  // Read before the locks it needs, which come before the person's, and again under them.
+  const isJoining = intent !== undefined && (await isJoiningByLink(ports, intent, organization));
+  if (isJoining) {
+    if (facts.provisionedPerson !== undefined) await locks.lock(`email:${address}`);
+    await locks.lock(`organization:${organization}`);
+  }
   const decision = decideSsoLink(
     facts,
-    intent && (await lockIntentFacts(ports, intent, facts.organization)),
+    intent && (await lockIntentFacts(ports, intent, organization)),
   );
   if (decision.outcome === 'refused') return decision;
-  const spending = await ports.linkIntents.spend({ id, connection, now: ports.clock.now() });
-  return spending === 'spent' ? decision : endedIntent;
+  const spending = await linkIntents.spend({ id, connection, now: ports.clock.now() });
+  if (spending !== 'spent') return endedIntent;
+  if (isJoining && (await isJoiningByLink(ports, intent, organization))) {
+    await ports.applyJoinPolicy({ person: decision.person, organization });
+  }
+  return decision;
+}
+
+/**
+ * Cleans the account whose address nobody proved, marks it verified and joins it by the join policy,
+ * as for an account the sign-in makes; the organization is held with the person's own.
+ */
+async function takeOverAccount(
+  ports: PuniSsoResolverPorts,
+  { person, organization }: { readonly person: string; readonly organization: string },
+): Promise<PuniSsoResolution> {
+  const cleanup = await cleanNeverVerified(ports, {
+    person,
+    keeps: 'nothing',
+    marksVerified: true,
+    alsoLocks: { organizations: [organization] },
+  });
+  // Its address was proven meanwhile, so it is an account like any other.
+  if (cleanup.outcome !== 'cleaned') return accountNotLinkedRefusal();
+  await ports.applyJoinPolicy({ person, organization });
+  return { outcome: 'link', person, signInNumber: cleanup.signInNumber };
 }
 
 type PuniSigningConnection = NonNullable<
@@ -69,6 +130,18 @@ async function acquireScimLink(
     : scimLinks.acquire({ scimConnection, externalId });
 }
 
+async function addressOwnerOf(
+  { people }: PuniSsoResolverPorts,
+  address: string,
+): Promise<Pick<PuniSsoFacts, 'addressOwner' | 'addressOwnerProof'>> {
+  const owner = await people.byEmail(address);
+  if (owner === undefined) return { addressOwner: undefined };
+  return {
+    addressOwner: owner.id,
+    addressOwnerProof: owner.emailVerified ? 'verified' : 'never-verified',
+  };
+}
+
 /**
  * Whom a sign-in through an organization's identity provider signs in. It runs in the transaction
  * that writes the account and the session, after the connection's row is locked, so a refusal leaves
@@ -85,14 +158,16 @@ async function acquireScimLink(
  * the one that removed it links.
  *
  * The answer never carries the reported address to an existing account: a linked person keeps
- * theirs. Only an account it makes joins by the join policy, so a removed person stays out at their
- * next sign-in by a linked identity.
+ * theirs. An account that nobody proved the address of counts as absent: it is cleaned of every way
+ * in, after the lock on the address, and taken over. Only an account it makes or takes over, and a
+ * link without a session of a person with no identity of the connection, join by the join policy,
+ * so a removed person stays out at their next sign-in by a linked identity.
  */
 export async function resolveSsoUser(
   ports: PuniSsoResolverPorts,
   { connection, subject, email, signedClaims, intent, isEmailDenied, ...returned }: PuniSsoSignIn,
 ): Promise<PuniSsoResolution> {
-  const { domainClaims, linkedIdentities, locks, people, ssoConnections } = ports;
+  const { domainClaims, linkedIdentities, locks, ssoConnections } = ports;
   const address = email.toLowerCase();
   const found = await ssoConnections.byId(connection);
   if (found === undefined) throw new PuniSsoConnectionMissing({ details: { connection } });
@@ -112,12 +187,16 @@ export async function resolveSsoUser(
     isEmailDenied,
     linkedPerson,
     provisionedPerson,
-    addressOwner: (await people.byEmail(address))?.id,
+    ...(await addressOwnerOf(ports, address)),
     ...returned,
   };
-  if (intent !== undefined) return resolveLink(ports, { connection, id: intent }, facts);
+  if (intent !== undefined) return resolveLink(ports, { connection, id: intent, address }, facts);
   const decision = decideSsoSignIn(facts);
+  const { organization } = found;
+  if (decision.outcome === 'take-over') {
+    return takeOverAccount(ports, { person: decision.person, organization });
+  }
   // The account's join by the policy reads it under this lock, taken before the account is written.
-  if (decision.outcome === 'create') await locks.lock(`organization:${found.organization}`);
+  if (decision.outcome === 'create') await locks.lock(`organization:${organization}`);
   return decision;
 }

@@ -30,6 +30,8 @@ export interface PuniCleanupRequest {
   readonly marksVerified: boolean;
   /** Has the cleanup refused, once it holds the person, where their sign-ins ended since. */
   readonly begunWith?: Pick<PuniRequestOfPerson, 'signInNumber'>;
+  /** Those the caller goes on to write in, taken in order with the person's own. */
+  readonly alsoLocks?: { readonly organizations: readonly string[] };
 }
 
 /** `cleaned` too where nothing was left to remove. */
@@ -140,10 +142,11 @@ export async function removeEarlierWaysIn(
 /** Begins with the locks of the organizations, so it rolls back, and frees them, to take more. */
 async function cleanOnce(
   ports: PuniLinkingGuardPorts,
-  { person, keeps, marksVerified, begunWith }: PuniCleanupRequest,
+  { person, keeps, marksVerified, begunWith, alsoLocks }: PuniCleanupRequest,
 ): Promise<PuniCleanup> {
   const { locks, people, signInCounter, waysIn } = ports;
-  const organizations = await readOrganizations(ports, person, await readGrantTrees(ports, person));
+  const joined = await readOrganizations(ports, person, await readGrantTrees(ports, person));
+  const organizations = inOrder([...joined, ...(alsoLocks?.organizations ?? [])]);
   for (const organization of organizations) await locks.lock(`organization:${organization}`);
   await locks.lock(`person:${person}`);
   const refusal = begunWith && (await endedSignInRefusal(ports, { person, ...begunWith }));

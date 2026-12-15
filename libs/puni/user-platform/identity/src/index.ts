@@ -5,7 +5,9 @@ export {
   verifyAddress,
 } from './accounts';
 export { type PuniRequestOfPerson, removeIfEnded } from './ended-sign-ins';
+export { enforcementRefusal } from './enforcement-scope';
 export { PuniSsoConnectionMissing } from './failures';
+export { linkOnlyConnectionOf, lookUpHomeRealm, type PuniHomeRealmPorts } from './home-realm';
 export {
   type PuniLinkStartPorts,
   linkReturnRefusal,

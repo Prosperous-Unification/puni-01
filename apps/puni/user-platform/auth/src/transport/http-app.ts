@@ -10,11 +10,11 @@ import { logFailure } from '../log-failure';
 type PuniConnections = { requestIP(request: Request): { readonly address: string } | null } | null;
 
 /** None for a request answered in this process, or come by a local socket, which has no address. */
-function connectionOf(request: Request, server: PuniConnections): string | undefined {
+export function connectionOf(request: Request, server: PuniConnections): string | undefined {
   return server?.requestIP(request)?.address;
 }
 
-const limitedResponseOf = (retryAfterSeconds: number | string) =>
+export const limitedResponseOf = (retryAfterSeconds: number | string) =>
   Response.json(rateLimited, {
     status: 429,
     headers: { [retryAfterHeader]: String(retryAfterSeconds) },

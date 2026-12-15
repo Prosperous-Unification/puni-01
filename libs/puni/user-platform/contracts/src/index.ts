@@ -14,6 +14,14 @@ export {
   readDomainClaimRequest,
   readJoinPolicyRequest,
 } from './domains';
+export {
+  type PuniHomeRealmBody,
+  type PuniLinkOnlyPasswordRequest,
+  type PuniLinkOnlyProviderRequest,
+  readHomeRealmRequest,
+  readLinkOnlyPasswordRequest,
+  readLinkOnlyProviderRequest,
+} from './home-realm';
 export type { PuniUnlinkedBody } from './linked-methods';
 export {
   type PuniMembershipBody,

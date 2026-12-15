@@ -9,8 +9,17 @@ export interface PuniNamedRefusal {
 /** What a sign-in through an organization's identity provider comes to; `refused` writes nothing. */
 export type PuniSsoResolution =
   | { readonly outcome: 'create' }
-  | { readonly outcome: 'link'; readonly person: string }
+  | {
+      readonly outcome: 'link';
+      readonly person: string;
+      /** The sign-in counter as a cleanup of the account left it, where one ran. */
+      readonly signInNumber?: number;
+    }
   | PuniNamedRefusal;
+
+/** What a sign-in without an intent comes to before the account it takes over is cleaned. */
+export type PuniSsoSignInDecision =
+  PuniSsoResolution | { readonly outcome: 'take-over'; readonly person: string };
 
 /** A link intent as it is found when the browser comes back. */
 export interface PuniIntentFacts {
@@ -46,6 +55,8 @@ export interface PuniSsoFacts extends PuniReturnFacts {
   readonly provisionedPerson: string | undefined;
   /** The person whose account has the reported address. */
   readonly addressOwner: string | undefined;
+  /** Whether anybody ever proved the address of that account; one left out counts as proven. */
+  readonly addressOwnerProof?: 'verified' | 'never-verified' | undefined;
 }
 
 export function refuse(error: string, reason: string): PuniNamedRefusal {
@@ -83,12 +94,22 @@ function refuseOutsideDomains({ domainHolder, organization }: PuniSsoFacts) {
   );
 }
 
+/** What a sign-in comes to that reports the proven address of an account it is not linked to. */
+export function accountNotLinkedRefusal(): PuniNamedRefusal {
+  return refuse(
+    'sso-account-not-linked',
+    'an account has this email address: sign in the old way and link',
+  );
+}
+
 /**
  * Whom a sign-in without a link intent is for. An account with the reported address is never linked
  * for its address alone: whoever runs the provider could report any address, and so take it over.
+ * One whose address nobody ever proved counts as absent, since the address is unique and that account
+ * cannot be left aside: the sign-in takes it over once it is cleaned.
  */
-export function decideSsoSignIn(facts: PuniSsoFacts): PuniSsoResolution {
-  const { linkedPerson, provisionedPerson, isEmailDenied, addressOwner } = facts;
+export function decideSsoSignIn(facts: PuniSsoFacts): PuniSsoSignInDecision {
+  const { linkedPerson, provisionedPerson, isEmailDenied, addressOwner, addressOwnerProof } = facts;
   const outside = refuseOutsideDomains(facts);
   if (outside !== undefined) return outside;
   const person = linkedPerson ?? provisionedPerson;
@@ -100,10 +121,8 @@ export function decideSsoSignIn(facts: PuniSsoFacts): PuniSsoResolution {
     );
   }
   if (addressOwner === undefined) return { outcome: 'create' };
-  return refuse(
-    'sso-account-not-linked',
-    'an account has this email address: sign in the old way and link',
-  );
+  if (addressOwnerProof === 'never-verified') return { outcome: 'take-over', person: addressOwner };
+  return accountNotLinkedRefusal();
 }
 
 /**
