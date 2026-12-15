@@ -69,7 +69,7 @@ export async function openComposedStore(
   const transactions = container.resolve('storeTransactions');
   /** Rows as the database returns them, read past better-auth's adapter and any wrapper of it. */
   const readRaw = async (
-    table: 'agent' | 'organization' | 'refresh_token',
+    table: 'agent' | 'organization' | 'refresh_token' | 'rateLimit',
     column: string,
   ): Promise<unknown[]> => {
     const name = sql.identifier(column);
@@ -106,6 +106,7 @@ export async function openComposedStore(
     scimLinks: container.resolve('scimLinks'),
     linkIntents: container.resolve('linkIntents'),
     signInCounter: container.resolve('signInCounter'),
+    rateCounter: container.resolve('rateCounter'),
     waysIn: container.resolve('waysIn'),
     /** Has the pool open `count` connections; SQLite needs none. */
     openConnections: async (count: number): Promise<void> => {

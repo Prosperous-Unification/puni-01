@@ -36,6 +36,7 @@ describe('[p20] the settings auth starts with', () => {
     'PUNI_AUTH_URL',
     'PUNI_AUTH_SECRET',
     'PUNI_AUTH_SCIM_HASH_SECRET',
+    'PUNI_AUTH_CHALLENGE_TOKEN',
     'PUNI_STORE_FILE',
     'PUNI_SECRET_AUTH__COLUMN_KEY__V1',
   ])('stop start-up naming %s where it is missing', async (name) => {

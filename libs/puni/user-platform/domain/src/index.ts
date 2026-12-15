@@ -49,6 +49,12 @@ export {
   type PuniMembershipFacts,
   type PuniMembershipRefusalReason,
 } from './membership';
+export {
+  type PuniRateAnswer,
+  type PuniRateCount,
+  type PuniRateRule,
+  rateAnswerOf,
+} from './rate-limits';
 export { decideScimUser, type PuniScimResolution } from './scim-user';
 export { isWithinConfinement, type PuniSsoConfinement } from './sso-confinement';
 export {

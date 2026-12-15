@@ -67,6 +67,7 @@ export type {
   PuniPerson,
   PuniPersonRepository,
 } from './people.port';
+export type { PuniRateCounter } from './rate-counter.port';
 export type {
   PuniSecretLease,
   PuniSecretReference,

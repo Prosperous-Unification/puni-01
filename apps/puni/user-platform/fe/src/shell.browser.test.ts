@@ -11,17 +11,21 @@ interface Answer {
 }
 
 /** What auth answers `page`'s own fetch of `address`, which sends its cookies and origin. */
-function askFromPage(page: Page, address: string, init: { method: string; body?: object }) {
+function askFromPage(
+  page: Page,
+  address: string,
+  init: { method: string; body?: object; headers?: Readonly<Record<string, string>> },
+) {
   return page.evaluate(
-    async ([to, method, body]): Promise<Answer> => {
+    async ([to, method, body, headers]): Promise<Answer> => {
       const response = await fetch(to, {
         method,
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       return { status: response.status, body: await response.json() };
     },
-    [address, init.method, init.body] as const,
+    [address, init.method, init.body, init.headers] as const,
   );
 }
 
@@ -59,7 +63,7 @@ test(
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { openTestBrowser, openTestOrigin, runOnEachDialect } = await import('./shell.test-host');
     await runOnEachDialect(async (dialect) => {
-      const { origin, readLinkTokenTo, close } = await openTestOrigin(dialect);
+      const { origin, challengeToken, readLinkTokenTo, close } = await openTestOrigin(dialect);
       const browser = await openTestBrowser();
       const pageErrors: string[] = [];
       const openPage = async () => {
@@ -76,7 +80,11 @@ test(
         await page.getByText('You are not signed in.').waitFor();
         expect(await page.title()).toBe('Home · PUNI');
 
-        const signUp = { method: 'POST', body: { name: 'Ada', email, password } };
+        const signUp = {
+          method: 'POST',
+          body: { name: 'Ada', email, password },
+          headers: { 'x-challenge-token': challengeToken },
+        };
         expect(await askFromPage(page, '/api/auth/sign-up/email', signUp)).toMatchObject({
           status: 200,
           body: { user: { email } },

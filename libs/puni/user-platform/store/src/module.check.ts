@@ -21,6 +21,7 @@ import type {
   PuniOrganizationGrantRepository,
   PuniOrganizationRepository,
   PuniPersonRepository,
+  PuniRateCounter,
   PuniRefreshTokenRepository,
   PuniRolloutRepository,
   PuniScimLinkRepository,
@@ -63,6 +64,7 @@ interface Ports {
   readonly idpCertificates: PuniIdpCertificateRepository;
   readonly rollouts: PuniRolloutRepository;
   readonly signInCounter: PuniSignInCounter;
+  readonly rateCounter: PuniRateCounter;
   readonly waysIn: PuniWaysInRepository;
   readonly linkedMethods: PuniLinkedMethodRepository;
 }

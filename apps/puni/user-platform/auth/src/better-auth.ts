@@ -13,8 +13,10 @@ import { deviceCodeGrantType, tokenExchangeGrantType } from '@puni-monorepo/user
 import type { PuniDeviceExtensionRepository } from '@puni-monorepo/user-platform-ports';
 import { hashedClientSecrets, hashedVerifications } from '@puni-monorepo/user-platform-secrets';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
+import { abuseGuardsOf, type PuniAbuseGuards, rateLimitOptionsOf } from './abuse-guards';
 import { accountChangeHookOf } from './account-changes';
 import type { PuniAccountMail } from './account-mail';
+import { ipAddressOptionsOf } from './caller-address';
 import { consentPostLoginOf } from './consent-choices';
 import { deviceRequestPluginOf } from './device-requests';
 import {
@@ -244,6 +246,7 @@ export function betterAuthOptionsOf(
   linkingGuard: PuniLinkingGuard,
   accountMail: PuniAccountMail,
   { tokenEndpoint, deviceExtensions, consentReferences, fetchClientMetadata }: PuniDelegationHooks,
+  abuseGuards: PuniAbuseGuards,
 ) {
   const { plugins, ...schemaOptions } = authSchemaOptions({
     scimCredentialHashSecret: scimHashSecret,
@@ -282,6 +285,8 @@ export function betterAuthOptionsOf(
     basePath: authPath,
     secret,
     disabledPaths: [...disabledPaths],
+    rateLimit: rateLimitOptionsOf(abuseGuards),
+    advanced: { ipAddress: ipAddressOptionsOf(abuseGuards.trustedProxies) },
     verification: hashedVerifications,
     emailAndPassword: {
       enabled: true,
@@ -301,6 +306,7 @@ export function betterAuthOptionsOf(
     account: { accountLinking },
     databaseHooks: databaseHooksOf(ssoResolver, scimResolver, linkingGuard),
     plugins: [
+      abuseGuardsOf(abuseGuards),
       guardsOf(ssoResolver, linkingGuard),
       ...mounted,
       deviceRequestPluginOf(deviceExtensions),
