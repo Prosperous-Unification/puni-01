@@ -10,6 +10,7 @@ import { dashCiModule } from '@puni-monorepo/dash-ci';
 import { dashOpsModule } from '@puni-monorepo/dash-ops';
 import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
+import { dashUiModule } from '@puni-monorepo/dash-ui';
 import { navigatorPlanningModule } from '@puni-monorepo/navigator-planning';
 import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
@@ -72,6 +73,7 @@ import type { PuniOpsExports } from '@puni-monorepo/dash-ops';
 import type { PuniDashCiExports } from '@puni-monorepo/dash-ci';
 import type { PuniDashRunExports } from '@puni-monorepo/dash-run';
 import type { PuniResourcesExports } from '@puni-monorepo/dash-resources';
+import type { PuniUiExports } from '@puni-monorepo/dash-ui';
 import type { PuniCheckExports } from '@puni-monorepo/burokrat-check';
 import type { PuniWikiExports } from '@puni-monorepo/burokrat-wiki';
 import type { PuniRepoExports } from '@puni-monorepo/burokrat-repo';
@@ -97,6 +99,7 @@ type PuniServiceTables = PuniPlanExports &
   PuniDashRunExports &
   PuniResourcesExports &
   PuniDashCiExports &
+  PuniUiExports &
   PuniCheckExports &
   PuniWikiExports &
   PuniRepoExports &
@@ -128,6 +131,7 @@ export const puniGraph = DiBag.createBuilder()
     dashRunModule,
     dashResourcesModule,
     dashCiModule,
+    dashUiModule,
     burokratCheckModule,
     burokratWikiModule,
     burokratRepoModule,
@@ -187,6 +191,7 @@ export const puniGraph = DiBag.createBuilder()
       dashRunServices,
       dashResourcesServices,
       dashCiServices,
+      dashUiServices,
       burokratCheckServices,
       burokratWikiServices,
       burokratRepoServices,
@@ -207,6 +212,7 @@ export const puniGraph = DiBag.createBuilder()
       ...dashRunServices,
       ...dashResourcesServices,
       ...dashCiServices,
+      ...dashUiServices,
       ...burokratCheckServices,
       ...burokratWikiServices,
       ...burokratRepoServices,
