@@ -126,6 +126,8 @@ export interface PuniCandidateGitResource {
   open(repository: Pick<PuniRecordsRepository, 'root'>, run: string, commit: string): string;
   /** Fails if the commit lacks the files' bytes from before and after hooks, or changes others. */
   commit(worktree: string, paths: readonly string[], message: string): string;
+  /** At a relative path of plain segments, through directories only: a link or file in the way fails. */
+  writeFile(worktree: string, path: string, text: string): void;
   isNextAfter(repository: PuniRecordsRepository, base: string, commit: string): boolean;
   holds(repository: PuniRecordsRepository, tip: string, commit: string): boolean;
   /** A branch at another commit is left there. */

@@ -139,6 +139,73 @@ describe('[p10] filing', () => {
   });
 });
 
+describe('[p20] the files of a mockup', () => {
+  const digest = 'c0'.repeat(32);
+  const page = `dash/mockups/${digest}/index.html`;
+  const style = `dash/mockups/${digest}/screens/a-1_b.v2.css`;
+  const files = [
+    { path: page, text: '<main>Screen</main>\n' },
+    { path: style, text: 'main { color: red; }\n' },
+  ];
+
+  test('the files of a filing are committed with its record under their own folders, and one outside dash/mockups or with a segment that is not plain is refused', async () => {
+    const start = host.tip();
+    const refused = [
+      `dash/other/${digest}/index.html`,
+      `dash/mockups/${digest.slice(1)}/index.html`,
+      `dash/mockups/${digest.toUpperCase()}/index.html`,
+      `dash/mockups/${digest}`,
+      `dash/mockups/${digest}/`,
+      `dash/mockups/${digest}//index.html`,
+      `dash/mockups/${digest}/.hidden`,
+      `dash/mockups/${digest}/../index.html`,
+      `dash/mockups/${digest}/a b.html`,
+      `nav/plans/${digest}/index.html`,
+    ];
+    for (const path of refused) {
+      const request = { ...planRequest('run-one'), files: [{ path, text: 'x' }] };
+      await rejects(
+        host.file(request),
+        (caught) =>
+          caught instanceof PuniServiceCallRefused &&
+          caught.message.includes('no file of a mockup'),
+      );
+    }
+    await rejects(
+      host.file({ ...planRequest('run-one'), files: [...files, ...files] }),
+      (caught) => caught instanceof PuniServiceCallRefused && caught.message.includes('twice'),
+    );
+    expect(host.worktrees()).toEqual([]);
+
+    const candidate = await host.file({ ...planRequest('run-one'), files });
+    expect(await host.check(candidate)).toEqual({ blocks: [], others: [] });
+    expectPublished(await host.publish(candidate));
+    expect(plain(host.remote, 'rev-parse', `${candidate.commit}^`)).toBe(start);
+    const changed = plain(host.remote, 'diff', '--name-only', start, candidate.commit);
+    expect(changed.split('\n')).toEqual([page, style, planA, planB, filed]);
+    for (const { path, text } of files) expect(host.held(path)).toBe(text);
+  });
+
+  test('a dead plan files none of them', async () => {
+    const { schema, revision, run, replaces, reshaped, size, settings, ...scored } = plan(
+      'run-one',
+      [],
+    );
+    const { points, confidence, calibration } = scored;
+    const abandoned = {
+      ...{ schema, revision, run, replaces, reshaped, size, settings, rounds: [], reviews: [] },
+      ...{ points, confidence, calibration },
+      outcome: 'abandoned',
+      reason: 'No longer wanted.',
+    } as const;
+    const start = host.tip();
+    const candidate = await host.file(host.requestOf(abandoned, [], { files }));
+    expectPublished(await host.publish(candidate));
+    const changed = plain(host.remote, 'diff', '--name-only', start, candidate.commit);
+    expect(changed.split('\n')).toEqual([filed]);
+  });
+});
+
 describe('[p20] a conflict', () => {
   test('two runs claim one predecessor: the second supersedes nothing', async () => {
     const first = await host.file(planRequest('run-one'));

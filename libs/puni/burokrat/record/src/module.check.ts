@@ -16,6 +16,7 @@ DiBag.createBuilder()
     recordsCatalog: () => requirements.recordsCatalog,
     recordsCheck: () => requirements.recordsCheck,
     git: () => requirements.git,
+    fileSystem: () => requirements.fileSystem,
     clock: () => requirements.clock,
     ids: () => requirements.ids,
   })
