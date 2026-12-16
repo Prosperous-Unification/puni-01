@@ -48,12 +48,15 @@ export interface PuniCheckedPorts {
   readonly people: Asynchronous<ports.PuniPersonRepository>;
   readonly refreshTokens: Asynchronous<ports.PuniRefreshTokenRepository>;
   readonly rollouts: Asynchronous<ports.PuniRolloutRepository>;
+  readonly rolloutSettings: Asynchronous<ports.PuniRolloutSettingRepository>;
+  readonly linkPrompts: Asynchronous<ports.PuniLinkPromptRepository>;
   readonly samlRegistrar: Asynchronous<ports.PuniSamlRegistrar>;
   readonly scimConnections: Asynchronous<ports.PuniScimConnectionCatalog>;
   readonly scimLinks: Asynchronous<ports.PuniScimLinkRepository>;
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;
   readonly signedInSessions: Asynchronous<ports.PuniSignedInSessionRepository>;
+  readonly sessionStamps: Asynchronous<ports.PuniSessionStampRepository>;
   readonly sessionPolicies: Asynchronous<ports.PuniSessionPolicyRepository>;
   readonly sessionPolicyChanges: Asynchronous<ports.PuniSessionPolicyChangeRepository>;
   readonly signInCounter: Asynchronous<ports.PuniSignInCounter>;

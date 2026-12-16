@@ -38,6 +38,17 @@ export {
 export { type PuniNamedErrorBody, readNamedErrorBody } from './named-error';
 export { type PuniPasskeyRegistrationRequest, readPasskeyRegistrationRequest } from './passkey';
 export { rateLimited, readRateLimitedBody, retryAfterHeader } from './rate-limited';
+export {
+  type PuniLinkPromptBody,
+  type PuniMemberLinkBody,
+  type PuniReauthenticationRequiredBody,
+  type PuniReauthenticationWay,
+  type PuniRolloutBody,
+  type PuniRolloutMove,
+  readGraceDateRequest,
+  readReauthenticationRequest,
+  readRolloutMove,
+} from './rollout';
 export { type PuniSamlProviderMetadata, readSamlProviderMetadata } from './saml-metadata';
 export {
   type PuniScimConnectionBody,

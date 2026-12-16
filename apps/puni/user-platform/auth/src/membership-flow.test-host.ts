@@ -14,7 +14,7 @@ type Auth = Awaited<ReturnType<typeof openTestAuth>>;
 const meetingMs = 300;
 
 /** Holds the first `count` that come to `meet` until all of them have, or `meetingMs` is over. */
-function createMeeting(count: number) {
+export function createMeeting(count: number) {
   const { promise: all, resolve } = Promise.withResolvers<undefined>();
   let come = 0;
   return async () => {
@@ -26,7 +26,8 @@ function createMeeting(count: number) {
 
 type Meeting = ReturnType<typeof createMeeting>;
 
-function holdAt<Repository extends object>(
+/** Has the next calls of `method` of `repository` come to `meeting` first. */
+export function holdAt<Repository extends object>(
   meeting: Meeting,
   repository: Repository,
   method: keyof Repository & string,

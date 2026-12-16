@@ -140,7 +140,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'writes grants and agents, none of whose columns holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/linked-methods.repository.ts': {
-    none: 'reads accounts, the sessions they made and rollout states; writes nothing',
+    none: 'reads accounts and the sessions they made; writes nothing',
   },
   'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
     none: 'writes people, organizations and memberships, none of whose columns holds failure text',
@@ -151,6 +151,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/refresh-tokens.repository.ts': {
     none: 'writes refresh families and the digests of refresh tokens; no column of theirs holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/rollouts.repository.ts': {
+    none: 'writes rollout states, grace dates and postponed link prompts; no column of theirs holds failure text',
+  },
   'libs/puni/user-platform/store/src/repositories/session-policies.repository.ts': {
     none: 'reads the session policies of organizations; writes nothing',
   },
@@ -158,7 +161,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'writes the sign-in counter, its number on a person and that an address is verified',
   },
   'libs/puni/user-platform/store/src/repositories/sso.repository.ts': {
-    none: 'writes link intents, that a domain is verified and the revisions by which it holds a SCIM link; no column of theirs holds failure text',
+    none: 'writes link intents, when a session re-authenticated, that a domain is verified and the revisions by which it holds a SCIM link; no column of theirs holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/transaction-runner.repository.ts': {
     none: 'starts transactions; what is written in one is its caller’s',

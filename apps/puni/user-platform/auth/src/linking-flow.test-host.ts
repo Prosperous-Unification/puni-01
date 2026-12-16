@@ -148,7 +148,8 @@ export async function openLinkingFlow(auth: Auth, dialect: 'sqlite' | 'postgres'
       if (typeof credential?.password !== 'string') {
         throw new Error(`the sign-up of ${email} made no account`);
       }
-      await auth.addSessionIn(browser, person.id);
+      // Made just now, as a sign-in would, so that it may start a link.
+      await auth.addSessionIn(browser, person.id, { reauthenticatedAt: new Date() });
       const signInAgain = async () =>
         (await auth.openBrowser().send('POST', '/sign-in/email', { email, password })).ok;
       return { browser, password, person, signInAgain };

@@ -8,6 +8,7 @@ import type {
   PuniLinkIntentRepository,
   PuniScimLinkRepository,
   PuniSessionRepository,
+  PuniSessionStampRepository,
   PuniSignedInSessionRepository,
   PuniSsoConnectionRepository,
   PuniSsoConnectionSettings,
@@ -63,6 +64,7 @@ const sessionRow = type({
   createdAt: 'Date',
   expiresAt: 'Date',
   ssoConnection: optionalText,
+  reauthenticatedAt: type('Date | null').pipe((at) => at ?? undefined),
 });
 const intentRow = type({
   '+': 'delete',
@@ -197,27 +199,29 @@ export function createScimLinkRepository({ authAdapter }: AuthStorage): PuniScim
 /** better-auth's sessions, with the time of the sign-in that made each. */
 export function createSessionRepository({
   authAdapter,
-}: AuthStorage): PuniSessionRepository & PuniSignedInSessionRepository {
+}: AuthStorage): PuniSessionRepository &
+  PuniSignedInSessionRepository &
+  PuniSessionStampRepository {
   const sessions = storedTableOf({ authAdapter, table: 'session', readRow: sessionRow });
   const signedInSessionOf = async (id: string) => {
     const row = await sessions.find({ id });
     if (row === undefined) return undefined;
     const { userId: person, createdAt: signedInAt, expiresAt, ssoConnection } = row;
-    return { id: row.id, person, signedInAt, expiresAt, ssoConnection };
+    const { reauthenticatedAt } = row;
+    return { id: row.id, person, signedInAt, expiresAt, ssoConnection, reauthenticatedAt };
   };
   return {
     async byId(id) {
       const found = await signedInSessionOf(id);
-      return (
-        found && {
-          id,
-          person: found.person,
-          expiresAt: found.expiresAt,
-          ssoConnection: found.ssoConnection,
-        }
-      );
+      if (found === undefined) return undefined;
+      const { person, expiresAt, ssoConnection, reauthenticatedAt } = found;
+      return { id, person, expiresAt, ssoConnection, reauthenticatedAt };
     },
     signedInSessionOf,
+    async markReauthenticated({ id, at }) {
+      const changed = await sessions.replaceMatching({ id }, { reauthenticatedAt: at });
+      return changed === 1 ? 'marked' : 'ended';
+    },
   };
 }
 
