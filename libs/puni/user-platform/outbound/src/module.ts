@@ -1,5 +1,6 @@
 import { DiBag } from 'di-bag';
 import type { PuniDnsResolver } from '@puni-monorepo/user-platform-ports';
+import { createFeedClient } from './feed-client.repository';
 import {
   createAuthServer,
   createIntrospectionClient,
@@ -34,6 +35,11 @@ export const userPlatformOutboundModule = DiBag.createBuilder()
       authClientSettings: { clientId, clientKey },
     }: PuniAuthClientRequirements & { readonly authServer: PuniAuthServer }) =>
       createIntrospectionClient({ authServer, clientId, clientKey }),
+    feedClient: ({
+      authServer,
+      authClientSettings: { issuer, clientId, clientKey },
+    }: PuniAuthClientRequirements & { readonly authServer: PuniAuthServer }) =>
+      createFeedClient({ issuer, authServer, clientId, clientKey }),
     jwksSource: DiBag.providerWithLifetime({
       provider: ({ authServer }: { readonly authServer: PuniAuthServer }) =>
         createJwksSource({ authServer }),
@@ -41,6 +47,6 @@ export const userPlatformOutboundModule = DiBag.createBuilder()
     }),
   })
   .buildModule({
-    exportedServiceKeys: ['outboundFetch', 'introspectionClient', 'jwksSource'],
+    exportedServiceKeys: ['outboundFetch', 'introspectionClient', 'jwksSource', 'feedClient'],
     moduleLabel: 'puni-user-platform-outbound',
   });

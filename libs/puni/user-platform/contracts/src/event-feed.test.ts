@@ -40,6 +40,8 @@ describe("[p10] auth's event feed contracts", () => {
     const { readFeedStreamRequest, readTopicEventsRequest } = await import('./index');
     const assertion = { client_assertion: 'jwt', client_assertion_type: 'type' };
     expect(readFeedStreamRequest({ after: '12', ...assertion })).toEqual({ value: { after: 12 } });
+    const fromHead: unknown = readFeedStreamRequest({ after: 'head', ...assertion });
+    expect(fromHead).toEqual({ value: { after: 'head' } });
     const topic = 'org:org-a/rollout';
     const read: unknown = readTopicEventsRequest({ topic, after: '0', ...assertion });
     expect(read).toEqual({ value: { topic, after: 0 } });
@@ -48,5 +50,18 @@ describe("[p10] auth's event feed contracts", () => {
     expect(readTopicEventsRequest({ topic: 'org:org-a/secrets', after: '1' }).problem).toContain(
       'topic',
     );
+  });
+
+  test("reads a command the gateway forwards with the socket's token, and refuses another", async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { readGatewayCommandRequest } = await import('./index');
+    const assertion = { client_assertion: 'jwt', client_assertion_type: 'type' };
+    const asked = { token: 'eyJ.a.b', command: 'revoke-delegation', grant: 'grant_agent_notes' };
+    const read: unknown = readGatewayCommandRequest({ ...asked, ...assertion });
+    expect(read).toEqual({ value: asked });
+    expect(readGatewayCommandRequest({ ...asked, command: 'delete-org' }).problem).toContain(
+      'command',
+    );
+    expect(readGatewayCommandRequest({ ...asked, token: '' }).problem).toContain('token');
   });
 });

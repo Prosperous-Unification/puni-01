@@ -22,6 +22,8 @@ export interface PuniEventFeed {
   append(event: PuniNewFeedEvent): Promise<number>;
   topicEvents(topic: string, after: { readonly sequence: number }): Promise<PuniFeedRead>;
   allEvents(after: { readonly cursor: number }): Promise<PuniFeedRead>;
+  /** The cursor of the last event appended, which a prune keeps; 0 before the first. */
+  lastCursor(): Promise<number>;
   prune(before: Date): Promise<void>;
 }
 

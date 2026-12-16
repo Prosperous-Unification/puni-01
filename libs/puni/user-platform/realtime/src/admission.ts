@@ -1,7 +1,7 @@
 import { decodeJwt, errors } from 'jose';
 import {
   invalidFrameRefusalOf,
-  organizationStreamPermissions,
+  type PuniNamedErrorBody,
   organizationTopicOf,
   type PuniClientFrame,
   type PuniServerFrame,
@@ -22,6 +22,14 @@ import {
   presentConnectionsOf,
   type PuniPresence,
 } from './presence';
+import {
+  createTopicDelivery,
+  forgetTopic,
+  type PuniReadTopic,
+  type PuniTopicDelivery,
+  resumeTopics,
+  topicVerdictOf,
+} from './resume';
 import {
   addSubscription,
   createSubscriptions,
@@ -46,11 +54,30 @@ interface PuniUnreadFrame {
   readonly problem: string;
 }
 type PuniLaterFrame = Exclude<PuniClientFrame, PuniAuthFrame> | PuniUnreadFrame;
+type PuniCommandFrame = Extract<PuniClientFrame, { readonly type: 'command' }>;
+
+/** Auth's answer to a command forwarded to its route. */
+export type PuniCommandAnswer =
+  | { readonly outcome: 'done' }
+  | { readonly outcome: 'refused'; readonly refusal: PuniNamedErrorBody };
+
+/** The socket's request carries its token; its organization is the one its token names. */
+export type PuniForwardCommand = (
+  socket: { readonly request: PuniSocketRequest; readonly organization: string },
+  command: PuniCommandFrame,
+) => Promise<PuniCommandAnswer>;
 
 export interface PuniGatewayOptions {
   readonly verifyAuthFrame: PuniSocketCheck;
   /** As `verifyAuthFrame`, for the request an auth frame presented, proof and all, presented again. */
   readonly verifyLaterFrame: PuniSocketCheck;
+  /** As `verifyLaterFrame`, asking auth anew each time: the backstop to a withheld revocation. */
+  readonly recheckSocket: PuniSocketCheck;
+  /** How long a socket stays open while auth does not answer; the backstop runs as often. */
+  readonly windowMilliseconds: number;
+  readonly readTopic: PuniReadTopic;
+  /** Sends a client's command to auth's route for it, with the socket's token. */
+  readonly forwardCommand: PuniForwardCommand;
   readonly ids: PuniIds;
   readonly clock: PuniClock;
   /** The gateway's origin and the socket's path, which a DPoP proof names, with the method GET. */
@@ -67,16 +94,21 @@ export interface PuniGatewaySocket {
 interface PuniAdmission {
   readonly request: PuniSocketRequest;
   readonly grant: string;
+  readonly organization: string;
   /** The organization the token names, as a target: its grant's, or the verifier refuses it. */
   readonly target: PuniTarget;
   readonly expiresAt: Date;
 }
 
-interface PuniSocketState {
+export interface PuniSocketState {
   readonly socket: PuniGatewaySocket;
   /** The nonce the next auth frame's DPoP proof is made over; each is taken once. */
   nonce: string;
   admission: PuniAdmission | undefined;
+  /** When auth last said the socket's grant lives. */
+  confirmedAt: Date;
+  isRechecking: boolean;
+  readonly delivery: PuniTopicDelivery;
   isClosed: boolean;
   queue: Promise<void>;
 }
@@ -128,7 +160,7 @@ function forgetSocket(gateway: PuniGateway, state: PuniSocketState): void {
   if (organization !== undefined) sendPresence(gateway, organization);
 }
 
-function closeSocket(
+export function closeSocket(
   gateway: PuniGateway,
   state: PuniSocketState,
   name: PuniCloseName,
@@ -166,7 +198,16 @@ function enqueue(
 /** A socket the transport upgraded: it is sent the nonce of its auth frame and admits nothing yet. */
 export function openSocket(gateway: PuniGateway, socket: PuniGatewaySocket): void {
   const nonce = gateway.options.ids.unique();
-  const state = { socket, nonce, admission: undefined, isClosed: false, queue: Promise.resolve() };
+  const state = {
+    socket,
+    nonce,
+    admission: undefined,
+    confirmedAt: gateway.options.clock.now(),
+    isRechecking: false,
+    delivery: createTopicDelivery(),
+    isClosed: false,
+    queue: Promise.resolve(),
+  };
   gateway.sockets.set(socket.connection, state);
   socket.send({ type: 'nonce', nonce });
 }
@@ -199,7 +240,8 @@ function namedFactsOf(token: string) {
     return undefined;
   }
   const target = organizationTargetOf(organization);
-  return target === undefined ? undefined : { target, grant, expiresAt: new Date(exp * 1000) };
+  if (target === undefined) return undefined;
+  return { organization, target, grant, expiresAt: new Date(exp * 1000) };
 }
 
 /** Only these reach a header: anything else in an auth frame is no token or proof of auth's. */
@@ -259,10 +301,10 @@ function admitSocket(
       closeSocket(gateway, state, outcome.name, outcome.reason);
       return;
     }
-    const { grant, target, expiresAt } = facts;
-    state.admission = { request, grant, target, expiresAt };
+    state.admission = { request, ...facts };
+    state.confirmedAt = gateway.options.clock.now();
     state.nonce = gateway.options.ids.unique();
-    state.socket.send({ type: 'authenticated', expiresAt: expiresAt.toISOString() });
+    state.socket.send({ type: 'authenticated', expiresAt: facts.expiresAt.toISOString() });
     state.socket.send({ type: 'nonce', nonce: state.nonce });
     if (earlier === undefined && outcome.kind === 'verified' && isPerson(outcome.principal)) {
       const { organization, person } = outcome.principal;
@@ -282,40 +324,26 @@ async function checkLaterFrame(
   const { request, expiresAt } = admission;
   const verification = await gateway.options.verifyLaterFrame(request, permission, target);
   if (state.isClosed) return undefined;
-  const outcome = outcomeOf(verification, { expiresAt, now: gateway.options.clock.now() });
-  if (outcome.kind !== 'refused') return outcome;
+  const now = gateway.options.clock.now();
+  const outcome = outcomeOf(verification, { expiresAt, now });
+  if (outcome.kind !== 'refused') {
+    state.confirmedAt = now;
+    return outcome;
+  }
   closeSocket(gateway, state, outcome.name, outcome.reason);
   return undefined;
 }
 
-/**
- * An organization's topic opens by the permission of the HTTP read it follows, on the organization;
- * a person's topics only to that person's own socket.
- */
-async function topicVerdictOf(
+const topicVerdict = (
   gateway: PuniGateway,
   state: PuniSocketState,
   admission: PuniAdmission,
   topic: PuniTopic,
-): Promise<'allowed' | 'forbidden' | 'closed'> {
-  const parts = topicPartsOf(topic).value;
-  if (parts === undefined) return 'forbidden';
-  if (parts.scope === 'organization') {
-    const target = organizationTargetOf(parts.organization);
-    if (target === undefined) return 'forbidden';
-    const permission = organizationStreamPermissions[parts.stream];
-    const outcome = await checkLaterFrame(gateway, state, admission, { permission, target });
-    if (outcome === undefined) return 'closed';
-    return outcome.kind === 'verified' ? 'allowed' : 'forbidden';
-  }
-  const outcome = await checkLaterFrame(gateway, state, admission, livenessCheckOf(admission));
-  if (outcome === undefined) return 'closed';
-  const isOwn =
-    outcome.kind === 'verified' &&
-    isPerson(outcome.principal) &&
-    outcome.principal.person === parts.person;
-  return isOwn ? 'allowed' : 'forbidden';
-}
+) =>
+  topicVerdictOf(topic, {
+    check: (action) => checkLaterFrame(gateway, state, admission, action),
+    liveness: livenessCheckOf(admission),
+  });
 
 function refuseTopic(state: PuniSocketState, topic: PuniTopic): void {
   state.socket.send({
@@ -350,10 +378,11 @@ async function answerTopicFrame(
   if (type === 'unsubscribe') {
     if (!(await isStillLive(gateway, state, admission))) return;
     removeSubscription(gateway.subscriptions, state.socket.connection, topic);
+    forgetTopic(state.delivery, topic);
     state.socket.send({ type: 'unsubscribed', topic });
     return;
   }
-  const verdict = await topicVerdictOf(gateway, state, admission, topic);
+  const verdict = await topicVerdict(gateway, state, admission, topic);
   if (verdict === 'forbidden') refuseTopic(state, topic);
   if (verdict !== 'allowed') return;
   state.socket.send({ type: 'subscribed', topic });
@@ -373,19 +402,16 @@ async function answerLaterFrame(
   if (frame.type === 'resume') {
     // Checked as itself first, as a resume that names no topic would otherwise reach no verifier.
     if (!(await isStillLive(gateway, state, admission))) return;
-    // Nothing is replayed: each topic the grant opens is subscribed and answered resume-too-old,
-    // so the client reads its state again.
-    const topics = Object.keys(frame.points).flatMap((key) => topicPartsOf(key).value ?? []);
-    for (const { topic } of topics) {
-      const verdict = await topicVerdictOf(gateway, state, admission, topic);
-      if (verdict === 'closed') return;
-      if (verdict === 'forbidden') refuseTopic(state, topic);
-      if (verdict === 'allowed') {
+    await resumeTopics(state, frame.points, {
+      verdictOf: (topic) => topicVerdict(gateway, state, admission, topic),
+      subscribe: (topic) => {
         subscribe(gateway, state, topic);
-        state.socket.send({ type: 'resume-too-old', topic });
-      }
-    }
-    state.socket.send({ type: 'resumed', replayed: {} });
+      },
+      refuse: (topic) => {
+        refuseTopic(state, topic);
+      },
+      readTopic: gateway.options.readTopic,
+    });
     return;
   }
   if (!(await isStillLive(gateway, state, admission))) return;
@@ -397,12 +423,13 @@ async function answerLaterFrame(
     state.socket.send(invalidFrameRefusalOf(frame.problem));
     return;
   }
-  state.socket.send({
-    type: 'command-refused',
-    id: frame.id,
-    error: 'command-unavailable',
-    error_description: 'this gateway forwards no command',
-  });
+  const answer = await gateway.options.forwardCommand(admission, frame);
+  if (state.isClosed) return;
+  state.socket.send(
+    answer.outcome === 'done'
+      ? { type: 'command-done', id: frame.id }
+      : { type: 'command-refused', id: frame.id, ...answer.refusal },
+  );
 }
 
 /**

@@ -11,7 +11,7 @@ export {
   sendGraceReminders,
 } from './daily-job';
 export { claimDomain, type PuniDomainPorts, recheckDomain, verifyDomain } from './domains';
-export { feedRecordsAfter, topicRecordsAfter } from './events';
+export { feedHeadCursor, feedRecordsAfter, topicRecordsAfter } from './events';
 export {
   applyJoinPolicy,
   decideJoinRequest,

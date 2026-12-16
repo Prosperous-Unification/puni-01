@@ -54,6 +54,13 @@ describe("[p10] reading auth's event feed", () => {
     expect(asked).toEqual([{ cursor: 3 }, { topic, sequence: 0 }]);
   });
 
+  test("answers the feed's last cursor, where a reader that holds none starts", async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { feedHeadCursor } = await import('./index');
+    const eventFeed = { lastCursor: () => Promise.resolve(17) };
+    expect(await feedHeadCursor({ eventFeed })).toBe(17);
+  });
+
   test('answers resume-too-old as the feed does', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { feedRecordsAfter } = await import('./index');

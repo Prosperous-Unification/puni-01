@@ -34,6 +34,24 @@ const moveRollout = (flow: Flow, state: 'available' | 'off') =>
   flow.rolloutPorts.rolloutSettings.save({ organization: flow.organization.id, state });
 
 describeOnEachDialect("auth's event feed", (dialect) => {
+  test("[p10] streams from the feed's head at once, naming the cursor it streams after", async () => {
+    const flow = await openFlow(dialect);
+    await moveRollout(flow, 'available');
+    const head = await lastCursorOf(flow);
+    // Auth answers at once, though no record has come yet.
+    const idle = await flow.readStream('head', 1);
+    expect({ status: idle.status, after: idle.after, records: idle.records }).toEqual({
+      status: 200,
+      after: String(head),
+      records: [],
+    });
+    const stream = await flow.readStream('head', 1, () => moveRollout(flow, 'off'));
+    expect(stream.after).toBe(String(head));
+    expect(stream.records.map(({ cursor, kind }) => ({ cursor, kind }))).toEqual([
+      { cursor: head + 1, kind: 'rollout-changed' },
+    ]);
+  });
+
   test('[p10] streams to the gateway, from a cursor, the membership, rollout, linked-state and activity-log events in the order they were committed', async () => {
     const flow = await openFlow(dialect);
     const { organization, members } = flow;

@@ -1,4 +1,5 @@
 export { PuniAuthAnswerUnusable, PuniOutboundRefused, PuniTestHostsRefused } from './failures';
+export { createFeedClient } from './feed-client.repository';
 export {
   createAuthServer,
   createIntrospectionClient,

@@ -106,6 +106,8 @@ describe.each(dialects)('[p20] the event feed: %s', (dialect) => {
     expect(positions(await feed.allEvents({ cursor: 0 }))).toBe('resume-too-old');
     expect(positions(await feed.allEvents({ cursor: 1 }))).toBe('resume-too-old');
     expect(positions(await feed.allEvents({ cursor: 2 }))).toEqual(['b1@3']);
+    // The head stays where the last append left it, for a reader that starts there.
+    expect(await feed.lastCursor()).toBe(3);
     // The topic has no event left, and still tells a reader behind it.
     expect(positions(await feed.topicEvents('a', { sequence: 1 }))).toBe('resume-too-old');
     expect(positions(await feed.topicEvents('a', { sequence: 2 }))).toEqual([]);
@@ -114,6 +116,7 @@ describe.each(dialects)('[p20] the event feed: %s', (dialect) => {
 
   test('gives an append to a topic pruned empty the next sequence, not 1', async () => {
     const { feed, append, ageThrough } = await openFeed(dialect);
+    expect(await feed.lastCursor()).toBe(0);
     await append('a', 'one');
     await append('a', 'two');
     await ageThrough(2);

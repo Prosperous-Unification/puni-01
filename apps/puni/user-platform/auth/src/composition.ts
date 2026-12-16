@@ -218,8 +218,8 @@ export async function composeAuth(
     signUpChallengeRefusal: (token, ip) =>
       signUpChallengeRefusal({ challengeVerifier }, { token, ip }),
   };
-  const feed = eventFeedOf(settings, () => container);
   const introspectionEndpoint = introspectionEndpointOf(settings, tokenEndpoint, () => container);
+  const feed = eventFeedOf(settings, () => container, introspectionEndpoint);
   const revocationEndpoint = revocationEndpointOf(settings, tokenEndpoint, () => container);
   const outboundFetch = createSafeFetch(outbound);
   const container = DiBag.createBuilder()

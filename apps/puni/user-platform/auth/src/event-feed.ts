@@ -6,11 +6,14 @@ import {
   tellSsoLink,
 } from '@puni-monorepo/user-platform-identity';
 import {
+  feedHeadCursor,
   feedRecordsAfter,
   pruneFeedEvents,
   topicRecordsAfter,
 } from '@puni-monorepo/user-platform-organizations';
 import type { PuniClock, PuniEventFeed } from '@puni-monorepo/user-platform-ports';
+import { gatewayCommandsOf, type PuniDelegationServices } from './delegation-requests';
+import type { PuniIntrospectionEndpoint } from './introspection-endpoint';
 import type { PuniAuthSettings } from './settings';
 import type { PuniFeedRequests } from './transport/events';
 
@@ -21,18 +24,21 @@ interface PuniFeedServices {
 }
 
 /**
- * The feed's requests, served to the client the resources setting names for the gateway's
- * resource, and the daily job's pruning of its events.
+ * The feed's requests and the gateway's commands, served to the client the resources setting names for the
+ * gateway's resource, and the daily job's pruning of its events.
  */
 export function eventFeedOf(
   { gatewayUrl, resources }: Pick<PuniAuthSettings, 'gatewayUrl' | 'resources'>,
-  services: () => PuniFeedServices,
+  services: () => PuniFeedServices & PuniDelegationServices,
+  introspectionEndpoint: PuniIntrospectionEndpoint,
 ) {
   const reading = () => ({ eventFeed: services().resolve('eventFeed') });
   const requests: PuniFeedRequests = {
     readerClient: gatewayUrl === undefined ? undefined : resources[gatewayUrl]?.introspectionClient,
     recordsAfter: (cursor) => feedRecordsAfter(reading(), { cursor }),
     topicRecordsAfter: (topic, sequence) => topicRecordsAfter(reading(), { topic, sequence }),
+    headCursor: () => feedHeadCursor(reading()),
+    answerCommand: gatewayCommandsOf(services, introspectionEndpoint),
   };
   const prune = () =>
     pruneFeedEvents({ clock: services().resolve('clock'), eventFeed: reading().eventFeed });

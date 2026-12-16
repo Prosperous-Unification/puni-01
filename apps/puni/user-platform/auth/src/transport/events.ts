@@ -2,15 +2,21 @@ import { getOAuthProviderApi, type OAuthOptions, type Scope } from '@better-auth
 import { APIError, type BetterAuthPlugin } from 'better-auth';
 import { createAuthEndpoint } from 'better-auth/api';
 import {
+  feedAfterHeader,
   feedPaths,
   feedStreamType,
+  gatewayCommandPath,
+  type PuniDelegationRevokedBody,
   type PuniFeedRecord,
+  type PuniGatewayCommandRequest,
   type PuniTopic,
   readFeedStreamRequest,
+  readGatewayCommandRequest,
   readTopicEventsRequest,
   resumeTooOld,
 } from '@puni-monorepo/user-platform-contracts';
 import { logFailure } from '../log-failure';
+import { type PuniOrRefusal, refuse } from './signed-in';
 
 type PuniFeedRecords =
   { readonly records: readonly PuniFeedRecord[] } | { readonly outcome: 'resume-too-old' };
@@ -20,6 +26,11 @@ export interface PuniFeedRequests {
   readonly readerClient: string | undefined;
   readonly recordsAfter: (cursor: number) => Promise<PuniFeedRecords>;
   readonly topicRecordsAfter: (topic: PuniTopic, sequence: number) => Promise<PuniFeedRecords>;
+  readonly headCursor: () => Promise<number>;
+  /** Decides a command as the route for it decides one, by the person the token names. */
+  readonly answerCommand: (
+    asked: PuniGatewayCommandRequest & { readonly client: string },
+  ) => Promise<PuniOrRefusal<{ readonly answer: PuniDelegationRevokedBody }>>;
 }
 
 /** How long the stream waits before it reads the feed again where it found nothing new. */
@@ -33,12 +44,12 @@ function refuseRequest(problem: string): never {
   throw new APIError('BAD_REQUEST', { error: 'invalid_request', error_description: problem });
 }
 
-/** oauth-provider's client check; only the gateway's client, by private_key_jwt, reads the feed. */
+/** oauth-provider's client check; only the gateway's client, by private_key_jwt, is admitted. */
 async function admitReader(
   context: Parameters<typeof getOAuthProviderApi>[0],
   oauthOptions: OAuthOptions<Scope[]>,
   readerClient: string | undefined,
-): Promise<void> {
+): Promise<string> {
   const { clientId, method } = await getOAuthProviderApi(
     context,
     oauthOptions,
@@ -52,15 +63,19 @@ async function admitReader(
   if (readerClient === undefined || clientId !== readerClient) {
     throw new APIError('FORBIDDEN', {
       error: 'access_denied',
-      error_description: `only the gateway's client reads the event feed, not ${clientId}`,
+      error_description: `only the gateway's client is served here, not ${clientId}`,
     });
   }
+  return clientId;
 }
 
 const lines = (records: readonly PuniFeedRecord[]) =>
   new TextEncoder().encode(records.map((record) => `${JSON.stringify(record)}\n`).join(''));
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, pollMs));
+
+/** Bun sends a streamed answer's headers only with its first bytes, so a stream with no record yet opens with this. */
+const emptyLine = new TextEncoder().encode('\n');
 
 /**
  * The records `first` and then each committed after them, as they come, for `streamReads` reads;
@@ -76,7 +91,7 @@ function streamOf(
   let isCancelled = false;
   return new ReadableStream({
     start(controller) {
-      if (first.length > 0) controller.enqueue(lines(first));
+      controller.enqueue(first.length > 0 ? lines(first) : emptyLine);
     },
     async pull(controller) {
       try {
@@ -111,11 +126,13 @@ const gone = () => Response.json(resumeTooOld, { status: 410, headers: noStore }
 
 /**
  * Auth's event feed, to the gateway's client proven by private_key_jwt. `feedPaths.events` streams
- * every topic's records after the form's `after` cursor, one JSON record per line, in the order
- * their transactions committed, until the client stops or about five minutes pass, after which it
- * asks again from its last cursor. `feedPaths.topicEvents` answers one topic's records after the
- * form's `after` sequence as `{ events }`, for a resume. A point the daily job has pruned past is
- * answered 410 with `resume-too-old`.
+ * every topic's records after the form's `after` cursor, or after the last one for `head`, one JSON
+ * record per line, in the order their transactions committed, until the client stops or about five
+ * minutes pass, after which it asks again from its last cursor; `feedAfterHeader` names the cursor
+ * it streams after. `feedPaths.topicEvents` answers one topic's records after the form's `after`
+ * sequence as `{ events }`, for a resume. A point the daily job has pruned past is answered 410 with
+ * `resume-too-old`. `gatewayCommandPath` decides a client's command the gateway forwards with the
+ * socket's token, answering as the route for it does.
  */
 export function eventFeedPluginOf(
   requests: PuniFeedRequests,
@@ -133,10 +150,16 @@ export function eventFeedPluginOf(
           const { value: asked, problem } = readFeedStreamRequest(context.body);
           if (asked === undefined) refuseRequest(problem);
           await admitReader(context, oauthOptions, readerClient);
-          const read = await requests.recordsAfter(asked.after);
+          const after = asked.after === 'head' ? await requests.headCursor() : asked.after;
+          const read = await requests.recordsAfter(after);
           if ('outcome' in read) return gone();
-          const body = streamOf(read.records, asked.after, requests.recordsAfter);
-          return new Response(body, { headers: { ...noStore, 'content-type': feedStreamType } });
+          const body = streamOf(read.records, after, requests.recordsAfter);
+          const headers = {
+            ...noStore,
+            'content-type': feedStreamType,
+            [feedAfterHeader]: String(after),
+          };
+          return new Response(body, { headers });
         },
       ),
       puniTopicEvents: createAuthEndpoint(
@@ -149,6 +172,18 @@ export function eventFeedPluginOf(
           const read = await requests.topicRecordsAfter(asked.topic, asked.after);
           if ('outcome' in read) return gone();
           return Response.json({ events: read.records }, { headers: noStore });
+        },
+      ),
+      puniGatewayCommand: createAuthEndpoint(
+        gatewayCommandPath,
+        { method: 'POST', cloneRequest: true, metadata: form },
+        async (context) => {
+          const { value: asked, problem } = readGatewayCommandRequest(context.body);
+          if (asked === undefined) refuseRequest(problem);
+          const client = await admitReader(context, oauthOptions, readerClient);
+          const answer = await requests.answerCommand({ ...asked, client });
+          if ('refusal' in answer) return refuse(answer.refusal);
+          return Response.json(answer.answer, { headers: noStore });
         },
       ),
     },

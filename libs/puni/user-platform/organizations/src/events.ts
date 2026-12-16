@@ -77,6 +77,13 @@ export async function feedRecordsAfter(
   return recordsOf(await ports.eventFeed.allEvents({ cursor }));
 }
 
+/** The cursor of the last event, after which a reader that holds none starts. */
+export function feedHeadCursor(ports: {
+  readonly eventFeed: Pick<PuniEventFeed, 'lastCursor'>;
+}): Promise<number> {
+  return ports.eventFeed.lastCursor();
+}
+
 /** The topic's events after `sequence`, for a reader that resumes from it. */
 export async function topicRecordsAfter(
   ports: PuniFeedReadingPorts,
