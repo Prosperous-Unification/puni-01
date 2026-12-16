@@ -2,10 +2,14 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
-import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
+import {
+  ignoreCallerGitConfig,
+  removeScratchDirectoriesAfterEach,
+} from '@puni-monorepo/shared-testing';
 import { buildPairTemplate, openPair, plain } from './governed-pair.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
+ignoreCallerGitConfig();
 
 /**
  * A fake `gh` for a build whose plan may merge: it opens a pull request, says its checks passed,

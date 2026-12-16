@@ -1,4 +1,5 @@
 export { createBunGit } from './bun-git.repository';
+export { gitCallerConfigEnvUnset, gitRepositoryPointerEnvUnset } from './bun-git-run.repository';
 export { digestDestination } from './bun-git-publishing.repository';
 export { createTraceSender } from './trace-sender.repository';
 export { createBunProcessRunner } from './bun-process-runner.repository';

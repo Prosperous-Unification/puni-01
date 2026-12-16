@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBunGit } from './bun-git.repository';
-import { gitRepositoryPointerEnvUnset } from './bun-git-run.repository';
+import { gitCallerConfigEnvUnset, gitRepositoryPointerEnvUnset } from './bun-git-run.repository';
 import { createBunProcessRunner } from './bun-process-runner.repository';
 
 /** Puts the host's git configuration, language and proxy out of reach. */
@@ -35,13 +35,17 @@ const git = createBunGit({
   },
 });
 
-/** A leaf's gate runs these tests with GIT_SSH_COMMAND set, which would hide core.sshCommand. */
-const inherited = process.env['GIT_SSH_COMMAND'];
+/**
+ * A leaf's gate runs these tests with GIT_SSH_COMMAND set, which would hide core.sshCommand, and
+ * its sandbox's hooks in git's configuration, which would hide the fixtures' own.
+ */
+const unset = ['GIT_SSH_COMMAND', ...Object.keys(gitCallerConfigEnvUnset)];
+const inherited = new Map(unset.map((name) => [name, process.env[name]]));
 beforeAll(() => {
-  delete process.env['GIT_SSH_COMMAND'];
+  for (const name of unset) Reflect.deleteProperty(process.env, name);
 });
 afterAll(() => {
-  if (inherited !== undefined) process.env['GIT_SSH_COMMAND'] = inherited;
+  for (const [name, value] of inherited) if (value !== undefined) process.env[name] = value;
 });
 
 const directories: string[] = [];
@@ -609,7 +613,7 @@ describe('[p20] in a hook of another repository', () => {
   });
 
   test('every variable git calls local is unset but those that hold configuration', () => {
-    const kept = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];
+    const kept = Object.keys(gitCallerConfigEnvUnset);
     const local = plain(tmpdir(), 'rev-parse', '--local-env-vars').split('\n');
     const missing = local.filter((name) => !(name in gitRepositoryPointerEnvUnset));
     expect(missing.toSorted()).toEqual(kept);

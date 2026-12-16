@@ -6,7 +6,14 @@ export { memoryHome, type PuniMemoryTree } from './memory-file-system';
 export { type PuniMemoryHost, type PuniMemoryHostOptions, createMemoryHost } from './memory-host';
 export { nodeHostModule } from '@puni-monorepo/shared-adapters';
 export { type PuniTestCliCommandRun, runTestCliCommand } from './run-cli-command';
-export { fixtureRemotes, runGit, writeProject, writeRepositoryFile } from './repository-files';
+export {
+  fixtureGitEnv,
+  fixtureRemotes,
+  ignoreCallerGitConfig,
+  runGit,
+  writeProject,
+  writeRepositoryFile,
+} from './repository-files';
 export {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
