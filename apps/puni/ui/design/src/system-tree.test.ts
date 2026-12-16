@@ -502,7 +502,15 @@ function writeSource(leftOut: string): string {
     commit: '0'.repeat(40),
     reactVersion: '19.0.0',
     reactDomVersion: '19.0.0',
-    components: [{ name: 'PuniButton', examples: 'components/button.examples.tsx' }],
+    components: [
+      {
+        name: 'PuniButton',
+        examples: 'components/button.examples.tsx',
+        docText: 'Starts an action.',
+        props: 'export interface PuniButtonProps { disabled?: boolean }',
+        typeImports: [],
+      },
+    ],
     leftOut: ${leftOut},
     at: new Date(0).toISOString(),
   }`;
