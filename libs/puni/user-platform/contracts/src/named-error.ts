@@ -5,7 +5,7 @@ import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
  * The body of every refusal an auth route answers, in the shape RFC 6749 fixes for the token
  * endpoint, so a client reads one shape everywhere. Clients branch on `error`, never on the text.
  */
-const namedErrorBody = type({
+export const namedErrorBody = type({
   error: /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/,
   error_description: 'string > 0',
 });

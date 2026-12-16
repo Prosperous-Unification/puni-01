@@ -15,6 +15,16 @@ export {
   readJoinPolicyRequest,
 } from './domains';
 export {
+  closeCodes,
+  closeNameOf,
+  frameText,
+  invalidFrameRefusalOf,
+  type PuniClientFrame,
+  type PuniServerFrame,
+  readClientFrame,
+  readServerFrame,
+} from './frames';
+export {
   type PuniHomeRealmBody,
   type PuniLinkOnlyPasswordRequest,
   type PuniLinkOnlyProviderRequest,
@@ -75,6 +85,15 @@ export {
   readSsoLinkRequest,
 } from './sso';
 export { isReservedClaim } from './token-claims';
+export {
+  organizationStreamPermissions,
+  organizationTopicOf,
+  personTopicOf,
+  type PuniFeedRecord,
+  type PuniTopic,
+  readFeedRecord,
+  topicPartsOf,
+} from './topics';
 export {
   accessTokenType,
   type PuniTokenRequest,

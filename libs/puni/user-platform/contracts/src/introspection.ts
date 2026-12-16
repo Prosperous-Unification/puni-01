@@ -1,16 +1,9 @@
 import { type } from 'arktype';
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
-import {
-  accessCatalogue,
-  type PuniGrantId,
-  type PuniTarget,
-  targetOf,
-} from '@puni-monorepo/user-platform-domain';
+import { accessCatalogue, type PuniTarget, targetOf } from '@puni-monorepo/user-platform-domain';
+import { grantId } from './grant-id';
 import { problemOf } from './problem-text';
 
-const grantId = type('string').narrow(
-  (id, context): id is PuniGrantId => id.startsWith('grant_') || context.mustBe('a grant id'),
-);
 const target = type('string').narrow(
   (text, context): text is PuniTarget =>
     targetOf(text).value !== undefined || context.mustBe('a target'),
