@@ -9,13 +9,13 @@ import type { PuniClock, PuniTokenSigner } from '@puni-monorepo/user-platform-po
 
 const accessTokenSeconds = 300;
 
-interface PuniMintPorts {
+export interface PuniMintPorts {
   readonly tokenSigner: PuniTokenSigner;
   readonly clock: PuniClock;
   readonly issuer: string;
 }
 
-interface PuniMintedToken {
+export interface PuniMintedToken {
   readonly token: string;
   readonly expiresIn: number;
 }

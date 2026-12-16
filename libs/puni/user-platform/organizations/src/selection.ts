@@ -198,7 +198,15 @@ export function selectOrganization(
     const answerOf = async (grant: PuniGrant) => {
       const endedGrant = { renewBy: (renewed: PuniGrant) => grants.replace(renewed) };
       const answer = await useSelfGrant(ports, { grant, bounds, now, endedGrant });
-      return 'used' in answer ? { grant: answer.used } : answer;
+      if (!('used' in answer)) return answer;
+      const { used } = answer;
+      if (used.audience === ports.selfGrantAudience) return { grant: used };
+      // Made before the audience was configured as it is now: its tokens follow the setting.
+      const moved = { ...used, audience: ports.selfGrantAudience, version: used.version + 1 };
+      if ((await grants.replace(moved)) === 'stale') {
+        throw new PuniGrantChanged({ details: { grant: used.id } });
+      }
+      return { grant: moved };
     };
     if (held !== undefined) return answerOf(held);
     if (bounds.expiresAt <= now) return { refusal: sessionLifetimeEnded };
