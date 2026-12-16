@@ -15,7 +15,9 @@ type Fields = Readonly<Record<string, string>>;
 function splitLines(text: string): { readonly records: PuniFeedRecord[]; readonly rest: string } {
   const parts = text.split('\n');
   const rest = parts.pop() ?? '';
-  return { records: parts.map((line) => JSON.parse(line) as PuniFeedRecord), rest };
+  // An empty line carries no record: the stream opens with one where it has none yet.
+  const lines = parts.filter((line) => line !== '');
+  return { records: lines.map((line) => JSON.parse(line) as PuniFeedRecord), rest };
 }
 
 /**
@@ -57,7 +59,7 @@ export async function openEventFeedFlow(dialect: 'sqlite' | 'postgres') {
    * stops it; `during` runs once the stream is open.
    */
   const readStream = async (
-    after: number,
+    after: number | 'head',
     count: number,
     during: () => Promise<unknown> = () => Promise.resolve(),
   ) => {
@@ -87,6 +89,7 @@ export async function openEventFeedFlow(dialect: 'sqlite' | 'postgres') {
     return {
       status: answer.status,
       type: answer.headers.get('content-type'),
+      after: answer.headers.get('puni-feed-after'),
       records,
     };
   };

@@ -12,7 +12,7 @@ import {
 } from 'jose';
 import { composeGateway } from './composition';
 
-const gatewayUrl = 'https://gw.example.test';
+export const gatewayUrl = 'https://gw.example.test';
 export const organization = 'org_acme';
 const clientId = 'gateway-server';
 const keyId = 'auth-key-1';
@@ -169,7 +169,7 @@ export async function signSocketProof(key: PuniProofKey, token: string, nonce: s
 type PuniTestFrame = Readonly<Record<string, unknown>> & { readonly type: string };
 
 /** A socket of the gateway's, as a page opens it, with the frames it was sent in order. */
-function openTestSocket(address: string, origin: string | undefined) {
+export function openTestSocket(address: string, origin: string | undefined) {
   const socket = new WebSocket(address, { headers: origin === undefined ? {} : { origin } });
   const frames: PuniTestFrame[] = [];
   const waiting: ((frame: PuniTestFrame) => void)[] = [];

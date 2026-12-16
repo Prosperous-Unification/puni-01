@@ -195,6 +195,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/email/src/smtp.repository.ts': {
     none: 'hands the messages it is handed to an SMTP server; a failure leaves thrown',
   },
+  'libs/puni/user-platform/outbound/src/feed-client.repository.ts': {
+    none: "reads auth's event feed and writes nothing; a failure names auth's answer",
+  },
   'libs/puni/user-platform/outbound/src/introspection-client.repository.ts': {
     none: "asks auth about tokens and writes nothing; a failure names auth's answer, never the token",
   },

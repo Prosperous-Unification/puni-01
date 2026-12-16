@@ -156,6 +156,8 @@ const exemptions: Readonly<Record<string, string>> = {
     "a client hands back a refresh token of its own, by oauth-provider's client check; another's changes nothing",
   'POST /events': "the gateway's client, proved by private_key_jwt, reads the event feed",
   'POST /events/topic': "the gateway's client, proved by private_key_jwt, reads the event feed",
+  'POST /gateway/commands':
+    "the gateway's client, proved by private_key_jwt, forwards a command decided as the person its token names",
 };
 
 /** The routes auth serves itself, whose guards are their own. */

@@ -141,6 +141,7 @@ export function createEventFeed({
       const pruned = (await cursorStates.find({ id: allTopics }))?.lastPrunedCursor ?? 0;
       return after.cursor < pruned ? tooOld : { outcome: 'events', events: read };
     },
+    lastCursor: async () => (await cursorStates.find({ id: allTopics }))?.lastCursor ?? 0,
     prune,
   };
 }

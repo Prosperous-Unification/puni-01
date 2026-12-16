@@ -33,9 +33,13 @@ export {
   readJoinPolicyRequest,
 } from './domains';
 export {
+  feedAfterHeader,
   feedPaths,
   feedStreamType,
+  gatewayCommandPath,
+  type PuniGatewayCommandRequest,
   readFeedStreamRequest,
+  readGatewayCommandRequest,
   readTopicEventsRequest,
   resumeTooOld,
 } from './event-feed';

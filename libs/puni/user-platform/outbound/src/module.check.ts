@@ -1,4 +1,5 @@
 import { DiBag } from 'di-bag';
+import type { PuniFeedRecord, PuniTopic } from '@puni-monorepo/user-platform-contracts';
 import type {
   PuniDnsResolver,
   PuniIntrospectionClient,
@@ -16,6 +17,13 @@ interface Exported {
   readonly outboundFetch: PuniOutboundFetch;
   readonly introspectionClient: PuniIntrospectionClient;
   readonly jwksSource: PuniJwksSource;
+  readonly feedClient: {
+    streamAfter(cursor: number): Promise<{ readonly outcome: string }>;
+    readTopic(
+      topic: PuniTopic,
+      after: number,
+    ): Promise<{ readonly outcome: string } | { readonly events: readonly PuniFeedRecord[] }>;
+  };
 }
 
 DiBag.createBuilder()
