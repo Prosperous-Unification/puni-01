@@ -576,3 +576,67 @@
     - not agent_host_tunnel_up
     - item.stat.exists
     - agent_host_tunnel_service.status.ActiveState | default('inactive') != 'active'
+
+- name: Make the host admission parent directory
+  ansible.builtin.file:
+    path: /var/lib/puni-host
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Provision the host admission store
+  ansible.builtin.command:
+    argv: [/usr/local/bin/bun, run, '-', /var/lib/puni-host/admission]
+    creates: /var/lib/puni-host/admission
+    stdin: |
+      import { Database } from 'bun:sqlite';
+      import { chmodSync, mkdtempSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+      import { join } from 'node:path';
+      const directory = Bun.argv[2];
+      if (!directory) throw new Error('missing admission directory');
+      const stage = mkdtempSync(`${directory}-`);
+      try {
+        const path = join(stage, 'heavy.sqlite');
+        const db = new Database(path, { create: true, strict: true });
+        try {
+          const file = statSync(path, { bigint: true });
+          const namespace = readlinkSync('/proc/self/ns/pid');
+          const identity = `${String(file.dev)}/${String(file.ino)}/${namespace}/${crypto.randomUUID()}`;
+          db.run('PRAGMA journal_mode = PERSIST');
+          db.transaction(() => {
+            db.run(`CREATE TABLE authority(identity TEXT PRIMARY KEY);
+              CREATE TABLE runs(run TEXT PRIMARY KEY, turn INTEGER NOT NULL);
+              CREATE TABLE jobs(ticket INTEGER PRIMARY KEY AUTOINCREMENT, run TEXT NOT NULL,
+                request TEXT NOT NULL, holder TEXT NOT NULL, generation INTEGER NOT NULL,
+                boot TEXT NOT NULL, pid INTEGER NOT NULL, start TEXT NOT NULL, pgid INTEGER NOT NULL,
+                status TEXT NOT NULL, renewed INTEGER, reference TEXT, child INTEGER,
+                childStart TEXT, childGroup INTEGER, UNIQUE(run,request));
+              CREATE INDEX waiting_run ON jobs(run,ticket) WHERE status='waiting';
+              CREATE UNIQUE INDEX one_grant ON jobs(status) WHERE status='active'`);
+            db.query('INSERT INTO authority VALUES (?)').run(identity);
+          })();
+          const identityPath = join(stage, 'identity');
+          writeFileSync(identityPath, identity + '\n');
+          chmodSync(identityPath, 0o644);
+        } finally {
+          db.close();
+        }
+        // PERSIST keeps the rollback journal usable in a directory writable only by its administrator.
+        for (const name of ['heavy.sqlite', 'heavy.sqlite-journal'])
+          chmodSync(join(stage, name), 0o660);
+        chmodSync(stage, 0o755);
+        renameSync(stage, directory);
+      } finally {
+        rmSync(stage, { recursive: true, force: true });
+      }
+  register: agent_host_admission
+
+- name: Give the host operators write access to the store and its persistent journal
+  ansible.builtin.file:
+    path: '/var/lib/puni-host/admission/{{ item }}'
+    owner: root
+    group: sudo
+    mode: '0660'
+  loop: [heavy.sqlite, heavy.sqlite-journal]
+  when: not (ansible_check_mode and agent_host_admission is changed)
