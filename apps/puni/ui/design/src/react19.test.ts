@@ -26,7 +26,7 @@ function readDesignSystem(): string {
     );
     written =
       run.exitCode === 0
-        ? { tree: out }
+        ? { tree: join(out, 'project') }
         : {
             failure: `puni dash ui design-system exited ${String(run.exitCode)}: ${run.stdout.toString()}${run.stderr.toString()}`,
           };

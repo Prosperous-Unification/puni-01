@@ -36,3 +36,39 @@ export const PuniUiDesignComponentUnexported = defineException({
   message: ({ file, name }: { file: string; name: string }) =>
     `the kit has examples in ${file} but exports no component ${name} from its index`,
 });
+
+export const PuniUiDesignTokenUnwritable = defineException({
+  tag: 'puni/ui-design/TokenUnwritable',
+  message: ({ token, reason }: { token: string; reason: string }) =>
+    `${token} cannot be written in a form Claude Design reads, which would drop it without a message: ${reason}`,
+});
+
+export const PuniUiDesignTokenUnplaced = defineException({
+  tag: 'puni/ui-design/TokenUnplaced',
+  message: ({ token }: { token: string }) =>
+    `${token} is in no namespace the design app places in a family of tokens.json or leaves out with a reason; place its namespace in tokens-file.ts on purpose`,
+});
+
+export const PuniUiDesignOverCap = defineException({
+  tag: 'puni/ui-design/OverCap',
+  message: ({ what, count, cap }: { what: string; count: number; cap: number }) =>
+    `tokens.json would hold ${String(count)} ${what}, over Claude Design's cap of ${String(cap)}, past which the page shows and compiles nothing and says nothing`,
+});
+
+export const PuniUiDesignOverridesAbsent = defineException({
+  tag: 'puni/ui-design/OverridesAbsent',
+  message: ({ variable, directory }: { variable: string; directory: string }) =>
+    `${variable} names ${directory}, which is no directory of files to stand in for the command's`,
+});
+
+export const PuniUiDesignOverrideUnknown = defineException({
+  tag: 'puni/ui-design/OverrideUnknown',
+  message: ({ file, known }: { file: string; known: readonly string[] }) =>
+    `${file} stands in for no file of the command, which takes ${known.join(', ')}`,
+});
+
+export const PuniUiDesignFileOverCap = defineException({
+  tag: 'puni/ui-design/FileOverCap',
+  message: ({ file, bytes, cap }: { file: string; bytes: number; cap: string }) =>
+    `${file} would be ${String(bytes)} bytes as written, over Claude Design's cap of ${cap} for it, so no file of the tree was written`,
+});
