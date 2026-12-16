@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import dns from 'node:dns';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -114,18 +115,30 @@ const approvingHosts: Readonly<Record<string, string>> = {
   'login.microsoftonline.com': 'microsoft',
 };
 
+/** The path on the stubs' port where a test publishes a TXT record. */
+const txtRecordsPath = '/txt-records';
+
 /**
  * Auth's entry, in a process whose fetches to Google, GitHub and Microsoft the provider stubs
- * answer. The stubs keep the codes they give out, so the process also serves their approval to the
- * test on a port of its own, which it names before auth does.
+ * answer, and whose TXT lookups the records the test publishes answer. The stubs keep the codes they
+ * give out, so the process also serves their approval to the test on a port of its own, which it
+ * names before auth does; the test publishes records on that port too.
  */
 const authWithProviderStubs = `
   const { stubProviders } = await import(${JSON.stringify(join(import.meta.dir, 'provider-stubs.ts'))});
+  const { answerTxtLookupsFrom } = await import(${JSON.stringify(join(import.meta.dir, 'browser.ts'))});
   const providers = stubProviders();
+  const txtRecords = new Map();
+  answerTxtLookupsFrom(txtRecords);
   const approvals = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {
+      if (new URL(request.url).pathname === ${JSON.stringify(txtRecordsPath)}) {
+        const { name, values } = await request.json();
+        txtRecords.set(name, values);
+        return new Response(null, { status: 204 });
+      }
       const { provider, url, account } = await request.json();
       return new Response(providers[provider].approve(url, account).url);
     },
@@ -133,6 +146,24 @@ const authWithProviderStubs = `
   process.stdout.write('providers: listening on port ' + String(approvals.port) + '\\n');
   await import(${JSON.stringify(entryFiles.auth)});
 `;
+
+/**
+ * Has `node:dns` answer each TXT lookup from `records`, read at the lookup, as the name server of
+ * every name: one it holds no record of is missing. Returns what undoes it.
+ */
+export function answerTxtLookupsFrom(records: ReadonlyMap<string, readonly string[]>): () => void {
+  const original: unknown = Reflect.get(dns.promises, 'resolveTxt');
+  const answer = (name: string) => {
+    const found = records.get(name) ?? [];
+    if (found.length > 0) return Promise.resolve(found.map((record) => [record]));
+    const missing = Object.assign(new Error(`queryTxt ENOTFOUND ${name}`), { code: 'ENOTFOUND' });
+    return Promise.reject(missing);
+  };
+  Reflect.set(dns.promises, 'resolveTxt', answer);
+  return () => {
+    Reflect.set(dns.promises, 'resolveTxt', original);
+  };
+}
 
 /** One client of each social provider, which auth's stubbed providers know by any id. */
 function makeSocialClients(): Readonly<Record<string, string>> {
@@ -148,7 +179,8 @@ function makeSocialClients(): Readonly<Record<string, string>> {
  * The fe's server and auth on one origin, each a process of its own entry file: the pages built for
  * production, auth over an empty migrated store of `dialect`, writing its mail to an outbox that
  * `readLinkTokenTo` reads, with Google, GitHub and Microsoft stubbed, whose pages of approval a page
- * reaches through `answerProvidersAs`. All of it ends with `close`.
+ * reaches through `answerProvidersAs`, and DNS stubbed by the TXT records `publishTxtRecord` sets.
+ * All of it ends with `close`.
  */
 export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
   const directory = mkdtempSync(join(tmpdir(), 'puni-fe-'));
@@ -216,7 +248,23 @@ export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
             : route.fulfill({ status: 502, body: `the stub of ${String(provider)} refused` }));
         },
       );
-    return { origin, store, challengeToken, readLinkTokenTo, answerProvidersAs, close };
+    /** Makes `values` the TXT records of `name` that auth finds from now on. */
+    const publishTxtRecord = async (name: string, values: readonly string[]) => {
+      const published = await fetch(`${approvals}${txtRecordsPath}`, {
+        method: 'POST',
+        body: JSON.stringify({ name, values }),
+      });
+      if (!published.ok) throw new Error(`the TXT record of ${name} was not published`);
+    };
+    return {
+      origin,
+      store,
+      challengeToken,
+      readLinkTokenTo,
+      answerProvidersAs,
+      publishTxtRecord,
+      close,
+    };
   } catch (cause) {
     await close();
     throw cause;
