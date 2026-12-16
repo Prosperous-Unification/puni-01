@@ -146,6 +146,47 @@ describe('[p20] review filing', () => {
     expect(recordsIn(host.records)).toEqual([filed.path]);
   });
 
+  test('a claim of a kind this CLI does not file says to finish it with the CLI that made it', async () => {
+    const otherKind = (claim: PuniReviewFilingClaim) => ({
+      ...claim,
+      draft: { ...claim.draft, kind: 'another-kind', rules: 7 },
+    });
+    const saved = await completedReview('saved.json');
+    const savedCommit = 'c'.repeat(40);
+    writeFileSync(join(host.parent, 'cli-commit'), `${savedCommit}\n`);
+    mkdirSync(join(host.parent, 'unsaved'));
+    const unsaved = await completedReview(join('unsaved', 'review.json'));
+
+    for (const [state, cli] of [
+      [
+        saved,
+        `finish the filing with the CLI built from commit ${savedCommit}, saved in ${join(host.parent, 'cli-commit')}`,
+      ],
+      [
+        unsaved,
+        `finish the filing with the CLI that made it (${join(host.parent, 'unsaved', 'cli-commit')} names no commit)`,
+      ],
+    ] as const) {
+      const claim = `${JSON.stringify(otherKind(claimFor('filing-1')))}\n`;
+      const planted = `${state}.claim.json`;
+      writeFileSync(planted, claim);
+      const refusal = await host.file(state).then(
+        () => {
+          throw new Error(`${planted} of another kind was filed`);
+        },
+        (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)),
+      );
+      expect(refusal).toContain(
+        `${planted} claims a record of kind another-kind at rules version 7`,
+      );
+      expect(refusal).toContain(cli);
+      expect(refusal).toContain('keep the claim in place');
+      expect(refusal).not.toContain('move it aside');
+      expect(readFileSync(planted, 'utf8')).toBe(claim);
+    }
+    expect(recordsIn(host.records)).toEqual([]);
+  });
+
   test('a resumed claim files into the records checkout it claimed after the registry resolves a sibling one', async () => {
     const place = scratchDirectories.createDirectory('puni-linked-');
     const worktree = join(place, 'demo');
