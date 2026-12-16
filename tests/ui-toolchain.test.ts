@@ -54,3 +54,21 @@ test('[p10] the kit stands on the one React and React DOM locked, both 19', () =
     expect([name, readLockedVersions(name)]).toEqual([name, [pinned]]);
   }
 });
+
+/** The browser tests' packages: the one Playwright, the library, and axe's binding to it. */
+const browserTestPackages = ['@axe-core/playwright', 'playwright'];
+
+test("[p20] axe's Playwright binding and the one Playwright are exact devDependencies", () => {
+  const { dependencies, devDependencies } = readManifest();
+  expect(
+    browserTestPackages.map((name) => [
+      name,
+      exactVersion.test(devDependencies[name] ?? ''),
+      Object.hasOwn(dependencies, name),
+    ]),
+  ).toEqual(browserTestPackages.map((name) => [name, true, false]));
+  // Playwright's other packages would bring a second copy of it; the library alone is pinned.
+  const others = ['playwright-core', '@playwright/test'];
+  expect(others.filter((name) => name in dependencies || name in devDependencies)).toEqual([]);
+  expect(readLockedVersions('playwright-core')).toEqual([devDependencies['playwright'] ?? '']);
+});
