@@ -309,7 +309,8 @@ export async function composeAuth(
       sessionPolicies: container.resolve('sessionPolicies'),
       ids: { unique: () => crypto.randomUUID() },
       selfGrantBounds,
-      selfGrantAudience: settings.url,
+      // Auth's own where it names no gateway, so a self grant has an audience while none mints.
+      selfGrantAudience: settings.gatewayUrl ?? settings.url,
       selfGrantRefusal: (asked: { readonly session: string; readonly organization: string }) =>
         selfGrantRefusal(ssoResolverPorts(), asked),
     };
@@ -372,7 +373,7 @@ export async function composeAuth(
           .use(createSsoRoutes(ssoRequests))
           .use(createLinkOnlyRoutes(linkOnlySignIns, judgeCaller))
           .use(createPasskeyRoutes(passkeyRequests))
-          .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
+          .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts, settings)))
           .use(createAccountRoutes(accountRequests))
           .use(createLinkedMethodRoutes(linkedMethodRequests))
           .use(rollout.routes)

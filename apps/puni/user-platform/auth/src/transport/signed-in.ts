@@ -14,6 +14,7 @@ const statuses: Readonly<Record<string, number>> = {
   'session-required': 401,
   'self-grant-lapsed': 401,
   'session-lifetime-ended': 401,
+  'self-token-unminted': 401,
   'agent-not-yours': 403,
   'email-not-verified': 403,
   'not-a-member': 403,

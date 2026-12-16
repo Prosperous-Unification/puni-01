@@ -103,6 +103,7 @@ export {
   isIntentOfReturn,
   mayManageSso,
   type PuniIntentFacts,
+  type PuniNamedRefusal,
   type PuniReturnFacts,
   type PuniSsoFacts,
   type PuniSsoResolution,

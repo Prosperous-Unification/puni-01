@@ -65,3 +65,9 @@ export const PuniScimDecommissionDeadlocked = defineException({
   message: ({ connection, attempts }: { connection: string; attempts: number }) =>
     `PostgreSQL ended the decommissioning of the SCIM connection ${connection} as a deadlock at each of ${String(attempts)} attempts`,
 });
+
+export const PuniScimUserUnreadable = defineException({
+  tag: 'puni/user-platform-auth/ScimUserUnreadable',
+  message: ({ problem }: { problem: string }) =>
+    `a stored SCIM user is not in the shape the SCIM plugin 1.7.30 writes, so the installed plugin is another: ${problem}`,
+});
