@@ -68,8 +68,16 @@ export {
 export { isJustReauthenticated } from './reauthentication';
 export {
   dueGraceReminderOf,
+  enforcementRefusalReason,
   isLinkPromptDue,
+  isOwnerPasskeyLost,
+  type PuniEnforcementRefusalReason,
+  type PuniRecoverySessionStanding,
   type PuniRolloutMoveRefusalReason,
+  recoveryConfirmationLifetimeMs,
+  recoveryLifetimeMs,
+  recoverySessionStandingOf,
+  recoverySignInMethod,
   rolloutMoveRefusalReason,
 } from './rollout';
 export {

@@ -53,6 +53,7 @@ export interface PuniCheckedPorts {
   readonly rollouts: Asynchronous<ports.PuniRolloutRepository>;
   readonly rolloutSettings: Asynchronous<ports.PuniRolloutSettingRepository>;
   readonly linkPrompts: Asynchronous<ports.PuniLinkPromptRepository>;
+  readonly recoveries: Asynchronous<ports.PuniRecoveryRepository>;
   readonly samlRegistrar: Asynchronous<ports.PuniSamlRegistrar>;
   readonly scimConnections: Asynchronous<ports.PuniScimConnectionCatalog>;
   readonly scimLinks: Asynchronous<ports.PuniScimLinkRepository>;

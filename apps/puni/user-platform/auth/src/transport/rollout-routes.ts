@@ -54,6 +54,12 @@ type PuniCallerJudge = (
 const invalid = (problem: string) =>
   refuse({ error: 'invalid-request', error_description: problem });
 
+const rolloutRoute = '/organizations/:organization/rollout';
+const graceDateRoute = `${rolloutRoute}/grace-date`;
+
+/** The routes of an organization's rollout settings, which an owner's open recovery may ask. */
+export const rolloutSettingRoutes = [rolloutRoute, graceDateRoute];
+
 /** Auth's routes of the guided SSO rollout, of the link prompts it makes, and of re-authentication. */
 export function createRolloutRoutes(requests: PuniRolloutRequests, judgeCaller: PuniCallerJudge) {
   // The origin and the session go first, so that a foreign page learns nothing from the body's check.
@@ -84,14 +90,13 @@ export function createRolloutRoutes(requests: PuniRolloutRequests, judgeCaller: 
       },
       bodyOf,
     );
-  const rollout = '/organizations/:organization/rollout';
   const ofRollout = ({ rollout: body }: { readonly rollout: PuniRolloutBody }) => body;
   return new Elysia()
-    .get(rollout, ({ request, params: { organization } }) =>
+    .get(rolloutRoute, ({ request, params: { organization } }) =>
       answer(request, (signedIn) => requests.rolloutOf(signedIn, organization), ofRollout),
     )
     .put(
-      rollout,
+      rolloutRoute,
       ({ request, params: { organization } }) =>
         answerBody(
           request,
@@ -102,7 +107,7 @@ export function createRolloutRoutes(requests: PuniRolloutRequests, judgeCaller: 
       { parse: 'none' },
     )
     .put(
-      `${rollout}/grace-date`,
+      graceDateRoute,
       ({ request, params: { organization } }) =>
         answerBody(
           request,

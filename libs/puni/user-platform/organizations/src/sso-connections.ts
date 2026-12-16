@@ -51,6 +51,11 @@ export interface PuniSsoManagementPorts extends PuniSsoRegistrationPorts, PuniAc
     PuniSsoConnectionRepository,
     'countOfPerson' | 'idsOfOrganization' | 'lock' | 'markDomainVerified' | 'remove' | 'settingsOf'
   >;
+  /** Why, under enforced SSO, the session may not change the connections; read under organization:<id>. */
+  readonly enforcedSettingsRefusal: (asked: {
+    readonly session: string | undefined;
+    readonly organization: string;
+  }) => Promise<PuniNamedErrorBody | undefined>;
 }
 
 type PuniRegistrars = {
@@ -115,11 +120,14 @@ async function isPermitted({ memberships }: PuniSsoManagementPorts, actor: PuniA
  * certificate's notAfter and the log row in their transaction. Only the request's values are
  * registered, so never overrideUserInfo, IdP-initiated sign-in or back-channel logout.
  */
-export function registerSsoConnection(
+export async function registerSsoConnection(
   ports: PuniSsoManagementPorts & PuniRegistrars,
   request: PuniSsoRegistration,
 ): Promise<PuniRegistrationAnswer> {
-  const { id, organization } = request;
+  const { id, organization, session } = request;
+  // A connection added adds a way in, and takes none away, so this is read before it alone.
+  const enforced = await ports.enforcedSettingsRefusal({ session, organization });
+  if (enforced !== undefined) return { refusal: enforced };
   const logRegistration = (protocol: string) =>
     recordActivity(ports, {
       organization,
@@ -212,6 +220,8 @@ async function refusalUnderLocks(
   await ports.locks.lock(`organization:${organization}`);
   for (const domain of [...new Set(domains)].sort()) await ports.locks.lock(`domain:${domain}`);
   if (!(await isPermitted(ports, actor))) return notPermitted;
+  const enforced = await ports.enforcedSettingsRefusal({ session: actor.session, organization });
+  if (enforced !== undefined) return { refusal: enforced };
   if (!isLeavingDomain) return undefined;
   const state = await ports.rollouts.stateOf(organization);
   const connections = (await ports.ssoConnections.idsOfOrganization(organization)).length;
@@ -368,6 +378,8 @@ export async function nameDiscoveryConnection(
     await ports.locks.lock(`organization:${organization}`);
     await ports.locks.lock(`domain:${domain}`);
     if (!(await isPermitted(ports, actor))) return notPermitted;
+    const enforced = await ports.enforcedSettingsRefusal({ session: actor.session, organization });
+    if (enforced !== undefined) return { refusal: enforced };
     if ((await ports.ssoConnections.settingsOf(connection))?.domain !== domain) return elsewhere;
     const claim = await ports.domainClaims.byKey({ organization, domain });
     if (claim?.state !== 'verified') {

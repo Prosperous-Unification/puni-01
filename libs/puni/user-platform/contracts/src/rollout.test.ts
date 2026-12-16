@@ -30,3 +30,22 @@ test('[p10] a re-authentication carries a password, which no problem text repeat
   expect(readReauthenticationRequest({ password: '' }).problem).toBeDefined();
   expect(readReauthenticationRequest({ password: 42 }).problem).not.toContain('42');
 });
+
+test('[p10] a recovery starts with a passkey answer and is confirmed by the mailed token', async () => {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { readRecoveryConfirmation, readRecoveryRequest } = await import('./index');
+  const response = {
+    id: 'credential',
+    rawId: 'credential',
+    response: { clientDataJSON: 'client', authenticatorData: 'data', signature: 'signed' },
+    clientExtensionResults: {},
+    type: 'public-key' as const,
+  };
+  expect(readRecoveryRequest({ response, more: 1 })).toEqual({ value: { response } });
+  expect(
+    readRecoveryRequest({ response: { ...response, type: 'password' } }).problem,
+  ).toBeDefined();
+  expect(readRecoveryRequest({ response: 'credential' }).problem).toBeDefined();
+  expect(readRecoveryConfirmation({ token: 'mailed' })).toEqual({ value: { token: 'mailed' } });
+  expect(readRecoveryConfirmation({ token: '' }).problem).toBeDefined();
+});

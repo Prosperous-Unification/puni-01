@@ -71,3 +71,9 @@ export const PuniScimUserUnreadable = defineException({
   message: ({ problem }: { problem: string }) =>
     `a stored SCIM user is not in the shape the SCIM plugin 1.7.30 writes, so the installed plugin is another: ${problem}`,
 });
+
+export const PuniPasskeySignInUnread = defineException({
+  tag: 'puni/user-platform-auth/PasskeySignInUnread',
+  message: ({ problem }: { problem: string }) =>
+    `the passkey plugin's sign-in did not answer the session and person that 1.7.30 answers: ${problem}`,
+});

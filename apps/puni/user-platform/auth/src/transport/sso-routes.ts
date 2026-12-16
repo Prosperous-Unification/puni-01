@@ -84,12 +84,25 @@ async function untrustedAddressOf(sso: PuniSsoRequests, request: PuniSsoLinkRequ
   return undefined;
 }
 
+const connectionsRoute = '/organizations/:organization/sso-connections';
+const connectionRoute = `${connectionsRoute}/:connection`;
+const certificatesRoute = `${connectionRoute}/certificates`;
+const discoveryConnectionRoute =
+  '/organizations/:organization/domains/:domain/discovery-connection';
+
+/** The routes of an organization's SSO connections, which an owner's open recovery may ask. */
+export const ssoConnectionRoutes = [
+  connectionsRoute,
+  connectionRoute,
+  certificatesRoute,
+  discoveryConnectionRoute,
+];
+
 /** Auth's own routes of an organization's identity provider, and the start of an SSO sign-in. */
 export function createSsoRoutes(sso: PuniSsoRequests) {
-  const connections = '/organizations/:organization/sso-connections';
   return new Elysia()
     .post(
-      connections,
+      connectionsRoute,
       async ({ request, params: { organization } }) => {
         const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);
@@ -102,7 +115,7 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       { parse: 'none' },
     )
     .patch(
-      `${connections}/:connection`,
+      connectionRoute,
       async ({ request, params: { organization, connection } }) => {
         const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);
@@ -115,7 +128,7 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       },
       { parse: 'none' },
     )
-    .get(`${connections}/:connection/certificates`, async ({ request, params }) => {
+    .get(certificatesRoute, async ({ request, params }) => {
       const reading = await readSignedIn(request, sso);
       if ('refusal' in reading) return refuse(reading.refusal);
       const { organization, connection } = params;
@@ -126,7 +139,7 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       return 'refusal' in answer ? refuse(answer.refusal) : Response.json(answer.certificates);
     })
     .delete(
-      `${connections}/:connection`,
+      connectionRoute,
       async ({ request, params: { organization, connection } }) => {
         const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);
@@ -137,7 +150,7 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       { parse: 'none' },
     )
     .put(
-      '/organizations/:organization/domains/:domain/discovery-connection',
+      discoveryConnectionRoute,
       async ({ request, params: { organization, domain } }) => {
         const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);

@@ -13,6 +13,29 @@ const graceDateRequest = type({
 
 const reauthenticationRequest = type({ '+': 'delete', password: 'string > 0' });
 
+/** An owner's passkey answer to the options of `/passkey/generate-authenticate-options`, as WebAuthn gives it. */
+const recoveryRequest = type({
+  '+': 'delete',
+  response: {
+    id: 'string',
+    rawId: 'string',
+    response: {
+      clientDataJSON: 'string',
+      authenticatorData: 'string',
+      signature: 'string',
+      'userHandle?': 'string',
+    },
+    'authenticatorAttachment?': "'platform' | 'cross-platform'",
+    clientExtensionResults: 'object',
+    type: "'public-key'",
+  },
+});
+
+export type PuniRecoveryRequest = typeof recoveryRequest.infer;
+
+/** The token of the recovery's confirmation mail. */
+const recoveryConfirmation = type({ '+': 'delete', token: 'string > 0' });
+
 export type PuniRolloutMove = typeof rolloutMove.infer;
 export type PuniGraceDateRequest = typeof graceDateRequest.infer;
 
@@ -31,6 +54,24 @@ export function readReauthenticationRequest(
 ): PuniValueOrProblem<typeof reauthenticationRequest.infer> {
   const request = reauthenticationRequest(received);
   return request instanceof type.errors ? { problem: problemOf(request) } : { value: request };
+}
+
+export function readRecoveryRequest(received: unknown): PuniValueOrProblem<PuniRecoveryRequest> {
+  const request = recoveryRequest(received);
+  return request instanceof type.errors ? { problem: problemOf(request) } : { value: request };
+}
+
+export function readRecoveryConfirmation(
+  received: unknown,
+): PuniValueOrProblem<typeof recoveryConfirmation.infer> {
+  const request = recoveryConfirmation(received);
+  return request instanceof type.errors ? { problem: problemOf(request) } : { value: request };
+}
+
+/** An open recovery: until `endsAt` its session may change the organization's SSO settings. */
+export interface PuniRecoveryBody {
+  readonly organization: string;
+  readonly endsAt: string;
 }
 
 /** A member and whether they have an identity of the organization's connections yet. */

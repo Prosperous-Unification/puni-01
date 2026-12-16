@@ -57,3 +57,24 @@ export interface PuniLinkPromptRepository {
   postpone(prompt: PuniLinkPrompt): Promise<void>;
   removeOfOrganization(organization: string): Promise<void>;
 }
+
+/** An owner's hour in which their session may change an enforcing organization's SSO settings. */
+export interface PuniRecovery {
+  readonly organization: string;
+  readonly owner: string;
+  readonly session: string;
+  readonly openedAt: Date;
+  readonly endsAt: Date;
+}
+
+export interface PuniRecoveryRepository {
+  open(recovery: PuniRecovery): Promise<void>;
+  /** The latest of the session's recoveries in the organization that has not ended at `at`. */
+  openOf(key: {
+    readonly organization: string;
+    readonly session: string;
+    readonly at: Date;
+  }): Promise<PuniRecovery | undefined>;
+  /** The session's latest recovery, ended or not: a session opens one at most. */
+  latestOfSession(session: string): Promise<PuniRecovery | undefined>;
+}
