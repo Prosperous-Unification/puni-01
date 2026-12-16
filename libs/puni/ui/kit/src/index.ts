@@ -2,6 +2,8 @@
 // mockups. An app keeps components of its own for the rest until the kit has them.
 export { PuniButton, type PuniButtonProps } from './components/button';
 export { examples } from './examples';
+export { PuniPlusIcon } from './icons';
+export { puniThemeScript, setPuniTheme, type PuniTheme, type PuniThemePage } from './theme-switch';
 export {
   readPuniTokens,
   type PuniColourToken,

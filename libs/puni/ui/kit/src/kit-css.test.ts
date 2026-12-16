@@ -1,43 +1,12 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
-const source = import.meta.dir;
-const host = join(source, 'stylesheet.test-host.ts');
-
-/** The build of a stylesheet that imports kit.css and adds `classes` to its sources. */
-async function buildWithClasses(classes: readonly string[]): Promise<string> {
-  const directory = mkdtempSync(join(tmpdir(), 'puni-kit-css-'));
-  try {
-    const stylesheet = join(directory, 'page.css');
-    const sources = classes.join(' ');
-    writeFileSync(
-      stylesheet,
-      `@import ${JSON.stringify(join(source, 'kit.css'))};\n@source inline(${JSON.stringify(sources)});\n`,
-    );
-    const child = Bun.spawn([process.execPath, host, stylesheet], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
-    const [css, errors, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    if (code !== 0) throw new Error(`the stylesheet's build exited ${String(code)}: ${errors}`);
-    return css;
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
+import { buildKitStylesheet } from './kit-page.test-host';
 
 const probedClasses = ['bg-primary', 'bg-red-500'];
 let probeBuild: Promise<string> | undefined;
 
 /** The one build the cases share, started by the first case that asks, never before. */
 function probeStylesheet(): Promise<string> {
-  probeBuild ??= buildWithClasses(probedClasses);
+  probeBuild ??= buildKitStylesheet(probedClasses);
   return probeBuild;
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -53,6 +53,40 @@ test('[p10] the kit stands on the one React and React DOM locked, both 19', () =
     expect([name, pinned, /^19\.\d+\.\d+$/u.test(pinned)]).toEqual([name, pinned, true]);
     expect([name, readLockedVersions(name)]).toEqual([name, [pinned]]);
   }
+});
+
+/** The kit's one module that imports lucide-react, re-exporting each icon the kit uses. */
+const iconsFile = `${kit}/src/icons.ts`;
+
+test("[p20] the kit's icons come from lucide-react, an exact devDependency", () => {
+  // On the base of the leaf that added them, the kit had no icons file.
+  expect([iconsFile, existsSync(join(root, iconsFile))]).toEqual([iconsFile, true]);
+  const icons = readFileSync(join(root, iconsFile), 'utf8');
+  const modules = [...icons.matchAll(/\bfrom '([^']+)'/gu)].map(([, name]) => name);
+  expect(modules).not.toEqual([]);
+  expect(new Set(modules)).toEqual(new Set(['lucide-react']));
+  const { dependencies, devDependencies } = readManifest();
+  const pinned = devDependencies['lucide-react'] ?? '';
+  expect(['lucide-react', pinned, exactVersion.test(pinned)]).toEqual([
+    'lucide-react',
+    pinned,
+    true,
+  ]);
+  expect(Object.hasOwn(dependencies, 'lucide-react')).toBe(false);
+  expect(readLockedVersions('lucide-react')).toEqual([pinned]);
+
+  // Exactly the icons the kit's own files use, the index and tests left out, and no more.
+  const exported = [...icons.matchAll(/\bas (Puni\w+)/gu)].map(([, name]) => name ?? '');
+  const source = join(root, kit, 'src');
+  const users = readdirSync(source, { recursive: true, encoding: 'utf8' })
+    .filter(
+      (name) => /\.tsx?$/u.test(name) && !/(?:^icons|^index|\.test(?:-host)?)\.tsx?$/u.test(name),
+    )
+    .map((name) => readFileSync(join(source, name), 'utf8'));
+  expect(exported).not.toEqual([]);
+  expect(
+    exported.filter((name) => !users.some((text) => new RegExp(`\\b${name}\\b`, 'u').test(text))),
+  ).toEqual([]);
 });
 
 /** The browser tests' packages: the one Playwright, the library, and axe's binding to it. */
