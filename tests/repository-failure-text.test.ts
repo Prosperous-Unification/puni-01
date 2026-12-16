@@ -86,6 +86,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/adapters/src/system-clock.repository.ts': { none: 'reads the clock' },
   'libs/puni/shared/adapters/src/system-ids.repository.ts': { none: 'makes ids' },
   'libs/puni/shared/adapters/src/system-timers.repository.ts': { none: 'schedules calls' },
+  'libs/puni/shared/adapters/src/test-service-host.repository.ts': {
+    none: 'starts helpers that run an argv once this process ends; what they print is not kept',
+  },
   'libs/puni/shared/adapters/src/trace-sender.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/wbs-plans.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/wbs-runtime-journal.repository.ts': 'scrubs',

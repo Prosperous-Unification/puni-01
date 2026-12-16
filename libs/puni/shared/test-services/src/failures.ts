@@ -35,3 +35,26 @@ export const PuniServiceLockNotHeld = defineException({
   message: ({ path, owner, found }: { path: string; owner: string; found: string }) =>
     `${path} is not held by the live process ${owner}: it names ${found}`,
 });
+
+export const PuniDockerUnstarted = defineException({
+  tag: 'puni/shared-test-services/DockerUnstarted',
+  message: ({ reason }: { reason: string }) => `docker could not be started: ${reason}`,
+});
+
+export const PuniLeaseNameRefused = defineException({
+  tag: 'puni/shared-test-services/LeaseNameRefused',
+  message: ({ name, pattern }: { name: string; pattern: string }) =>
+    `${JSON.stringify(name)} is not a lease database name matching ${pattern}`,
+});
+
+export const PuniLeaseCommandFailed = defineException({
+  tag: 'puni/shared-test-services/LeaseCommandFailed',
+  message: ({ step, container, reason }: { step: string; container: string; reason: string }) =>
+    `psql in ${container} could not ${step}: ${reason}`,
+});
+
+export const PuniLeaseCommentUnreadable = defineException({
+  tag: 'puni/shared-test-services/LeaseCommentUnreadable',
+  message: ({ database, problems }: { database: string; problems: readonly string[] }) =>
+    `the comment on the lease database ${database} does not name its holder and expiry: ${problems.join('; ')}`,
+});

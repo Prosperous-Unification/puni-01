@@ -1,3 +1,5 @@
+import { requireTargetName } from './target';
+
 /** What names the services of the integration tests; a service none names is started here. */
 export const serviceVariables = {
   postgres: 'PUNI_TEST_POSTGRES_URL',
@@ -30,3 +32,9 @@ export function servicesNamespaceIn(stateDirectory: string): PuniServicesNamespa
     stateDirectory: `${stateDirectory.replace(/\/+$/u, '')}/${servicesPrefix}`,
   };
 }
+
+export const serviceContainerOf = (
+  { prefix }: PuniServicesNamespace,
+  target: string,
+  service: PuniTestService,
+): string => `${prefix}-${requireTargetName(target)}-${service}`;
