@@ -10,6 +10,8 @@ import { type } from 'arktype';
 import { percentages, pointOf, type PuniPointScale, tenthsAndShares } from './point-schema';
 import {
   acceptanceSchema,
+  digestSchema,
+  replyStampIdSchema,
   countFromZeroSchemaText,
   recordRefSchema,
   recordValuesSchema,
@@ -204,6 +206,54 @@ export const planForm2DataSchema = type({
   })
   .or(form2DraftRecord);
 
+/** The owner ticket is the source of merge permission. A missing decision reserves the merge. */
+const mergeDecision = type({
+  '+': 'reject',
+  by: "'puni' | 'person'",
+  words: /\S/u,
+  round: replyStampIdSchema,
+});
+export type PuniPlanMergeDecision = typeof mergeDecision.infer;
+
+const planningProofs = type({
+  '[string]': {
+    '+': 'reject',
+    identity: digestSchema,
+    draft: digestSchema,
+    round: replyStampIdSchema,
+    'anchor?': textSchemaText,
+  },
+});
+export type PuniPlanningProofs = PuniDeepReadonly<typeof planningProofs.infer>;
+
+const endedFields = {
+  ...commonOf(percentages),
+  schema: "'puni.plan/8'",
+  'mergeDecision?': mergeDecision,
+  'approvedDesign?': { '+': 'reject', digest: digestSchema, round: replyStampIdSchema },
+  'approvedInterview?': digestSchema,
+  'proofs?': planningProofs,
+} as const;
+export const planForm2V8DataSchema = type({
+  ...endedFields,
+  outcome: "'accepted'",
+  plan: filedDraft,
+  acceptance: acceptanceSchema,
+  agentAttempts: countFromZeroSchemaText,
+  discoveryAttempts: countFromZeroSchemaText,
+  stops: texts,
+  acceptedDigest: digestSchema,
+}).or({
+  ...endedFields,
+  'agentAttempts?': countFromZeroSchemaText,
+  'discoveryAttempts?': countFromZeroSchemaText,
+  'stops?': texts,
+  outcome: "'abandoned' | 'conflict'",
+  'acceptedDigest?': digestSchema,
+  reason: textSchemaText,
+  'plan?': filedDraft,
+});
+
 const filedDraftV6 = filedDraftOf(tenthsAndShares);
 
 /** `puni.plan/6`, as plans were filed before every score was a percentage. */
@@ -228,12 +278,17 @@ export const planForm2V6DataSchema = type({
     'plan?': filedDraftV6,
   });
 
-export const isPlanForm2Schema = (schema: unknown): schema is 'puni.plan/6' | 'puni.plan/7' =>
-  schema === 'puni.plan/6' || schema === 'puni.plan/7';
+/** Identifies filed plan versions that retain the form-2 work and decision model. */
+export const isPlanForm2Schema = (
+  schema: unknown,
+): schema is 'puni.plan/6' | 'puni.plan/7' | 'puni.plan/8' =>
+  schema === 'puni.plan/6' || schema === 'puni.plan/7' || schema === 'puni.plan/8';
 
-/** A filed form-2 draft or outcome. {@link inPercent} gives the scores as percentages across versions. */
+/** A filed draft or outcome with its approval evidence. Use {@link inPercent} to compare scores across supported versions. */
 export type PuniPlanForm2 = PuniDeepReadonly<
-  typeof planForm2DataSchema.infer | typeof planForm2V6DataSchema.infer
+  | typeof planForm2DataSchema.infer
+  | typeof planForm2V6DataSchema.infer
+  | typeof planForm2V8DataSchema.infer
 >;
 
 /** A drafted leaf: `tests`/`docs` each a `list` or empty plus why `none`; no union (providers). */
@@ -283,7 +338,13 @@ export function judgePlanForm2(
   value: unknown,
 ): { readonly document: PuniPlanForm2 } | { readonly problem: string } {
   const schema = isRecord(value) ? value['schema'] : undefined;
-  const document = (schema === 'puni.plan/6' ? planForm2V6DataSchema : planForm2DataSchema)(value);
+  const document = (
+    schema === 'puni.plan/6'
+      ? planForm2V6DataSchema
+      : schema === 'puni.plan/8'
+        ? planForm2V8DataSchema
+        : planForm2DataSchema
+  )(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 
