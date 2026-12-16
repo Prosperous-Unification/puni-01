@@ -270,3 +270,44 @@ test(
   },
   configurationTimeout,
 );
+
+test(
+  '[p20] lucide-react is imported only by the kit',
+  async () => {
+    const judge = (path: string, source: string) => findRefusals(path, source, 'puni/kit-icons');
+    const refusal = [
+      "only libs/puni/ui/kit imports lucide-react; import the icon's Puni name from @puni-monorepo/ui-kit",
+    ];
+    const sources = [
+      "export { Plus as PuniPlusIcon } from 'lucide-react';\n",
+      "import { Plus } from 'lucide-react';\nPlus();\n",
+      "export * from 'lucide-react/dynamic';\n",
+      "export type PuniIcon = import('lucide-react').LucideIcon;\n",
+    ];
+    for (const path of [
+      'apps/puni/user-platform/fe/src/shell.tsx',
+      'apps/puni/user-platform/fe/src/kit/button.tsx',
+      'apps/puni/sample/src/page.tsx',
+      'libs/puni/ui/testing/src/page.ts',
+      'libs/puni/ui/icons/src/icon.tsx',
+      'libs/puni/shared/nx/src/graph.ts',
+      'tests/sample.test.ts',
+    ]) {
+      for (const source of sources) {
+        expect([path, source, await judge(path, source)]).toEqual([path, source, refusal]);
+      }
+    }
+    for (const path of [`${kit}/icons.ts`, `${kit}/components/button.examples.tsx`]) {
+      for (const source of sources) {
+        expect([path, source, await judge(path, source)]).toEqual([path, source, []]);
+      }
+    }
+    expect(
+      await judge(
+        'apps/puni/sample/src/page.tsx',
+        "export { PuniPlusIcon } from '@puni-monorepo/ui-kit';\n",
+      ),
+    ).toEqual([]);
+  },
+  configurationTimeout,
+);
