@@ -10,6 +10,7 @@ import { betterAuthDatabaseOf } from './repositories/better-auth-database.reposi
 import { createConsentChoiceRepository } from './repositories/consent-choices.repository';
 import {
   createDeviceExtensionRepository,
+  createDeviceRequestCodeRepository,
   createDpopProofRepository,
 } from './repositories/device.repository';
 import {
@@ -152,6 +153,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createDeviceExtensionRepository,
       lifetime: shared,
     }),
+    deviceRequestCodes: DiBag.providerWithLifetime({
+      provider: createDeviceRequestCodeRepository,
+      lifetime: shared,
+    }),
     dpopProofs: DiBag.providerWithLifetime({
       provider: createDpopProofRepository,
       lifetime: shared,
@@ -219,6 +224,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'dcrSettings',
       'refreshTokens',
       'deviceExtensions',
+      'deviceRequestCodes',
       'dpopProofs',
       'sessions',
       'sessionPolicies',

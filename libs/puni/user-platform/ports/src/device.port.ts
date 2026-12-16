@@ -31,6 +31,34 @@ export interface PuniDeviceExtensionRepository {
   /** `deviceCode` is the code the device plugin answered with; only its hash is stored. */
   add(deviceCode: string, extension: PuniDeviceExtension): Promise<void>;
   ofStoredCode(storedCode: PuniStoredDeviceCode): Promise<PuniDeviceExtension | undefined>;
+  recordApproval(
+    storedCode: PuniStoredDeviceCode,
+    approval: { readonly organization: string; readonly approvingSession: string },
+  ): Promise<void>;
+}
+
+export type PuniDeviceDecision = 'approved' | 'denied';
+
+/** A device code's row as a person deciding on it sees it, found by the code the device shows. */
+export interface PuniDeviceRequestCode {
+  readonly id: string;
+  readonly storedCode: PuniStoredDeviceCode;
+  readonly status: 'pending' | PuniDeviceDecision;
+  /** Who claimed or decided it, where anyone has. */
+  readonly person?: string | undefined;
+  readonly client?: string | undefined;
+  readonly scopes: readonly string[];
+  readonly expiresAt: Date;
+}
+
+export interface PuniDeviceRequestCodeRepository {
+  byUserCode(userCode: string): Promise<PuniDeviceRequestCode | undefined>;
+  /** By one conditional write that matches only a pending code. */
+  decide(decision: {
+    readonly id: string;
+    readonly person: string;
+    readonly status: PuniDeviceDecision;
+  }): Promise<'decided' | 'decided-already'>;
 }
 
 export interface PuniDpopProofUse {

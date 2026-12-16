@@ -123,6 +123,7 @@ export {
   commonTargets,
   isTargetOfOrganization,
   isTargetWithin,
+  organizationOfTargets,
   type PuniTarget,
   targetOf,
 } from './targets';

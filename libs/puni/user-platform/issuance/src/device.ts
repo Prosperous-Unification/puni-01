@@ -13,7 +13,10 @@ import type {
   PuniDpopProofUse,
   PuniGrantRepository,
   PuniIds,
+  PuniLockPort,
 } from '@puni-monorepo/user-platform-ports';
+import type { PuniConsentGuardPorts } from './consent-choice';
+import { recheckDeviceApproval } from './device-approval';
 import { spendDpopProof, verifyDpopProof } from './dpop';
 import type { PuniGrantContext } from './grant-context';
 import { mint } from './mint';
@@ -22,10 +25,11 @@ import { refuse } from './refusal';
 /** RFC 8628 3.4. */
 export const deviceCodeGrantType = 'urn:ietf:params:oauth:grant-type:device_code';
 
-export interface PuniDeviceIssuancePorts {
+export interface PuniDeviceIssuancePorts extends PuniConsentGuardPorts {
+  readonly locks: PuniLockPort;
   readonly grants: Pick<PuniGrantRepository, 'add'>;
-  readonly agents: Pick<PuniAgentRepository, 'add'>;
-  readonly deviceExtensions: PuniDeviceExtensionRepository;
+  readonly agents: Pick<PuniAgentRepository, 'add' | 'byId'>;
+  readonly deviceExtensions: Pick<PuniDeviceExtensionRepository, 'ofStoredCode'>;
   readonly dpopProofs: PuniDpopProofRepository;
   readonly ids: PuniIds;
   readonly tokenAddress: string;
@@ -86,16 +90,27 @@ function prepareFor(context: PuniDeviceGrantContext, request: PuniTokenRequest) 
   };
 }
 
+interface PuniApproval {
+  readonly organization: string;
+  readonly person: string;
+  readonly session: string;
+}
+
+function approvalOf({ person }: PuniDeviceCode, { extension }: PreparedRedemption): PuniApproval {
+  const { organization, approvingSession: session } = extension;
+  if (organization === undefined || person === undefined || session === undefined) {
+    return refuse('invalid_grant', 'the device request was approved for no organization');
+  }
+  return { organization, person, session };
+}
+
 async function delegationOf(
   context: PuniDeviceGrantContext,
   code: PuniDeviceCode,
+  { organization, person, session }: PuniApproval,
   { extension, resource }: PreparedRedemption,
 ): Promise<PuniGrant> {
-  const { organization, newAgentName } = extension;
-  const { person } = code;
-  if (organization === undefined || person === undefined) {
-    return refuse('invalid_grant', 'the device request was approved for no organization');
-  }
+  const { newAgentName } = extension;
   let { agent } = extension;
   if (agent === undefined) {
     if (newAgentName === undefined)
@@ -116,7 +131,7 @@ async function delegationOf(
     kind: 'delegation',
     organization,
     person,
-    session: extension.approvingSession,
+    session,
     agent,
     client: code.client,
     scopes: code.scopes,
@@ -135,7 +150,9 @@ async function delegationOf(
 /**
  * The device plugin spends the code outside a transaction of auth, through the outer adapter. The
  * proof is checked before, so a wrong one leaves the code for a retry, and recorded after, as
- * oauth-provider orders the two. No refresh token: the refresh grant asks no proof of a bound key.
+ * oauth-provider orders the two. The transaction that makes the delegation first judges the approval
+ * again by `recheckDeviceApproval`, under its locks, so a refusal there leaves a spent code and
+ * nothing else. No refresh token: the refresh grant asks no proof of a bound key.
  */
 export async function redeemDeviceGrant(
   context: PuniDeviceGrantContext,
@@ -152,10 +169,17 @@ export async function redeemDeviceGrant(
     return refuse(answer.refusal.error, answer.refusal.error_description);
   }
   const { redeemed, prepared } = answer;
+  const approval = approvalOf(redeemed, prepared);
+  const { client } = context;
+  const { agent } = prepared.extension;
   return context.transactionRunner.run(async () => {
+    const refusal = await recheckDeviceApproval(context, { ...approval, client, agent });
+    if (refusal !== undefined) {
+      return refuse('invalid_grant', `the approval no longer holds: ${refusal.error_description}`);
+    }
     const spent = await spendDpopProof(context.dpopProofs, prepared.proof);
     if (spent.value === undefined) return refuse('invalid_dpop_proof', spent.problem);
-    const grant = await delegationOf(context, redeemed, prepared);
+    const grant = await delegationOf(context, redeemed, approval, prepared);
     await context.grants.add(grant);
     const minted = await mint(context, grant, {
       resource: prepared.resource,

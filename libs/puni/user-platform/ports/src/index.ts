@@ -4,8 +4,11 @@ export type { PuniClock } from './clock.port';
 export type {
   PuniDeviceCode,
   PuniDeviceCodeRedeemer,
+  PuniDeviceDecision,
   PuniDeviceExtension,
   PuniDeviceExtensionRepository,
+  PuniDeviceRequestCode,
+  PuniDeviceRequestCodeRepository,
   PuniDpopProofRepository,
   PuniDpopProofUse,
   PuniStoredDeviceCode,

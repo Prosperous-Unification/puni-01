@@ -7,6 +7,7 @@ import type {
   PuniConsentedGrantRepository,
   PuniDcrSettingRepository,
   PuniDeviceExtensionRepository,
+  PuniDeviceRequestCodeRepository,
   PuniDomainClaimRepository,
   PuniDpopProofRepository,
   PuniEventFeed,
@@ -75,6 +76,7 @@ interface Ports {
   readonly dcrSettings: PuniDcrSettingRepository;
   readonly refreshTokens: PuniRefreshTokenRepository & PuniGrantFamilyRepository;
   readonly deviceExtensions: PuniDeviceExtensionRepository;
+  readonly deviceRequestCodes: PuniDeviceRequestCodeRepository;
   readonly dpopProofs: PuniDpopProofRepository;
   readonly sessions: PuniSessionRepository &
     PuniSignedInSessionRepository &
