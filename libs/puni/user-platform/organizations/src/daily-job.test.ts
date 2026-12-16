@@ -261,3 +261,17 @@ test('[p10] a reminder whose mail fails is logged, the other organizations are s
     'the grace reminder of the organization second failed',
   ]);
 });
+
+test("[p10] the daily job prunes the feed's events from before the day it keeps", async () => {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { pruneFeedEvents } = await import('./index');
+  const pruned: Date[] = [];
+  const eventFeed = {
+    prune: (before: Date) => {
+      pruned.push(before);
+      return Promise.resolve();
+    },
+  };
+  await pruneFeedEvents({ clock: { now: () => now }, eventFeed });
+  expect(pruned).toEqual([daysAgo(1)]);
+});

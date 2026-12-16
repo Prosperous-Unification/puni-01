@@ -14,6 +14,7 @@ import {
 } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniClock,
+  PuniFeedEvents,
   PuniLinkedMethodRepository,
   PuniLinkPromptRepository,
   PuniLockPort,
@@ -34,6 +35,7 @@ import {
   reauthenticationWaysOf,
   startLink,
 } from './link-intents';
+import { queueLinkedState } from './linking-guard';
 import { accountChangeRefusal, type PuniAccountChangePorts, sessionEnded } from './session-stamp';
 
 export interface PuniRolloutPorts {
@@ -48,6 +50,7 @@ export interface PuniRolloutPorts {
   readonly rolloutSettings: PuniRolloutSettingRepository;
   readonly linkPrompts: PuniLinkPromptRepository;
   readonly organizations: Pick<PuniOrganizationRepository, 'addActivity'>;
+  readonly feedEvents: PuniFeedEvents;
 }
 
 interface PuniRolloutActor {
@@ -262,7 +265,10 @@ export async function linkPromptsOf(
   return prompts;
 }
 
-/** Asks the member no more until the grace date, under organization:<id> as a move of the rollout. */
+/**
+ * Asks the member no more until the grace date, under organization:<id> as a move of the rollout,
+ * and tells the organization of the member's linked state, which shows the postponement.
+ */
 export function postponeLinkPrompt(
   ports: PuniRolloutPorts,
   { organization, person }: Pick<PuniRolloutActor, 'organization' | 'person'>,
@@ -279,6 +285,7 @@ export function postponeLinkPrompt(
       return refuse('grace-date-past');
     }
     await ports.linkPrompts.postpone({ organization, person, postponedAt });
+    await queueLinkedState(ports, { organization, person });
     return { postponedAt };
   });
 }

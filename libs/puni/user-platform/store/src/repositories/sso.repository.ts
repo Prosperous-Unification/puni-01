@@ -152,6 +152,9 @@ export function createLinkedIdentityRepository({
   return {
     personOf: async ({ connection, subject }) =>
       (await accounts.find({ providerId: connection, accountId: subject }))?.userId,
+    peopleOfConnection: async (connection) => [
+      ...new Set((await accounts.list({ providerId: connection })).map(({ userId }) => userId)),
+    ],
     async unlinkConnection(connection) {
       const adapter = await getCurrentAdapter(authAdapter);
       const where = [{ field: 'providerId', value: connection }];

@@ -23,6 +23,7 @@ export type { PuniEmailMessage, PuniEmailSender } from './email-sender.port';
 export type {
   PuniEventFeed,
   PuniFeedEvent,
+  PuniFeedEvents,
   PuniFeedRead,
   PuniNewFeedEvent,
 } from './event-feed.port';

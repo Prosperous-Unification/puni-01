@@ -24,6 +24,7 @@ import type {
   PuniSsoConnectionSettings,
 } from '@puni-monorepo/user-platform-ports';
 import { type PuniActivityLogPorts, recordActivity } from './activity-log';
+import { type PuniConnectionLinkPorts, queueLinkedStatesOfConnection } from './events';
 import { PuniSsoChangeRefused } from './failures';
 import { discoverOidcProvider } from './oidc-discovery';
 import {
@@ -36,13 +37,17 @@ import {
   registerSamlConnection,
 } from './sso-registration';
 
-export interface PuniSsoManagementPorts extends PuniSsoRegistrationPorts, PuniActivityLogPorts {
+export interface PuniSsoManagementPorts
+  extends PuniSsoRegistrationPorts, PuniActivityLogPorts, PuniConnectionLinkPorts {
   readonly rollouts: PuniRolloutRepository;
   readonly idpCertificates: Pick<
     PuniIdpCertificateRepository,
     'replaceOfConnection' | 'removeOfConnection'
   >;
-  readonly linkedIdentities: Pick<PuniLinkedIdentityRepository, 'unlinkConnection'>;
+  readonly linkedIdentities: Pick<
+    PuniLinkedIdentityRepository,
+    'peopleOfConnection' | 'unlinkConnection'
+  >;
   readonly domainClaims: Pick<
     PuniDomainClaimRepository,
     'byKey' | 'verifiedClaimOf' | 'nameDiscoveryConnection' | 'forgetDiscoveryConnection'
@@ -289,6 +294,16 @@ function summaryOf(
   return `changed ${changed.join(', ')}`;
 }
 
+/** Unlinks every identity of the connection, and tells its organization of each member's. */
+async function unlinkMembers(
+  ports: PuniSsoManagementPorts,
+  { organization }: PuniActor,
+  connection: string,
+): Promise<number> {
+  await queueLinkedStatesOfConnection(ports, { organization, connection });
+  return ports.linkedIdentities.unlinkConnection(connection);
+}
+
 export async function updateSsoConnection(
   ports: PuniSsoManagementPorts & { readonly ssoConnectionChanger: PuniSsoConnectionChanger },
   { connection, signal, organization, person, session, ...update }: PuniSsoUpdate,
@@ -308,9 +323,7 @@ export async function updateSsoConnection(
       const domains = isMoving ? [found.domain, domain] : [];
       const refusal = await refusalUnderLocks(ports, actor, { domains, isLeavingDomain: isMoving });
       if (refusal !== undefined) return refusal;
-      const unlinked = isIdentityChanged
-        ? await ports.linkedIdentities.unlinkConnection(connection)
-        : 0;
+      const unlinked = isIdentityChanged ? await unlinkMembers(ports, actor, connection) : 0;
       if (certificates !== undefined) {
         await ports.idpCertificates.replaceOfConnection(connection, certificates);
       }
@@ -347,6 +360,8 @@ export async function deleteSsoConnection(
       const domains = [found.domain];
       const refusal = await refusalUnderLocks(ports, actor, { domains, isLeavingDomain: true });
       if (refusal !== undefined) return refusal;
+      // The plugin then deletes the identities linked through it.
+      await queueLinkedStatesOfConnection(ports, { organization, connection });
       await ports.idpCertificates.removeOfConnection(connection);
       await ports.domainClaims.forgetDiscoveryConnection(connection);
       await recordActivity(ports, {

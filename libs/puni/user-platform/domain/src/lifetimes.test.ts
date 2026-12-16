@@ -74,3 +74,11 @@ describe('[p10] the lifetimes of grants', () => {
     expect([maySetSessionPolicy('member'), maySetSessionPolicy(undefined)]).toEqual([false, false]);
   });
 });
+
+describe("[p20] the event feed's retention", () => {
+  test('keeps an event 24 hours: the daily job prunes those from before a day ago', async () => {
+    const { feedPruneBeforeOf, feedRetentionSeconds } = await loadLifetimes();
+    expect(feedRetentionSeconds).toBe(86_400);
+    expect(feedPruneBeforeOf(days(1))).toEqual(from);
+  });
+});

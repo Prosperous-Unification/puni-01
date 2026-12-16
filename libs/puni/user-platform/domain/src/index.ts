@@ -45,6 +45,7 @@ export {
   cappedEndOf,
   delegationDefaultSeconds,
   delegationMostSeconds,
+  feedPruneBeforeOf,
   idleEndOf,
   isIdleLapsed,
   maySetSessionPolicy,

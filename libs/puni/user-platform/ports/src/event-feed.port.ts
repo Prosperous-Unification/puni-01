@@ -24,3 +24,12 @@ export interface PuniEventFeed {
   allEvents(after: { readonly cursor: number }): Promise<PuniFeedRead>;
   prune(before: Date): Promise<void>;
 }
+
+/**
+ * Appends each event as the last write of the outermost transaction it is queued in, after every
+ * lock that transaction takes; an event queued in a nested run that rolls back is dropped with it.
+ * One queued outside a transaction is appended in one of its own.
+ */
+export interface PuniFeedEvents {
+  queue(event: PuniNewFeedEvent): Promise<void>;
+}

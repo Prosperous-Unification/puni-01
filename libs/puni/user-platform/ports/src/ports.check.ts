@@ -26,6 +26,7 @@ export interface PuniCheckedPorts {
   readonly domainClaims: Asynchronous<ports.PuniDomainClaimRepository>;
   readonly emailSender: Asynchronous<ports.PuniEmailSender>;
   readonly eventFeed: Asynchronous<ports.PuniEventFeed>;
+  readonly feedEvents: Asynchronous<ports.PuniFeedEvents>;
   readonly grants: Asynchronous<ports.PuniGrantRepository>;
   readonly grantFamilies: Asynchronous<ports.PuniGrantFamilyRepository>;
   readonly grantUses: Asynchronous<ports.PuniGrantUseRepository>;
@@ -99,6 +100,7 @@ export interface PuniCheckedCalls {
     ports.PuniJoinPolicy | undefined
   >;
   readonly appendEvent: Call<ports.PuniEventFeed['append'], ports.PuniNewFeedEvent, number>;
+  readonly queueEvent: Call<ports.PuniFeedEvents['queue'], ports.PuniNewFeedEvent, void>;
   readonly readFeed: Call<
     ports.PuniEventFeed['allEvents'],
     Pick<ports.PuniFeedEvent, 'cursor'>,

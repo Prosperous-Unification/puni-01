@@ -101,15 +101,16 @@ async function openFlow(dialect: 'sqlite' | 'postgres') {
     (await readRawRows(store, 'oauthConsent', ['referenceId'])).map(
       ({ referenceId }) => referenceId,
     );
+  /** The events of the delegations streams; the activity log and membership tell their own. */
   const readEvents = async () =>
-    (await readRawRows(store, 'event', ['topic', 'kind', 'payload'])).map(
-      ({ topic, kind, payload }) => ({
+    (await readRawRows(store, 'event', ['topic', 'kind', 'payload']))
+      .filter(({ topic }) => typeof topic === 'string' && topic.endsWith('/delegations'))
+      .map(({ topic, kind, payload }) => ({
         topic,
         kind,
         // SQLite keeps the JSON as text.
         payload: typeof payload === 'string' ? (JSON.parse(payload) as unknown) : payload,
-      }),
-    );
+      }));
   const readFamilies = () => flow.readRaw('refresh_family', 'state');
   return {
     ...flow,
@@ -208,7 +209,13 @@ describeOnEachDialect('seeing and revoking delegations', (dialect) => {
     // An organization whose id no topic carries: the event is not written, so nothing is revoked.
     const odd = 'org a';
     await flow.store.organizations.add({ id: odd, name: 'Odd', slug: 'odd' });
-    await flow.store.memberships.add({ organization: odd, person: flow.ada.id, role: 'member' });
+    // Its membership is written past the repository, which refuses a change it can tell no topic of.
+    const { adapter } = await flow.auth.$context;
+    await adapter.create({
+      model: 'member',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      data: { organizationId: odd, userId: flow.ada.id, role: 'member', createdAt: new Date() },
+    });
     const kept = await flow.delegate({ organization: odd });
     const keptBelow = await flow.delegateBelow(kept);
     expect((await flow.revokeIn(flow, kept.id, odd)).status).toBe(500);

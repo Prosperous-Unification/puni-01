@@ -17,7 +17,6 @@ import {
   passwordChangeRefusal,
   recoveryRefusal,
   removeIfEnded,
-  resolveSsoUser,
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
 import {
@@ -45,6 +44,7 @@ import { consentChoiceRequestsOf, consentPortsOf, delegationEndsOf } from './con
 import { delegationRoutesOf } from './delegation-requests';
 import { domainRequestsOf } from './domain-requests';
 import { enforcedMembershipGuardsOf, enforcementRoutesOf } from './enforcement-requests';
+import { eventFeedOf, resolvingSsoLinks } from './event-feed';
 import { introspectionEndpointOf, introspectionPath } from './introspection-endpoint';
 import { joinPolicyRequestsOf } from './join-policy-requests';
 import { logFailure } from './log-failure';
@@ -111,9 +111,10 @@ export async function composeAuth(
     rollouts: container.resolve('rollouts'),
     linkedMethods: container.resolve('linkedMethods'),
     recoveries: container.resolve('recoveries'),
+    feedEvents: container.resolve('feedEvents'),
   });
   const ssoResolver: PuniSsoResolver = {
-    resolveSsoUser: (signIn) => resolveSsoUser(addressProofPorts(), signIn),
+    resolveSsoUser: resolvingSsoLinks(() => addressProofPorts()),
     readSession: (headers) => readSessionOf(container.resolve('auth'), headers),
     linkReturnRefusal: (returned) => linkReturnRefusal(ssoResolverPorts(), returned),
     accountChangeRefusal: async (headers) => {
@@ -217,6 +218,7 @@ export async function composeAuth(
     signUpChallengeRefusal: (token, ip) =>
       signUpChallengeRefusal({ challengeVerifier }, { token, ip }),
   };
+  const feed = eventFeedOf(settings, () => container);
   const introspectionEndpoint = introspectionEndpointOf(settings, tokenEndpoint, () => container);
   const revocationEndpoint = revocationEndpointOf(settings, tokenEndpoint, () => container);
   const outboundFetch = createSafeFetch(outbound);
@@ -255,6 +257,7 @@ export async function composeAuth(
             organizationScope,
             accountMail,
             {
+              eventFeed: feed.requests,
               tokenEndpoint,
               introspectionEndpoint,
               revocationEndpoint,
@@ -351,6 +354,7 @@ export async function composeAuth(
       sessions: container.resolve('sessions'),
       ssoConnections: container.resolve('ssoConnections'),
       signInCounter: container.resolve('signInCounter'),
+      eventFeed: container.resolve('eventFeed'),
       membershipPorts,
       joinPolicyPorts: joinPolicyPorts(),
       rolloutPorts: rollout.ports,
@@ -359,6 +363,7 @@ export async function composeAuth(
       ...certificateWarningsOf(rollout.ports, container.resolve('idpCertificates')),
       removeEndedCounters: () => removeEndedCounters(rateLimitPorts()),
       endExpiredDelegations: delegationEndsOf(container),
+      pruneFeedEvents: feed.prune,
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),

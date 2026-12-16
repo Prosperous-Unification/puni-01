@@ -4,8 +4,14 @@ export {
   type PuniActivityReadingPorts,
   recordActivity,
 } from './activity-log';
-export { checkVerifiedDomains, type PuniGraceReminderPorts, sendGraceReminders } from './daily-job';
+export {
+  checkVerifiedDomains,
+  type PuniGraceReminderPorts,
+  pruneFeedEvents,
+  sendGraceReminders,
+} from './daily-job';
 export { claimDomain, type PuniDomainPorts, recheckDomain, verifyDomain } from './domains';
+export { feedRecordsAfter, topicRecordsAfter } from './events';
 export {
   applyJoinPolicy,
   decideJoinRequest,

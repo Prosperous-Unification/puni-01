@@ -5,8 +5,12 @@ import type { PuniStoreTransactions } from '../running-transaction';
 import type { PuniSqliteDatabase } from '../sqlite-transaction.repository';
 import * as postgresTables from '../tables/postgres';
 import * as sqliteTables from '../tables/sqlite';
+import { appendingQueuedEvents } from './transaction-runner.repository';
 
-/** The `database` option of better-auth: its adapter over the store, whose transactions it starts. */
+/**
+ * The `database` option of better-auth: its adapter over the store, whose transactions it starts,
+ * each of which appends the feed events queued in it last.
+ */
 export function betterAuthDatabaseOf({
   storeTransactions: { dialect, database },
 }: {
@@ -15,10 +19,11 @@ export function betterAuthDatabaseOf({
     'dialect' | 'database'
   >;
 }): (options: BetterAuthOptions) => DBAdapter {
-  return drizzleAdapter(
+  const adapterOf = drizzleAdapter(
     database,
     dialect === 'sqlite'
       ? { provider: 'sqlite', schema: sqliteTables, transaction: true }
       : { provider: 'pg', schema: postgresTables, transaction: true },
   );
+  return (options) => appendingQueuedEvents(adapterOf(options));
 }

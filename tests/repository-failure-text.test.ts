@@ -142,6 +142,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/domains.repository.ts': {
     none: 'writes domain claims and join policies, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/feed-queue.repository.ts': {
+    none: 'holds the events a transaction tells and appends them through the event feed; writes nothing itself',
+  },
   'libs/puni/user-platform/store/src/repositories/grants.repository.ts': {
     none: 'writes grants and agents, none of whose columns holds failure text',
   },

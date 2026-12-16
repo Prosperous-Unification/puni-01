@@ -33,6 +33,13 @@ export {
   readJoinPolicyRequest,
 } from './domains';
 export {
+  feedPaths,
+  feedStreamType,
+  readFeedStreamRequest,
+  readTopicEventsRequest,
+  resumeTooOld,
+} from './event-feed';
+export {
   closeCodes,
   closeNameOf,
   frameText,
@@ -108,10 +115,12 @@ export {
 } from './sso';
 export { isReservedClaim } from './token-claims';
 export {
+  organizationEventOf,
   organizationStreamPermissions,
   organizationTopicOf,
   personTopicOf,
   type PuniFeedRecord,
+  type PuniOrganizationEventBody,
   type PuniTopic,
   readFeedRecord,
   topicPartsOf,

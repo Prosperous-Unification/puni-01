@@ -7,10 +7,12 @@ import type {
   PuniInvitationRepository,
   PuniMembership,
   PuniMembershipRepository,
+  PuniFeedEvents,
   PuniOrganizationRepository,
   PuniPersonRepository,
 } from '@puni-monorepo/user-platform-ports';
 import { PuniStoredRowRefused } from '../failures';
+import { queueOrganizationEvent } from './feed-queue.repository';
 import { optionalText, storedTableOf } from './stored-table';
 
 interface AuthStorage {
@@ -97,26 +99,45 @@ function activityWhereOf({ organization, action, actor, from, to }: PuniActivity
   return where;
 }
 
-/** The rows that reference an organization go with it, by their foreign keys. */
+interface FeedStorage extends AuthStorage {
+  readonly feedEvents: PuniFeedEvents;
+}
+
+/**
+ * The rows that reference an organization go with it, by their foreign keys, each member told of as
+ * one who left; each row of the log is told of on the organization's activity log.
+ */
 export function createOrganizationRepository({
   authAdapter,
-}: AuthStorage): PuniOrganizationRepository {
+  feedEvents,
+}: FeedStorage): PuniOrganizationRepository {
   const organizations = storedTableOf({
     authAdapter,
     table: 'organization',
     readRow: organizationRow,
   });
+  const members = storedTableOf({ authAdapter, table: 'member', readRow: memberRow });
   const activities = storedTableOf({ authAdapter, table: 'activity_log', readRow: activityRow });
   return {
     add: ({ id, name, slug }) => organizations.add({ id, name, slug, createdAt: new Date() }),
     byId: (id) => organizations.find({ id }),
-    remove: (id) => organizations.remove({ id }),
-    addActivity: ({ actor, ...activity }) =>
-      activities.add({
+    async remove(id) {
+      for (const { userId: person } of await members.list({ organizationId: id })) {
+        const payload = { person, role: null };
+        await queueOrganizationEvent(feedEvents, id, { kind: 'membership-changed', payload });
+      }
+      await organizations.remove({ id });
+    },
+    async addActivity({ actor, ...activity }) {
+      await activities.add({
         ...activity,
         actorKind: actor.kind,
         actorId: actor.kind === 'system' ? undefined : actor.id,
-      }),
+      });
+      const { organization, action, target, summary } = activity;
+      const payload = { actor: { ...actor }, action, target, summary };
+      await queueOrganizationEvent(feedEvents, organization, { kind: 'activity-logged', payload });
+    },
     activityOf: async (organization) =>
       (await activities.list({ organization }))
         .map(activityOf)
@@ -154,11 +175,27 @@ function membershipOf({ organizationId, userId, role }: typeof memberRow.infer):
   return { organization: organizationId, person: userId, role };
 }
 
-export function createMembershipRepository({ authAdapter }: AuthStorage): PuniMembershipRepository {
+/** Each change is told of on the organization's members. */
+export function createMembershipRepository({
+  authAdapter,
+  feedEvents,
+}: FeedStorage): PuniMembershipRepository {
   const members = storedTableOf({ authAdapter, table: 'member', readRow: memberRow });
+  const tell = (organization: string, person: string, role: PuniOrganizationRole | null) =>
+    queueOrganizationEvent(feedEvents, organization, {
+      kind: 'membership-changed',
+      payload: { person, role },
+    });
   return {
-    add: ({ organization, person, role }) =>
-      members.add({ organizationId: organization, userId: person, role, createdAt: new Date() }),
+    async add({ organization, person, role }) {
+      await members.add({
+        organizationId: organization,
+        userId: person,
+        role,
+        createdAt: new Date(),
+      });
+      await tell(organization, person, role);
+    },
     async byKey({ organization, person }) {
       const row = await members.find({ organizationId: organization, userId: person });
       return row === undefined ? undefined : membershipOf(row);
@@ -166,9 +203,13 @@ export function createMembershipRepository({ authAdapter }: AuthStorage): PuniMe
     ofOrganization: async (organization) =>
       (await members.list({ organizationId: organization })).map(membershipOf),
     ofPerson: async (person) => (await members.list({ userId: person })).map(membershipOf),
-    replace: ({ organization, person, role }) =>
-      members.replace({ organizationId: organization, userId: person }, { role }),
-    remove: ({ organization, person }) =>
-      members.remove({ organizationId: organization, userId: person }),
+    async replace({ organization, person, role }) {
+      await members.replace({ organizationId: organization, userId: person }, { role });
+      await tell(organization, person, role);
+    },
+    async remove({ organization, person }) {
+      await members.remove({ organizationId: organization, userId: person });
+      await tell(organization, person, null);
+    },
   };
 }

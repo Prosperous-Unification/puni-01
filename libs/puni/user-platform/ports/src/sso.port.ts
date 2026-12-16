@@ -131,6 +131,8 @@ export interface PuniLinkedIdentity {
 
 export interface PuniLinkedIdentityRepository {
   personOf(identity: PuniLinkedIdentity): Promise<string | undefined>;
+  /** The people with an identity linked through `connection`, each once. */
+  peopleOfConnection(connection: string): Promise<readonly string[]>;
   /** Removes every identity linked through `connection`, and returns how many there were. */
   unlinkConnection(connection: string): Promise<number>;
 }

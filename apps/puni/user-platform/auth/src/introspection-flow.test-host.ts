@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { PuniGrant, PuniTarget } from '@puni-monorepo/user-platform-domain';
+import type { PuniClock } from '@puni-monorepo/user-platform-ports';
 import { openMembershipFlow } from './membership-flow.test-host';
 import { openTokenFlow } from './token-endpoint.test-host';
 
@@ -24,13 +25,14 @@ type Fields = Readonly<Record<string, string>>;
  */
 export async function openIntrospectionFlow(
   dialect: 'sqlite' | 'postgres',
-  { gatewayUrl }: { readonly gatewayUrl?: string } = {},
+  { gatewayUrl, clock }: { readonly gatewayUrl?: string; readonly clock?: PuniClock } = {},
 ) {
   const resources = {
     [resource]: { claims: {}, introspectionClient: serverClient },
     ...(gatewayUrl && { [gatewayUrl]: { claims: {}, introspectionClient: gatewayClient } }),
   };
   const flow = await openTokenFlow(dialect, {
+    ...(clock && { clock }),
     more: {
       PUNI_AUTH_RESOURCES: JSON.stringify(resources),
       ...(gatewayUrl && { PUNI_AUTH_GATEWAY_URL: gatewayUrl }),
@@ -57,13 +59,13 @@ export async function openIntrospectionFlow(
         updatedAt: now,
       },
     });
-    /** A client assertion of RFC 7523 for the introspection endpoint. */
-    const assert = () =>
+    /** A client assertion of RFC 7523 for `audience`, the introspection endpoint where none is named. */
+    const assert = (audience = introspectionAddress) =>
       new SignJWT({ jti: randomUUID() })
         .setProtectedHeader({ alg: 'ES256' })
         .setIssuer(clientId)
         .setSubject(clientId)
-        .setAudience(introspectionAddress)
+        .setAudience(audience)
         .setIssuedAt()
         .setExpirationTime('1m')
         .sign(privateKey);

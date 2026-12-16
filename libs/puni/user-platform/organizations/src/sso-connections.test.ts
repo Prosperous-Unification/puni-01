@@ -50,6 +50,8 @@ interface World {
   readonly movedOnTo?: string;
   /** Has enforced SSO refuse the asker's session the SSO settings. */
   readonly isSessionRefused?: boolean;
+  /** The people with an identity of the connection; only ada is a member. */
+  readonly linkedPeople?: readonly string[];
 }
 
 /** Ports over memory, a plugin that calls the guard as the SSO plugin does, and the steps taken. */
@@ -62,6 +64,7 @@ function openMemory({
   isLogFailing = false,
   movedOnTo,
   isSessionRefused = false,
+  linkedPeople = [],
 }: World = {}) {
   let current = connection;
   const steps: string[] = [];
@@ -154,7 +157,9 @@ function openMemory({
       },
       removeOfConnection: (id) => step(`remove certificates of ${id}`),
     },
+    feedEvents: { queue: (event) => step(`queue ${event.kind} ${JSON.stringify(event.payload)}`) },
     linkedIdentities: {
+      peopleOfConnection: () => Promise.resolve(linkedPeople),
       unlinkConnection: (id) => {
         steps.push(`unlink ${id}`);
         return Promise.resolve(2);
@@ -382,6 +387,46 @@ describe('[p10] the SSO settings under enforcement', () => {
     expect(await naming.name()).toMatchObject({ refusal: { error: 'sso-session-required' } });
     expect(naming.steps.slice(-2)).toEqual(['lock domain:people.example', 'judge the session']);
     for (const memory of [updating, removing, naming]) expect(memory.activity).toEqual([]);
+  });
+});
+
+describe('[p10] a change that unlinks every identity of a connection', () => {
+  const told = [
+    'plugin begins',
+    'plugin locks connection connection-1',
+    'lock organization:first',
+    'read role',
+    'read role',
+    'queue linked-state-changed {"person":"ada"}',
+    'read role',
+  ];
+
+  test('tells the organization of each member who had one, under organization:<id>, at an identity change', async () => {
+    const memory = openMemory({ linkedPeople: ['zed', 'ada'] });
+    await memory.update({ discoveryUrl: newDiscoveryUrl });
+    expect(memory.steps).toEqual([...told, 'unlink connection-1', 'log', 'plugin commits']);
+  });
+
+  test('tells it at a deletion, before the plugin deletes the identities', async () => {
+    const memory = openMemory({ linkedPeople: ['zed', 'ada'] });
+    await memory.remove();
+    expect(memory.steps.slice(0, told.length + 3)).toEqual([
+      'plugin begins',
+      'plugin locks connection connection-1',
+      'lock organization:first',
+      'lock domain:people.example',
+      'read role',
+      'read rollout',
+      'count connections',
+      ...told.slice(4),
+    ]);
+    expect(memory.steps.at(-2)).toBe('plugin deletes connection-1');
+  });
+
+  test('tells nothing where the identity stays', async () => {
+    const memory = openMemory({ linkedPeople: ['ada'] });
+    await memory.update({ clientSecret: 'secret-2' });
+    expect(memory.steps.filter((one) => one.startsWith('queue'))).toEqual([]);
   });
 });
 

@@ -26,6 +26,7 @@ import {
 } from './ended-sign-ins';
 import { PuniOAuthProviderUnmounted } from './failures';
 import { introspectionPluginOf, type PuniIntrospectionEndpoint } from './introspection-endpoint';
+import { eventFeedPluginOf, type PuniFeedRequests } from './transport/events';
 import { type PuniRevocationEndpoint, revocationPluginOf } from './revocation-endpoint';
 import {
   accountLinking,
@@ -296,10 +297,11 @@ function isOAuthProvider<Plugin extends { readonly id: string }>(
 }
 
 /**
- * What delegation reads of auth's own: its token, introspection and revocation endpoints, device
- * requests and consent choices.
+ * What delegation and the gateway read of auth's own: its token, introspection and revocation
+ * endpoints, device requests, consent choices and the event feed.
  */
 export interface PuniDelegationHooks {
+  readonly eventFeed: PuniFeedRequests;
   readonly tokenEndpoint: PuniTokenEndpoint;
   readonly introspectionEndpoint: PuniIntrospectionEndpoint;
   readonly revocationEndpoint: PuniRevocationEndpoint;
@@ -327,6 +329,7 @@ export function betterAuthOptionsOf(
   organizationScope: PuniOrganizationScope,
   accountMail: PuniAccountMail,
   {
+    eventFeed,
     tokenEndpoint,
     introspectionEndpoint,
     revocationEndpoint,
@@ -416,6 +419,7 @@ export function betterAuthOptionsOf(
       }),
       introspectionPluginOf(introspectionEndpoint, { oauthOptions: oauth.options }),
       revocationPluginOf(revocationEndpoint, { oauthOptions: oauth.options }),
+      eventFeedPluginOf(eventFeed, { oauthOptions: oauth.options }),
     ],
   } satisfies BetterAuthOptions;
 }

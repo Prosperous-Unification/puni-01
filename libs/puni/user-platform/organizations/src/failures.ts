@@ -60,3 +60,15 @@ export const PuniGraceRemindersFailed = defineException({
   message: ({ organizations }: { organizations: readonly string[] }) =>
     `the daily job could not remind the unlinked members of the organizations ${organizations.join(', ')}; the others were reminded`,
 });
+
+export const PuniFeedEventUnreadable = defineException({
+  tag: 'puni/user-platform-organizations/FeedEventUnreadable',
+  message: ({ cursor, problem }: { cursor: number; problem: string }) =>
+    `the feed's event at cursor ${String(cursor)} is no feed record the gateway reads: ${problem}`,
+});
+
+export const PuniFeedTopicUnnamed = defineException({
+  tag: 'puni/user-platform-organizations/FeedTopicUnnamed',
+  message: ({ organization, problem }: { organization: string; problem: string }) =>
+    `the change of the organization ${organization} tells no topic of the feed: ${problem}`,
+});
