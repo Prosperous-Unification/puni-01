@@ -185,6 +185,14 @@ function openFamilies({
         stored.set(grant.id, grant);
         return Promise.resolve('replaced' as const);
       }),
+      activeDelegationsEndedBy: logged('grants.activeDelegationsEndedBy', (at: Date) =>
+        Promise.resolve(
+          [...stored.values()].filter(
+            ({ kind, state, expiresAt }) =>
+              kind === 'delegation' && state === 'active' && expiresAt <= at,
+          ),
+        ),
+      ),
       useOf: () => Promise.resolve({ madeAt: now, lastUsedAt: now }),
       recordUse: logged('grants.recordUse', () => Promise.resolve('recorded' as const)),
       lapse: logged('grants.lapse', ({ id }: { readonly id: PuniGrantId }) => {
@@ -397,6 +405,56 @@ describe('[p10] the locks of refresh families', () => {
     ]);
     expect(families.stored.get('grant_child')?.state).toBe('revoked');
     expect(families.families[0]?.state).toBe('revoked');
+  });
+
+  test("the daily end of delegations past their end takes each one's organization, then its tree, then revokes the tree", async () => {
+    const families = openFamilies({
+      grants: [
+        { ...root, expiresAt: now },
+        { ...child, expiresAt: now },
+      ],
+      families: [{ id: 'family-1', grant: 'grant_root', codeHash: 'hash-a', state: 'active' }],
+    });
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { endExpiredDelegations } = await import('./refresh-families');
+    const ports = { ...families.context, logFailure: () => undefined };
+    // The child is ended with its root's tree, so the second lock pair finds it revoked.
+    expect(await endExpiredDelegations(ports)).toBe(1);
+    expect(families.readLocks().locks).toEqual([
+      'organization:org-a',
+      'grant-tree:grant_root',
+      'organization:org-a',
+      'grant-tree:grant_root',
+    ]);
+    const firstWrite = families.steps.findIndex((step) => writes.has(step));
+    expect(families.steps.slice(0, firstWrite)).toContain('grant-tree:grant_root');
+    expect(families.steps.filter((step) => writes.has(step))).toEqual([
+      'grants.replace',
+      'grants.replace',
+      'refreshTokens.revokeFamiliesOfGrants',
+    ]);
+    expect([...families.stored.values()].map(({ state }) => state)).toEqual(['revoked', 'revoked']);
+    expect(families.families[0]?.state).toBe('revoked');
+  });
+
+  test('the daily end of delegations leaves one a refresh revoked or prolonged between its list and its lock', async () => {
+    const families = openFamilies({ grants: [{ ...root, expiresAt: now }] });
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { endExpiredDelegations } = await import('./refresh-families');
+    const { lock } = families.context.locks;
+    for (const changed of [{ state: 'revoked' as const }, { expiresAt: later }]) {
+      families.stored.set('grant_root', { ...root, expiresAt: now });
+      families.context.locks.lock = async (key: string) => {
+        await lock(key);
+        const grant = families.stored.get('grant_root');
+        if (key.startsWith('grant-tree:') && grant) {
+          families.stored.set('grant_root', { ...grant, ...changed });
+        }
+      };
+      const ports = { ...families.context, logFailure: () => undefined };
+      expect(await endExpiredDelegations(ports)).toBe(0);
+    }
+    expect(families.steps.filter((step) => writes.has(step))).toEqual([]);
   });
 
   test("a first redemption of a pending consent choice locks the tree of the grant it makes, by that grant's id", async () => {

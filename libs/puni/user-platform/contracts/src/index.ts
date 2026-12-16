@@ -10,7 +10,12 @@ export {
   type PuniCertificateStatusBody,
   readActivityLogQuery,
 } from './activity-log';
-export { type PuniConsentAnswerBody, readConsentChoiceRequest } from './consent-choice';
+export { type PuniDcrSettingBody, readDcrSettingRequest } from './client-registration';
+export {
+  type PuniConsentAnswerBody,
+  type PuniConsentOptionsBody,
+  readConsentChoiceRequest,
+} from './consent-choice';
 export { readDeviceRequest } from './device-request';
 export {
   type PuniDomainClaimBody,

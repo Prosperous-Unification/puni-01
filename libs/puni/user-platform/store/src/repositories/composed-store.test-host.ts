@@ -99,6 +99,8 @@ export async function openComposedStore(
     agents: container.resolve('agents'),
     grants: container.resolve('grants'),
     consentedGrants: container.resolve('consentedGrants'),
+    clientOrigins: container.resolve('clientOrigins'),
+    dcrSettings: container.resolve('dcrSettings'),
     refreshTokens: container.resolve('refreshTokens'),
     sessions: container.resolve('sessions'),
     ssoConnections: container.resolve('ssoConnections'),

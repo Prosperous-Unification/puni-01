@@ -83,9 +83,9 @@ function addressesOf(url: string, id: string, protocol: 'oidc' | 'saml') {
     : samlAddressesOf(url, id);
 }
 
-/** A refusal of better-auth's, whose text names no secret of the request. */
+/** A refusal of better-auth's, whose text names no secret of the request; its own failure is thrown. */
 function refusalOf(cause: unknown, what: string) {
-  if (!isAPIError(cause)) throw cause;
+  if (!isAPIError(cause) || cause.statusCode >= 500) throw cause;
   const error = cause.status === 'NOT_FOUND' ? 'sso-connection-not-found' : 'sso-provider-refused';
   return { refusal: { error, error_description: `${what}: ${cause.message}` } };
 }

@@ -53,7 +53,6 @@ export {
   updateSsoConnection,
 } from './sso-connections';
 export {
-  connectionsPerPerson,
   type PuniOidcRegistration,
   type PuniSamlRegistration,
   type PuniSsoRegistrationPorts,

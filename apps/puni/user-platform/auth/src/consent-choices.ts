@@ -5,12 +5,28 @@ import {
   readNamedErrorBody,
 } from '@puni-monorepo/user-platform-contracts';
 import {
+  consentOptionsOf,
   consentReferenceOf,
+  endExpiredDelegations,
   type PuniConsentChoicePorts,
+  type PuniConsentOptionPorts,
+  type PuniDcrSettingPorts,
+  type PuniDelegationEndPorts,
+  setDcrSetting,
   writeConsentChoice,
 } from '@puni-monorepo/user-platform-issuance';
-import type { PuniConsentChoiceRepository } from '@puni-monorepo/user-platform-ports';
+import type {
+  PuniAgentRepository,
+  PuniClientOriginRepository,
+  PuniConsentChoiceRepository,
+  PuniDcrSettingRepository,
+  PuniMembershipRepository,
+  PuniRolloutRepository,
+  PuniSsoConnectionRepository,
+} from '@puni-monorepo/user-platform-ports';
 import type { PuniAuth } from './better-auth';
+import type { PuniAuthSettings } from './settings';
+import { logFailure } from './log-failure';
 import { readSessionOf } from './sso-requests';
 import type { PuniConsentChoiceRequests } from './transport/consent-routes';
 
@@ -67,6 +83,66 @@ export function consentPostLoginOf(ports: () => PuniConsentReferencePorts) {
   };
 }
 
+/** The services a consent is written, judged and redeemed by, by their names in auth's container. */
+interface PuniConsentServices {
+  resolve(name: 'agents'): PuniAgentRepository;
+  resolve(name: 'consentChoices'): PuniConsentChoiceRepository;
+  resolve(name: 'memberships'): PuniMembershipRepository;
+  resolve(name: 'rollouts'): PuniRolloutRepository;
+  resolve(name: 'ssoConnections'): PuniSsoConnectionRepository;
+  resolve(name: 'clientOrigins'): PuniClientOriginRepository;
+  resolve(name: 'dcrSettings'): PuniDcrSettingRepository;
+}
+
+/**
+ * The agents and choices a consent writes, and what it is judged by, besides the session and its
+ * clock, when it is written and when its code is redeemed. The clients that `resources` names
+ * introspect for their servers; no organization's DCR setting refuses them.
+ */
+export function consentPortsOf(
+  services: PuniConsentServices,
+  resources: PuniAuthSettings['resources'],
+) {
+  return {
+    agents: services.resolve('agents'),
+    consentChoices: services.resolve('consentChoices'),
+    memberships: services.resolve('memberships'),
+    rollouts: services.resolve('rollouts'),
+    ssoConnections: services.resolve('ssoConnections'),
+    clientOrigins: services.resolve('clientOrigins'),
+    dcrSettings: services.resolve('dcrSettings'),
+    namedClients: new Set(
+      Object.values(resources).flatMap(({ introspectionClient }) =>
+        introspectionClient === undefined ? [] : [introspectionClient],
+      ),
+    ),
+  };
+}
+
+type Ends = PuniDelegationEndPorts;
+
+/** The services the daily end of delegations reads, by their names in auth's container. */
+interface PuniDelegationEndServices {
+  resolve(name: 'transactionRunner'): Ends['transactionRunner'];
+  resolve(name: 'storeLocks'): Ends['locks'];
+  resolve(name: 'clock'): Ends['clock'];
+  resolve(name: 'grants'): Ends['grants'];
+  resolve(name: 'refreshTokens'): Ends['refreshTokens'];
+}
+
+/** The daily job that revokes delegations past their end, so their consent rows go with them. */
+export function delegationEndsOf(services: PuniDelegationEndServices) {
+  return () =>
+    endExpiredDelegations({
+      transactionRunner: services.resolve('transactionRunner'),
+      locks: services.resolve('storeLocks'),
+      clock: services.resolve('clock'),
+      grants: services.resolve('grants'),
+      refreshTokens: services.resolve('refreshTokens'),
+      logFailure,
+    });
+}
+
 /** The refusal of oauth-provider's consent, which a page shows, or the cause where it failed. */
 function consentRefusalOf(cause: unknown) {
   if (!isAPIError(cause) || cause.statusCode >= 500) throw cause;
@@ -75,12 +151,13 @@ function consentRefusalOf(cause: unknown) {
 }
 
 /**
- * Auth's consent route: the signed request is proved, the choice written in a transaction of auth,
- * and oauth-provider's consent called after it, since it reads and writes through the outer adapter.
+ * Auth's consent routes: the signed request is proved, the choice written in a transaction of auth,
+ * and oauth-provider's consent called after it, since it reads and writes through the outer adapter;
+ * and the picker's options and the organization's DCR setting.
  */
 export function consentChoiceRequestsOf(
   auth: PuniAuth,
-  ports: PuniConsentChoicePorts,
+  ports: PuniConsentChoicePorts & PuniConsentOptionPorts & PuniDcrSettingPorts,
 ): PuniConsentChoiceRequests {
   return {
     isTrusted: async (address) =>
@@ -89,6 +166,9 @@ export function consentChoiceRequestsOf(
       const found = await readSessionOf(auth, headers);
       return found && { person: found.person, session: found.id, headers };
     },
+    consentOptionsOf: ({ person }) => consentOptionsOf(ports, { person }),
+    setDcrSetting: ({ person, session }, asked) =>
+      setDcrSetting(ports, { ...asked, person, session }),
     async chooseConsent({ person, session, headers }, organization, asked) {
       const { oauthQuery } = asked;
       const query = new URLSearchParams(oauthQuery);

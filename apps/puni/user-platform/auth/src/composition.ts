@@ -42,7 +42,7 @@ import { certificateWarningsOf } from './certificate-warnings';
 import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { clientIpOf, judgedHeadersOf } from './caller-address';
-import { consentChoiceRequestsOf } from './consent-choices';
+import { consentChoiceRequestsOf, consentPortsOf, delegationEndsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
 import { introspectionEndpointOf, introspectionPath } from './introspection-endpoint';
 import { joinPolicyRequestsOf } from './join-policy-requests';
@@ -166,6 +166,7 @@ export async function composeAuth(
     () => ({ ...linkingGuardPorts(), selfGrantBounds }),
   );
   const accountMail = accountMailOf(settings.url, () => container.resolve('emailSender'));
+  const consentPorts = () => consentPortsOf(container, settings.resources);
   // Made once the container is, since better-auth's options are there before the ports it reads.
   let issuance: ReturnType<typeof createTokenEndpoint> | undefined;
   const issuanceOf = () =>
@@ -176,9 +177,8 @@ export async function composeAuth(
       sessions: container.resolve('sessions'),
       sessionPolicies: container.resolve('sessionPolicies'),
       grants: container.resolve('grants'),
-      agents: container.resolve('agents'),
       consentedGrants: container.resolve('consentedGrants'),
-      consentChoices: container.resolve('consentChoices'),
+      ...consentPorts(),
       refreshTokens: container.resolve('refreshTokens'),
       deviceExtensions: container.resolve('deviceExtensions'),
       dpopProofs: container.resolve('dpopProofs'),
@@ -356,6 +356,7 @@ export async function composeAuth(
       sendGraceReminders: rollout.sendGraceReminders,
       ...certificateWarningsOf(rollout.ports, container.resolve('idpCertificates')),
       removeEndedCounters: () => removeEndedCounters(rateLimitPorts()),
+      endExpiredDelegations: delegationEndsOf(container),
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
@@ -383,11 +384,7 @@ export async function composeAuth(
           .use(activityLogRoutesOf(auth, membershipPorts))
           .use(
             createConsentRoutes(
-              consentChoiceRequestsOf(auth, {
-                ...membershipPorts,
-                agents: container.resolve('agents'),
-                consentChoices: container.resolve('consentChoices'),
-              }),
+              consentChoiceRequestsOf(auth, { ...membershipPorts, ...consentPorts() }),
             ),
           )
           .use(
