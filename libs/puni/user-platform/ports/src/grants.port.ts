@@ -42,6 +42,11 @@ export interface PuniGrantUseRepository {
   }): Promise<'lapsed' | 'live'>;
 }
 
+/** Delegations past their end that no refresh has revoked yet, which a daily job ends. */
+export interface PuniEndedDelegationRepository {
+  activeDelegationsEndedBy(at: Date): Promise<readonly PuniGrant[]>;
+}
+
 /** The grants of an organization, which its membership changes revoke and its selection finds. */
 export interface PuniOrganizationGrantRepository {
   activeOfOrganization(organization: string): Promise<readonly PuniGrant[]>;
@@ -75,4 +80,10 @@ export interface PuniAgentRepository {
     readonly person: string;
     readonly organization: string;
   }): Promise<readonly PuniAgent[]>;
+  /** The one agent that stands for the person when the client acts as them in the organization. */
+  implicitOf(key: {
+    readonly person: string;
+    readonly client: string;
+    readonly organization: string;
+  }): Promise<PuniAgent | undefined>;
 }

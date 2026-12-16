@@ -36,17 +36,10 @@ interface PuniDelegationFields {
   readonly lifetime_seconds?: number | undefined;
 }
 
-/**
- * Either an agent or a new agent's name, the targets checked one by one, 24 hours where unnamed and
- * at most 30 days.
- */
-export function delegationAskedOf(
-  fields: PuniDelegationFields,
-): PuniValueOrProblem<PuniDelegationAsked> {
-  const { agent, new_agent_name: newAgentName } = fields;
-  if ((agent === undefined) === (newAgentName === undefined)) {
-    return { problem: 'name either an agent or a new_agent_name, not both and not neither' };
-  }
+/** The targets checked one by one, and the lifetime: 24 hours where unnamed and at most 30 days. */
+export function delegationTermsOf(
+  fields: Pick<PuniDelegationFields, 'targets' | 'lifetime_seconds'>,
+): PuniValueOrProblem<Pick<PuniDelegationAsked, 'targets' | 'lifetimeSeconds'>> {
   const targets: PuniTarget[] = [];
   for (const text of fields.targets?.split(/\s+/u).filter((part) => part !== '') ?? []) {
     const target = targetOf(text);
@@ -59,5 +52,17 @@ export function delegationAskedOf(
       problem: `lifetime_seconds: a delegation lasts at most ${String(delegationMostSeconds)} seconds, 30 days`,
     };
   }
-  return { value: { agent, newAgentName, targets, lifetimeSeconds } };
+  return { value: { targets, lifetimeSeconds } };
+}
+
+/** Either an agent or a new agent's name, with the terms of `delegationTermsOf`. */
+export function delegationAskedOf(
+  fields: PuniDelegationFields,
+): PuniValueOrProblem<PuniDelegationAsked> {
+  const { agent, new_agent_name: newAgentName } = fields;
+  if ((agent === undefined) === (newAgentName === undefined)) {
+    return { problem: 'name either an agent or a new_agent_name, not both and not neither' };
+  }
+  const terms = delegationTermsOf(fields);
+  return terms.value === undefined ? terms : { value: { agent, newAgentName, ...terms.value } };
 }

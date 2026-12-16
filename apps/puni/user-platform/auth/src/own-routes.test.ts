@@ -164,7 +164,7 @@ const ownClasses = {
     'DELETE /linked-methods/:method',
   ],
   /** Asks the origin and the session; reads only what is its person's own. */
-  ownReads: ['GET /link-prompts'],
+  ownReads: ['GET /link-prompts', 'GET /consent-options'],
   /** Asks the origin and the session; the organization it makes has no grant yet. */
   creations: ['POST /organizations'],
   /** Each asks the origin, the session, and the membership or live self grant of its person there. */
@@ -190,6 +190,7 @@ const ownClasses = {
     'POST /organizations/:organization/join-requests/:request/refusal',
     'POST /organizations/:organization/selection',
     'POST /organizations/:organization/consent-choices',
+    'PUT /organizations/:organization/dcr-setting',
     'GET /organizations/:organization/rollout',
     'PUT /organizations/:organization/rollout',
     'PUT /organizations/:organization/rollout/grace-date',
@@ -435,6 +436,7 @@ describe('[p10] the routes auth serves itself', () => {
       ['DELETE /organizations/:organization/scim-connections'],
       ['DELETE /organizations/:organization/session-policy'],
       ['DELETE /organizations/:organization/activity-log'],
+      ['DELETE /consent-options'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);
   });

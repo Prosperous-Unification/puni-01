@@ -1,4 +1,11 @@
 export {
+  completeConsent,
+  consentOptionsOf,
+  type PuniConsentOptionPorts,
+  type PuniDcrSettingPorts,
+  setDcrSetting,
+} from './consent';
+export {
   consentReferenceOf,
   type PuniConsentChoicePorts,
   writeConsentChoice,
@@ -11,6 +18,7 @@ export {
   type PuniIntrospectionAnswer,
   type PuniIntrospectionPorts,
 } from './introspection';
+export { endExpiredDelegations, type PuniDelegationEndPorts } from './refresh-families';
 export { mintSelfToken } from './self-token';
 export {
   createTokenEndpoint,

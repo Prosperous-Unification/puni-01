@@ -28,6 +28,7 @@ export type {
 } from './event-feed.port';
 export type {
   PuniAgentRepository,
+  PuniEndedDelegationRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
@@ -50,9 +51,13 @@ export type {
   PuniAuthorizationCode,
   PuniAuthorizationCodeRepository,
   PuniClientAuthenticator,
+  PuniClientOrigin,
+  PuniClientOriginRepository,
   PuniConsentChoice,
   PuniConsentChoiceRepository,
   PuniConsentedGrantRepository,
+  PuniDcrSetting,
+  PuniDcrSettingRepository,
   PuniGrantFamilyRepository,
   PuniRefreshFamily,
   PuniRefreshTokenRepository,

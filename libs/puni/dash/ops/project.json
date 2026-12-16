@@ -10,6 +10,7 @@
   "sourceRoot": "libs/puni/dash/ops/src",
   "targets": {
     "test": {},
+    "test-integration": {},
     "lint": {},
     "typecheck": {},
     "puni-bur-check": {}

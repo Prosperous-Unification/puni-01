@@ -15,6 +15,7 @@ export {
   type PuniCertificateStatus,
   type PuniConnectionCertificateStatus,
 } from './certificates';
+export { maySetDcrSetting } from './client-registration';
 export { decide, type PuniDecision } from './decide';
 export {
   challengeRecordNameOf,
