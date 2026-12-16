@@ -17,6 +17,7 @@ import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
 import { navigatorIdeaModule } from '@puni-monorepo/navigator-idea';
 import {
   createBuildGit,
+  createBunAttachedSessions,
   createGitLeafBuilds,
   createAcpAgent,
   createClaudeCliAgent,
@@ -156,6 +157,10 @@ export const puniGraph = DiBag.createBuilder()
       version: puniProgram.version,
       agents: shippedAgents,
       owner: shippedOwner(),
+    }),
+    attachedSessions: DiBag.providerWithLifetime({
+      provider: createBunAttachedSessions,
+      lifetime: 'singleton:one-per-container-tree',
     }),
     serviceEnv: DiBag.providerWithLifetime({
       provider: envOutsideCall,

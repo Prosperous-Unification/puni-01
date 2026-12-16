@@ -39,6 +39,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/adapters/src/bubblewrap.repository.ts': {
     none: 'builds the bwrap command that confines an agent; writes nothing',
   },
+  'libs/puni/shared/adapters/src/bun-attached-sessions.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git-publishing.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git-run.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git.repository.ts': {
