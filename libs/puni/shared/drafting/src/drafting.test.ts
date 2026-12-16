@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { planSettings, type PuniAcceptanceSettings } from '@puni-monorepo/shared-planning';
+import { ok } from 'node:assert/strict';
+import { DiBag } from 'di-bag';
+import { closeAfterEach, createMemoryHost } from '@puni-monorepo/shared-testing';
+import {
+  planningModule,
+  planSettings,
+  type PuniAcceptanceSettings,
+} from '@puni-monorepo/shared-planning';
 import { digestOfDraft, readDraftedSettings, waivedAcceptanceOf } from './index';
 
 const hash = 'a'.repeat(64);
@@ -94,5 +101,78 @@ describe('[p20] the settings a document keeps', () => {
     ['they are in no commit', 'waived', null],
   ])('nothing is waived when %s', (_, acceptance, commit) => {
     expect(waivedAcceptanceOf({ ...waived, commit, values: { acceptance } }, [])).toBeUndefined();
+  });
+});
+
+describe('[p20] a versioned pin at plan startup', () => {
+  const track = closeAfterEach();
+  const root = '/records';
+  const path = 'nav/settings/plan/default.json';
+  const preset = {
+    schemaVersion: 2,
+    agentBudget: { askOwnerAfterCalls: 3 },
+    owner: {
+      finalAcceptance: 'conditional-waiver',
+      decidePointsWhenAbsent: true,
+      reviewDelegatedDecisionWhen: { impactAtLeastPercent: 70, confidenceBelowPercent: 70 },
+    },
+  };
+  function active(set = '{}') {
+    const committed = { [path]: JSON.stringify(preset) };
+    const host = createMemoryHost({}, { repositories: { [root]: { committed } } });
+    const container = track(
+      DiBag.createBuilder()
+        .withServices(host.services)
+        .withInstalledModules([planningModule])
+        .buildContainer(),
+    );
+    const head = container.resolve('git').readFullHead(root);
+    ok('text' in head);
+    return container
+      .resolve('planningSettings')
+      .resolve({ definition: planSettings, root, commit: head.text, set });
+  }
+
+  test.each(['{}', '{"strictness":"strict"}', '{"owner":{"finalAcceptance":"required"}}'])(
+    'the drafting reader accepts the complete resolved snapshot for %s',
+    (set) => {
+      const pin = active(set);
+      expect(readDraftedSettings(planSettings, JSON.parse(JSON.stringify(pin)))).toEqual({
+        settings: pin,
+      });
+      expect(waivedAcceptanceOf(pin, [])).toBeUndefined();
+    },
+  );
+
+  test('untrusted fields cannot turn routine delegation into an AFK waiver', () => {
+    const pin = active();
+    for (const change of [
+      { values: { ...pin.values, acceptance: 'waived' } },
+      { source: 'nav/settings/plan/../build/afk.json' },
+      { commit: null },
+      { presetText: '{}' },
+      { digest: 'wrong' },
+      { defaults: {} },
+      { provenance: { arbitrary: 'preset' } },
+      { strictnessSettings: { ...pin.strictnessSettings, mayMerge: true } },
+      { overrides: { owner: { decidePointsWhenAbsent: true } } },
+    ]) {
+      expect(readDraftedSettings(planSettings, { ...pin, ...change })).toHaveProperty('problem');
+    }
+  });
+
+  test('startup checks the owner call limit even when the override and saved result agree', () => {
+    const pin = active('{"agentBudget":{"askOwnerAfterCalls":2}}');
+    expect(readDraftedSettings(planSettings, pin)).toEqual({ settings: pin });
+    const policy = pin.strictnessSettings;
+    ok(policy);
+    const agentBudget = { askOwnerAfterCalls: 4 };
+    const stored = {
+      ...pin,
+      overrides: { agentBudget },
+      strictnessSettings: { ...policy, agentBudget: { ...policy.agentBudget, ...agentBudget } },
+    };
+    const read = readDraftedSettings(planSettings, stored);
+    expect('problem' in read && read.problem).toContain('agentBudget.askOwnerAfterCalls');
   });
 });
