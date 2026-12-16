@@ -318,6 +318,7 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
       'introspection_endpoint',
       'jwks_uri',
       'registration_endpoint',
+      'revocation_endpoint',
       'token_endpoint',
     ]);
     for (const [name, address] of addresses) {
@@ -331,6 +332,7 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
         'token_endpoint',
         'introspection_endpoint',
         'registration_endpoint',
+        'revocation_endpoint',
       ].includes(name);
       const method = isPosted || name.startsWith('device_') ? 'POST' : 'GET';
       const { status } = await flow.ask(

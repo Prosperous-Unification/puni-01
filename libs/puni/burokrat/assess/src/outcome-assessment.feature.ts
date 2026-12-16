@@ -3,6 +3,8 @@ import { posix } from 'node:path';
 import { explainDefect, type PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
   PuniAcceptedOutcomesResource,
+  PuniDeliveriesResource,
+  PuniDeliveringRepository,
   PuniHarnessLogsResource,
   PuniOutcomeCostAssessor,
   PuniRateCardResource,
@@ -12,22 +14,37 @@ import {
   PuniHarnessLogInvalid,
   PuniHarnessLogUnreadable,
   PuniAcceptedOutcomesUnreadable,
+  PuniDeliveriesUnreadable,
+  PuniDeliveringClonePartial,
+  PuniDeliveringCloneShallow,
+  PuniFetchedMainMissing,
   PuniUsagePeriodRefused,
   PuniRateCardInvalid,
   PuniRateCardUnreadable,
 } from './failures';
 import { readPeriod } from './period';
 
-/** The rate card is read first, then the outcomes, then the logs, the costliest. */
+/** `<owner>/<name>` of a checkout's remote. */
+function repositoryOf(
+  kind: PuniDeliveringRepository['kind'],
+  root: string,
+  url: string,
+): PuniDeliveringRepository {
+  return { kind, root, repository: new URL(url).pathname.slice(1) };
+}
+
+/** The rate card is read first, then the outcomes and deliveries, then the logs, the costliest. */
 export function createOutcomeAssessment({
   checkoutRegistry,
   rateCards,
   acceptedOutcomes,
+  deliveries,
   harnessLogs,
 }: {
   checkoutRegistry: PuniRepositoryRegistryResource;
   rateCards: PuniRateCardResource;
   acceptedOutcomes: PuniAcceptedOutcomesResource;
+  deliveries: PuniDeliveriesResource;
   harnessLogs: PuniHarnessLogsResource;
 }): PuniOutcomeCostAssessor {
   return {
@@ -37,13 +54,21 @@ export function createOutcomeAssessment({
         paths.length === 0 ? fallback : paths.map(resolve);
       try {
         const period = readPeriod(request.since, request.until);
-        const state = checkoutRegistry.resolve(checkoutRegistry.locate(cwd), 'system-state');
-        const remote = state.registry.repos['system-state'].remote.url;
-        const repository = new URL(remote).pathname.slice(1);
+        const found = checkoutRegistry.locate(cwd);
+        const state = checkoutRegistry.resolve(found, 'system-state');
+        const { repos } = state.registry;
+        const stateRepository = repositoryOf('state', state.root, repos['system-state'].remote.url);
+        const { repository } = stateRepository;
         const rateCard = rateCards.load(
           request.rateCard === undefined ? undefined : resolve(request.rateCard),
         );
         const outcomes = acceptedOutcomes.list(state.root, period);
+        const records = checkoutRegistry.resolve(found, 'system-records');
+        const delivered = deliveries.list(
+          stateRepository,
+          repositoryOf('records', records.root, repos['system-records'].remote.url),
+          period,
+        );
         const defaults = harnessLogs.defaultSources;
         const usage = harnessLogs.read(
           {
@@ -55,7 +80,10 @@ export function createOutcomeAssessment({
         );
         return {
           kind: 'assessed',
-          breakdown: buildBreakdown({ usage, outcomes, rateCard, period, repository }),
+          breakdown: buildBreakdown({
+            ...{ usage, outcomes, rateCard, period, repository },
+            deliveries: delivered,
+          }),
         };
       } catch (caught) {
         if (caught instanceof PuniUsagePeriodRefused)
@@ -64,6 +92,10 @@ export function createOutcomeAssessment({
           caught instanceof PuniRateCardUnreadable ||
           caught instanceof PuniRateCardInvalid ||
           caught instanceof PuniAcceptedOutcomesUnreadable ||
+          caught instanceof PuniDeliveriesUnreadable ||
+          caught instanceof PuniDeliveringCloneShallow ||
+          caught instanceof PuniDeliveringClonePartial ||
+          caught instanceof PuniFetchedMainMissing ||
           caught instanceof PuniHarnessLogUnreadable ||
           caught instanceof PuniHarnessLogInvalid
         ) {

@@ -1,74 +1,51 @@
-import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
-import type { PuniGit } from '@puni-monorepo/shared-ports';
 import { canonicalJson, sha256 } from '@puni-monorepo/shared-workflow';
-import { type as arktype } from 'arktype';
+import { PuniPlanningSettingsUnreadable } from './failures';
+import { isRecord } from '@puni-monorepo/shared-checkout';
+import type { PuniGit } from '@puni-monorepo/shared-ports';
+import { type } from 'arktype';
 import type {
   PuniPlanningSettingsResolver,
   PuniResolvedPlanningSettings,
   PuniPlanningSettingsRequest,
 } from './contract';
-import { PuniPlanningSettingsRefused, PuniPlanningSettingsUnreadable } from './failures';
 import { mergedSettings } from './merge-settings';
+import { judgeLegacyPointOverride, planSettingsSnapshot } from './plan-strictness';
 import {
-  handedAway,
   settingsDirectory,
+  handedAway,
   type PuniPlanningSettingsOverlay,
   type PuniAcceptanceSettings,
 } from './settings-definition';
-
-const fullHash = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
-const fileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
-
-interface Layer extends Pick<
-  PuniResolvedPlanningSettings<PuniAcceptanceSettings>,
-  'source' | 'commit' | 'digest'
-> {
-  readonly overlay: PuniPlanningSettingsOverlay;
-}
+import {
+  refuseSettings,
+  isCommittedSettingsFile,
+  isSettingsFile,
+  type PuniSettingsLayer,
+  settingsObject,
+} from './settings-layer';
+import { buildSettingsSnapshot, runtimeSettings } from './strictness-layers';
 
 export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningSettingsResolver {
   return {
-    resolve<Values extends PuniAcceptanceSettings>({
-      definition,
-      root,
-      commit,
-      settings = 'default',
-      set = '{}',
-    }: PuniPlanningSettingsRequest<Values>): PuniResolvedPlanningSettings<Values> {
+    resolve<Values extends PuniAcceptanceSettings>(
+      request: PuniPlanningSettingsRequest<Values>,
+    ): PuniResolvedPlanningSettings<Values> {
+      const { definition, set = '{}', strictness, size } = request;
       const { workflow, schema, defaults, quick, judgeSettings } = definition;
-      const refuse = (problem: string): never => {
-        throw new PuniPlanningSettingsRefused({ details: { workflow, problem } });
-      };
-      const readObject = (name: string, text: string): PuniPlanningSettingsOverlay => {
-        const parsed = parseJson(text);
-        if ('problem' in parsed) return refuse(`${name} ${parsed.problem}`);
-        return isRecord(parsed.value) ? parsed.value : refuse(`${name} is not a JSON object`);
-      };
-      const readLayer = (): Layer => {
-        if (settings === 'default' || settings === 'quick') {
-          const overlay = settings === 'quick' ? quick : {};
-          const digest = sha256(canonicalJson(overlay));
-          return { source: settings, commit: null, digest, overlay };
-        }
-        const directory = settingsDirectory(workflow);
-        if (!settings.startsWith(directory) || !fileName.test(settings.slice(directory.length))) {
-          return refuse(`${settings} is not default, quick or ${directory}<name>.json`);
-        }
-        if (!fullHash.test(commit)) return refuse(`${commit} is not the full hash of a commit`);
-        const file = git.readCommittedText(root, commit, settings);
-        if ('failure' in file) {
-          throw new PuniPlanningSettingsUnreadable({
-            details: { path: settings, reason: file.failure },
-          });
-        }
-        if ('absent' in file) return refuse(`the commit ${commit} has no file ${settings}`);
-        if ('irregular' in file) return refuse(`${settings} is not a regular file at ${commit}`);
-        const overlay = readObject(settings, file.text);
-        return { source: settings, commit, digest: sha256(file.text), overlay };
-      };
-
-      const { overlay, ...layer } = readLayer();
-      const overrides = readObject('the input settings-override', set);
+      const { presetText, ...layer } = settingsLayer(git, workflow, request, quick);
+      const overlay = settingsObject(workflow, layer.source, presetText);
+      const overrides = runtimeSettings(
+        workflow,
+        settingsObject(workflow, 'the input settings-override', set),
+        strictness,
+      );
+      const refuse = (problem: string): never => refuseSettings(workflow, problem);
+      if (workflow === 'plan' && ('schemaVersion' in overlay || 'strictness' in overrides)) {
+        const snapshot = planSettingsSnapshot({ ...layer, presetText }, overlay, overrides, size);
+        const values = schema(snapshot.values);
+        if (values instanceof type.errors) return refuse(values.summary);
+        return { ...layer, overrides, ...snapshot, values };
+      }
       const handed = handedAway({
         acceptance: overrides['acceptance'] === 'waived' ? 'waived' : 'owner',
         autonomy:
@@ -81,10 +58,14 @@ export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningS
           `the input settings-override cannot ${handed.join(' or ')}; only a settings-preset file can`,
         );
       }
-      const values = schema(mergedSettings(mergedSettings(defaults, overlay), overrides));
-      if (values instanceof arktype.errors) return refuse(values.summary);
-      const problems = judgeSettings(values);
+      const committed = schema(mergedSettings(defaults, overlay));
+      if (committed instanceof type.errors) return refuse(committed.summary);
+      const problems = judgeSettings(committed);
       if (problems.length > 0) refuse(problems.join('; '));
+      const values = schema(mergedSettings(committed, overrides));
+      if (values instanceof type.errors) return refuse(values.summary);
+      const invalid = judgeSettings(values);
+      if (invalid.length > 0) refuse(invalid.join('; '));
       const changed = Object.keys(overrides).join(', ');
       const handedByFile = handedAway(values);
       if (handedByFile.length > 0 && changed !== '') {
@@ -92,7 +73,57 @@ export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningS
           `the input settings-override cannot change ${changed} when the settings ${handedByFile.join(' and ')}`,
         );
       }
+      if (workflow === 'plan') judgeLegacyPointOverride(overlay, overrides);
       return { ...layer, overrides, values };
     },
+    resolveBuild(request) {
+      const { presetText, ...layer } = settingsLayer(git, 'build', request, {});
+      const preset = settingsObject('build', layer.source, presetText);
+      if (layer.commit !== null && preset['schemaVersion'] !== 2)
+        return refuseSettings('build', 'set schemaVersion to 2 for a build preset');
+      const overrides = runtimeSettings(
+        'build',
+        settingsObject('build', 'the input settings-override', request.set ?? '{}'),
+        request.strictness,
+      );
+      return { ...layer, overrides, ...buildSettingsSnapshot(preset, overrides) };
+    },
   };
+}
+
+function settingsLayer(
+  git: PuniGit,
+  workflow: string,
+  {
+    root,
+    commit,
+    settings = 'default',
+  }: {
+    root: string;
+    commit: string;
+    settings?: string | undefined;
+  },
+  quick: PuniPlanningSettingsOverlay,
+): PuniSettingsLayer {
+  const shipped = () => {
+    const presetText = canonicalJson(settings === 'quick' ? quick : {});
+    return { source: settings, commit: null, digest: sha256(presetText), presetText };
+  };
+  if (settings === 'quick' || (settings === 'default' && workflow !== 'plan')) return shipped();
+  const directory = settingsDirectory(workflow);
+  const source = settings === 'default' ? `${directory}default.json` : settings;
+  if (!isSettingsFile(workflow, source))
+    return refuseSettings(workflow, `${source} is not default, quick or ${directory}<name>.json`);
+  if (!isCommittedSettingsFile(workflow, source, commit))
+    return refuseSettings(workflow, `${commit} is not the full hash of a commit`);
+  const file = git.readCommittedText(root, commit, source);
+  if ('failure' in file)
+    throw new PuniPlanningSettingsUnreadable({ details: { path: source, reason: file.failure } });
+  if ('absent' in file)
+    return settings === 'default'
+      ? shipped()
+      : refuseSettings(workflow, `the commit ${commit} has no file ${source}`);
+  if ('irregular' in file)
+    return refuseSettings(workflow, `${source} is not a regular file at ${commit}`);
+  return { source, commit, digest: sha256(file.text), presetText: file.text };
 }

@@ -39,3 +39,17 @@ export const PuniImplicitAgentsUnread = defineException({
   message: ({ client }: { client: string }) =>
     `an 'as themself' choice for ${client} was redeemed with no implicitOf on its agents: give the redemption the agent repository`,
 });
+
+/** A stored delegation without what each delegation is made with, which no write leaves. */
+export const PuniDelegationIncomplete = defineException({
+  tag: 'puni/user-platform-issuance/DelegationIncomplete',
+  message: ({ grant, missing }: { grant: string; missing: string }) =>
+    `the delegation ${grant} has no ${missing}, which every delegation is made with`,
+});
+
+/** An id the event feed's topics cannot carry, so its grant-revoked event is not written. */
+export const PuniTopicUnnamed = defineException({
+  tag: 'puni/user-platform-issuance/TopicUnnamed',
+  message: ({ problem }: { problem: string }) =>
+    `the grant-revoked event has no topic, so the revocation is rolled back: ${problem}`,
+});

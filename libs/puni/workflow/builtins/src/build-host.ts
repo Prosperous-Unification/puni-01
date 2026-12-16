@@ -15,6 +15,7 @@ import {
 } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
+  finalReviewKind,
   readFiledReview,
   PuniReviewRecordInvalid,
   judgePlanForm2,
@@ -316,7 +317,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         return (
           recordsCatalog
             .list(checkout)
-            .filter(({ kind }) => kind === 'assessment-review')
+            .filter(({ kind }) => kind === finalReviewKind)
             .flatMap(({ path }) => {
               try {
                 return [{ path, read: readFiledReview(checkout.readText(path)) }];

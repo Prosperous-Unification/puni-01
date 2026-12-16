@@ -39,6 +39,9 @@ type GitPublishing = Pick<
   | 'readRemoteDestinations'
   | 'listAltered'
   | 'containsCommit'
+  | 'isShallowRepository'
+  | 'isPartialClone'
+  | 'listCommitHistory'
   | 'commitPaths'
   | 'pushCommit'
   | 'fastForward'
@@ -48,6 +51,7 @@ type GitPublishing = Pick<
  * A refused commit, fetch or push gives all git printed: a hook's reason may be on any line.
  * A fetch goes to a ref of its own, then deleted: two fetches contend for a tracking ref's lock.
  * Hooks are the main checkout's: a relative `core.hooksPath` misses them in a linked worktree.
+ * Whether a clone is shallow or partial is read without touching an object or a remote.
  */
 export function createGitPublishing({
   processRunner,
@@ -142,8 +146,61 @@ export function createGitPublishing({
           failure: `the commit holds other bytes of ${altered} than were to be committed; have no hook, attribute or filter change it`,
         };
   };
+  /** The values of the configuration keys `pattern` matches, by key; none matching is none. */
+  const readConfig = (root: string, pattern: string, type: readonly string[] = []) => {
+    const args = ['config', '-z', ...type, '--get-regexp', pattern];
+    const outcome = start(root, args);
+    if (outcome.kind === 'exited' && outcome.exitCode === 1) return { values: [] };
+    const read = readRun(args, outcome);
+    if ('failure' in read) return read;
+    const entries = read.stdout.split('\0').filter((entry) => entry !== '');
+    return { values: entries.map((entry) => entry.slice(entry.indexOf('\n') + 1)) };
+  };
   return {
     containsCommit: reaches,
+    isShallowRepository(root) {
+      const asked = run(root, ['rev-parse', '--is-shallow-repository']);
+      if ('failure' in asked) return asked;
+      const answer = asked.stdout.trim();
+      if (answer !== 'true' && answer !== 'false') {
+        return { failure: `git rev-parse printed ${JSON.stringify(answer)} for a shallow check` };
+      }
+      return { isShallow: answer === 'true' };
+    },
+    isPartialClone(root) {
+      // Keys are matched in Git's canonical form, their section and name in lower case.
+      const marked = readConfig(
+        root,
+        '^(extensions\\.partialclone|remote\\..+\\.partialclonefilter)$',
+      );
+      if ('failure' in marked) return marked;
+      if (marked.values.length > 0) return { isPartial: true };
+      const promisors = readConfig(root, '^remote\\..+\\.promisor$', ['--type=bool']);
+      if ('failure' in promisors) return promisors;
+      return { isPartial: promisors.values.includes('true') };
+    },
+    listCommitHistory(root, revisions, ancestry) {
+      // A message holds no NUL, so `-z` ends each commit; the unit separator ends its fields.
+      const listing = [
+        'log',
+        '-z',
+        ...(ancestry === 'first-parent' ? ['--first-parent'] : []),
+        '--format=%H%x1f%P%x1f%ct%x1f%B',
+      ];
+      const logged = run(root, [...listing, '--end-of-options', revisions, '--']);
+      if ('failure' in logged) return logged;
+      const commits = [];
+      for (const entry of logged.stdout.split('\0').filter((listed) => listed !== '')) {
+        const [hash = '', parents = '', seconds = '', ...message] = entry.split('\x1f');
+        if (!/^[0-9a-f]{40,64}$/u.test(hash) || !/^\d+$/u.test(seconds) || message.length === 0) {
+          return { failure: `git log printed an unexpected commit: ${JSON.stringify(entry)}` };
+        }
+        const committedAt = new Date(Number(seconds) * 1000);
+        const parentHashes = parents.split(' ').filter((parent) => parent !== '');
+        commits.push({ hash, parents: parentHashes, committedAt, message: message.join('\x1f') });
+      }
+      return { commits };
+    },
     addDetachedWorktree(root, path, commit) {
       const at = resolve(root, commit);
       if ('failure' in at) return at;

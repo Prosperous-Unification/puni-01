@@ -10,6 +10,16 @@ export {
   type PuniConsentChoicePorts,
   writeConsentChoice,
 } from './consent-choice';
+export {
+  delegationsOfOrganization,
+  delegationsOfPerson,
+  endExpiredDelegations,
+  type PuniDelegationEndPorts,
+  type PuniDelegationReadingPorts,
+  type PuniDelegationRevocationPorts,
+  type PuniDelegationView,
+  revokeDelegation,
+} from './delegations';
 export { deviceCodeGrantType } from './device';
 export { dpopSigningAlgorithms } from './dpop';
 export { tokenExchangeGrantType } from './exchange';
@@ -18,7 +28,7 @@ export {
   type PuniIntrospectionAnswer,
   type PuniIntrospectionPorts,
 } from './introspection';
-export { endExpiredDelegations, type PuniDelegationEndPorts } from './refresh-families';
+export { type PuniTokenRevocationPorts, revokeToken } from './refresh-families';
 export { refuse } from './refusal';
 export { mintSelfToken } from './self-token';
 export {
