@@ -148,3 +148,86 @@ describe('[p20] the delivery of a leaf', () => {
     expect(git(root, ['worktree', 'list', '--porcelain'])).not.toContain('\nlocked');
   }, 30_000);
 });
+
+test('[p10] strict recovery reads only the fixed position of a saved failure', async () => {
+  const { root } = cloned();
+  const pull = 'https://github.com/example/project/pull/447';
+  const foreign = 'https://github.com/other/project/pull/8';
+  const seen: string[] = [];
+  const { deliveries } = leafBuilds(root, {
+    verifiedPullRequestMerge: (_directory, proof) => {
+      seen.push(proof.pull);
+      expect(proof.head).toBe('puni/leaves/digest/1');
+      return Promise.resolve(proof.pull === foreign ? 'unrelated merge' : undefined);
+    },
+  });
+  for (const exhaustedReason of [
+    `CI failed on ${pull}: ${foreign}`,
+    `the forge refused to merge ${pull}: ${foreign}`,
+    `the checks of ${pull} had not passed after 3 s ${foreign}`,
+    `the checks of ${foreign} had not passed after gibberish`,
+    `diagnostic mentions ${foreign}`,
+    `CI failed on ${pull} ${foreign}: failed`,
+    `CI failed on : ${foreign}`,
+    `the checks of ${foreign}: old check`,
+  ]) {
+    expect(await deliveries.find(leaf, { exhaustedReason })).toBeUndefined();
+  }
+  expect(seen).toEqual([pull, pull, pull]);
+});
+
+test('[p10] a receipt from delivery supplies the PR, requested branch, pushed head and destination only for its exact tuple', async () => {
+  const { root, origin, base } = cloned();
+  const made = commit(root, 'sum.ts', 'export {};');
+  const runId = `leaf-delivery-${String(process.hrtime.bigint())}`;
+  const pull = 'https://github.com/example/project/pull/447';
+  const { deliveries } = leafBuilds(root, {
+    runId,
+    openPullRequest: () => Promise.resolve(pull),
+    pullRequestChecks: () => Promise.resolve({ failure: 'failed' }),
+    verifiedPullRequestMerge: (_at, proof) => {
+      expect(proof).toEqual({
+        pull,
+        head: 'puni/leaves/digest/1',
+        receipt: {
+          branch: 'main',
+          commit: git(origin, ['rev-parse', 'refs/heads/puni/leaves/digest/1']),
+          destination: origin,
+        },
+      });
+      return Promise.resolve(base);
+    },
+  });
+  await deliveries.deliver(
+    leaf,
+    {
+      base,
+      commit: made,
+      commits: [made],
+      paths: ['sum.ts'],
+      pushes: [],
+      docsNone: [],
+      points: [],
+    },
+    () => Promise.resolve(undefined),
+  );
+  const reason = { exhaustedReason: 'another reason' };
+  expect(await deliveries.find(leaf, reason)).toBe(base);
+  expect(
+    await deliveries.find(leaf, {
+      exhaustedReason: 'CI failed on https://github.com/other/project/pull/1: failed',
+    }),
+  ).toBeUndefined();
+  for (const change of [
+    { runId: runId + '-other' },
+    { branch: 'replacement' },
+    { key: 'other' },
+    { mayMerge: false },
+  ]) {
+    expect(
+      await leafBuilds(root, { runId, ...change }).deliveries.find(leaf, reason),
+    ).toBeUndefined();
+  }
+  git(root, ['remote', 'set-url', '--push', 'origin', origin + '/replacement']);
+  expect(await deliveries.find(leaf, reason)).toBeUndefined();
+}, 30_000);
