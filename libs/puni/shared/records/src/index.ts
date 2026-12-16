@@ -19,6 +19,7 @@ export {
   PuniRecordValueRefused,
   isRecordRefusal,
   isRecordValuesRefusal,
+  PuniFinalReviewAmbiguous,
   PuniReviewRecordInvalid,
   PuniReviewTemplateFailed,
 } from './failures';
@@ -29,6 +30,7 @@ export {
   type PuniRunLink,
 } from './document-parts';
 export { runLinkOf } from './run-link';
+export { finalReviewCitedAs, finalReviewKind } from './final-review-file';
 export { buildReportInPercent, type PuniBuildReport, isBuildReport } from './build-report';
 export { convergenceReceiptSchemaName, type PuniConvergenceReceipt } from './convergence-receipt';
 export {
