@@ -145,5 +145,3 @@ describe('[p10] an answer to the safe fetch', () => {
     await refuseAsTooLong(fetch(url));
   });
 });
-
-// Hosted qualification range fixture.

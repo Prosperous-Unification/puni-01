@@ -513,5 +513,3 @@ describe.each([
     });
   },
 );
-
-// Hosted qualification range fixture.

@@ -199,5 +199,3 @@ describe('[p30] heading anchors', () => {
     ]);
   });
 });
-
-// Hosted qualification range fixture.

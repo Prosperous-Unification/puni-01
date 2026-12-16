@@ -14,5 +14,3 @@ describe('[p20] authorityParser', () => {
     expect(parse(authorityParser, [line]).success).toBe(false);
   });
 });
-
-// Hosted qualification range fixture.

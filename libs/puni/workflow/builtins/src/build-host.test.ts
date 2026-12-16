@@ -24,5 +24,3 @@ if (Bun.argv[2] === ${JSON.stringify(phase)}) process.kill(process.pid, 'SIGTERM
     expect(child.exitCode).toBe(1);
   },
 );
-
-// Hosted qualification range fixture.

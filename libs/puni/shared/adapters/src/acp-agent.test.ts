@@ -469,5 +469,3 @@ describe('the ACP agent client', () => {
     ).toMatchObject({ kind: 'blocked', by: { kind: 'login', found: 'cloudIdentity' } });
   });
 });
-
-// Hosted qualification range fixture.

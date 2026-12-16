@@ -196,5 +196,3 @@ test("[p20] bundle.css repeats the kit's role colours outside a cascade layer", 
       .map(([name]) => name),
   }).toEqual({ prelude: ':root', hasRoles: true, rolesLeftOut: [] });
 }, 60_000);
-
-// Hosted qualification range fixture.

@@ -101,5 +101,3 @@ describe.each(dialects)('[p10] what better-auth does after a commit: %s', (diale
     expect(store.told).toEqual([]);
   });
 });
-
-// Hosted qualification range fixture.

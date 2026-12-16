@@ -128,5 +128,3 @@ describe('[p20] the certificate authorities', () => {
     assert.throws(() => certificates.issue(request), { message: new RegExp('is never replaced') });
   });
 });
-
-// Hosted qualification range fixture.

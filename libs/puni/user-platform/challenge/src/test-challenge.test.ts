@@ -25,5 +25,3 @@ describe('[p10] the test challenge', () => {
     });
   });
 });
-
-// Hosted qualification range fixture.

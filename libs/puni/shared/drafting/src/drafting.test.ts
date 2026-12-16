@@ -176,5 +176,3 @@ describe('[p20] a versioned pin at plan startup', () => {
     expect('problem' in read && read.problem).toContain('agentBudget.askOwnerAfterCalls');
   });
 });
-
-// Hosted qualification range fixture.
