@@ -46,6 +46,7 @@ const disabled = [
   'GET /token',
   'POST /device/token',
   'POST /device/approve',
+  'POST /device/deny',
 ] as const;
 
 /** A session that another organization's identity provider made changes nothing here. */
@@ -148,7 +149,6 @@ const exemptions: Readonly<Record<string, string>> = {
   'GET /jwks': 'holds only public keys',
   'GET /device': 'shows a device request to the person who types its code',
   'POST /device/code': 'a device starts a request, which a person then decides on',
-  'POST /device/deny': 'refuses a device request, so it gives nothing',
   'POST /oauth/token': "a client redeems what was granted to it, by oauth-provider's client check",
   'POST /oauth/introspect':
     "a resource server's client, proved by private_key_jwt, asks about a token of its own audience",
@@ -212,6 +212,15 @@ const ownClasses = {
     'DELETE /organizations/:organization/members/:person',
     'POST /organizations/:organization/leave',
     'DELETE /organizations/:organization',
+  ],
+  /**
+   * Each asks the origin and the session; the user code names the request. An approval asks the
+   * membership in the organization its targets name, and re-authentication.
+   */
+  deviceRequests: [
+    'GET /device-requests/:userCode',
+    'POST /device-requests/:userCode/approval',
+    'POST /device-requests/:userCode/denial',
   ],
   /** Each asks the origin and the session; the invitation names the person it is for. */
   invitations: ['POST /organizations/:organization/invitations/:invitation/acceptance'],
@@ -453,6 +462,7 @@ describe('[p10] the routes auth serves itself', () => {
       ['DELETE /organizations/:organization/activity-log'],
       ['DELETE /delegations'],
       ['DELETE /organizations/:organization/delegations'],
+      ['DELETE /device-requests/:userCode'],
       ['DELETE /consent-options'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);
@@ -465,6 +475,7 @@ describe('[p10] the routes auth serves itself', () => {
       ...ownClasses.ownReads,
       ...ownClasses.creations,
       ...ownClasses.organizationScoped,
+      ...ownClasses.deviceRequests,
       ...ownClasses.invitations,
       ...ownClasses.joinRequests,
     ];

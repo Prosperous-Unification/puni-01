@@ -21,6 +21,12 @@ export {
   revokeDelegation,
 } from './delegations';
 export { deviceCodeGrantType } from './device';
+export {
+  approveDeviceRequest,
+  denyDeviceRequest,
+  deviceRequestOf,
+  type PuniDeviceApprovalPorts,
+} from './device-approval';
 export { dpopSigningAlgorithms } from './dpop';
 export { tokenExchangeGrantType } from './exchange';
 export {

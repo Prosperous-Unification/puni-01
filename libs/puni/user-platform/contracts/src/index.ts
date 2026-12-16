@@ -23,7 +23,11 @@ export {
   readGrantId,
   readTokenRevocationRequest,
 } from './delegations';
-export { readDeviceRequest } from './device-request';
+export {
+  type PuniDeviceDecisionBody,
+  type PuniDeviceRequestBody,
+  readDeviceRequest,
+} from './device-request';
 export {
   type PuniDomainClaimBody,
   type PuniJoinPolicyBody,

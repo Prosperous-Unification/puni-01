@@ -21,6 +21,7 @@ export interface PuniCheckedPorts {
   readonly challengeVerifier: Asynchronous<ports.PuniChallengeVerifier>;
   readonly deviceCodeRedeemer: Asynchronous<ports.PuniDeviceCodeRedeemer>;
   readonly deviceExtensions: Asynchronous<ports.PuniDeviceExtensionRepository>;
+  readonly deviceRequestCodes: Asynchronous<ports.PuniDeviceRequestCodeRepository>;
   readonly dnsResolver: Asynchronous<ports.PuniDnsResolver>;
   readonly dpopProofs: Asynchronous<ports.PuniDpopProofRepository>;
   readonly domainClaims: Asynchronous<ports.PuniDomainClaimRepository>;

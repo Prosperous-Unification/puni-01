@@ -111,7 +111,8 @@ export const disabledPaths = [
   '/sign-in/sso',
   '/sso/request-domain-verification',
   '/sso/verify-domain',
-  // Auth's own endpoints issue, introspect and revoke tokens from grants, and approve devices.
+  // Auth's own endpoints issue, introspect and revoke tokens from grants, and approve and deny
+  // devices: the plugin's deny would overwrite an approval that won, since it writes unconditionally.
   '/oauth2/token',
   '/oauth2/introspect',
   '/oauth2/revoke',
@@ -119,6 +120,7 @@ export const disabledPaths = [
   '/oauth2/update-consent',
   '/device/token',
   '/device/approve',
+  '/device/deny',
   '/token',
   // oauth-provider answers these outside its endpoints, and they name the ones disabled above.
   '/.well-known/oauth-authorization-server',
