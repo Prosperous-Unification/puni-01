@@ -36,6 +36,7 @@ import { createRateCounter } from './repositories/rate-counter.repository';
 import { createRefreshTokenRepository } from './repositories/refresh-tokens.repository';
 import {
   createLinkPromptRepository,
+  createRecoveryRepository,
   createRolloutRepository,
   createRolloutSettingRepository,
 } from './repositories/rollouts.repository';
@@ -185,6 +186,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createLinkPromptRepository,
       lifetime: shared,
     }),
+    recoveries: DiBag.providerWithLifetime({
+      provider: createRecoveryRepository,
+      lifetime: shared,
+    }),
     signInCounter: DiBag.providerWithLifetime({ provider: createSignInCounter, lifetime: shared }),
     rateCounter: DiBag.providerWithLifetime({ provider: createRateCounter, lifetime: shared }),
     waysIn: DiBag.providerWithLifetime({ provider: createWaysInRepository, lifetime: shared }),
@@ -223,6 +228,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'rollouts',
       'rolloutSettings',
       'linkPrompts',
+      'recoveries',
       'signInCounter',
       'rateCounter',
       'waysIn',

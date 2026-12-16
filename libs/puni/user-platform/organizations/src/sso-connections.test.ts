@@ -48,6 +48,8 @@ interface World {
   readonly isLogFailing?: boolean;
   /** Where another change moves the connection once this one has committed. */
   readonly movedOnTo?: string;
+  /** Has enforced SSO refuse the asker's session the SSO settings. */
+  readonly isSessionRefused?: boolean;
 }
 
 /** Ports over memory, a plugin that calls the guard as the SSO plugin does, and the steps taken. */
@@ -59,6 +61,7 @@ function openMemory({
   connections = ['connection-1', 'connection-2'],
   isLogFailing = false,
   movedOnTo,
+  isSessionRefused = false,
 }: World = {}) {
   let current = connection;
   const steps: string[] = [];
@@ -90,6 +93,12 @@ function openMemory({
       remove(id: string, guard: () => Promise<void>): Promise<void>;
     };
   } = {
+    enforcedSettingsRefusal: () => {
+      if (!isSessionRefused) return Promise.resolve(undefined);
+      steps.push('judge the session');
+      const error = 'sso-session-required';
+      return Promise.resolve({ error, error_description: 'sign in through the provider' });
+    },
     outboundFetch: {
       fetch: (url, { method = 'GET' } = {}) => {
         const at = url.href.replace('/.well-known/openid-configuration', '');
@@ -341,6 +350,38 @@ describe('[p10] the change of a connection', () => {
   test("rejects with the guard's own failure, which the plugin would answer as a refusal", async () => {
     const memory = openMemory({ isLogFailing: true });
     await rejects(memory.update({ clientSecret: 'x' }), { message: 'the log refused the row' });
+  });
+});
+
+describe('[p10] the SSO settings under enforcement', () => {
+  test("refuse a session that enforcement admits not, by the read under the plugin's row and organization:<id>, and write nothing", async () => {
+    const updating = openMemory({ isSessionRefused: true });
+    expect(await updating.update({ clientSecret: 'hunter3' })).toMatchObject({
+      refusal: { error: 'sso-session-required' },
+    });
+    expect(updating.steps).toEqual([
+      'plugin begins',
+      'plugin locks connection connection-1',
+      'lock organization:first',
+      'read role',
+      'judge the session',
+      'plugin rolls back',
+    ]);
+    const removing = openMemory({ isSessionRefused: true });
+    expect(await removing.remove()).toMatchObject({ refusal: { error: 'sso-session-required' } });
+    expect(removing.steps).toEqual([
+      'plugin begins',
+      'plugin locks connection connection-1',
+      'lock organization:first',
+      'lock domain:people.example',
+      'read role',
+      'judge the session',
+      'plugin rolls back',
+    ]);
+    const naming = openMemory({ isSessionRefused: true });
+    expect(await naming.name()).toMatchObject({ refusal: { error: 'sso-session-required' } });
+    expect(naming.steps.slice(-2)).toEqual(['lock domain:people.example', 'judge the session']);
+    for (const memory of [updating, removing, naming]) expect(memory.activity).toEqual([]);
   });
 });
 

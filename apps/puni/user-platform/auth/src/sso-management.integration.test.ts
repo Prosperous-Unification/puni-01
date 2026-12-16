@@ -109,13 +109,31 @@ async function openFlow(dialect: 'sqlite' | 'postgres') {
         string,
         unknown
       >,
-    /** The organization's rollout row, which 050.10 and 050.11 write, as enforced. */
-    enforce: () =>
-      adapter.create({
+    /**
+     * The organization's rollout row as enforced, and a recovery of the admin's password session,
+     * which under enforcement admits it to the SSO settings as a sign-in through SSO would.
+     */
+    enforce: async () => {
+      const organization = automatic.organization.id;
+      await adapter.create({
         model: 'rollout',
         // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-        data: { organization: automatic.organization.id, state: 'enforced' },
-      }),
+        data: { organization, state: 'enforced' },
+      });
+      const where = [{ field: 'userId', value: automatic.admin.id }];
+      const [session] = await adapter.findMany<{ readonly id: string }>({
+        model: 'session',
+        where,
+      });
+      if (session === undefined) throw new Error('the admin has no session to recover in');
+      const openedAt = new Date();
+      const endsAt = new Date(openedAt.getTime() + 3_600_000);
+      await adapter.create({
+        model: 'recovery',
+        // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+        data: { organization, owner: automatic.admin.id, session: session.id, openedAt, endsAt },
+      });
+    },
     /** Links `subject` of `connection` to the member, as a sign-in through it does. */
     addLink: (connection: string, subject: string) =>
       adapter.create({

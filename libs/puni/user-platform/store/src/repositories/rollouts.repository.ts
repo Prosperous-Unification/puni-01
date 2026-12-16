@@ -2,6 +2,7 @@ import { type } from 'arktype';
 import type { DBAdapter } from 'better-auth';
 import type {
   PuniLinkPromptRepository,
+  PuniRecoveryRepository,
   PuniRollout,
   PuniRolloutRepository,
   PuniRolloutSettingRepository,
@@ -21,6 +22,14 @@ const rolloutRow = type({
   openingAdmin: optionalText,
   openingConnection: optionalText,
   openingSignInAt: optionalTime,
+});
+const recoveryRow = type({
+  '+': 'delete',
+  organization: 'string',
+  owner: 'string',
+  session: 'string',
+  openedAt: 'Date',
+  endsAt: 'Date',
 });
 const promptRow = type({
   '+': 'delete',
@@ -70,5 +79,26 @@ export function createLinkPromptRepository({ authAdapter }: AuthStorage): PuniLi
       if (changed === 0) await prompts.add({ organization, person, postponedAt });
     },
     removeOfOrganization: (organization) => prompts.remove({ organization }),
+  };
+}
+
+export function createRecoveryRepository({ authAdapter }: AuthStorage): PuniRecoveryRepository {
+  const recoveries = storedTableOf({ authAdapter, table: 'recovery', readRow: recoveryRow });
+  return {
+    open: (recovery) => recoveries.add({ ...recovery }),
+    async openOf({ organization, session, at }) {
+      const where = [
+        { field: 'organization', value: organization },
+        { field: 'session', value: session },
+        { field: 'endsAt', operator: 'gt' as const, value: at },
+      ];
+      const order = { field: 'endsAt', direction: 'desc' } as const;
+      return (await recoveries.listWhere(where, { order, limit: 1 }))[0];
+    },
+    async latestOfSession(session) {
+      const where = [{ field: 'session', value: session }];
+      const order = { field: 'endsAt', direction: 'desc' } as const;
+      return (await recoveries.listWhere(where, { order, limit: 1 }))[0];
+    },
   };
 }

@@ -45,6 +45,11 @@ export interface PuniMembershipPorts extends PuniJoinPorts, PuniLiveSelfGrantPor
     PuniSsoConnectionRepository,
     'idsOfOrganization' | 'lock' | 'remove'
   >;
+  /** Why an owner may not stop being one: an organization that enforces SSO keeps one with a passkey. */
+  readonly ownerPasskeyLossRefusal: (asked: {
+    readonly organization: string;
+    readonly person: string;
+  }) => Promise<PuniNamedErrorBody | undefined>;
 }
 
 /** Who asks, in a session of theirs, whose self grant in the organization must be live. */
@@ -241,7 +246,8 @@ async function withDescendants(
   return [...found.values()];
 }
 
-async function revokeGrants(ports: PuniRevocationPorts, roots: readonly PuniGrant[]) {
+/** Revokes each of `roots` and every active grant below them, each by a versioned replace. */
+export async function revokeGrants(ports: PuniRevocationPorts, roots: readonly PuniGrant[]) {
   for (const grant of await withDescendants(ports, roots)) {
     const revoked = { ...grant, state: 'revoked', version: grant.version + 1 } as const;
     if ((await ports.grants.replace(revoked)) === 'stale') {
@@ -328,16 +334,20 @@ async function changeHeld(
   const membershipOf = (person: string | undefined) =>
     members.find((membership) => membership.person === person);
   const member = membershipOf(memberOf(change));
+  const newRole = change.kind === 'change-role' ? change.role : undefined;
   const reason = membershipRefusalReason({
     change: change.kind,
     actorRole: membershipOf(by.person)?.role,
     memberRole: member?.role,
-    newRole: change.kind === 'change-role' ? change.role : undefined,
+    newRole,
     owners: members.filter(({ role }) => role === 'owner').length,
   });
-  return reason === undefined
-    ? applyChange(ports, change, { member, connections })
-    : refuse(reason);
+  if (reason !== undefined) return refuse(reason);
+  if (member?.role === 'owner' && newRole !== 'owner' && change.kind !== 'delete-organization') {
+    const lost = await ports.ownerPasskeyLossRefusal({ organization, person: member.person });
+    if (lost !== undefined) return { refusal: lost };
+  }
+  return applyChange(ports, change, { member, connections });
 }
 
 async function changeByMember(

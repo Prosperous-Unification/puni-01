@@ -5,6 +5,19 @@ export {
   verifyAddress,
 } from './accounts';
 export { type PuniRequestOfPerson, removeIfEnded } from './ended-sign-ins';
+export {
+  deletePasskey,
+  enforcedSelectionRefusal,
+  enforcedSettingsRefusal,
+  firstFactorPasskeyRefusal,
+  ownerPasskeyLossRefusal,
+  passkeyEnrolmentRefusal,
+  type PuniEnforcementPorts,
+  type PuniPasskeyDeletionPorts,
+  type PuniSettingsAdmissionPorts,
+  turnOffEnforcement,
+  turnOnEnforcement,
+} from './enforcement';
 export { enforcementRefusal } from './enforcement-scope';
 export { PuniSsoConnectionMissing } from './failures';
 export { linkOnlyConnectionOf, lookUpHomeRealm, type PuniHomeRealmPorts } from './home-realm';
@@ -21,6 +34,14 @@ export {
   type PuniPluginAnswer,
   registerPasskey,
 } from './passkey-registration';
+export {
+  openRecovery,
+  type PuniRecoveryAdmission,
+  type PuniRecoveryPorts,
+  type PuniRecoverySessionPorts,
+  recoveryRefusal,
+  recoverySessionRefusal,
+} from './recovery';
 export {
   countRequest,
   emailLimitedRouteOf,

@@ -41,6 +41,8 @@ export type {
   PuniLinkedMethodRepository,
   PuniLinkPrompt,
   PuniLinkPromptRepository,
+  PuniRecovery,
+  PuniRecoveryRepository,
   PuniRollout,
   PuniRolloutRepository,
   PuniRolloutSettingRepository,

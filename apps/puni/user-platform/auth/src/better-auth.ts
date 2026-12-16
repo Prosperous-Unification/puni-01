@@ -91,6 +91,9 @@ export const disabledPaths = [
   '/unlink-account',
   // The plugin has no hook on the passkey it writes, so auth's own route calls it under its guard.
   '/passkey/verify-registration',
+  // It writes past the running transaction, so auth deletes a passkey under the locks of the
+  // organizations its person owns, which must each keep an owner with one while they enforce SSO.
+  '/passkey/delete-passkey',
   // Memberships change together with the grants that rest on them, and with their log row.
   '/organization/create',
   '/organization/accept-invitation',

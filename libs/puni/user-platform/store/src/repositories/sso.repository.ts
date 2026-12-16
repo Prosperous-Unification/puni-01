@@ -13,6 +13,7 @@ import type {
   PuniSsoConnectionRepository,
   PuniSsoConnectionSettings,
 } from '@puni-monorepo/user-platform-ports';
+import { recoverySignInMethod } from '@puni-monorepo/user-platform-domain';
 import { PuniStoredRowRefused } from '../failures';
 import { optionalText, storedTableOf } from './stored-table';
 
@@ -64,6 +65,7 @@ const sessionRow = type({
   createdAt: 'Date',
   expiresAt: 'Date',
   ssoConnection: optionalText,
+  signInMethod: optionalText,
   reauthenticatedAt: type('Date | null').pipe((at) => at ?? undefined),
 });
 const intentRow = type({
@@ -209,14 +211,17 @@ export function createSessionRepository({
     if (row === undefined) return undefined;
     const { userId: person, createdAt: signedInAt, expiresAt, ssoConnection } = row;
     const { reauthenticatedAt } = row;
-    return { id: row.id, person, signedInAt, expiresAt, ssoConnection, reauthenticatedAt };
+    const recovery = row.signInMethod === recoverySignInMethod && { isForRecovery: true };
+    const session = { id: row.id, person, signedInAt, expiresAt, ssoConnection, reauthenticatedAt };
+    return { ...session, ...recovery };
   };
   return {
     async byId(id) {
       const found = await signedInSessionOf(id);
       if (found === undefined) return undefined;
-      const { person, expiresAt, ssoConnection, reauthenticatedAt } = found;
-      return { id, person, expiresAt, ssoConnection, reauthenticatedAt };
+      const { person, expiresAt, ssoConnection, reauthenticatedAt, isForRecovery } = found;
+      const recovery = isForRecovery === true && { isForRecovery };
+      return { id, person, expiresAt, ssoConnection, reauthenticatedAt, ...recovery };
     },
     signedInSessionOf,
     async markReauthenticated({ id, at }) {

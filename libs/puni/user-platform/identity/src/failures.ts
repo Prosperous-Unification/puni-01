@@ -55,3 +55,9 @@ export const PuniDeprovisionUndone = defineException({
       ? 'the deprovisioning was rolled back to lock a grant the person made meanwhile'
       : 'the deprovisioning found no row of the person to write the end of their sign-ins on, so all it wrote is rolled back',
 });
+
+export const PuniOwnedOrganizationsUnsettled = defineException({
+  tag: 'puni/user-platform-identity/OwnedOrganizationsUnsettled',
+  message: ({ person, attempts }: { person: string; attempts: number }) =>
+    `${person} came to own another organization in each of ${String(attempts)} attempts to delete a passkey, so it is not deleted`,
+});

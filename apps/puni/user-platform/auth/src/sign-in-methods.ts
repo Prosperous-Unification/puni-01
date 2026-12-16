@@ -1,6 +1,8 @@
 import { createAuthMiddleware } from 'better-auth/api';
 import { microsoft } from 'better-auth/social-providers';
+import { recoverySignInMethod } from '@puni-monorepo/user-platform-domain';
 import { isSocialProvider } from './linking';
+import { isSigningInForRecovery } from './sso-enforcement';
 import { requestAnswered } from './sso-round-trip';
 
 /** Of a social sign-in, whose account hooks run before its session; the SSO resolver notes its. */
@@ -29,7 +31,9 @@ function methodColumnsOf(
     // better-auth names a password's account by its person.
     return { signInMethod: 'password', signInProviderId: 'credential', signInAccountId: userId };
   }
-  if (context?.path === '/passkey/verify-authentication') return { signInMethod: 'passkey' };
+  if (context?.path === '/passkey/verify-authentication') {
+    return { signInMethod: isSigningInForRecovery() ? recoverySignInMethod : 'passkey' };
+  }
   const noted = requestAnswered()?.signInAccount;
   if (noted === undefined) return {};
   return {

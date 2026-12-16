@@ -158,7 +158,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'writes refresh families and the digests of refresh tokens; no column of theirs holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/rollouts.repository.ts': {
-    none: 'writes rollout states, grace dates and postponed link prompts; no column of theirs holds failure text',
+    none: 'writes rollout states, grace dates, postponed link prompts and recoveries; no column of theirs holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/session-policies.repository.ts': {
     none: 'reads the session policies of organizations; writes nothing',
