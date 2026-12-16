@@ -27,8 +27,7 @@ import type {
   PuniUnplannedDecision,
 } from '@puni-monorepo/shared-ports';
 import { createGitTestRuns, isTestFile } from './git-test-runs.repository';
-import { checkedEnvironment } from './agent-processes.repository';
-import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
+import { commandTimeLimit, runGate } from './leaf-commands.repository';
 import { pollUntilAnswered } from './poll-until-answered.repository';
 import {
   gitRepositoryPointerEnvUnset,
@@ -179,9 +178,6 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     );
     return delivery;
   };
-  const runChecked = (directory: string, command: readonly string[]) =>
-    runCommand(directory, command, checkedEnvironment(ambientEnvironment()), timeLimit);
-
   const attemptRun = (leaf: PuniGitLeaf, attempt: number) =>
     `${runId}-${leaf.number}-${String(attempt)}`;
   const { dispatch, start } = leafDispatch(options.execution);
@@ -270,7 +266,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     async gate(candidate: PuniLeafCandidate): Promise<string | undefined> {
       await dispatch();
       return inCheckWorktree(root, inTurn, candidate.commit, async (directory) => {
-        const run = await start(() => runChecked(directory, options.gateCommand));
+        const run = await start(() => runGate(directory, options.gateCommand, { timeLimit }));
         return run.passed ? undefined : run.output;
       });
     },

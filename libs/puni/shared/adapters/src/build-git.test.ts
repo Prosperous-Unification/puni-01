@@ -6,12 +6,15 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
+  statSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBuildGit } from './build-git.repository';
+import { runCommand } from './leaf-commands.repository';
 
 const identity = {
   GIT_AUTHOR_NAME: 'fixture',
@@ -31,11 +34,16 @@ function git(directory: string, args: readonly string[]): string {
 }
 
 let scratch: string;
+let stateHome: string | undefined;
 beforeEach(() => {
   scratch = mkdtempSync(join(tmpdir(), 'puni-build-git-'));
+  stateHome = process.env['PUNI_STATE_HOME'];
+  process.env['PUNI_STATE_HOME'] = join(scratch, 'state');
   for (const [name, value] of Object.entries(identity)) process.env[name] = value;
 });
 afterEach(() => {
+  if (stateHome === undefined) delete process.env['PUNI_STATE_HOME'];
+  else process.env['PUNI_STATE_HOME'] = stateHome;
   rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -83,9 +91,101 @@ describe('createBuildGit', () => {
         'test -z "$PUNI_HOST_SECRET" && test "$PUNI_PUSH" = forbidden',
       ]);
       expect(run.passed).toBe(true);
+      expect(readdirSync(join(scratch, 'state', 'gate-logs'))).toEqual([]);
     } finally {
       delete process.env['PUNI_HOST_SECRET'];
     }
+  });
+
+  test('[p20] a failed gate reports its Nx task and early assertion from retained output', async () => {
+    const work = checkout();
+    const build = createBuildGit();
+    const run = await build.runAt(work, 'HEAD', [
+      'sh',
+      '-c',
+      [
+        'echo "gate: starting gate:build"',
+        'echo "> nx run engine:test"',
+        'echo "error: stale failure from another phase"',
+        'echo "gate: starting gate:test"',
+        'echo "> nx run client:test"',
+        'echo "error: a successful task tests an error"',
+        'echo "engine:test: 12 | throw new Error: example from the source"',
+        'echo "engine:test: error: expect(received).toBe(expected)"',
+        'echo "engine:test: Expected: a committed receipt" >&2',
+        'echo "client:test: Expected: another value"',
+        'echo "engine:test: Received: a pending receipt"',
+        'echo "> nx run engine:test"',
+        'echo "token=fixture-value"',
+        `bun -e 'console.log("x".repeat(100_000) + "oversized-end")'`,
+        'echo "password="',
+        'echo "split-fixture-value"',
+        'echo "error: later teardown error"',
+        'echo "> nx run worker:lint"',
+        'echo "links.resolve README.md: missing link; fix: point to an existing file"',
+        'echo "NX Running targets failed"',
+        'echo "Failed tasks:"',
+        'echo "- worker:lint"',
+        'echo "- engine:test"',
+        'echo "fix: rerun the task"',
+        'exit 7',
+      ].join('\n'),
+    ]);
+    expect(run.passed).toBe(false);
+    const [reason, path] = run.output.split('\nGate log: ');
+    expect(reason).toBe(
+      'gate:test: engine:test: error: expect(received).toBe(expected) / Expected: a committed receipt / Received: a pending receipt',
+    );
+    expect(path).toBeDefined();
+    const log = readFileSync(path ?? '', 'utf8');
+    expect(log).toContain('fix: rerun the task');
+    expect(log).not.toContain('fixture-value');
+    expect(log).not.toContain('oversized-end');
+    expect(log).toContain('[oversized line withheld]');
+    const setup = await build.runAt(work, 'HEAD', [
+      'sh',
+      '-c',
+      'echo "error: lockfile mismatch" >&2; exit 1',
+    ]);
+    expect(setup.output).toContain('gate setup: error: lockfile mismatch');
+    expect(setup.output.split('\nGate log: ')[1]).not.toBe(path);
+  });
+
+  test('[p20] the retained gate log redacts the body of a multiline private key', async () => {
+    const canary = 'SYNTHETIC_BODY_ONLY';
+    const command = [
+      'sh',
+      '-c',
+      [
+        'printf "%17000s" ""',
+        'printf "%s" "-----BEGIN PRI"',
+        'sleep 0.05',
+        'printf "%s\\n" "VATE KEY-----" "$1"',
+        'sleep 0.05',
+        'printf "%s\\n" "-----END PRIVATE KEY-----" "error: safe fixture failure" >&2',
+        'printf "%s\\n" "-----BEGIN PRI""VATE KEY-----" "$1"',
+        'exit 1',
+      ].join('\n'),
+      'fixture',
+      'error: ' + canary,
+    ];
+    const run = await runCommand(scratch, command, { PATH: '/usr/bin:/bin' }, 5000, {
+      capture: 'gate',
+    });
+    expect(run.passed).toBe(false);
+    const [reason, path] = run.output.split('\nGate log: ');
+    expect(reason).toContain('error: safe fixture failure');
+    expect(run.output).not.toContain(canary);
+    expect(path).toBeDefined();
+    const logs = join(scratch, 'state', 'gate-logs');
+    const [name, ...others] = readdirSync(logs);
+    expect(others).toHaveLength(0);
+    const retained = join(logs, name ?? '');
+    expect(path).toBe(retained);
+    expect(statSync(retained).mode & 0o777).toBe(0o600);
+    const content = readFileSync(retained, 'utf8');
+    expect(content).toContain('error: safe fixture failure');
+    expect(content).not.toContain(canary);
   });
 
   test("[p20] a fetch lets this process's timers fire while it runs, as a lease's heartbeat must", async () => {
