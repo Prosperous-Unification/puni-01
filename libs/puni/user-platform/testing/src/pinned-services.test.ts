@@ -138,6 +138,7 @@ test("[p20] the testing library's exports are unchanged", async () => {
     'createScimClient',
     'createTestDnsResolver',
     'describeOnEachDialect',
+    'onboardOwner',
     'openTestBrowser',
     'openTestKeycloak',
     'openTestOrigin',
