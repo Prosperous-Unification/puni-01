@@ -9,6 +9,7 @@ import {
 } from './certs.command';
 import { opsConvergeCommandBinding, opsConvergeParser } from './converge.command';
 import { opsK3sCommandBinding, opsK3sParser } from './k3s.command';
+import { opsK9sCommandBinding, opsK9sParser } from './k9s/k9s.command';
 import { opsVerifyCommandBinding, opsVerifyParser } from './verify.command';
 import { opsTestCommandBinding, opsTestParser } from './test.command';
 import { opsSshCommandBinding, opsSshParser } from './ssh.command';
@@ -83,6 +84,9 @@ export const opsParser = map(
       command('k3s', opsK3sParser, {
         brief: message`Run kubectl on the node that runs the k3s server.`,
       }),
+      command('k9s', opsK9sParser, {
+        brief: message`Open k9s on this machine against a node's k3s cluster, through SSH.`,
+      }),
       command('vm', vmParser, {
         brief: message`Start and remove throwaway test VMs, and test node types on them.`,
       }),
@@ -98,6 +102,7 @@ export const opsCommandBindings: PuniOpsCommandBindings = {
   'dash ops node list': opsNodeListCommandBinding,
   'dash ops node ssh': opsSshCommandBinding,
   'dash ops k3s': opsK3sCommandBinding,
+  'dash ops k9s': opsK9sCommandBinding,
   'dash ops node converge': opsConvergeCommandBinding,
   'dash ops node verify': opsVerifyCommandBinding,
   'dash ops vm test': opsTestCommandBinding,

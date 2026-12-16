@@ -35,6 +35,7 @@ import type {
   PuniOpsNode,
   PuniOpsNodeListInput,
   PuniOpsNodeListOutcome,
+  PuniK9sSessions,
   PuniNodeShell,
   PuniNodeShellOutcome,
   PuniOpsCommandSignatures,
@@ -94,6 +95,15 @@ function runStatusOf(answer: PuniWorkflowAnswer): PuniConvergeRunStatus {
   }
 }
 
+/** A certificate call's output, or its failure refused. */
+function certified<Output>(work: () => Output): Promise<{ readonly output: Output }> {
+  try {
+    return Promise.resolve({ output: work() });
+  } catch (caught) {
+    return refuseCall(describeCause(caught));
+  }
+}
+
 async function converging<Output>(work: () => Promise<Output>): Promise<Output> {
   try {
     return await work();
@@ -121,6 +131,10 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
   }
 }
 
+/**
+ * The service of every `puni dash ops` command. `puni dash ops k9s` is the entry createK9sSessions
+ * makes, handed in as `k9sSessions`; the rest are made here.
+ */
 export function createOpsServices({
   nodeShell,
   nodeInventory,
@@ -132,8 +146,10 @@ export function createOpsServices({
   checkoutRegistry,
   checkoutFiles,
   infraTestRecords,
+  k9sSessions,
 }: {
   readonly infraTestRecords: PuniInfraTestRecordsResource;
+  readonly k9sSessions: PuniK9sSessions;
   readonly nodeShell: PuniNodeShell;
   readonly nodeInventory: PuniNodeInventoryResource;
   readonly dashOpsConvergeHost: PuniConvergeHost;
@@ -341,6 +357,7 @@ export function createOpsServices({
     'dash ops k3s': serviceOf('dash ops k3s', (root, input) =>
       answerShell(nodeShell.runKubectl(root, input.args)),
     ),
+    'dash ops k9s': k9sSessions,
     'dash ops node converge': {
       name: 'dash ops node converge',
       run: async ({ input, env }) => ({ output: await converging(() => converge(input, env)) }),
@@ -385,23 +402,11 @@ export function createOpsServices({
     },
     'dash ops certs ca': {
       name: 'dash ops certs ca',
-      run: ({ input }) => {
-        try {
-          return Promise.resolve({ output: certificates.makeAuthority(input.authority) });
-        } catch (caught) {
-          return refuseCall(describeCause(caught));
-        }
-      },
+      run: ({ input }) => certified(() => certificates.makeAuthority(input.authority)),
     },
     'dash ops certs issue': {
       name: 'dash ops certs issue',
-      run: ({ input }) => {
-        try {
-          return Promise.resolve({ output: certificates.issue(input) });
-        } catch (caught) {
-          return refuseCall(describeCause(caught));
-        }
-      },
+      run: ({ input }) => certified(() => certificates.issue(input)),
     },
   };
 }

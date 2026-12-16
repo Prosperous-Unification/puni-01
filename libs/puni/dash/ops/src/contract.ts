@@ -41,6 +41,17 @@ export interface PuniOpsK3sRequest {
   readonly args: readonly string[];
 }
 
+/** At most one of `node` and `testVm`, and of `readOnly` and `write`: see createK9sSessions. */
+interface PuniOpsK9sRequest {
+  readonly kind: 'dash ops k9s';
+  readonly node?: string | undefined;
+  readonly testVm?: string | undefined;
+  readonly port?: number | undefined;
+  readonly readOnly: boolean;
+  readonly write: boolean;
+  readonly kubeconfigOnly: boolean;
+}
+
 /** One node of an inventory. Handing a node to puni is the owner's act, committed to the records. */
 export interface PuniOpsNode {
   readonly name: string;
@@ -269,6 +280,73 @@ export interface PuniNodeShell {
   runKubectl(cwd: string, args: readonly string[]): PuniNodeShellOutcome;
 }
 
+/** What a captured step answered once it ended, as `runAwaited` of the process runner answers it. */
+export type PuniK9sStepOutcome =
+  | {
+      readonly kind: 'exited';
+      readonly exitCode: number | null;
+      readonly stdout: string;
+      readonly stderr: string;
+    }
+  | { readonly kind: 'unstarted'; readonly reason: string };
+
+/** A child sharing this terminal, as the attached sessions start it. */
+export type PuniK9sChild =
+  | {
+      readonly kind: 'started';
+      /** SIGTERM, then SIGKILL once `graceMs` passes; resolves to what `exited` resolves to. */
+      stop(graceMs: number): Promise<number>;
+      /** The exit code, or 128 plus the number of the signal that ended the child. */
+      readonly exited: Promise<number>;
+    }
+  | { readonly kind: 'unstarted'; readonly reason: string };
+
+/** While held, SIGINT, SIGTERM and SIGHUP are only noted, the first of them, until it is released. */
+export interface PuniK9sSignalGuard {
+  noted(): string | undefined;
+  readonly whenNoted: Promise<string>;
+  release(): void;
+}
+
+/** A signal aborted once a time passes; stopped when the call it bounds ends first. */
+interface PuniK9sDeadline {
+  readonly signal: AbortSignal;
+  stop(): void;
+}
+
+/**
+ * Everything of this host a k9s session touches: its signals, tools, local ports, private files,
+ * captured steps, attached child, terminal output and waits. Every path is absolute.
+ */
+export interface PuniK9sSessionResource {
+  guardSignals(): PuniK9sSignalGuard;
+  /** The tool's path on `PATH`, or `undefined` when it is not there. */
+  which(tool: string): string | undefined;
+  /** `unknown` where this host has no socket tables to read. */
+  portUse(port: number): 'in use' | 'free' | 'unknown';
+  freePort(): { readonly port: number } | { readonly problem: string };
+  /** A new directory of mode 0700 in the person's runtime directory, else the system's temporary one. */
+  makePrivateDirectory(): string;
+  writePrivateFile(path: string, text: string): void;
+  /** No error when the file is already absent. */
+  removePrivateFile(path: string): void;
+  /** With everything below it; no error when already absent. */
+  removeDirectory(path: string): void;
+  /** Runs `argv` to its end with its output captured; `signal` stops it. */
+  runCaptured(
+    argv: readonly string[],
+    options: { readonly cwd: string; readonly signal: AbortSignal },
+  ): Promise<PuniK9sStepOutcome>;
+  startAttached(argv: readonly string[], options: { readonly cwd: string }): PuniK9sChild;
+  writeStdout(text: string): void;
+  writeStderr(text: string): void;
+  sleep(ms: number): Promise<void>;
+  deadlineAfter(ms: number): PuniK9sDeadline;
+}
+
+/** `puni dash ops k9s`: see createK9sSessions. */
+export type PuniK9sSessions = PuniServiceTable<PuniOpsCommandSignatures>['dash ops k9s'];
+
 export interface PuniOpsRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
@@ -279,6 +357,8 @@ export interface PuniOpsRequirements {
 type PuniOpsSshInput = Omit<PuniOpsSshRequest, 'kind'>;
 
 type PuniOpsK3sInput = Omit<PuniOpsK3sRequest, 'kind'>;
+
+export type PuniOpsK9sInput = Omit<PuniOpsK9sRequest, 'kind'>;
 
 export type PuniOpsConvergeInput = Omit<PuniOpsConvergeRequest, 'kind'>;
 
@@ -388,6 +468,7 @@ type PuniOpsCertsCaInput = Omit<PuniOpsCertsCaRequest, 'kind'>;
 
 type PuniOpsCertsIssueInput = PuniCertificateSpec;
 
+/** Each `puni dash ops` command's request, the input its service takes and the output it answers. */
 export interface PuniOpsCommandSignatures {
   readonly 'dash ops node list': {
     readonly request: PuniOpsNodeListRequest;
@@ -402,6 +483,11 @@ export interface PuniOpsCommandSignatures {
   readonly 'dash ops k3s': {
     readonly request: PuniOpsK3sRequest;
     readonly input: PuniOpsK3sInput;
+    readonly output: PuniAttachedProcessExited;
+  };
+  readonly 'dash ops k9s': {
+    readonly request: PuniOpsK9sRequest;
+    readonly input: PuniOpsK9sInput;
     readonly output: PuniAttachedProcessExited;
   };
   readonly 'dash ops node converge': {

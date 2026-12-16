@@ -1,12 +1,20 @@
 import {
+  performInRunSandbox,
+  inCheckWorktree,
+  gitText as worktreeGitText,
+} from './run-sandboxes.repository';
+import {
+  leafDispatch,
+  type PuniLeafExecution,
+  type PuniBindWorktree,
+  pushReceipts,
+} from './run-stores.repository';
+import {
   corj,
   type PuniFailure,
   type PuniOrFailure,
   settled,
 } from '@puni-monorepo/shared-failures';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type {
   PuniLeafCandidate,
   PuniProcessWorkspace,
@@ -19,7 +27,6 @@ import type {
   PuniUnplannedDecision,
 } from '@puni-monorepo/shared-ports';
 import { createGitTestRuns, isTestFile } from './git-test-runs.repository';
-import { prepareDependencies } from './worktree-dependencies.repository';
 import { checkedEnvironment } from './agent-processes.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 import { pollUntilAnswered } from './poll-until-answered.repository';
@@ -43,7 +50,7 @@ export type PuniPullRequestEnd =
 /** `undefined` while any check runs or none has reported yet. */
 export type PuniPullRequestChecks = PuniOrFailure<{ readonly passed: true }> | undefined;
 
-/** A leaf build only runs tests, so its `testRuns` need no scratch. */
+/** Leaf builds use the execution holder to fence work and bind each attempt to its retained worktree. Their test runner needs only the run operation. */
 export interface PuniGitLeafBuildOptions {
   readonly root: string;
   readonly remote: string;
@@ -51,6 +58,8 @@ export interface PuniGitLeafBuildOptions {
   readonly runId: string;
   readonly key: string;
   readonly sandboxes: PuniRunSandboxes;
+  readonly execution?: PuniLeafExecution | undefined;
+  readonly bindWorktree?: PuniBindWorktree;
   readonly agent: (
     leaf: PuniGitLeaf,
     attempt: number,
@@ -89,18 +98,8 @@ const checksPollMs = 30_000;
 const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });
 
-async function gitText(directory: string, args: readonly string[]): Promise<string> {
-  const run = await git(directory, args);
-  if (run.code !== 0) {
-    throw new PuniToolFailed({
-      details: {
-        tool: 'git',
-        reason: `git ${args.join(' ')} failed in ${directory}: ${run.stderr}`,
-      },
-    });
-  }
-  return run.stdout;
-}
+const gitText = (directory: string, args: readonly string[]) =>
+  worktreeGitText(directory, args, gitTimeLimit);
 
 function selectorOf(name: string): PuniTestSelector {
   const split = name.indexOf(' > ');
@@ -169,31 +168,6 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       await gitText(directory, ['fetch', '--quiet', '--refmap=', remote, `refs/heads/${branch}`]);
       return gitText(directory, ['rev-parse', 'FETCH_HEAD']);
     });
-  const inWorktree = async <Value>(
-    commit: string,
-    work: (directory: string) => Promise<Value>,
-  ): Promise<Value> => {
-    const directory = join(mkdtempSync(join(tmpdir(), 'puni-leaf-check-')), 'checkout');
-    try {
-      await inTurn(() =>
-        gitText(root, ['worktree', 'add', '--quiet', '--detach', directory, commit]),
-      );
-    } catch (cause) {
-      rmSync(join(directory, '..'), { recursive: true, force: true });
-      throw cause;
-    }
-    try {
-      await prepareDependencies(root, directory, ambientEnvironment());
-      return await work(directory);
-    } finally {
-      // Twice forced, so a worktree the command locked goes too; a refusal fails the gate loudly.
-      try {
-        await inTurn(() => gitText(root, ['worktree', 'remove', '--force', '--force', directory]));
-      } finally {
-        rmSync(join(directory, '..'), { recursive: true, force: true });
-      }
-    }
-  };
   const mark = (leaf: PuniGitLeaf) => `Puni-Leaf: ${key} ${leaf.number}`;
   const leafBranch = (leaf: PuniGitLeaf) => `puni/leaves/${key}/${leaf.number}`;
   const testRuns = options.testRuns ?? createGitTestRuns({ timeLimit, inTurn });
@@ -210,67 +184,67 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
 
   const attemptRun = (leaf: PuniGitLeaf, attempt: number) =>
     `${runId}-${leaf.number}-${String(attempt)}`;
-  const madeIn = new Map<string, string>();
-  const performIn = async (
-    leaf: PuniGitLeaf,
-    attempt: number,
-    attemptId: string,
-    earlier?: string,
-  ): Promise<PuniLeafCandidate | PuniFailure> => {
-    const startCommit = await fetchBase(root);
-    const sandbox: PuniRunSandbox = await inTurn(() =>
-      sandboxes.open({ runId: attemptId, root, kind: 'worktree', startCommit }),
-    );
-    const { directory, baseCommit: base } = sandbox;
-    if (base === undefined) {
-      throw new PuniWorktreeBroken({
-        details: {
-          reason: `the worktree ${directory} of leaf ${leaf.number} names no commit it was made from`,
-        },
-      });
-    }
-    const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
-    const tips = await sandboxes.remoteTips(directory);
-    const done = await options.agent(leaf, attempt, { directory, environment }, earlier);
-    if ('failure' in done) return done;
-    const pushes = await sandboxes.pushesSince(directory, tips);
-    if ((await gitText(directory, ['status', '--porcelain'])) !== '') {
-      return { failure: `the agent left changes it did not commit in ${directory}` };
-    }
-    const commit = await gitText(directory, ['rev-parse', 'HEAD']);
-    if (commit === base) return { failure: 'the agent made no commit' };
-    if ((await git(directory, ['merge-base', '--is-ancestor', base, commit])).code !== 0) {
-      return {
-        failure: `the agent's commit ${commit} does not reach ${base}, which it was given`,
-      };
-    }
-    return {
-      base,
-      commit,
-      commits: (await gitText(directory, ['rev-list', '--reverse', `${base}..${commit}`])).split(
-        '\n',
-      ),
-      paths: await changedPaths(directory, base, commit),
-      pushes: pushes.map(({ remote: pushedTo, ref }) => `${pushedTo} ${ref}`),
-      docsNone: await docsNoneOf(directory, base, commit),
-      points: done.points,
-    };
-  };
-
+  const { dispatch, start } = leafDispatch(options.execution);
   const work = {
     async perform(
       leaf: PuniGitLeaf,
       attempt: number,
       earlier?: string,
     ): Promise<PuniLeafCandidate | PuniFailure> {
-      for (let earlier = 1; earlier < attempt; earlier += 1) {
-        await inTurn(() => sandboxes.close({ runId: attemptRun(leaf, earlier), root }));
+      await dispatch();
+      for (let previous = 1; previous < attempt; previous += 1) {
+        await inTurn(() => sandboxes.close({ runId: attemptRun(leaf, previous), root }));
       }
       const attemptId = attemptRun(leaf, attempt);
-      const made = await performIn(leaf, attempt, attemptId, earlier);
-      if ('failure' in made) await inTurn(() => sandboxes.close({ runId: attemptId, root }));
-      else madeIn.set(made.commit, attemptId);
-      return made;
+      const startCommit = await fetchBase(root);
+      const sandbox: PuniRunSandbox = await inTurn(() =>
+        sandboxes.open({ runId: attemptId, root, kind: 'worktree', startCommit }),
+      );
+      const { directory, baseCommit: base } = sandbox;
+      if (base === undefined) {
+        throw new PuniWorktreeBroken({
+          details: {
+            reason: `the worktree ${directory} of leaf ${leaf.number} names no commit it was made from`,
+          },
+        });
+      }
+      const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
+      const candidate = await performInRunSandbox({
+        directory,
+        base,
+        sandboxes,
+        attempt,
+        run: options.execution?.runId ?? runId,
+        holder: options.execution?.holder,
+        dispatch,
+        bindReceipt: (receipt) =>
+          options.bindWorktree?.(leaf.number, attempt, { directory, base, receipt }),
+        perform: () =>
+          start(() => options.agent(leaf, attempt, { directory, environment }, earlier)),
+      });
+      if ('failure' in candidate) return candidate;
+      const { commit } = candidate;
+      if (commit === base) return { failure: 'the agent made no commit' };
+      if ((await git(directory, ['merge-base', '--is-ancestor', base, commit])).code !== 0) {
+        return {
+          failure: `the agent's commit ${commit} does not reach ${base}, which it was given`,
+        };
+      }
+      return {
+        base,
+        commit,
+        commits: (await gitText(directory, ['rev-list', '--reverse', `${base}..${commit}`])).split(
+          '\n',
+        ),
+        paths: await changedPaths(directory, base, commit),
+        pushes: candidate.pushes,
+        docsNone: await docsNoneOf(directory, base, commit),
+        points: candidate.points,
+      };
+    },
+    async release(leaf: PuniGitLeaf, attempt: number) {
+      await dispatch();
+      await inTurn(() => sandboxes.close({ runId: attemptRun(leaf, attempt), root }));
     },
   };
 
@@ -280,6 +254,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       name: string,
       side: 'with' | 'without',
     ): Promise<PuniTestRun> {
+      await dispatch();
       const files: { path: string; content: string }[] = [];
       if (side === 'without') {
         for (const path of candidate.paths.filter(isTestFile)) {
@@ -292,9 +267,10 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       const selector = selectorOf(name);
       return testRunOf(await testRuns.run({ source: { root, commit }, selector, files }), selector);
     },
-    gate(candidate: PuniLeafCandidate): Promise<string | undefined> {
-      return inWorktree(candidate.commit, async (directory) => {
-        const run = await runChecked(directory, options.gateCommand);
+    async gate(candidate: PuniLeafCandidate): Promise<string | undefined> {
+      await dispatch();
+      return inCheckWorktree(root, inTurn, candidate.commit, async (directory) => {
+        const run = await start(() => runChecked(directory, options.gateCommand));
         return run.passed ? undefined : run.output;
       });
     },
@@ -302,9 +278,15 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
 
   const triesToPush = 3;
   const checksLimit = options.checksTimeLimit ?? checksTimeLimit;
+  const receiptsOf = async (directory: string, head: string) =>
+    pushReceipts(await gitText(directory, ['rev-parse', '--absolute-git-dir']), {
+      run: options.execution?.runId ?? runId,
+      target: await gitText(directory, ['remote', 'get-url', '--push', remote]),
+      branch,
+      head,
+      mayMerge: options.mayMerge,
+    });
 
-  // One pull request per leaf for the whole run: a retry after failed CI pushes to the one it opened.
-  const openedFor = new Map<string, string>();
   const deliverOnce = async (
     leaf: PuniGitLeaf,
     candidate: PuniLeafCandidate,
@@ -315,64 +297,86 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     | { readonly owner: string }
     | PuniFailure
   > => {
-    const { directory } = await deliverySandbox();
-    if (!options.mayMerge) {
-      const branch = leafBranch(leaf);
-      const pushed = await git(directory, [
-        'push',
-        '--quiet',
-        remote,
-        `${candidate.commit}:refs/heads/${branch}`,
-      ]);
-      if (pushed.code !== 0)
-        return { failure: `${remote} refused ${branch}: ${corj.scrubText(pushed.stderr)}` };
-      return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
-    }
+    const { directory } = await start(deliverySandbox);
     const head = leafBranch(leaf);
+    const receipts = await receiptsOf(directory, head);
     for (let tried = 0; tried < triesToPush; tried += 1) {
+      await dispatch();
       const tip = await fetchBase(directory);
-      await gitText(directory, ['reset', '--quiet', '--hard', tip]);
-      const message = `Merge leaf ${leaf.number}\n\n${mark(leaf)}`;
-      const merged = await git(directory, [
-        'merge',
-        '--quiet',
-        '--no-ff',
-        '-m',
-        message,
-        candidate.commit,
-      ]);
-      if (merged.code !== 0) {
-        await git(directory, ['merge', '--abort']);
-        return {
-          failure: `the leaf does not merge onto ${branch}: ${corj.scrubText(merged.stdout)}`,
+      const ref = `refs/heads/${head}`;
+      const remoteHead = (await gitText(directory, ['ls-remote', remote, ref])).split('	')[0] ?? '';
+      if (receipts.hasUnexpectedHead(remoteHead))
+        return { pending: `reconcile the changed head of ${head} before delivery` };
+      let receipt = receipts.matching(candidate.commit, tip);
+      if (receipt === undefined) {
+        let commit = candidate.commit;
+        if (options.mayMerge) {
+          await gitText(directory, ['reset', '--quiet', '--hard', tip]);
+          const merged = await git(directory, [
+            'merge',
+            '--quiet',
+            '--no-ff',
+            '-m',
+            `Merge leaf ${leaf.number}\n\n${mark(leaf)}`,
+            candidate.commit,
+          ]);
+          if (merged.code !== 0) {
+            await git(directory, ['merge', '--abort']);
+            return {
+              failure: `the leaf does not merge onto ${branch}: ${corj.scrubText(merged.stdout)}`,
+            };
+          }
+          commit = await gitText(directory, ['rev-parse', 'HEAD']);
+          if (tip !== candidate.base) {
+            const failure = await recheck({ ...candidate, base: tip, commit });
+            if (failure !== undefined)
+              return { failure: `merged onto the moved ${branch}, the gate fails: ${failure}` };
+          }
+        }
+        receipt = {
+          candidate: candidate.commit,
+          base: tip,
+          head: commit,
+          previous: remoteHead,
         };
+        const prepared = receipt;
+        await dispatch(() => {
+          receipts.save(prepared);
+        });
       }
-      const commit = await gitText(directory, ['rev-parse', 'HEAD']);
-      if (tip !== candidate.base) {
-        const failure = await recheck({ ...candidate, base: tip, commit });
-        if (failure !== undefined) {
-          return { failure: `merged onto the moved ${branch}, the gate fails: ${failure}` };
+      const commit = receipt.head;
+      const parents = options.mayMerge
+        ? await gitText(directory, ['show', '-s', '--format=%P', commit])
+        : undefined;
+      receipts.validate(receipt, parents);
+      if (remoteHead !== commit) {
+        const pushed = await start(() =>
+          git(directory, [
+            'push',
+            '--porcelain',
+            ...(options.mayMerge ? [`--force-with-lease=${ref}:${remoteHead}`] : []),
+            remote,
+            `${commit}:${ref}`,
+          ]),
+        );
+        if (pushed.code !== 0) {
+          const reason = `${remote} refused ${head}: ${corj.scrubText(hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim()))}`;
+          return options.mayMerge ? { owner: reason } : { failure: reason };
         }
       }
-      const pushed = await git(directory, [
-        'push',
-        '--porcelain',
-        '--force',
-        remote,
-        `${commit}:refs/heads/${head}`,
-      ]);
-      if (pushed.code !== 0) {
-        const said = corj.scrubText(
-          hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim()),
-        );
-        return { owner: `${remote} refused ${head}: ${said}` };
-      }
       const opened =
-        openedFor.get(head) ??
-        (await options.openPullRequest(directory, head, `Leaf ${leaf.number}`));
-      openedFor.set(head, opened);
+        receipts.pull ??
+        (await start(() => options.openPullRequest(directory, head, `Leaf ${leaf.number}`)));
+      const acknowledged = { ...receipt, pull: opened };
+      await dispatch(() => {
+        receipts.save(acknowledged);
+      });
+      if (!options.mayMerge) return { pending: opened };
       const checked = await pollUntilAnswered(
-        () => options.pullRequestChecks(directory, head, commit),
+        async () => {
+          await dispatch();
+          return options.pullRequestChecks(directory, head, commit);
+        },
         { limitMs: checksLimit, pollMs: options.checksPollMs ?? checksPollMs },
       );
       if (checked === undefined) {
@@ -383,7 +387,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       if ('failure' in checked)
         return { failure: `CI failed on ${opened}: ${corj.scrubText(checked.failure)}` };
       if ((await fetchBase(directory)) !== tip) continue;
-      const ended = await options.mergePullRequest(directory, head, commit);
+      const ended = await start(() => options.mergePullRequest(directory, head, commit));
       if ('merged' in ended) return { delivered: ended.merged };
       if ((await fetchBase(directory)) === tip) {
         return { owner: `the forge refused to merge ${opened}: ${corj.scrubText(ended.refused)}` };
@@ -395,22 +399,8 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
   };
 
   const deliveries = {
-    async deliver(
-      leaf: PuniGitLeaf,
-      candidate: PuniLeafCandidate,
-      recheck: (moved: PuniLeafCandidate) => Promise<string | undefined>,
-    ): Promise<Awaited<ReturnType<typeof deliverOnce>>> {
-      try {
-        return await deliverOnce(leaf, candidate, recheck);
-      } finally {
-        const attemptId = madeIn.get(candidate.commit);
-        if (attemptId !== undefined) {
-          madeIn.delete(candidate.commit);
-          await inTurn(() => sandboxes.close({ runId: attemptId, root }));
-        }
-      }
-    },
-    async find(leaf: PuniGitLeaf): Promise<string | { readonly owner: string } | undefined> {
+    deliver: deliverOnce,
+    async find(leaf: PuniGitLeaf, recovery?: { readonly legacyStart: boolean }) {
       const tip = await fetchBase(root);
       const pattern = `^${mark(leaf).replace(/[.[\]*^$\\]/gu, '\\$&')}$`;
       const found = await gitText(root, ['log', '--format=%H', `--grep=${pattern}`, tip]);
@@ -419,11 +409,21 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       const onBase = async (commit: string) =>
         (await git(root, ['cat-file', '-e', `${commit}^{commit}`])).code === 0 &&
         (await git(root, ['merge-base', '--is-ancestor', commit, tip])).code === 0;
-      const listed = await git(root, ['ls-remote', remote, `refs/heads/${leafBranch(leaf)}`]);
-      const head = listed.stdout.split('\t')[0] ?? '';
-      if (head !== '' && (await onBase(head))) return head;
+      const listed = await gitText(root, ['ls-remote', remote, `refs/heads/${leafBranch(leaf)}`]);
+      const head = listed.split('\t')[0] ?? '';
+      if (head !== '' && (await onBase(head))) {
+        const receipts = await receiptsOf(
+          (await start(deliverySandbox)).directory,
+          leafBranch(leaf),
+        );
+        if (receipts.isPushedHead(head)) return head;
+      }
       const ended = await options.pullRequestEnd(root, leafBranch(leaf));
-      if (ended === undefined) return undefined;
+      if (ended === undefined) {
+        return recovery?.legacyStart && head !== ''
+          ? { pending: `reconcile the existing head ${head} of ${leafBranch(leaf)}` }
+          : undefined;
+      }
       if ('closed' in ended) return { owner: ended.closed };
       return (await onBase(ended.merged)) ? ended.merged : undefined;
     },

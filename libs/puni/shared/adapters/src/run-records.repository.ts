@@ -1,3 +1,4 @@
+import { type } from 'arktype';
 import { Database } from 'bun:sqlite';
 import type {
   PuniRunLeaseTerm,
@@ -43,14 +44,39 @@ const createTable = `CREATE TABLE IF NOT EXISTS puni_runs (
   run_id TEXT PRIMARY KEY, record TEXT NOT NULL, revision INTEGER NOT NULL,
   lease_holder TEXT, lease_until BIGINT)`;
 
-/** Each change is one statement, so two processes never see half a change; a record's failure text is scrubbed as it is written. */
+type StopRequest = Parameters<PuniRunRecords['requestStop']>[1];
+
+const stopRequestShape = type({ at: 'string', reason: 'string' });
+
+interface StopRow {
+  readonly stop_request: string | null;
+  readonly lease_holder: string | null;
+}
+
+function stopOf(runId: string, row: StopRow | undefined, holder?: string): StopRequest | undefined {
+  if (row === undefined) throw new PuniRunMissing({ details: { runId } });
+  if (holder !== undefined && row.lease_holder !== holder)
+    throw new PuniRunLeaseLost({ details: { runId, holder } });
+  return row.stop_request === null
+    ? undefined
+    : stopRequestShape.assert(JSON.parse(row.stop_request));
+}
+
+/** SQLite stores the first stop separately from the scrubbed checkpoint. An immediate transaction orders dispatch against stop requests and handoff. */
 export class PuniBunSqliteRunRecords implements PuniRunRecords {
   readonly #db: Database;
 
   constructor(path: string) {
     this.#db = new Database(path, { create: true, strict: true });
     this.#db.run('PRAGMA busy_timeout = 5000');
-    this.#db.run(createTable);
+    this.#db
+      .transaction(() => {
+        this.#db.run(createTable);
+        const columns = this.#db.query<{ name: string }, []>('PRAGMA table_info(puni_runs)').all();
+        if (!columns.some(({ name }) => name === 'stop_request'))
+          this.#db.run('ALTER TABLE puni_runs ADD COLUMN stop_request TEXT');
+      })
+      .immediate();
   }
 
   list(): Promise<readonly string[]> {
@@ -80,6 +106,46 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
       .query<RunRow, [string]>('SELECT record, revision FROM puni_runs WHERE run_id = ?')
       .get(runId);
     return Promise.resolve(row === null ? undefined : storedOf(row));
+  }
+
+  requestStop(runId: string, request: StopRequest): Promise<void> {
+    const updated = this.#db
+      .query('UPDATE puni_runs SET stop_request = COALESCE(stop_request, ?) WHERE run_id = ?')
+      .run(JSON.stringify(scrubbedFields(request)), runId);
+    if (!updated.changes) throw new PuniRunMissing({ details: { runId } });
+    return Promise.resolve();
+  }
+
+  dispatch(runId: string, holder: string, apply: () => void) {
+    return Promise.resolve(
+      this.#db
+        .transaction(() => {
+          const request = this.#stop(runId, holder);
+          if (request === undefined) apply();
+          return request;
+        })
+        .immediate(),
+    );
+  }
+
+  stopRequest(runId: string, holder?: string) {
+    return Promise.resolve(this.#stop(runId, holder));
+  }
+
+  #stop(runId: string, holder?: string) {
+    const row = this.#db
+      .query<StopRow, [string]>('SELECT stop_request, lease_holder FROM puni_runs WHERE run_id = ?')
+      .get(runId);
+    return stopOf(runId, row ?? undefined, holder);
+  }
+
+  releaseIfRunning(runId: string, holder: string): Promise<boolean> {
+    const updated = this.#db
+      .query(
+        'UPDATE puni_runs SET lease_holder = NULL, lease_until = NULL WHERE run_id = ? AND lease_holder = ? AND stop_request IS NULL',
+      )
+      .run(runId, holder);
+    return Promise.resolve(updated.changes === 1);
   }
 
   replace(runId: string, record: unknown, revision: number, holder?: string): Promise<void> {
@@ -115,10 +181,12 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
     return Promise.resolve({ heldBy: row.lease_holder, until: Number(row.lease_until) });
   }
 
-  renew(runId: string, { holder, until }: PuniRunLeaseTerm): Promise<boolean> {
+  renew(runId: string, { holder, now, until }: PuniRunLeaseTerm): Promise<boolean> {
     const renewed = this.#db
-      .query('UPDATE puni_runs SET lease_until = ? WHERE run_id = ? AND lease_holder = ?')
-      .run(until, runId, holder);
+      .query(
+        'UPDATE puni_runs SET lease_until = ? WHERE run_id = ? AND lease_holder = ? AND lease_until >= ?',
+      )
+      .run(until, runId, holder, now);
     return Promise.resolve(renewed.changes === 1);
   }
 
@@ -136,6 +204,7 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
   }
 }
 
+/** A row lock orders dispatch against stop requests and lease handoff across PostgreSQL connections. */
 export class PuniPostgresRunRecords implements PuniRunRecords {
   readonly #pool: Pool;
   #ready: Promise<unknown> | undefined;
@@ -145,7 +214,9 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
   }
 
   #table(): Promise<unknown> {
-    this.#ready ??= this.#pool.query(createTable);
+    this.#ready ??= this.#pool.query(
+      `${createTable}; ALTER TABLE puni_runs ADD COLUMN IF NOT EXISTS stop_request TEXT`,
+    );
     return this.#ready;
   }
 
@@ -195,6 +266,54 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     return row === undefined ? undefined : storedOf(row);
   }
 
+  async requestStop(runId: string, request: StopRequest): Promise<void> {
+    await this.#table();
+    const updated = await this.#pool.query(
+      'UPDATE puni_runs SET stop_request = COALESCE(stop_request, $1) WHERE run_id = $2',
+      [JSON.stringify(scrubbedFields(request)), runId],
+    );
+    if (!updated.rowCount) throw new PuniRunMissing({ details: { runId } });
+  }
+
+  async stopRequest(runId: string, holder?: string) {
+    await this.#table();
+    const answer = await this.#pool.query<StopRow>(
+      'SELECT stop_request, lease_holder FROM puni_runs WHERE run_id = $1',
+      [runId],
+    );
+    return stopOf(runId, answer.rows[0], holder);
+  }
+
+  async dispatch(runId: string, holder: string, apply: () => void) {
+    await this.#table();
+    const client = await this.#pool.connect();
+    try {
+      await client.query('BEGIN');
+      const locked = await client.query<StopRow>(
+        'SELECT stop_request, lease_holder FROM puni_runs WHERE run_id = $1 FOR UPDATE',
+        [runId],
+      );
+      const request = stopOf(runId, locked.rows[0], holder);
+      if (request === undefined) apply();
+      await client.query('COMMIT');
+      return request;
+    } catch (cause) {
+      await client.query('ROLLBACK');
+      throw cause;
+    } finally {
+      client.release();
+    }
+  }
+
+  async releaseIfRunning(runId: string, holder: string): Promise<boolean> {
+    await this.#table();
+    const updated = await this.#pool.query(
+      'UPDATE puni_runs SET lease_holder = NULL, lease_until = NULL WHERE run_id = $1 AND lease_holder = $2 AND stop_request IS NULL',
+      [runId, holder],
+    );
+    return updated.rowCount === 1;
+  }
+
   async replace(runId: string, record: unknown, revision: number, holder?: string): Promise<void> {
     await this.#table();
     const answer = await this.#pool.query(
@@ -238,7 +357,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
   async renew(runId: string, { holder, now, until }: PuniRunLeaseTerm): Promise<boolean> {
     await this.#table();
     const renewed = await this.#pool.query(
-      `UPDATE puni_runs SET lease_until = ${databaseNow} + $1 WHERE run_id = $2 AND lease_holder = $3`,
+      `UPDATE puni_runs SET lease_until = ${databaseNow} + $1 WHERE run_id = $2 AND lease_holder = $3 AND lease_until >= ${databaseNow}`,
       [until - now, runId, holder],
     );
     return renewed.rowCount === 1;

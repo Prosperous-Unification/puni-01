@@ -77,6 +77,7 @@ test('[p20] a type has a test VM of its own size, and a host with less memory is
       now: () => new Date('2026-12-15T00:00:00Z'),
     } as never,
     nodeShell: {} as never,
+    k9sSessions: {} as never,
     nodeInventory: {} as never,
     dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
     convergeController: { pin: () => 'c1', treeOf: () => 'tree1' } as never,

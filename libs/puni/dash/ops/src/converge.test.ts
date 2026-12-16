@@ -1192,6 +1192,7 @@ describe('[p20] the test VMs', () => {
   test('a VM that does not start is one error line, exit 1', async () => {
     const services = createOpsServices({
       infraTestRecords: {} as never,
+      k9sSessions: {} as never,
       nodeShell: {} as never,
       nodeInventory: {} as never,
       dashOpsConvergeHost: {} as never,
