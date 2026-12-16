@@ -24,6 +24,7 @@ import { createWbsPlans } from './wbs-plans.repository';
 import { createWorkflowModules } from './workflow-modules.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
 import { createTraceSender } from './trace-sender.repository';
+import { createTestServiceHost } from './test-service-host.repository';
 
 const shared = 'singleton:one-per-container-tree';
 
@@ -62,6 +63,10 @@ export const nodeHostModule = DiBag.createBuilder()
       lifetime: shared,
     }),
     traceSender: DiBag.providerWithLifetime({ provider: createTraceSender, lifetime: shared }),
+    testServiceHost: DiBag.providerWithLifetime({
+      provider: createTestServiceHost,
+      lifetime: shared,
+    }),
   })
   .withServices({
     git: DiBag.providerWithLifetime({ provider: createBunGit, lifetime: shared }),
@@ -93,6 +98,7 @@ export const nodeHostModule = DiBag.createBuilder()
       'runStores',
       'secretProviders',
       'testRuns',
+      'testServiceHost',
       'tomlParser',
       'timers',
       'traceSender',
