@@ -72,3 +72,63 @@ test("[p20] axe's Playwright binding and the one Playwright are exact devDepende
   expect(others.filter((name) => name in dependencies || name in devDependencies)).toEqual([]);
   expect(readLockedVersions('playwright-core')).toEqual([devDependencies['playwright'] ?? '']);
 });
+
+/**
+ * Tailwind's packages: the one the stylesheets import, whose default theme the compiler reads, the
+ * compiler and its scanner. They must be one version, as the compiler takes its defaults from the
+ * tailwindcss package beside it.
+ */
+const tailwindPackages = ['tailwindcss', '@tailwindcss/node', '@tailwindcss/oxide'];
+
+/**
+ * The Bun plugin, whose optional peer, the npm package named bun, is a stub after an install with
+ * --ignore-scripts that takes the place of the real Bun.
+ */
+const refusedTailwindPackage = 'bun-plugin-tailwind';
+
+/** The custom properties `css` declares, read by a pattern. */
+function readDeclaredNames(css: string): readonly string[] {
+  return [...css.matchAll(/(?<![\w-])(--[\w-]+)\s*:/gu)].map(([, name = '']) => name);
+}
+
+test("[p20] one Tailwind builds the kit's CSS and supplies its defaults", async () => {
+  const { dependencies, devDependencies } = readManifest();
+  expect(
+    tailwindPackages.map((name) => [
+      name,
+      exactVersion.test(devDependencies[name] ?? ''),
+      Object.hasOwn(dependencies, name),
+    ]),
+  ).toEqual(tailwindPackages.map((name) => [name, true, false]));
+  expect([
+    refusedTailwindPackage,
+    refusedTailwindPackage in dependencies || refusedTailwindPackage in devDependencies,
+    readLockedVersions(refusedTailwindPackage),
+  ]).toEqual([refusedTailwindPackage, false, []]);
+  const pinned = devDependencies['tailwindcss'] ?? '';
+  expect(
+    tailwindPackages.map((name) => [name, devDependencies[name], readLockedVersions(name)]),
+  ).toEqual(tailwindPackages.map((name) => [name, pinned, [pinned]]));
+  // The compiler writes its version into the CSS unless NODE_ENV is test, as bun test sets it.
+  const child = Bun.spawn(
+    [process.execPath, join(root, kit, 'src/stylesheet.test-host.ts'), `${kit}/src/kit.css`],
+    { cwd: root, env: { ...process.env, NODE_ENV: 'production' }, stdout: 'pipe', stderr: 'pipe' },
+  );
+  const [css, errors, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  expect({ code, errors: code === 0 ? '' : errors }).toEqual({ code: 0, errors: '' });
+  const compiler = /\btailwindcss v(\S+)/u.exec(css)?.[1];
+  expect({ compiler, pinned }).toEqual({ compiler: pinned, pinned });
+  // A default the kit's theme does not set comes from the package's theme.
+  const defaults = readDeclaredNames(
+    readFileSync(Bun.resolveSync('tailwindcss/theme.css', root), 'utf8'),
+  );
+  const own = readDeclaredNames(readFileSync(join(root, kit, 'src/theme.css'), 'utf8'));
+  const supplied = readDeclaredNames(css).filter(
+    (name) => defaults.includes(name) && !own.includes(name),
+  );
+  expect(supplied).not.toEqual([]);
+}, 60_000);

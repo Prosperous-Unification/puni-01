@@ -23,6 +23,7 @@
     "apps/puni/cli/src/lock-holder.test-host.ts",
     "libs/puni/shared/adapters/src/acp-agent.test-host.ts",
     "libs/puni/shared/adapters/src/bun-sqlite-checkpointer.resume.test-host.ts",
+    "libs/puni/ui/kit/src/stylesheet.test-host.ts",
   ],
   // The fe's stylesheets too, which import Tailwind.
   "project": ["apps/**/*.{ts,tsx,css}", "libs/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
@@ -35,5 +36,7 @@
   // installs under .git/hooks, absent after an install with --ignore-scripts or where
   // core.hooksPath points elsewhere, as in the agent sandboxes.
   // shadcn is a CLI that `puni dash ui add` runs through bunx, and no file imports it.
-  "ignoreDependencies": ["lefthook", "shadcn"],
+  // tailwindcss is imported by stylesheets alone, through @import 'tailwindcss', and read by
+  // compile of @tailwindcss/node, which takes its default theme from the package.
+  "ignoreDependencies": ["lefthook", "shadcn", "tailwindcss"],
 }
