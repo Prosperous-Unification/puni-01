@@ -123,7 +123,7 @@ jobs:
             budget: 72
             whole: bun run gate:test:postgres
             affected: bun run gate:test:postgres
-            postgres: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+            postgres: public.ecr.aws/docker/library/postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
     # Only a part that names a postgres image starts the service: an empty image starts none.
     services:
       postgres:
@@ -219,7 +219,7 @@ jobs:
     # These images are the pins: a test that starts a service itself starts the one named here.
     services:
       postgres:
-        image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+        image: public.ecr.aws/docker/library/postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['127.0.0.1:5432:5432']
