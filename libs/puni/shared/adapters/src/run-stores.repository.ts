@@ -1,9 +1,17 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { type } from 'arktype';
+import { join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { Pool } from 'pg';
-import { describeCause } from '@puni-monorepo/shared-failures';
-import type { PuniRunStoreLocation, PuniRunStores } from '@puni-monorepo/shared-ports';
+import { describeCause, scrubbedFields } from '@puni-monorepo/shared-failures';
+import type {
+  PuniRemoteTips,
+  PuniRunStoreLocation,
+  PuniRunStores,
+} from '@puni-monorepo/shared-ports';
 import { PuniBunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
-import { PuniRunStoreUnopened, PuniRunStoreLocationInvalid } from './failures';
+import { PuniWorktreeBroken, PuniRunStoreUnopened, PuniRunStoreLocationInvalid } from './failures';
 import { PuniBunSqliteRoundJournal, PuniPostgresRoundJournal } from './round-journal.repository';
 import { PuniBunSqliteRunRecords, PuniPostgresRunRecords } from './run-records.repository';
 
@@ -64,4 +72,200 @@ export function createRunStores(): PuniRunStores {
       }
     },
   };
+}
+
+const commitId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+const attemptReceipt = type({
+  id: 'string',
+  run: 'string',
+  worktree: 'string',
+  base: commitId,
+  attempt: 'number',
+  'holder?': 'string',
+  tips: { '[string]': { url: 'string', 'tips?': { '[string]': 'string' } } },
+  'candidate?': {
+    commit: commitId,
+    pushes: 'string[]',
+    points: type({
+      question: 'string',
+      decision: 'string',
+      againstDesign: 'boolean',
+      touches: 'string[]',
+    }).array(),
+  },
+});
+const pushReceipt = type({
+  candidate: commitId,
+  base: commitId,
+  head: commitId,
+  previous: 'string',
+  'pull?': 'string',
+});
+
+function receiptOf<Schema extends type.Any>(
+  path: string,
+  schema: Schema,
+): Schema['infer'] | undefined {
+  if (!existsSync(path)) return undefined;
+  const receipt: unknown = schema(JSON.parse(readFileSync(path, 'utf8')));
+  if (receipt instanceof type.errors)
+    throw new PuniWorktreeBroken({
+      details: { reason: `invalid receipt in ${path}: ${receipt.summary}` },
+    });
+  return receipt;
+}
+
+function saveReceipt(path: string, receipt: unknown): void {
+  const temporary = `${path}.${randomUUID()}`;
+  writeFileSync(temporary, JSON.stringify(scrubbedFields(receipt, ['points', 'pull'])), {
+    mode: 0o600,
+  });
+  renameSync(temporary, path);
+}
+
+const digestOf = (value: string) => createHash('sha256').update(value).digest('hex');
+
+export function worktreeReceipts({
+  gitDirectory,
+  directory,
+  run,
+  base,
+  attempt,
+  holder,
+  observed,
+}: {
+  readonly gitDirectory: string;
+  readonly directory: string;
+  readonly run: string;
+  readonly base: string;
+  readonly attempt: number;
+  readonly holder: string | undefined;
+  readonly observed: PuniRemoteTips;
+}) {
+  const receiptPath = join(gitDirectory, 'puni-leaf-attempt.json');
+  const previous = receiptOf(receiptPath, attemptReceipt);
+  if (
+    previous !== undefined &&
+    (previous.run !== run ||
+      previous.worktree !== directory ||
+      previous.base !== base ||
+      previous.attempt !== attempt)
+  )
+    throw new PuniWorktreeBroken({
+      details: { reason: `attempt receipt does not match ${directory}` },
+    });
+
+  const receipt = previous ?? {
+    id: randomUUID(),
+    run,
+    attempt,
+    worktree: directory,
+    base,
+    ...(holder === undefined ? {} : { holder }),
+    tips: Object.fromEntries(
+      Object.entries(observed).map(([name, value]) => [
+        name,
+        { ...value, url: digestOf(value.url) },
+      ]),
+    ),
+  };
+  const tips = Object.fromEntries(
+    Object.entries(receipt.tips).map(([name, value]) => {
+      const url = observed[name]?.url;
+      return [
+        name,
+        { ...value, url: url !== undefined && digestOf(url) === value.url ? url : value.url },
+      ];
+    }),
+  );
+  return {
+    id: receipt.id,
+    candidate: previous?.candidate,
+    tips,
+    begin: () => {
+      if (previous === undefined) saveReceipt(receiptPath, receipt);
+    },
+    save: (candidate: NonNullable<typeof attemptReceipt.infer.candidate>) => {
+      saveReceipt(receiptPath, { ...receipt, candidate });
+    },
+  };
+}
+
+export function pushReceipts(
+  directory: string,
+  target: {
+    readonly run: string;
+    readonly target: string;
+    readonly branch: string;
+    readonly head: string;
+    readonly mayMerge: boolean;
+  },
+) {
+  const path = join(directory, `puni-push-${digestOf(JSON.stringify(target))}.json`);
+  let receipt = receiptOf(path, pushReceipt);
+  return {
+    get pull() {
+      return receipt?.pull;
+    },
+    isPushedHead(head: string) {
+      return receipt?.head === head;
+    },
+    hasUnexpectedHead(head: string) {
+      return receipt !== undefined && head !== receipt.head && head !== receipt.previous;
+    },
+    validate(prepared: typeof pushReceipt.infer, parents: string | undefined) {
+      const matches = target.mayMerge
+        ? parents === `${prepared.base} ${prepared.candidate}`
+        : prepared.head === prepared.candidate;
+      if (!matches)
+        throw new PuniWorktreeBroken({
+          details: {
+            reason: `the push receipt for ${target.head} does not match its candidate and base`,
+          },
+        });
+    },
+    matching(candidate: string, base: string) {
+      return receipt?.candidate === candidate && (!target.mayMerge || receipt.base === base)
+        ? receipt
+        : undefined;
+    },
+    save(prepared: typeof pushReceipt.infer) {
+      receipt = { ...(receipt?.pull === undefined ? {} : { pull: receipt.pull }), ...prepared };
+      saveReceipt(path, receipt);
+    },
+  };
+}
+
+export type PuniBindWorktree = (
+  number: string,
+  attempt: number,
+  worktree: { readonly directory: string; readonly base: string; readonly receipt: string },
+) => Promise<void>;
+
+export interface PuniLeafExecution {
+  readonly runId: string;
+  readonly holder: string;
+  readonly signal?: AbortSignal | undefined;
+  dispatch(apply?: () => void): Promise<void>;
+}
+
+/** The storage lock covers starting an action. Its asynchronous work then runs outside the lock. */
+export function leafDispatch(execution?: PuniLeafExecution) {
+  const dispatch = async (apply?: () => void) => {
+    execution?.signal?.throwIfAborted();
+    if (execution === undefined) apply?.();
+    else await execution.dispatch(apply);
+  };
+  const start = async <Value>(apply: () => Promise<Value>): Promise<Value> => {
+    let started: Promise<Value> | undefined;
+    await dispatch(() => {
+      started = apply();
+    });
+    if (started === undefined)
+      throw new PuniWorktreeBroken({
+        details: { reason: 'the execution fence did not dispatch the leaf action' },
+      });
+    return started;
+  };
+  return { dispatch, start };
 }

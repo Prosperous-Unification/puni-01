@@ -36,9 +36,9 @@ import {
   buildReportPublication,
   type PuniBuildRecordsGit,
 } from './build-report-publication';
-import { createLeafJournal } from './leaf-journal';
+import { createLeafJournal, leafExecution, takenLeavesAt } from './leaf-journal';
 
-/** Completion uses the records remote as evidence even when a local publish attempt failed. */
+/** Leaf builds bind worktrees to journaled attempts for recovery. Completion uses the records remote as evidence even when a local publish attempt failed. */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
@@ -85,27 +85,17 @@ export interface PuniBuildHostRequirements {
     readText(path: string): string | undefined;
     writeText(path: string, text: string): void;
   };
-  readonly leafBuilds: (options: PuniLeafBuildOptions) => {
-    readonly work: Pick<PuniLeafWorkers, 'perform'>;
+  readonly leafBuilds: (
+    options: PuniLeafBuildOptions &
+      Pick<ReturnType<typeof createLeafJournal>, 'execution' | 'bindWorktree'>,
+  ) => {
+    readonly work: Pick<PuniLeafWorkers, 'perform' | 'release'>;
     readonly checks: Omit<PuniLeafChecks, 'score'>;
     readonly deliveries: PuniLeafDeliveries;
   };
 }
 
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
-
-const takenLeaves = type({
-  '[string]': {
-    number: 'string',
-    'commits?': 'string[]',
-    'cited?': 'string',
-    tests: 'string[]',
-    docs: 'string[]',
-    scores: 'number[]',
-    docsNone: 'string[]',
-    points: 'string[]',
-  },
-});
 
 const claimFile = type({ digest: 'string' });
 
@@ -213,7 +203,12 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const root = env.workspace.root;
       const branch = await git.baseBranch(root);
       const key = digest.slice(0, 12);
+      const execution = leafExecution(env.run?.runId);
+      const leafJournal = createLeafJournal(git, join(directory, 'leaves.json'), execution);
       const builds = needs.leafBuilds({
+        execution,
+        bindWorktree: (number, attempt, worktree) =>
+          leafJournal.bindWorktree(number, attempt, worktree),
         root,
         remote: 'origin',
         branch,
@@ -226,6 +221,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         pullRequestChecks: (at, head, commit) => git.pullRequestChecks(at, head, commit),
         mergePullRequest: (at, head, commit) => git.mergePullRequest(at, head, commit),
         agent: async (leaf, attempt, workspace, earlier) => {
+          await execution.dispatch();
           const round = await rounds.perform({
             task: 'leaf',
             key: `${leaf.number}#${String(attempt)}`,
@@ -241,6 +237,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
             replySchema: buildLeafReplySchema,
             workspace,
           });
+          execution.signal?.throwIfAborted();
           return 'failure' in round ? round : round.reply;
         },
         gateCommand: gateCommand(`origin/${branch}`),
@@ -265,11 +262,10 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           });
         return round.reply;
       };
-      const leavesFile = join(directory, 'leaves.json');
       const takenFile = join(directory, 'taken.json');
       return {
         work: {
-          perform: (leaf, attempt, earlier) => builds.work.perform(leaf, attempt, earlier),
+          ...builds.work,
           handOut: (leaf) => {
             const path = join(directory, 'cited', `${leaf.number}.txt`);
             const cited = git.readText(path)?.trim();
@@ -281,24 +277,12 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           },
         },
         checks: {
-          runTest: (candidate, name, side) => builds.checks.runTest(candidate, name, side),
-          gate: (candidate) => builds.checks.gate(candidate),
+          ...builds.checks,
           score: scored,
         },
         deliveries: builds.deliveries,
-        journal: createLeafJournal(git, leavesFile),
-        taken: {
-          read: () =>
-            Promise.resolve(new Map(Object.entries(readFile(takenFile, takenLeaves, {})))),
-          write: (leaf) => {
-            const all = readFile(takenFile, takenLeaves, {});
-            git.writeText(
-              takenFile,
-              JSON.stringify(scrubbedFields({ ...all, [leaf.number]: leaf })),
-            );
-            return Promise.resolve();
-          },
-        },
+        journal: leafJournal,
+        taken: takenLeavesAt(git, takenFile, execution),
       };
     },
     async review(plan, env) {

@@ -295,7 +295,7 @@ describe('[p10] [smoke] runLeaves', () => {
       (cause: unknown) => cause,
     );
     expect(crash instanceof Error && crash.message).toBe('the host went down');
-    expect(journal.entries.get('010')).toEqual({ state: 'started', failures: 0 });
+    expect(journal.entries.get('010')).toEqual({ state: 'started', failures: 0, attempt: 1 });
     const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       starts.push(number);
       return Promise.resolve({ delivered: `pr again of ${number}` });
@@ -568,5 +568,82 @@ describe('[p20] scheduleLeaves holds the paths of', () => {
       () => scheduleLeaves(plan, nothingYet, roomy),
       (caught) => caught instanceof PuniLeafScheduleRefused,
     );
+  });
+});
+
+test('[p20] an acknowledged interruption resumes the same attempt and a real failure spends one retry', async () => {
+  const plan = planOf(workItem('010', { days: 1 }), workItem('020', { days: 1 }));
+  const journal = memoryJournal(
+    new Map<string, PuniLeafJournalEntry>([
+      ['010', { state: 'failed', failures: 1, reason: 'first failure' }],
+      ['020', { state: 'done', failures: 0, delivery: 'sibling merge' }],
+    ]),
+  );
+  const controller = new AbortController();
+  const execution = {
+    runId: 'run',
+    holder: 'first',
+    checkpoint: 'checkpoint-2',
+    signal: controller.signal,
+    dispatch: () => Promise.resolve(),
+  };
+  const findDelivery = () => Promise.resolve(undefined);
+  await rejects(
+    runLeaves(plan, roomy, {
+      journal: { ...journal, execution },
+      findDelivery,
+      start: () => {
+        const stopped = new Error('workload stopped');
+        controller.abort(stopped);
+        return Promise.reject(stopped);
+      },
+    }),
+    { message: 'workload stopped' },
+  );
+  expect(journal.entries.get('010')).toMatchObject({
+    state: 'started',
+    attempt: 2,
+    failures: 1,
+    interruptions: [
+      {
+        runId: 'run',
+        holder: 'first',
+        checkpoint: 'checkpoint-2',
+        attempt: 2,
+        reason: 'workload stopped',
+      },
+    ],
+    holder: 'first',
+  });
+  const starts: unknown[] = [];
+  const report = await runLeaves(plan, roomy, {
+    journal: {
+      ...journal,
+      execution: { ...execution, holder: 'successor', signal: new AbortController().signal },
+    },
+    findDelivery,
+    start: ({ number }, attempt, earlier) => {
+      starts.push([number, attempt, earlier]);
+      return Promise.resolve(attempt === 2 ? { failure: 'tests failed' } : { delivered: 'merge' });
+    },
+  });
+  expect(starts).toEqual([
+    ['010', 2, 'first failure'],
+    ['010', 3, 'tests failed'],
+  ]);
+  expect(report.done.toSorted()).toEqual(['010', '020']);
+  expect(journal.entries.get('010')).toEqual({
+    state: 'done',
+    failures: 2,
+    delivery: 'merge',
+    interruptions: [
+      {
+        runId: 'run',
+        holder: 'first',
+        checkpoint: 'checkpoint-2',
+        attempt: 2,
+        reason: 'workload stopped',
+      },
+    ],
   });
 });
