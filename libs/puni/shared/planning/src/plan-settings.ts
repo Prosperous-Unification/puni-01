@@ -10,14 +10,15 @@ import {
   type PuniPlanningSettingsDefinition,
 } from './settings-definition';
 
-/** The most moves of the remote one publish step retries, as `publish.retries` allows; the closing publish task bounds its loop by it. */
-export const publishRetriesLimit = 50;
+import { planStrictnessDefaults, planStrictnessSchema } from './strictness-settings';
+
+const { leaf, publish } = planStrictnessDefaults('standard');
 
 /** Every impact and confidence is a percentage, a whole number from 0 to 100. */
 const schema = arktype({
   '+': 'reject',
   acceptance: acceptanceModeSchemaText,
-  leaf: { '+': 'reject', maxDays: '0 < number <= 365' },
+  leaf: planStrictnessSchema.get('leaf'),
   /** `enabled` and `runs` are in plans filed with them; the `plan` workflow refuses them in new settings. */
   stress: {
     '+': 'reject',
@@ -48,7 +49,7 @@ const schema = arktype({
       'risky?': countFromOneSchemaText,
     },
   },
-  publish: { '+': 'reject', retries: '0 <= number.integer <= 50' },
+  publish: planStrictnessSchema.get('publish'),
   /** How long the owner's reviews may go on; what is left out keeps `planReviewLimits` of the plan workflow. */
   'review?': {
     '+': 'reject',
@@ -81,9 +82,9 @@ export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
   schema,
   defaults: {
     acceptance: 'owner',
-    leaf: { maxDays: 2 },
+    leaf,
     stress: { rounds: 2, ...defaultSettleSettings },
-    publish: { retries: 5 },
+    publish,
   },
   quick: { stress: { rounds: 1 } },
   judgeSettings: ({ stress, acceptance, autonomy, together }) => [
