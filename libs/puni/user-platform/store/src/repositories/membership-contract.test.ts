@@ -83,6 +83,43 @@ describe.each(dialects)('[p10] the repositories of the membership path: %s', (di
     ]);
   });
 
+  test("read an organization's activity newest first, by action, actor and time, at most as many as asked", async () => {
+    const { organizations } = await openStore(dialect);
+    const rows = [
+      { action: 'member.join', actor: { kind: 'person', id: 'ada' }, at: at('10:00:00') },
+      { action: 'member.join', actor: { kind: 'person', id: 'eve' }, at: at('10:00:01') },
+      { action: 'domain.lapse', actor: { kind: 'system' }, at: at('10:00:02') },
+      { action: 'member.join', actor: { kind: 'scim-connection', id: 'ada' }, at: at('10:00:03') },
+    ] as const;
+    for (const row of rows) {
+      await organizations.addActivity({
+        ...row,
+        organization: 'first',
+        target: 'member:ada',
+        summary: 'logged',
+      });
+    }
+    await organizations.addActivity({
+      ...rows[0],
+      organization: 'second',
+      target: 'member:ada',
+      summary: 'logged',
+    });
+    const read = async (filter: object = {}, limit = 10) =>
+      (await organizations.activityMatching({ organization: 'first', limit, ...filter })).map(
+        ({ at: when }) => when.toISOString().slice(11, 19),
+      );
+    expect(await read()).toEqual(['10:00:03', '10:00:02', '10:00:01', '10:00:00']);
+    expect(await read({}, 2)).toEqual(['10:00:03', '10:00:02']);
+    expect(await read({ action: 'member.join' })).toEqual(['10:00:03', '10:00:01', '10:00:00']);
+    expect(await read({ actor: { kind: 'person', id: 'ada' } })).toEqual(['10:00:00']);
+    expect(await read({ actor: { kind: 'system' } })).toEqual(['10:00:02']);
+    expect(await read({ from: at('10:00:01'), to: at('10:00:03') })).toEqual([
+      '10:00:02',
+      '10:00:01',
+    ]);
+  });
+
   test('accept an invitation once, and read one that names no role as one for a member', async () => {
     const { invitations, addRow } = await openStore(dialect);
     const invitation = {

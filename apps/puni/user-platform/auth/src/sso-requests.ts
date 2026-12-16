@@ -3,8 +3,10 @@ import { isAPIError } from 'better-auth/api';
 import { type PuniLinkStartPorts, startLink } from '@puni-monorepo/user-platform-identity';
 import type { PuniSsoConnectionBody } from '@puni-monorepo/user-platform-contracts';
 import {
+  connectionCertificatesShownTo,
   deleteSsoConnection,
   nameDiscoveryConnection,
+  type PuniCertificateStatusPorts,
   type PuniSsoManagementPorts,
   registerSsoConnection,
   updateSsoConnection,
@@ -88,12 +90,13 @@ function refusalOf(cause: unknown, what: string) {
   return { refusal: { error, error_description: `${what}: ${cause.message}` } };
 }
 
-/** What auth's SSO routes ask, answered by better-auth and the services of the platform. */
+/** What auth's SSO routes ask, answered by better-auth and the services of the platform; a certificate status by the store alone. */
 export function ssoRequestsOf(
   auth: PuniAuth,
   url: string,
   ports: PuniLinkStartPorts &
-    Omit<PuniSsoManagementPorts, 'logFailure'> & {
+    Omit<PuniSsoManagementPorts, 'logFailure'> &
+    PuniCertificateStatusPorts & {
       readonly signInCounter: Pick<PuniSignInCounter, 'read' | 'endedOf'>;
     },
 ): PuniSsoRequests {
@@ -128,6 +131,17 @@ export function ssoRequestsOf(
       } catch (cause) {
         return refusalOf(cause, 'better-auth refused the connection');
       }
+    },
+    async connectionCertificates({ person }, { organization, connection }) {
+      const asked = { organization, person, connection };
+      const answer = await connectionCertificatesShownTo(managing, asked);
+      if ('refusal' in answer) return answer;
+      const { certificates, ...status } = answer.certificates;
+      const shown = certificates.map(({ notAfter, ...certificate }) => ({
+        ...certificate,
+        notAfter: notAfter.toISOString(),
+      }));
+      return { certificates: { ...status, certificates: shown } };
     },
     async updateConnection({ person, session, headers }, request) {
       const signal = AbortSignal.timeout(providerTimeoutMs);

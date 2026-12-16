@@ -36,7 +36,9 @@ import { secretsModule } from '@puni-monorepo/user-platform-secrets';
 import { storeModule, storeRepositoryModule } from '@puni-monorepo/user-platform-store';
 import type { PuniAbuseGuards } from './abuse-guards';
 import { accountMailOf } from './account-mail';
+import { activityLogRoutesOf } from './activity-log-requests';
 import { certificateReader } from './certificate-reader';
+import { certificateWarningsOf } from './certificate-warnings';
 import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { clientIpOf, judgedHeadersOf } from './caller-address';
@@ -351,6 +353,7 @@ export async function composeAuth(
       rolloutPorts: rollout.ports,
       checkDomains: () => checkVerifiedDomains(domainPorts),
       sendGraceReminders: rollout.sendGraceReminders,
+      ...certificateWarningsOf(rollout.ports, container.resolve('idpCertificates')),
       removeEndedCounters: () => removeEndedCounters(rateLimitPorts()),
       http: createHttpApp({
         authPath,
@@ -376,6 +379,7 @@ export async function composeAuth(
           .use(createJoinPolicyRoutes(joinPolicyRequestsOf(auth, joinPolicyPorts())))
           .use(createScimRoutes(scimConnectionRequestsOf(auth, membershipPorts)))
           .use(createSessionPolicyRoutes(sessionPolicyRequestsOf(auth, membershipPorts)))
+          .use(activityLogRoutesOf(auth, membershipPorts))
           .use(
             createConsentRoutes(
               consentChoiceRequestsOf(auth, {

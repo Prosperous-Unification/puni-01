@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import {
+  type PuniCertificateStatusBody,
   type PuniNamedErrorBody,
   type PuniOidcConnectionRequest,
   type PuniOidcConnectionUpdate,
@@ -21,6 +22,7 @@ interface PuniConnectionKey {
 
 type PuniStarted = { readonly url: string; readonly cookies: readonly string[] };
 
+/** Each route's question: a change of a connection, its certificates' status, or the start of a sign-in. */
 export interface PuniSsoRequests {
   readonly readSession: (headers: Headers) => Promise<PuniSignedIn | undefined>;
   /** Of an origin or an address of auth's own apps, or a path of auth. */
@@ -35,6 +37,10 @@ export interface PuniSsoRequests {
     signedIn: PuniSignedIn,
     request: (PuniOidcConnectionUpdate | PuniSamlConnectionUpdate) & PuniConnectionKey,
   ) => Promise<PuniOrRefusal<{ readonly connection: PuniSsoConnectionBody }>>;
+  readonly connectionCertificates: (
+    signedIn: PuniSignedIn,
+    request: PuniConnectionKey,
+  ) => Promise<PuniOrRefusal<{ readonly certificates: PuniCertificateStatusBody }>>;
   readonly deleteConnection: (
     signedIn: PuniSignedIn,
     request: PuniConnectionKey,
@@ -109,6 +115,16 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       },
       { parse: 'none' },
     )
+    .get(`${connections}/:connection/certificates`, async ({ request, params }) => {
+      const reading = await readSignedIn(request, sso);
+      if ('refusal' in reading) return refuse(reading.refusal);
+      const { organization, connection } = params;
+      const answer = await sso.connectionCertificates(reading.signedIn, {
+        organization,
+        connection,
+      });
+      return 'refusal' in answer ? refuse(answer.refusal) : Response.json(answer.certificates);
+    })
     .delete(
       `${connections}/:connection`,
       async ({ request, params: { organization, connection } }) => {
