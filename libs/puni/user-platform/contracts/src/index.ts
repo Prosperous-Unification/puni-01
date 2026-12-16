@@ -4,6 +4,12 @@ export {
   readEmailVerificationRequest,
   readPasswordResetRequest,
 } from './account';
+export {
+  type PuniActivityLogQuery,
+  type PuniActivityRowBody,
+  type PuniCertificateStatusBody,
+  readActivityLogQuery,
+} from './activity-log';
 export { type PuniConsentAnswerBody, readConsentChoiceRequest } from './consent-choice';
 export { readDeviceRequest } from './device-request';
 export {

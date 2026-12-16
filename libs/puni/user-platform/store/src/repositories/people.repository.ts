@@ -1,8 +1,9 @@
 import { type } from 'arktype';
-import type { DBAdapter } from 'better-auth';
+import type { DBAdapter, Where } from 'better-auth';
 import { accessCatalogue, type PuniOrganizationRole } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniActivity,
+  PuniActivityFilter,
   PuniInvitationRepository,
   PuniMembership,
   PuniMembershipRepository,
@@ -84,6 +85,18 @@ function activityOf(row: typeof activityRow.infer): PuniActivity {
   });
 }
 
+function activityWhereOf({ organization, action, actor, from, to }: PuniActivityFilter): Where[] {
+  const where: Where[] = [{ field: 'organization', value: organization }];
+  if (action !== undefined) where.push({ field: 'action', value: action });
+  if (actor !== undefined) where.push({ field: 'actorKind', value: actor.kind });
+  if (actor !== undefined && actor.kind !== 'system') {
+    where.push({ field: 'actorId', value: actor.id });
+  }
+  if (from !== undefined) where.push({ field: 'at', operator: 'gte', value: from });
+  if (to !== undefined) where.push({ field: 'at', operator: 'lt', value: to });
+  return where;
+}
+
 /** The rows that reference an organization go with it, by their foreign keys. */
 export function createOrganizationRepository({
   authAdapter,
@@ -110,6 +123,13 @@ export function createOrganizationRepository({
         .sort((first, second) => first.at.getTime() - second.at.getTime()),
     hasActivity: async ({ organization, action, target }) =>
       (await activities.find({ organization, action, target })) !== undefined,
+    activityMatching: async (filter) =>
+      (
+        await activities.listWhere(activityWhereOf(filter), {
+          order: { field: 'at', direction: 'desc' },
+          limit: filter.limit,
+        })
+      ).map(activityOf),
   };
 }
 

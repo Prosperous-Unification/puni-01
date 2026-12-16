@@ -172,6 +172,7 @@ const ownClasses = {
     'POST /organizations/:organization/sso-connections',
     'PATCH /organizations/:organization/sso-connections/:connection',
     'DELETE /organizations/:organization/sso-connections/:connection',
+    'GET /organizations/:organization/sso-connections/:connection/certificates',
     'PUT /organizations/:organization/domains/:domain/discovery-connection',
     'PUT /organizations/:organization/sso-connections/:connection/scim-pairing',
     'POST /organizations/:organization/scim-connections',
@@ -184,6 +185,7 @@ const ownClasses = {
     'GET /organizations/:organization/join-requests',
     'GET /organizations/:organization/session-policy',
     'PUT /organizations/:organization/session-policy',
+    'GET /organizations/:organization/activity-log',
     'POST /organizations/:organization/join-requests/:request/approval',
     'POST /organizations/:organization/join-requests/:request/refusal',
     'POST /organizations/:organization/selection',
@@ -425,12 +427,14 @@ describe('[p10] the routes auth serves itself', () => {
     expect(findMisclassified(second, ownClasses)).toEqual([
       ['DELETE /health'],
       ['DELETE /ready'],
+      ['DELETE /organizations/:organization/sso-connections/:connection/certificates'],
       ['DELETE /link-only-sign-ins/providers/:provider/callback'],
       ['DELETE /organizations/:organization/rollout'],
       ['DELETE /link-prompts'],
       ['DELETE /organizations/:organization/join-requests'],
       ['DELETE /organizations/:organization/scim-connections'],
       ['DELETE /organizations/:organization/session-policy'],
+      ['DELETE /organizations/:organization/activity-log'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);
   });

@@ -157,6 +157,8 @@ export interface PuniIdpCertificateRepository {
     certificates: readonly PuniCertificateFacts[],
   ): Promise<void>;
   removeOfConnection(connection: string): Promise<void>;
+  /** Of every connection, those whose validity ends at `by` or before. */
+  endingBy(by: Date): Promise<readonly PuniIdpCertificate[]>;
 }
 
 interface PuniScimIdentity {
