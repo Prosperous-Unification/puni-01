@@ -65,31 +65,18 @@ async function buildClassicScript({
   return output.text();
 }
 
-/** The format's cap on a file of the tree, in bytes; `name` is its path in the tree. */
-function refuseOversize(name: string, text: string, megabytes: number): void {
-  const bytes = new TextEncoder().encode(text).byteLength;
-  if (bytes > megabytes * 1_000_000) {
-    throw new PuniUiDesignFileRefused({
-      details: {
-        file: name,
-        problem: `it has ${String(bytes)} bytes, over ${String(megabytes)} MB`,
-      },
-    });
-  }
-}
-
-/** components/lib/react19.js: React 19 and React DOM 19 with its client, at most 2 MB. */
+/**
+ * components/lib/react19.js: React 19 and React DOM 19 with its client; refuseOversizedFiles holds
+ * it to its cap.
+ */
 export async function buildReact19(): Promise<string> {
-  const file = 'components/lib/react19.js';
-  const text = await buildClassicScript({ entry: 'react19.ts', file });
-  refuseOversize(file, text, 2);
-  return text;
+  return buildClassicScript({ entry: 'react19.ts', file: 'components/lib/react19.js' });
 }
 
 /**
  * components/bundle.js: the kit as one classic script after `header`, React taken from the page,
- * with no literal `</script` or `<!--`, which would end or comment out a script it is inlined in,
- * at most 6 MB.
+ * with no literal `</script` or `<!--`, which would end or comment out a script it is inlined in;
+ * refuseOversizedFiles holds it to its cap.
  */
 export async function buildBundle({
   header,
@@ -118,6 +105,5 @@ export async function buildBundle({
       });
     }
   }
-  refuseOversize(file, text, 6);
   return text;
 }

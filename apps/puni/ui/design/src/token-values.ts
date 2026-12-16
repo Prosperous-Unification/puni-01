@@ -1,0 +1,165 @@
+import { PuniUiDesignTokenUnwritable } from './failures';
+
+/** A var() or Tailwind's --theme() whose arguments hold no bracket: the token it names, a fallback. */
+const reference = /(?<![\w-])(?:var|--theme)\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/u;
+
+/** A calc() whose arguments hold no bracket. */
+const innermostCalc = /(?<![\w-])calc\(([^()]*)\)/iu;
+
+/** A number with the unit it carries, or none. */
+interface Quantity {
+  readonly amount: number;
+  readonly unit: string;
+}
+
+function unwritable(token: string, reason: string): Error {
+  return new PuniUiDesignTokenUnwritable({ details: { token, reason } });
+}
+
+/** `amount` with at most six decimals and no trailing zeros, as CSS writes a number. */
+function cssNumber(amount: number): string {
+  return String(Number(amount.toFixed(6)));
+}
+
+function quantityOf(text: string, token: string): Quantity {
+  const found = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/iu.exec(text.trim());
+  const [, amount, unit = ''] = found ?? [];
+  if (amount === undefined) throw unwritable(token, `calc() holds ${text.trim()}, no number`);
+  return { amount: Number(amount), unit: unit.toLowerCase() };
+}
+
+/** The product or quotient of two quantities, one of which carries no unit. */
+function multiplied(left: Quantity, operator: string, right: Quantity, token: string): Quantity {
+  if (operator === '/') {
+    if (right.unit !== '' || right.amount === 0) {
+      throw unwritable(token, 'calc() divides by a length or by zero');
+    }
+    return { amount: left.amount / right.amount, unit: left.unit };
+  }
+  if (left.unit !== '' && right.unit !== '') {
+    throw unwritable(token, 'calc() multiplies two lengths');
+  }
+  return { amount: left.amount * right.amount, unit: left.unit === '' ? right.unit : left.unit };
+}
+
+/** The sum or difference of two quantities of the same unit. */
+function added(left: Quantity, operator: string, right: Quantity, token: string): Quantity {
+  if (left.unit !== right.unit) {
+    throw unwritable(
+      token,
+      `calc() adds ${left.unit || 'a number'} to ${right.unit || 'a number'}`,
+    );
+  }
+  const amount = operator === '+' ? left.amount + right.amount : left.amount - right.amount;
+  return { amount, unit: left.unit };
+}
+
+/** The literal a calc() body with no bracket in it comes to: products first, then sums. */
+function calculated(body: string, token: string): string {
+  // Spaces around + and - are CSS's own rule; * and / may stand without them.
+  const parts = body
+    .replaceAll(/\s*([*/])\s*/gu, ' $1 ')
+    .trim()
+    .split(/\s+/u);
+  const products: (Quantity | string)[] = [];
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index] ?? '';
+    if (part === '*' || part === '/') {
+      const left = products.pop();
+      const right = quantityOf(parts[index + 1] ?? '', token);
+      if (left === undefined || typeof left === 'string') {
+        throw unwritable(token, `calc() has ${part} with nothing before it`);
+      }
+      products.push(multiplied(left, part, right, token));
+      index += 1;
+    } else if (part === '+' || part === '-') products.push(part);
+    else products.push(quantityOf(part, token));
+  }
+  let [total, ...rest] = products;
+  if (total === undefined || typeof total === 'string') {
+    throw unwritable(token, 'calc() starts with no number');
+  }
+  while (rest.length > 0) {
+    const [operator, right, ...after] = rest;
+    if (typeof operator !== 'string' || right === undefined || typeof right === 'string') {
+      throw unwritable(token, `calc(${body}) is not a sum of products`);
+    }
+    total = added(total, operator, right, token);
+    rest = after;
+  }
+  return `${cssNumber(total.amount)}${total.unit}`;
+}
+
+/**
+ * The value of the token `name` with every var() and --theme() replaced by what the token it names
+ * comes to, or by its fallback, and every calc() by the literal it computes to, so that Claude
+ * Design, which drops a token holding calc() or var(), shows it. `values` are the theme's tokens as
+ * readPuniTokens gives them; a colour, already plain there, is not resolved here.
+ *
+ * @throws PuniUiDesignTokenUnwritable naming the token when it names one that no declaration holds
+ *   and gives no fallback, names itself, or holds a calc() that does not come to one literal.
+ */
+export function resolvedValue(
+  name: string,
+  values: ReadonlyMap<string, string>,
+  trail: readonly string[] = [],
+): string {
+  if (trail.includes(name))
+    throw unwritable(name, `it names itself: ${[...trail, name].join(' names ')}`);
+  let text = values.get(name);
+  if (text === undefined) throw unwritable(name, 'no declaration holds it');
+  for (let found = reference.exec(text); found !== null; found = reference.exec(text)) {
+    const [call, named = '', fallback] = found;
+    let replacement: string;
+    if (values.has(named)) replacement = resolvedValue(named, values, [...trail, name]);
+    else if (fallback !== undefined) replacement = fallback.trim();
+    else throw unwritable(name, `it names ${named}, which no declaration holds`);
+    text = `${text.slice(0, found.index)}${replacement}${text.slice(found.index + call.length)}`;
+  }
+  for (let found = innermostCalc.exec(text); found !== null; found = innermostCalc.exec(text)) {
+    const [call, body = ''] = found;
+    const literal = calculated(body, name);
+    text = `${text.slice(0, found.index)}${literal}${text.slice(found.index + call.length)}`;
+  }
+  return text;
+}
+
+/** A length as Claude Design reads one: a literal in px, rem, em or %, or a number taken as px. */
+export function isLength(value: string): boolean {
+  return /^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|%)?$/u.test(value);
+}
+
+/** A line height as Claude Design reads one: a length, or a bare number below 10. */
+export function isLineHeight(value: string): boolean {
+  return isLength(value) && (/[a-z%]$/u.test(value) || Number(value) < 10);
+}
+
+/** A weight as Claude Design reads one: a number from 1 to 1000. */
+export function isWeight(value: string): boolean {
+  return /^\d+(?:\.\d+)?$/u.test(value) && Number(value) >= 1 && Number(value) <= 1000;
+}
+
+/** A colour as Claude Design reads one: hex, or a colour function of plain numbers. */
+export function isColour(value: string): boolean {
+  return /^(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|(?:rgba?|hsla?|lab|lch|oklab|oklch|color)\((?:[\d\s.%/,+-]|none|srgb|display-p3)*\))$/iu.test(
+    value,
+  );
+}
+
+/** A function call, such as calc(), var() or url(), which Claude Design drops a token for. */
+const anyFunction = /[\w-]\(/u;
+
+/** A font stack as Claude Design reads one: at most 200 characters and no function. */
+export function isFontStack(value: string): boolean {
+  return value.length <= 200 && !anyFunction.test(value);
+}
+
+/** A shadow as Claude Design reads one: a literal of at most 400 characters, colours its only functions. */
+export function isShadow(value: string): boolean {
+  return value.length <= 400 && !/(?<![\w-])(?:var|calc|url)\(/iu.test(value);
+}
+
+/** Any other value as Claude Design reads one: one plain CSS value of at most 200 characters. */
+export function isPlainValue(value: string): boolean {
+  return value.length <= 200 && !anyFunction.test(value);
+}
