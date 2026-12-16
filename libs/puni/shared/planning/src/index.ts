@@ -5,9 +5,14 @@ export type {
 } from './contract';
 export { PuniPlanningSettingsRefused, PuniPlanningSettingsUnreadable } from './failures';
 export { planningModule } from './module';
-export { type PuniPlanSettings, planSettings, publishRetriesLimit } from './plan-settings';
+export { type PuniPlanSettings, planSettings } from './plan-settings';
 export type { PuniPlanningSettingsDefinition, PuniAcceptanceSettings } from './settings-definition';
-export { acceptanceModeSchemaText, handedAway, settingsDirectory } from './settings-definition';
+export {
+  acceptanceModeSchemaText,
+  handedAway,
+  settingsDirectory,
+  publishRetriesLimit,
+} from './settings-definition';
 export type {
   PuniPlanningLook,
   PuniPlanningLookInput,
@@ -15,3 +20,11 @@ export type {
   PuniPlanningPinInput,
   PuniPlanningRunRepositories,
 } from './run-pin';
+export {
+  buildStrictnessDefaults,
+  planStrictnessDefaults,
+  buildStrictnessSchema,
+  planStrictnessSchema,
+} from './strictness-settings';
+export { pinnedPlanSettings } from './pinned-plan-settings';
+export { isCommittedSettingsFile } from './settings-layer';

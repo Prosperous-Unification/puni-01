@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { ok, throws } from 'node:assert/strict';
+import { deepStrictEqual, ok, throws } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   closeAfterEach,
+  createMemoryHost,
   nodeHostModule,
   removeScratchDirectoriesAfterAll,
   runGit,
@@ -18,6 +19,8 @@ import {
   PuniPlanningSettingsUnreadable,
   type PuniAcceptanceSettings,
 } from './index';
+import { createPlanningSettings } from './planning-settings.resource';
+import type strictnessExamples from './strictness-examples.test.json';
 
 const scratch = removeScratchDirectoriesAfterAll();
 const track = closeAfterEach();
@@ -95,6 +98,83 @@ function refuses<Values extends PuniAcceptanceSettings>(
 }
 
 describe('[p20] precedence', () => {
+  test('committed default policy delegates routine decisions', async () => {
+    const records = '/records';
+    const path = 'nav/settings/plan/default.json';
+    const owner = {
+      finalAcceptance: 'conditional-waiver',
+      decidePointsWhenAbsent: true,
+      reviewDelegatedDecisionWhen: { impactAtLeastPercent: 70, confidenceBelowPercent: 70 },
+    };
+    const agentBudget = { askOwnerAfterCalls: 3, askOwnerAfterHours: 1 };
+    const files: Record<string, string> = {
+      [path]: JSON.stringify({ schemaVersion: 2, owner, agentBudget }),
+    };
+    const levels = ['light', 'standard', 'strict'];
+    for (const strictness of levels) {
+      const preset = { schemaVersion: 2, strictness };
+      files[`nav/settings/build/${strictness}.json`] = JSON.stringify(preset);
+      files[`nav/settings/plan/${strictness}.json`] = JSON.stringify(
+        strictness === 'strict' ? preset : { ...preset, owner },
+      );
+    }
+    const git = createMemoryHost(
+      {},
+      { repositories: { [records]: { committed: files } } },
+    ).services.git();
+    const head = git.readFullHead(records);
+    ok('text' in head);
+    const settings = createPlanningSettings({ git });
+    const request = { definition: planSettings, root: records, commit: head.text };
+
+    expect(settings.resolve(request)).toMatchObject({
+      source: path,
+      strictnessSettings: { strictness: 'standard', owner, agentBudget },
+    });
+    expect(settings.resolve({ ...request, strictness: 'strict' })).toMatchObject({
+      values: { acceptance: 'owner' },
+      strictnessSettings: {
+        owner: { finalAcceptance: 'required', decidePointsWhenAbsent: false },
+        points: { settle: 'owner' },
+        agentBudget,
+      },
+    });
+    for (const [field, limit] of Object.entries(agentBudget)) {
+      const set = JSON.stringify({ agentBudget: { [field]: limit + 1 } });
+      throws(
+        () => settings.resolve({ ...request, set }),
+        new RegExp(`agentBudget\\.${field}`, 'u'),
+      );
+    }
+    const tighter = { askOwnerAfterCalls: 2, askOwnerAfterHours: 0.5 };
+    const set = JSON.stringify({ agentBudget: tighter });
+    expect(settings.resolve({ ...request, set }).strictnessSettings?.agentBudget).toEqual(tighter);
+    throws(
+      () => settings.resolve({ ...request, settings: 'nav/settings/plan/../build/light.json' }),
+      PuniPlanningSettingsRefused,
+    );
+    throws(
+      () => settings.resolveBuild({ ...request, settings: path }),
+      PuniPlanningSettingsRefused,
+    );
+
+    const fixture = Bun.file(new URL('./strictness-examples.test.json', import.meta.url));
+    const examples = (await fixture.json()) as typeof strictnessExamples;
+    deepStrictEqual(examples.map(({ strictness }) => strictness).sort(), levels);
+    for (const { strictness, plan, build } of examples) {
+      const planFile = `nav/settings/plan/${strictness}.json`;
+      const buildFile = `nav/settings/build/${strictness}.json`;
+      deepStrictEqual(
+        settings.resolve({ ...request, settings: planFile }).strictnessSettings,
+        plan,
+      );
+      deepStrictEqual(
+        settings.resolveBuild({ ...request, settings: buildFile }).strictnessSettings,
+        build,
+      );
+    }
+  });
+
   test('the defaults stand alone, and pass their own rules', () => {
     const { source, commit: at, overrides, values } = resolve({ definition: planSettings });
     expect(values).toEqual(planSettings.defaults);

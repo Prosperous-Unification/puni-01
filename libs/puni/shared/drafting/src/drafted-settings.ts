@@ -1,6 +1,7 @@
 import {
   handedAway,
-  settingsDirectory,
+  isCommittedSettingsFile,
+  pinnedPlanSettings,
   type PuniResolvedPlanningSettings,
   type PuniPlanningSettingsDefinition,
   type PuniAcceptanceSettings,
@@ -26,7 +27,7 @@ function waiverProblem(
   values: PuniAcceptanceSettings,
 ): string | undefined {
   const handed = handedAway(values);
-  const isFromFile = commit !== null && source.startsWith(settingsDirectory(workflow));
+  const isFromFile = isCommittedSettingsFile(workflow, source, commit);
   return handed.length === 0 || (isFromFile && Object.keys(overrides).length === 0)
     ? undefined
     : wrongWaiver(handed);
@@ -37,6 +38,19 @@ export function readDraftedSettings<Values extends PuniAcceptanceSettings>(
   stored: unknown,
 ): { readonly settings: PuniResolvedPlanningSettings<Values> } | { readonly problem: string } {
   const { workflow } = definition;
+  if (
+    workflow === 'plan' &&
+    typeof stored === 'object' &&
+    stored !== null &&
+    'strictnessSettings' in stored
+  ) {
+    const pinned = pinnedPlanSettings(stored);
+    if (pinned.settings === undefined) return { problem: pinned.problem };
+    const values = definition.schema(pinned.settings.values);
+    return values instanceof type.errors
+      ? { problem: values.summary }
+      : { settings: { ...pinned.settings, values } };
+  }
   const read = resolved(stored);
   if (read instanceof type.errors) return { problem: read.summary };
   const values = definition.schema(read.values);
