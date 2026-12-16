@@ -394,7 +394,6 @@ describeOnEachDialect('refresh families and lifetimes', (dialect) => {
     const { openExchangeFlow } = await import('./exchange.test-host');
     const flow = await openExchangeFlow(dialect);
     const client = await flow.registerClient();
-    await flow.linkResource(client);
     const parentKey = await flow.makeDeviceKey();
     const parent = await flow.issueParentToken(client, parentKey);
     const claims = decodeJwt(parent.token);

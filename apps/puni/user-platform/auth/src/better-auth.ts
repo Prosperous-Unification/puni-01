@@ -129,6 +129,47 @@ export const authPath = '/api/auth';
 /** The catalogue's scopes and offline_access; openid, profile and email are refused at authorize. */
 export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_access'];
 
+/** As oauth-provider tells a store whose migrations have not run yet, which it seeds later. */
+const missingTable =
+  /no such table|relation.*does not exist|table.*does(?: not|n'?t) exist|model.*(?:does not exist|was not found in the schema)/iu;
+
+function isMissingTable(cause: unknown): boolean {
+  for (let current = cause; current instanceof Error; current = current.cause) {
+    if (missingTable.test(current.message)) return true;
+  }
+  return false;
+}
+
+/**
+ * Makes the resource rows match `identifiers` as auth starts, after oauth-provider's seed: a row
+ * no longer configured is disabled, so authorize answers it invalid_target, and one configured
+ * again is enabled. A row is never deleted, which would take its clients' links with it. A store
+ * whose migrations have not run has no row to change, and oauth-provider seeds it on first use.
+ */
+const registeredResourcesPluginOf = (identifiers: readonly string[]) =>
+  ({
+    id: 'puni-registered-resources',
+    init: async ({ adapter }) => {
+      const configured = { field: 'identifier', value: [...identifiers] };
+      try {
+        if (identifiers.length > 0) {
+          await adapter.updateMany({
+            model: 'oauthResource',
+            where: [{ ...configured, operator: 'in' }],
+            update: { disabled: false },
+          });
+        }
+        await adapter.updateMany({
+          model: 'oauthResource',
+          where: identifiers.length > 0 ? [{ ...configured, operator: 'not_in' }] : [],
+          update: { disabled: true },
+        });
+      } catch (cause) {
+        if (!isMissingTable(cause)) throw cause;
+      }
+    },
+  }) satisfies BetterAuthPlugin;
+
 /** Those auth's own token endpoint redeems, so that oauth-provider registers no client for another. */
 const grantTypes = [
   'authorization_code',
@@ -303,6 +344,7 @@ export function betterAuthOptionsOf(
   const metadataDocuments = createCimdClientDiscovery({
     fetchClientMetadataResource: fetchClientMetadata,
   });
+  const resourceIdentifiers = Object.keys(resources);
   const mounted = plugins.map((plugin) => {
     if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
     if (plugin.id === 'scim') return scimPluginOf(plugin, scimResolver);
@@ -317,6 +359,13 @@ export function betterAuthOptionsOf(
           allowDynamicClientRegistration: true,
           allowUnauthenticatedClientRegistration: true,
           postLogin: consentPostLoginOf(consentReferences),
+          // Each resource auth is configured with is a row from start-up, which a client may ask
+          // for once it is linked to it; every new client is, whether it registered itself, a
+          // person registered it or its metadata document was read. Consent still decides each
+          // delegation, and a resource auth is not configured with stays refused.
+          resources: [...resourceIdentifiers],
+          clientRegistrationDefaultResources: resourceIdentifiers,
+          enforcePerClientResources: true,
           // Clients whose id is the address of their metadata document; it adds no route and no
           // table. The cimd plugin's init adds a new extension object each time an auth is built
           // from these options, which oauth-provider refuses as a duplicate; this one is built once.
@@ -356,6 +405,8 @@ export function betterAuthOptionsOf(
       abuseGuardsOf(abuseGuards),
       guardsOf(ssoResolver, linkingGuard, organizationScope),
       ...mounted,
+      // After oauth-provider, whose init seeds the resource rows.
+      registeredResourcesPluginOf(resourceIdentifiers),
       deviceRequestPluginOf(deviceExtensions),
       tokenEndpointPluginOf(tokenEndpoint, {
         oauthOptions: oauth.options,

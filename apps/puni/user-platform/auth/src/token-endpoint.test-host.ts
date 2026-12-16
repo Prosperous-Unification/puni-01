@@ -34,8 +34,9 @@ function challengeOf(verifier: string): string {
 }
 
 /**
- * Auth with a person, Ada, signed in; her clients and the delegations she consented to are fixture
- * rows, and so are the codes of oauth-provider's authorize, written as it writes them.
+ * Auth configured with the resource, and a person, Ada, signed in; her clients and the delegations
+ * she consented to are fixture rows, and so are the codes of oauth-provider's authorize, written as
+ * it writes them.
  */
 export async function openTokenFlow(
   dialect: 'sqlite' | 'postgres',
@@ -49,11 +50,13 @@ export async function openTokenFlow(
     readonly more?: Readonly<Record<string, string>>;
   } = {},
 ) {
+  // Auth signs tokens only for a resource it is configured with.
+  const configured = { PUNI_AUTH_RESOURCES: JSON.stringify({ [resource]: { claims: {} } }) };
   const flow = await openTestAuth({
     dialect,
     ...(outbound && { outbound }),
     ...(clock && { clock }),
-    ...(more && { more }),
+    more: { ...configured, ...more },
   });
   const { auth, http, store } = flow;
   await flow.signUp('ada@people.example');
