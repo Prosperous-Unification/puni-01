@@ -7,6 +7,7 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import { kindRulesVersion, recordsModule } from '@puni-monorepo/shared-records';
 import {
+  fixtureGitEnv,
   fixtureRemotes,
   nodeHostModule,
   type PuniScratchDirectoryOwner,
@@ -20,15 +21,13 @@ import { createReviewJournal } from './review-journal.resource';
 
 const rulesVersion = Math.max(recordStatusRulesVersion, kindRulesVersion('finding'));
 
-// Git without the host's own configuration, so a signing or hook setting there changes no fixture.
-const isolatedGit = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', LC_ALL: 'C' };
 const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
 
 // Runs git in `directory` and answers its trimmed output; a failed run throws naming its arguments.
 function git(directory: string, ...args: string[]): string {
   const child = Bun.spawnSync(['git', ...args], {
     cwd: directory,
-    env: { ...process.env, ...isolatedGit },
+    env: { ...process.env, ...fixtureGitEnv },
     stdout: 'pipe',
     stderr: 'pipe',
   });

@@ -115,6 +115,12 @@ export const PuniMigrateCommandRefused = defineException({
     `the migrate step cannot start: ${reason}; it takes roll-back or no argument, and the store's dialect, file and url from PUNI_STORE_DIALECT, PUNI_STORE_FILE and PUNI_STORE_URL`,
 });
 
+export const PuniAppendOutsideTransaction = defineException({
+  tag: 'puni/user-platform-store/AppendOutsideTransaction',
+  message: ({ topic }: { topic: string }) =>
+    `an event of the topic ${topic} was appended outside a transaction: append it in the transaction of the change it tells of, so that it commits and rolls back with it`,
+});
+
 export const PuniCountInsideTransaction = defineException({
   tag: 'puni/user-platform-store/CountInsideTransaction',
   message: ({ key }: { key: string }) =>

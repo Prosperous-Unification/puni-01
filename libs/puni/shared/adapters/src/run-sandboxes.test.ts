@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agentEnvironment } from './agent-processes.repository';
+import { gitCallerConfigEnvUnset } from './bun-git-run.repository';
 import {
   createProcessStopper,
   createRoundSlots,
@@ -21,13 +22,17 @@ import {
 } from './round-slots.repository';
 import { createRunSandboxes } from './run-sandboxes.repository';
 
-/** A leaf's gate runs these tests with PUNI_PUSH forbidden; their pushes go to their own remotes. */
-const inherited = process.env['PUNI_PUSH'];
+/**
+ * A leaf's gate runs these tests with PUNI_PUSH forbidden and its sandbox's hooks in git's
+ * configuration; their pushes go to their own remotes, and their git reads their own hooks.
+ */
+const unset = ['PUNI_PUSH', ...Object.keys(gitCallerConfigEnvUnset)];
+const inherited = new Map(unset.map((name) => [name, process.env[name]]));
 beforeAll(() => {
-  delete process.env['PUNI_PUSH'];
+  for (const name of unset) Reflect.deleteProperty(process.env, name);
 });
 afterAll(() => {
-  if (inherited !== undefined) process.env['PUNI_PUSH'] = inherited;
+  for (const [name, value] of inherited) if (value !== undefined) process.env[name] = value;
 });
 
 const directories: string[] = [];

@@ -18,6 +18,7 @@ import {
   fixtureRemotes,
   nodeHostModule,
   type PuniScratchDirectoryOwner,
+  fixtureGitEnv,
   testEnv,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
@@ -28,12 +29,10 @@ import { burokratRecordModule } from './module';
 const at = '2031-04-05T06:07:08.000Z';
 const hash = 'a'.repeat(64);
 
-const isolated = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', LC_ALL: 'C' };
-
 export function plain(directory: string, ...args: string[]): string {
   const child = Bun.spawnSync(['git', ...args], {
     cwd: directory,
-    env: { ...process.env, ...isolated },
+    env: { ...process.env, ...fixtureGitEnv },
     stderr: 'pipe',
   });
   if (child.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${child.stderr.toString()}`);
@@ -194,7 +193,7 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
     ...runner,
     run(argv, { cwd, env }) {
       const make = () => {
-        const made = runner.run(argv, { cwd, env: { ...isolated, ...env } });
+        const made = runner.run(argv, { cwd, env: { ...fixtureGitEnv, ...env } });
         if (made.kind === 'unstarted') throw new Error(made.reason);
         return made;
       };

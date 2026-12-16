@@ -1,6 +1,7 @@
 import { DiBag } from 'di-bag';
 import type { PuniStoreConfig } from './contract';
 import { generateTables } from './generate-tables.repository';
+import { createEventFeed } from './event-feed.repository';
 import { createLockRows } from './lock-rows.repository';
 import { migrateUserPlatformStore } from './migrate.repository';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
@@ -191,6 +192,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createLinkedMethodRepository,
       lifetime: shared,
     }),
+    eventFeed: DiBag.providerWithLifetime({ provider: createEventFeed, lifetime: shared }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -225,6 +227,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'rateCounter',
       'waysIn',
       'linkedMethods',
+      'eventFeed',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });
