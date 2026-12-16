@@ -88,6 +88,10 @@ jobs:
             budget: 72
             whole: bun run gate:test:rest
             affected: bun run gate:test:rest:affected
+          - part: test-shared
+            budget: 72
+            whole: bun run gate:test:shared
+            affected: bun run gate:test:shared:affected
           - part: test-burokrat
             budget: 72
             whole: bun run gate:test:burokrat
