@@ -3,6 +3,7 @@ import type {
   PuniHarnessUsage,
   PuniLoadedRateCard,
   PuniModelUsage,
+  PuniDeliveries,
   PuniOutcomeBreakdown,
   PuniOutcomeCharge,
   PuniRemainderReason,
@@ -23,12 +24,14 @@ interface Charge {
   readonly rules: Record<'pull-request-reference' | 'branch', number>;
 }
 
+/** Include committed delivery counts alongside the period’s usage and accepted outcomes. */
 export function buildBreakdown(input: {
   readonly usage: PuniHarnessUsage;
   readonly outcomes: readonly PuniAcceptedOutcome[];
   readonly rateCard: PuniLoadedRateCard;
   readonly period: PuniUsagePeriod;
   readonly repository: string;
+  readonly deliveries: PuniDeliveries;
 }): PuniOutcomeBreakdown {
   const attribute = createAttribution(input.outcomes);
   const references = new Map(
@@ -152,5 +155,6 @@ export function buildBreakdown(input: {
     outcomes,
     rows: input.usage.rows.length,
     unreadableLines: input.usage.unreadableLines,
+    deliveries: input.deliveries,
   };
 }

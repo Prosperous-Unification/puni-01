@@ -1,6 +1,11 @@
 import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { constant, message, multiple, object, option, optional, string } from '@optique/core';
-import type { PuniAssessCommandBindings, PuniOutcomeBreakdown } from './contract';
+import type {
+  PuniAssessCommandBindings,
+  PuniDeliveries,
+  PuniDeliveryLink,
+  PuniOutcomeBreakdown,
+} from './contract';
 
 export const assessOutcomesParser = object({
   kind: constant('burokrat assess outcomes'),
@@ -34,6 +39,36 @@ function formatMoney(micros: number | null, currency: string): string {
   return micros === null ? 'n/a' : `${(micros / 1_000_000).toFixed(2)} ${currency}`;
 }
 
+function describeLink(link: PuniDeliveryLink): string {
+  if (link.kind === 'linked') return `linked to ${link.workflow} run ${link.run}`;
+  if (link.reason === 'leaf-without-report') {
+    return `unlinked, no filed report names leaf ${link.leaf.number} of build ${link.leaf.key}`;
+  }
+  if (link.reason === 'ambiguous') {
+    return `unlinked, ambiguous between runs ${link.runs.join(', ')}`;
+  }
+  return 'unlinked, no filed report or record names its run';
+}
+
+/** Shown in place of a full hash, as long as git shows one by default in a large repository. */
+const shownHashLength = 12;
+
+function formatDeliveries({ counts, rows }: PuniDeliveries): readonly string[] {
+  const total = (count: 'delivered' | 'linked' | 'unlinked') =>
+    String(counts.reduce((sum, repository) => sum + repository[count], 0));
+  return [
+    `deliveries: ${total('delivered')}, ${total('linked')} linked, ${total('unlinked')} unlinked`,
+    ...counts.flatMap(({ repository, tip, delivered, linked, unlinked, workflows }) => [
+      `  ${repository} origin/main at ${tip}: ${String(delivered)} delivered, ${String(linked)} linked, ${String(unlinked)} unlinked`,
+      ...Object.entries(workflows).map(([workflow, runs]) => `    ${workflow}: ${String(runs)}`),
+    ]),
+    ...rows.map(
+      ({ repository, commit, link }) =>
+        `  ${repository} ${commit.slice(0, shownHashLength)} ${describeLink(link)}`,
+    ),
+  ];
+}
+
 function formatSummary(breakdown: PuniOutcomeBreakdown): string {
   const { currency } = breakdown;
   const money = (micros: number | null) => formatMoney(micros, currency);
@@ -55,6 +90,7 @@ function formatSummary(breakdown: PuniOutcomeBreakdown): string {
         `  ${harness} ${model}: ${String(rows)} rows, ${reason}`,
     ),
     `unreadable lines skipped: ${String(breakdown.unreadableLines.length)}`,
+    ...formatDeliveries(breakdown.deliveries),
   ];
   return `${lines.join('\n')}\n`;
 }

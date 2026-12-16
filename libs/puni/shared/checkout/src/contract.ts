@@ -84,6 +84,12 @@ export interface PuniCheckoutFilesResource {
   open(root: string, type: PuniRepositoryType): PuniCheckoutFiles;
   /** Describing, existence and the `HEAD` commit still look at the working tree; every write is refused. */
   openStaged(root: string): PuniCheckoutFiles;
+  /**
+   * The files `commit` holds, as committed: neither the working tree nor the index is looked at, and
+   * every write is refused. It lists regular files alone, no symlink or gitlink; `readHeadCommit`
+   * gives `commit`. `type` is the checkout's, named in a refusal.
+   */
+  openCommitted(root: string, type: PuniRepositoryType, commit: string): PuniCheckoutFiles;
   /** In `files`, each path is read as the lines the commit adds, at their line numbers, every other line empty. */
   openCommits(root: string, base: string, head: string): readonly PuniCommitCheckout[];
   create(root: string, type: PuniRepositoryType, place: PuniNewCheckoutPlace): PuniNewCheckout;

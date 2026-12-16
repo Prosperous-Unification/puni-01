@@ -4,7 +4,7 @@
   "projectType": "library",
   "tags": ["scope:burokrat", "type:group"],
   "metadata": {
-    "readWhen": "changing how assess outcomes reads harness logs, prices usage or attributes it to accepted outcomes",
+    "readWhen": "changing how assess outcomes prices and attributes harness usage, or links fetched origin/main deliveries in complete full clones to runs",
     "readFirst": "src/outcome-assessment.feature.ts"
   },
   "sourceRoot": "libs/puni/burokrat/assess/src",
