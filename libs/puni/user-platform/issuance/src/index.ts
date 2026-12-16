@@ -18,6 +18,7 @@ export {
   type PuniIntrospectionAnswer,
   type PuniIntrospectionPorts,
 } from './introspection';
+export { endExpiredDelegations, type PuniDelegationEndPorts } from './refresh-families';
 export {
   createTokenEndpoint,
   type PuniTokenAnswer,

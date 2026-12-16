@@ -40,7 +40,7 @@ import { certificateReader } from './certificate-reader';
 import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { clientIpOf, judgedHeadersOf } from './caller-address';
-import { consentChoiceRequestsOf, consentGuardPortsOf } from './consent-choices';
+import { consentChoiceRequestsOf, consentGuardPortsOf, delegationEndsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
 import { introspectionEndpointOf, introspectionPath } from './introspection-endpoint';
 import { joinPolicyRequestsOf } from './join-policy-requests';
@@ -354,6 +354,7 @@ export async function composeAuth(
       checkDomains: () => checkVerifiedDomains(domainPorts),
       sendGraceReminders: rollout.sendGraceReminders,
       removeEndedCounters: () => removeEndedCounters(rateLimitPorts()),
+      endExpiredDelegations: delegationEndsOf(container),
       http: createHttpApp({
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),

@@ -12,6 +12,7 @@ import type {
   PuniGrantFamilyRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
+  PuniEndedDelegationRepository,
   PuniIdpCertificateRepository,
   PuniInvitationRepository,
   PuniJoinPolicyRepository,
@@ -62,6 +63,7 @@ interface Ports {
   readonly grants: PuniGrantRepository &
     PuniOrganizationGrantRepository &
     PuniGrantUseRepository &
+    PuniEndedDelegationRepository &
     PuniSelfGrantHistoryRepository &
     PuniSelfGrantEndRepository;
   readonly consentedGrants: PuniConsentedGrantRepository;

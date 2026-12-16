@@ -28,6 +28,7 @@ export type {
 } from './event-feed.port';
 export type {
   PuniAgentRepository,
+  PuniEndedDelegationRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniOrganizationGrantRepository,

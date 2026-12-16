@@ -14,6 +14,12 @@ export const PuniTokenRefused = defineException({
     `the token request is refused: ${error}: ${description}`,
 });
 
+export const PuniDelegationsNotEnded = defineException({
+  tag: 'puni/user-platform-issuance/DelegationsNotEnded',
+  message: ({ grants }: { grants: readonly string[] }) =>
+    `the daily job could not revoke the delegations ${grants.join(', ')} past their end; the others were revoked`,
+});
+
 export const PuniGrantChangedUnderLock = defineException({
   tag: 'puni/user-platform-issuance/GrantChangedUnderLock',
   message: ({ grant }: { grant: string }) =>

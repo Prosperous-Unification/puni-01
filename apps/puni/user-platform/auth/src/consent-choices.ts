@@ -7,9 +7,11 @@ import {
 import {
   consentOptionsOf,
   consentReferenceOf,
+  endExpiredDelegations,
   type PuniConsentChoicePorts,
   type PuniConsentOptionPorts,
   type PuniDcrSettingPorts,
+  type PuniDelegationEndPorts,
   setDcrSetting,
   writeConsentChoice,
 } from '@puni-monorepo/user-platform-issuance';
@@ -23,6 +25,7 @@ import type {
 } from '@puni-monorepo/user-platform-ports';
 import type { PuniAuth } from './better-auth';
 import type { PuniAuthSettings } from './settings';
+import { logFailure } from './log-failure';
 import { readSessionOf } from './sso-requests';
 import type { PuniConsentChoiceRequests } from './transport/consent-routes';
 
@@ -109,6 +112,30 @@ export function consentGuardPortsOf(
       ),
     ),
   };
+}
+
+type Ends = PuniDelegationEndPorts;
+
+/** The services the daily end of delegations reads, by their names in auth's container. */
+interface PuniDelegationEndServices {
+  resolve(name: 'transactionRunner'): Ends['transactionRunner'];
+  resolve(name: 'storeLocks'): Ends['locks'];
+  resolve(name: 'clock'): Ends['clock'];
+  resolve(name: 'grants'): Ends['grants'];
+  resolve(name: 'refreshTokens'): Ends['refreshTokens'];
+}
+
+/** The daily job that revokes delegations past their end, so their consent rows go with them. */
+export function delegationEndsOf(services: PuniDelegationEndServices) {
+  return () =>
+    endExpiredDelegations({
+      transactionRunner: services.resolve('transactionRunner'),
+      locks: services.resolve('storeLocks'),
+      clock: services.resolve('clock'),
+      grants: services.resolve('grants'),
+      refreshTokens: services.resolve('refreshTokens'),
+      logFailure,
+    });
 }
 
 /** The refusal of oauth-provider's consent, which a page shows, or the cause where it failed. */

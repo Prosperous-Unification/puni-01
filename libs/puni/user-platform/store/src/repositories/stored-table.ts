@@ -62,6 +62,13 @@ export function storedTableOf<Row>({
       const stored = await adapter.findMany<unknown>({ model: table, where, limit: everyRow });
       return stored.map(read);
     },
+    /** The rows `key` matches whose expiresAt is at or before `at`. */
+    async listEndedBy(key: Key, at: Date): Promise<readonly Row[]> {
+      const adapter = await getCurrentAdapter(authAdapter);
+      const where = [...whereOf(key), { field: 'expiresAt', operator: 'lte' as const, value: at }];
+      const stored = await adapter.findMany<unknown>({ model: table, where, limit: everyRow });
+      return stored.map(read);
+    },
     async replace(key: Key, values: Values): Promise<void> {
       const adapter = await getCurrentAdapter(authAdapter);
       const where = whereOf(key);

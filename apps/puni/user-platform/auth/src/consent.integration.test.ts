@@ -181,6 +181,45 @@ describeOnEachDialect('MCP consent', (dialect) => {
     expect(await flow.isActive(token ?? '')).toBe(false);
   });
 
+  test('[p10] the daily job revokes a delegation past its end that no refresh met, and deletes its consent row', async () => {
+    const flow = await openFlow(dialect);
+    const { token } = await flow.delegate(flow, { new_agent_name: 'Scribe' });
+    const [{ id: choice } = { id: '' }] = await flow.readChoices();
+
+    // Past the platform's longest lifetime, which bounds an organization that has set none.
+    clockShift = 31 * 24 * 60 * 60 * 1000;
+    expect(await flow.endExpiredDelegations()).toBe(1);
+    expect(await flow.readGrants()).toEqual([
+      { agent: expect.any(String) as string, consentReference: choice, state: 'revoked' },
+    ]);
+    expect(await flow.readConsents()).toEqual([]);
+    expect(await flow.isActive(token ?? '')).toBe(false);
+  });
+
+  test('[p10] the daily job leaves a delegation within its lifetime, and a second run changes nothing', async () => {
+    const flow = await openFlow(dialect);
+    const { token } = await flow.delegate(flow, { new_agent_name: 'Scribe' });
+    const [{ id: choice } = { id: '' }] = await flow.readChoices();
+    const live = { agent: expect.any(String) as string, consentReference: choice, state: 'active' };
+
+    expect(await flow.endExpiredDelegations()).toBe(0);
+    expect(await flow.readGrants()).toEqual([live]);
+    expect(await flow.readConsents()).toEqual([{ referenceId: choice }]);
+    expect(await flow.isActive(token ?? '')).toBe(true);
+
+    clockShift = 31 * 24 * 60 * 60 * 1000;
+    expect(await flow.endExpiredDelegations()).toBe(1);
+    const readVersions = async () =>
+      (await readRawRows(flow.store, 'grant', ['kind', 'version'])).filter(
+        ({ kind }) => kind === 'delegation',
+      );
+    const ended = await readVersions();
+    expect(await flow.endExpiredDelegations()).toBe(0);
+    expect(await readVersions()).toEqual(ended);
+    expect((await flow.readGrants()).map(({ state }) => state)).toEqual(['revoked']);
+    expect(await flow.readConsents()).toEqual([]);
+  });
+
   test('[p10] removing a member revokes their delegation and deletes its consent row', async () => {
     const flow = await openFlow(dialect);
     const owner = await flow.addMember('owner');

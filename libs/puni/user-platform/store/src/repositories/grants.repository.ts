@@ -10,6 +10,7 @@ import {
 import type {
   PuniAgentRepository,
   PuniConsentedGrantRepository,
+  PuniEndedDelegationRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
@@ -90,7 +91,8 @@ function grantColumnsOf(grant: PuniGrant) {
 
 /**
  * Grants, by an organization too, with the conditional writes of their last use and lapse and of a
- * self grant's end, and the last use of a session's self grants in an organization.
+ * self grant's end, the last use of a session's self grants in an organization, and the active
+ * delegations past their end.
  */
 export function createGrantRepository({
   authAdapter,
@@ -99,6 +101,7 @@ export function createGrantRepository({
 }): PuniGrantRepository &
   PuniOrganizationGrantRepository &
   PuniGrantUseRepository &
+  PuniEndedDelegationRepository &
   PuniSelfGrantHistoryRepository &
   PuniSelfGrantEndRepository {
   const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
@@ -198,6 +201,8 @@ export function createGrantRepository({
       await removeConsentOf((await byId(id))?.consentReference);
       return 'lapsed';
     },
+    activeDelegationsEndedBy: (at) =>
+      grants.listEndedBy({ kind: 'delegation', state: 'active' }, at),
     async endSelfGrant({ id, at }) {
       const adapter = await getCurrentAdapter(authAdapter);
       await adapter.incrementOne<unknown>({
