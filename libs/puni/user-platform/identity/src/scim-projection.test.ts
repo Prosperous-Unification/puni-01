@@ -24,8 +24,14 @@ function grantOf(id: PuniGrant['id'], more: Partial<PuniGrant> = {}): PuniGrant 
   };
 }
 
-/** Ports over memory; `steps` has each lock and write in the order they came. */
-function openMemory(grants: PuniGrant[]) {
+/** The verified domain of the organization `first`. */
+const verified = 'first.example';
+
+/**
+ * Ports over memory; `steps` has each lock and write in the order they came, and `members` the
+ * people of `first` who are members.
+ */
+function openMemory(grants: PuniGrant[], members: string[] = ['ada']) {
   const steps: string[] = [];
   let counter = 4;
   const step = <Answer>(name: string, answer: Answer): Promise<Answer> => {
@@ -76,6 +82,22 @@ function openMemory(grants: PuniGrant[]) {
       remove: (kind, ids) => step(`remove ${kind} ${ids.join(' ')}`, undefined),
       removeLinkIntentsOf: () => Promise.resolve(),
     },
+    memberships: {
+      byKey: ({ organization, person }) =>
+        Promise.resolve(
+          organization === 'first' && members.includes(person)
+            ? { organization, person, role: 'member' as const }
+            : undefined,
+        ),
+    },
+    domainClaims: {
+      verifiedClaimOf: (domain) =>
+        Promise.resolve(
+          domain === verified
+            ? { organization: 'first', domain, challenge: 'c', state: 'verified' as const }
+            : undefined,
+        ),
+    },
     applyDirectoryRole: ({ role }) => step(`membership ${String(role)}`, undefined),
   };
   return { ports, steps, grants };
@@ -87,7 +109,12 @@ async function loadProjection() {
   return projectScimPerson;
 }
 
-const person = { organization: 'first', person: 'ada', by } as const;
+const person = {
+  organization: 'first',
+  person: 'ada',
+  addresses: [`ada@${verified}`],
+  by,
+} as const;
 
 describe('[p10] the projection of a person a directory holds', () => {
   test('gives an active one the role of their groups through the membership path', async () => {
@@ -95,7 +122,40 @@ describe('[p10] the projection of a person a directory holds', () => {
     const { ports, steps } = openMemory([]);
     await projectScimPerson(ports, { ...person, active: true, roles: ['admin'] });
     await projectScimPerson(ports, { ...person, active: true, roles: [] });
-    expect(steps).toEqual(['membership admin', 'membership member']);
+    expect(steps).toEqual([
+      'lock organization:first',
+      'membership admin',
+      'lock organization:first',
+      'membership member',
+    ]);
+  });
+
+  test('makes one who is no member a member only where every address is at a verified domain', async () => {
+    const projectScimPerson = await loadProjection();
+    const { ports, steps } = openMemory([], []);
+    const active = { ...person, active: true, roles: [] };
+    const outside = [`ada@${verified}`, 'ada@elsewhere.example'];
+    expect(await projectScimPerson(ports, { ...active, addresses: outside })).toMatchObject({
+      outcome: 'refused',
+      error: 'scim-email-outside-domains',
+    });
+    expect(steps).toEqual(['lock organization:first']);
+    expect(await projectScimPerson(ports, active)).toBeUndefined();
+    expect(steps).toEqual([
+      'lock organization:first',
+      'lock organization:first',
+      'membership member',
+    ]);
+  });
+
+  test('leaves a member at a domain the organization verifies no more to the membership path', async () => {
+    const projectScimPerson = await loadProjection();
+    const { ports, steps } = openMemory([]);
+    const addresses = ['ada@elsewhere.example'];
+    expect(
+      await projectScimPerson(ports, { ...person, addresses, active: true, roles: [] }),
+    ).toBeUndefined();
+    expect(steps).toEqual(['lock organization:first', 'membership member']);
   });
 
   test('deprovisions one no longer active: locks in order, ends the sign-ins, then removes the member', async () => {
