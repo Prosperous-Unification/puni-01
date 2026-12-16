@@ -8,7 +8,41 @@
 
 @source './components';
 
-/* The palette follows the device's preference: each role's light-dark() picks by this. */
-:root {
-  color-scheme: light dark;
+/*
+ * The palette follows the device's preference, and data-theme light or dark on any element forces
+ * one there and in what it holds: each role's light-dark() picks by color-scheme. The element sets
+ * its text colour too, since the colour it inherits was already resolved in the other palette.
+ * In the base layer, so that a utility still overrides either.
+ */
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  [data-theme='light'] {
+    color-scheme: light;
+    color: var(--color-foreground);
+  }
+  [data-theme='dark'] {
+    color-scheme: dark;
+    color: var(--color-foreground);
+  }
+}
+
+/*
+ * Tailwind's dark: follows the same condition: it matches an element with data-theme dark and what
+ * is in it, leaving out an element with data-theme light inside one and what is in that, and, with
+ * no data-theme above, follows the device. A dark element inside a light one inside a dark one is
+ * the one nesting it does not tell apart. :where keeps each selector as specific as the utility.
+ */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *):not(
+      :where([data-theme='dark'] [data-theme='light'], [data-theme='dark'] [data-theme='light'] *)
+    ) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:not(:where([data-theme], [data-theme] *)) {
+      @slot;
+    }
+  }
 }
