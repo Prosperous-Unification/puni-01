@@ -27,6 +27,18 @@ export function readProcessOwner(files: PuniProcessFiles): string {
   return `${readProcessScope(files)} ${readProcess(files, 'self') ?? ''}`;
 }
 
+/**
+ * Whether `owner`, recorded on this machine, names a start of it other than the current one,
+ * which can only be an earlier one, so its process has ended. {@link isProcessOwnerGone} answers
+ * false for such an owner, as it cannot be seen from here; a caller that knows the owner was
+ * recorded on this machine, as a lock file in its state directory is, asks this too.
+ */
+export function isProcessOwnerFromEarlierBoot(owner: string, files: PuniProcessFiles): boolean {
+  const recorded = /^(\S+) \S+ \d+ \d+$/u.exec(owner)?.[1];
+  const boot = files.readText('/proc/sys/kernel/random/boot_id').trim();
+  return recorded !== undefined && recorded !== boot;
+}
+
 /** Whether `owner` is a process that could be seen here if it still ran, and is not. */
 export function isProcessOwnerGone(owner: string, files: PuniProcessFiles): boolean {
   const scope = `${readProcessScope(files)} `;

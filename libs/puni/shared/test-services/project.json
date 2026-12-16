@@ -4,7 +4,7 @@
   "projectType": "library",
   "tags": ["scope:shared", "type:shared"],
   "metadata": {
-    "readWhen": "changing which services tests share, how their pins are read from CI, or when a container's owner is gone",
+    "readWhen": "changing the shared test services: their CI pins, targets, owner-only state and credentials, target lock, or gone owners",
     "readFirst": "src/index.ts"
   },
   "sourceRoot": "libs/puni/shared/test-services/src",
