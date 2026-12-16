@@ -111,6 +111,28 @@ export const PuniTestVmFailed = defineException({
   message: ({ reason }: { reason: string }) => reason,
 });
 
+/** A meminfo with no MemAvailable: how much memory is free cannot be told, so nothing starts. */
+export const PuniHostMemoryUnreadable = defineException({
+  tag: 'puni/dash-ops/HostMemoryUnreadable',
+  message: ({ path }: { path: string }) =>
+    `${path} says no MemAvailable, so how much memory this host has free is unknown`,
+});
+
+/** The host-wide memory lock, still held by a live owner when the wait for it ended. */
+export const PuniHostMemoryLockHeld = defineException({
+  tag: 'puni/dash-ops/HostMemoryLockHeld',
+  message: ({
+    path,
+    owner,
+    waitedSeconds,
+  }: {
+    path: string;
+    owner: string;
+    waitedSeconds: number;
+  }) =>
+    `${path} is still held by ${owner} after ${String(waitedSeconds)} s; wait for that start to end, or end that process`,
+});
+
 /** A test VM larger than the memory this host has free, refused before it starts. */
 export const PuniTestVmHostShort = defineException({
   tag: 'puni/dash-ops/TestVmHostShort',

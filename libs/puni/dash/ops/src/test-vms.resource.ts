@@ -7,7 +7,7 @@ import type {
   PuniProcessRunner,
 } from '@puni-monorepo/shared-ports';
 import { ensureImage, mustRun } from './container-images.resource';
-import type { PuniTestVmSize, PuniTestVmsResource } from './contract';
+import type { PuniHostMemoryResource, PuniTestVmSize, PuniTestVmsResource } from './contract';
 import { PuniConvergeRefused, PuniTestVmFailed, PuniTestVmHostShort } from './failures';
 import { defaultTestVmSize } from './infra-test-scenarios';
 import { ensureKeyPair } from './test-vm-keys.resource';
@@ -23,6 +23,7 @@ export interface PuniTestVmsRequirements {
   readonly processRunner: PuniProcessRunner;
   readonly fileSystem: PuniFileSystem;
   readonly ambientEnvironment: PuniAmbientEnvironment;
+  readonly hostMemory: PuniHostMemoryResource;
 }
 
 const vmUser = 'ops';
@@ -101,16 +102,11 @@ const bootCommandOf = (size: PuniTestVmSize): readonly string[] => [
   'virtio-net-pci,netdev=n0',
 ];
 
-/** The memory this host has free for a new VM, in KiB, as /proc/meminfo's MemAvailable says. */
-function availableMemoryKiB(meminfo: string): number | undefined {
-  const found = /^MemAvailable:\s+(\d+) kB$/mu.exec(meminfo)?.[1];
-  return found === undefined ? undefined : Number(found);
-}
-
 export function createTestVms({
   processRunner,
   fileSystem,
   ambientEnvironment,
+  hostMemory,
 }: PuniTestVmsRequirements): PuniTestVmsResource {
   const directory = () =>
     join(
@@ -238,17 +234,7 @@ export function createTestVms({
 
   /** Refuses a VM of `size` before it starts, by name, where this host has less memory free. */
   const refuseShortHost = (name: string, size: PuniTestVmSize) => {
-    const meminfo = '/proc/meminfo';
-    const available = fileSystem.exists(meminfo)
-      ? availableMemoryKiB(fileSystem.readText(meminfo))
-      : undefined;
-    if (available === undefined) {
-      throw new PuniTestVmFailed({
-        details: {
-          reason: `${meminfo} says no MemAvailable, so whether this host has the ${String(size.memoryGiB)} GiB ${name} needs is unknown`,
-        },
-      });
-    }
+    const available = hostMemory.availableKiB();
     const needed = size.memoryGiB * 1024 * 1024;
     if (available < needed) {
       throw new PuniTestVmHostShort({
@@ -259,7 +245,8 @@ export function createTestVms({
 
   return {
     directory,
-    up(ansible, name, port, size = defaultTestVmSize) {
+    async up(ansible, name, port, size = defaultTestVmSize) {
+      // At once, so a host already short refuses before anything runs or waits.
       refuseShortHost(name, size);
       const vm = join(vms(), name);
       fileSystem.makeDirectory(vm);
@@ -298,14 +285,19 @@ export function createTestVms({
         ]);
       }
       run([...initialize, 'cloud-localds', '/vm/seed.img', '/vm/user-data', '/vm/meta-data']);
-      run([
-        ...['docker', 'run', '--detach', '--name', containerOf(name), '--hostname', name],
-        ...['--network', vmNetwork, '--device', '/dev/kvm'],
-        ...['--publish', `127.0.0.1:${String(port)}:22`],
-        ...mounts,
-        image,
-        ...bootCommandOf(size),
-      ]);
+      // Read again under the lock: another start may have taken that memory while this one
+      // prepared or waited.
+      await hostMemory.runHoldingLock(() => {
+        refuseShortHost(name, size);
+        run([
+          ...['docker', 'run', '--detach', '--name', containerOf(name), '--hostname', name],
+          ...['--network', vmNetwork, '--device', '/dev/kvm'],
+          ...['--publish', `127.0.0.1:${String(port)}:22`],
+          ...mounts,
+          image,
+          ...bootCommandOf(size),
+        ]);
+      });
       writeNames();
       let reached = false;
       for (let attempt = 0; attempt < 100; attempt += 1) {

@@ -150,14 +150,33 @@ export interface PuniTestVmSize {
   readonly diskGiB: number;
 }
 
+/**
+ * This host's free memory and the one host-wide lock that serialises what starts against it, test
+ * VMs and the shared services alike. A start reads the free memory and starts its process under
+ * the lock, so two starts never both count the same free memory.
+ */
+export interface PuniHostMemoryResource {
+  /** The lock file, host-memory.lock in puni's state directory. */
+  lockPath(): string;
+  /** The memory free for a new process now, in KiB, as /proc/meminfo's MemAvailable says. */
+  availableKiB(): number;
+  /**
+   * Runs `work` holding the lock, and releases it after. A lock whose owner is gone, or was
+   * recorded under an earlier boot, is taken over; one a live owner holds is waited for up to
+   * `hostMemoryLockWait.limitMs`, then refused naming the file and that owner.
+   */
+  runHoldingLock<Output>(work: () => Output | Promise<Output>): Promise<Output>;
+}
+
 export interface PuniTestVmsResource {
   directory(): string;
   /**
    * A VM with no disk yet is a new machine, so SSH first forgets any host key it knew for that
-   * port. It is of `size`, every type's by default, and refused by name before it starts
-   * (PuniTestVmHostShort) where this host has less memory free.
+   * port. It is of `size`, every type's by default, and refused by name before anything runs
+   * (PuniTestVmHostShort) where this host has less memory free; under the host memory lock the
+   * free memory is read again just before its container runs, and refused the same way.
    */
-  up(ansible: string, name: string, port: number, size?: PuniTestVmSize): void;
+  up(ansible: string, name: string, port: number, size?: PuniTestVmSize): Promise<void>;
   down(name: string): void;
   downAll(): readonly string[];
   /** The VMs that are up. */

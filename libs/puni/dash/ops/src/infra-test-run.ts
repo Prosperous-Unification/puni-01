@@ -164,7 +164,7 @@ export async function testNodeType(
   }
   if (tools.testVms.names().includes(name)) tools.testVms.down(name);
   tools.progress(`${type}: starting the test VM ${name}`);
-  tools.testVms.up(vm.ansible, name, vm.port, vm.size);
+  await tools.testVms.up(vm.ansible, name, vm.port, vm.size);
   if (file.prepare !== undefined) {
     const prepared = await tools.prepare(file.prepare, name);
     const ok = prepared.exitCode === 0;

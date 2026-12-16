@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createMemoryHost } from '@puni-monorepo/shared-testing';
 import type { PuniProcessOutcome } from '@puni-monorepo/shared-ports';
+import { hostMemoryOn, meminfoOf, processTree } from './host-memory.test-host';
 import { createOpsServices } from './ops-services.feature';
 import { createTestVms, forwardedPorts } from './test-vms.resource';
 import { caseFilePath, readCaseFile } from './verify-cases';
@@ -15,9 +16,10 @@ const checksum = 'a'.repeat(64);
  * `up` of one VM on a host with `freeKiB` of memory free, every program it runs answering as a
  * working host would: the commands it ran, and what it threw.
  */
-function startedOn(freeKiB: number, size?: unknown) {
+async function startedOn(freeKiB: number, size?: unknown) {
   const host = createMemoryHost({
-    '/proc/meminfo': `MemTotal:       33554432 kB\nMemAvailable:   ${String(freeKiB)} kB\n`,
+    ...processTree(),
+    '/proc/meminfo': meminfoOf(freeKiB),
     '/a/versions.json': JSON.stringify({
       testImage: { url: 'https://example.test/base.img', checksum: `sha256:${checksum}` },
     }),
@@ -42,10 +44,11 @@ function startedOn(freeKiB: number, size?: unknown) {
     },
     fileSystem: host.services.fileSystem(),
     ambientEnvironment: { variables: () => ({ XDG_CACHE_HOME: '/cache' }) },
+    hostMemory: hostMemoryOn(host.services.fileSystem()),
   });
   let thrown: unknown;
   try {
-    (vms.up as (...args: readonly unknown[]) => void)('/a', 't1plat1', 2299, size);
+    await (vms.up as (...args: readonly unknown[]) => Promise<void>)('/a', 't1plat1', 2299, size);
   } catch (error) {
     thrown = error;
   }
@@ -97,20 +100,20 @@ test('[p20] a type has a test VM of its own size, and a host with less memory is
   expect(sizes).toEqual([own]);
 
   // That size is the VM's memory, processors and disk.
-  const fits = startedOn(9 * 1024 * 1024, own);
+  const fits = await startedOn(9 * 1024 * 1024, own);
   expect(fits.thrown).toBeUndefined();
   const boot = fits.ran.find((line) => line.includes('qemu-system-x86_64')) ?? '';
   expect(boot).toContain(' -m 8192 -smp 4 ');
   expect(fits.ran.find((line) => line.includes('qemu-img create'))).toEndWith(' 40G');
   // A type that gives none has every type's size.
-  const plain = startedOn(9 * 1024 * 1024);
+  const plain = await startedOn(9 * 1024 * 1024);
   expect(plain.ran.find((line) => line.includes('qemu-system-x86_64'))).toContain(
     ' -m 3072 -smp 2 ',
   );
   expect(plain.ran.find((line) => line.includes('qemu-img create'))).toEndWith(' 20G');
 
   // A host with less free memory refuses it by name, saying how much it needs, before it starts.
-  const short = startedOn(5 * 1024 * 1024, own);
+  const short = await startedOn(5 * 1024 * 1024, own);
   expect(Reflect.get(Object(short.thrown), '_tag')).toBe('puni/dash-ops/TestVmHostShort');
   expect(String(short.thrown)).toContain(
     'the test VM t1plat1 needs 8 GiB of memory and this host has 5.0 GiB free',
@@ -119,8 +122,10 @@ test('[p20] a type has a test VM of its own size, and a host with less memory is
 });
 
 describe("[p30] a test VM's forwarded ports", () => {
-  test("its boot script forwards Clawpatrol's WireGuard and dashboard ports, and every listed port", () => {
-    const boot = startedOn(9 * 1024 * 1024).ran.find((line) => line.includes('qemu-system-x86_64'));
+  test("its boot script forwards Clawpatrol's WireGuard and dashboard ports, and every listed port", async () => {
+    const boot = (await startedOn(9 * 1024 * 1024)).ran.find((line) =>
+      line.includes('qemu-system-x86_64'),
+    );
     const network = boot?.split(' ').find((word) => word.startsWith('user,id=n0,')) ?? '';
     expect(network).toContain('hostfwd=udp::51820-:51820');
     expect(network).toContain('hostfwd=tcp::8080-:8080');

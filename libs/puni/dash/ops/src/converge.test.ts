@@ -23,6 +23,7 @@ import {
 } from './controller-run';
 import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
+import { unusedHostMemory } from './host-memory.test-host';
 import { createNodeInventory } from './node-inventory.resource';
 import type { PuniOpsNode } from './contract';
 import { everyTestPasses, infraTestStampPath } from './infra-tests';
@@ -703,7 +704,12 @@ describe('[p10] the apply service', () => {
         ...{ find: () => node, findByRole: () => node, findTestVm: () => node },
         ...{ list: () => [node], listTestVms: () => [node] },
       },
-      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+      testVms: createTestVms({
+        processRunner,
+        fileSystem,
+        ambientEnvironment,
+        hostMemory: unusedHostMemory,
+      }),
     });
     const approval: PuniConvergeApproval = {
       ...{ runId: 'r1', node: node.name, digest: 'd1', commit: 'c1', varsSha256: '' },
@@ -953,7 +959,12 @@ describe('[p10] the converge log', () => {
         ...{ find: () => node, findByRole: () => node, findTestVm: () => node },
         ...{ list: () => [node], listTestVms: () => [node] },
       },
-      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+      testVms: createTestVms({
+        processRunner,
+        fileSystem,
+        ambientEnvironment,
+        hostMemory: unusedHostMemory,
+      }),
     });
 
     const checked = await controller
@@ -988,7 +999,12 @@ describe('[p30] the collector', () => {
       checkoutRegistry: {} as never,
       checkoutFiles: {} as never,
       nodeInventory: createNodeInventory({ fileSystem }),
-      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+      testVms: createTestVms({
+        processRunner,
+        fileSystem,
+        ambientEnvironment,
+        hostMemory: unusedHostMemory,
+      }),
     });
   };
 
@@ -1135,6 +1151,7 @@ describe('[p20] the test VMs', () => {
         processRunner: host.services.processRunner(),
         fileSystem: host.services.fileSystem(),
         ambientEnvironment: { variables: () => ({ XDG_CACHE_HOME: '/cache' }) },
+        hostMemory: unusedHostMemory,
       });
       let caught: unknown;
       try {
@@ -1162,6 +1179,7 @@ describe('[p20] the test VMs', () => {
       },
       fileSystem: host.services.fileSystem(),
       ambientEnvironment: { variables: () => ({ XDG_CACHE_HOME: '/cache' }) },
+      hostMemory: unusedHostMemory,
     });
     vms.down('t1bast1');
     expect(ran).toEqual([
@@ -1251,7 +1269,12 @@ function controllerOfCommit(committed: Readonly<Record<string, string>>) {
     checkoutRegistry: { locate: () => ({ root: '/w/demo', type: 'system-state' }) } as never,
     checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
     nodeInventory: {} as never,
-    testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+    testVms: createTestVms({
+      processRunner,
+      fileSystem,
+      ambientEnvironment,
+      hostMemory: unusedHostMemory,
+    }),
   });
   return { controller, fileSystem, ran };
 }
