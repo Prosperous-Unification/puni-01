@@ -283,6 +283,113 @@ test("[p10] PuniButton's card renders every example on react19.js in both palett
   });
 }, 60_000);
 
+/** The names of the components bundle.js lists in its header. */
+function readBundleComponents(): readonly string[] {
+  const header = readSystemFile('components/bundle.js').split('\n', 1)[0] ?? '';
+  const json = /^\/\* @ds-bundle: (.*) \*\/$/u.exec(header)?.[1] ?? '{"components":[]}';
+  return (JSON.parse(json) as { components: { name: string }[] }).components.map(
+    ({ name }) => name,
+  );
+}
+
+/**
+ * What the card of `component` shows on a page loaded as a card's frame loads the system, with
+ * `theme` as data-theme on its root: React's version, how many examples its examples file holds and
+ * how many elements the card mounted, and the page's errors.
+ */
+async function readCard(component: string, theme: 'light' | 'dark') {
+  const context = await (await openBrowser()).newContext({ colorScheme: 'light' });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.setContent(
+      `<!doctype html><html data-theme="${theme}"><head></head><body></body></html>`,
+    );
+    await page.addStyleTag({ content: readSystemFile('tokens.css') });
+    await page.addStyleTag({ content: readSystemFile('components/bundle.css') });
+    const index = JSON.parse(readSystemFile('design-system.json')) as {
+      libraries: { file: string }[];
+    };
+    for (const { file } of index.libraries)
+      await page.addScriptTag({ content: readSystemFile(file) });
+    await page.addScriptTag({ content: readSystemFile('components/bundle.js') });
+    const card = readSystemFile(`components/${component}/preview.html`);
+    const file = JSON.parse(/examples\[("[^"]+")\]/u.exec(card)?.[1] ?? '""') as string;
+    await page.evaluate(
+      (html) => {
+        document.body.insertAdjacentHTML('beforeend', html);
+      },
+      card.replace(/<script>[\s\S]*<\/script>/u, ''),
+    );
+    await page.addScriptTag({ content: /<script>([\s\S]*)<\/script>/u.exec(card)?.[1] ?? '' });
+    const examples = await page.evaluate(
+      (key) =>
+        Object.keys(
+          (window as unknown as { PuniUi: { examples: Record<string, object> } }).PuniUi.examples[
+            key
+          ] ?? {},
+        ).length,
+      file,
+    );
+    await page
+      .waitForFunction(
+        (count) => document.querySelectorAll('#root > *').length === count,
+        examples,
+        { timeout: 10_000 },
+      )
+      .catch(() => undefined);
+    return {
+      react: await page.evaluate(
+        () => (window as unknown as { React: { version: string } }).React.version,
+      ),
+      examples,
+      mounted: await page.evaluate(() => document.querySelectorAll('#root > *').length),
+      errors,
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+test("[p10] every component's card renders on react19.js in both palettes", async () => {
+  const components = readBundleComponents();
+  const { devDependencies: pins } = JSON.parse(
+    readFileSync(join(root, 'package.json'), 'utf8'),
+  ) as { devDependencies: { react: string } };
+  const shown = [];
+  for (const component of components) {
+    for (const theme of ['light', 'dark'] as const) {
+      const { react, examples, mounted, errors } = await readCard(component, theme);
+      shown.push({
+        component,
+        theme,
+        react,
+        rendered: examples > 0 && mounted === examples,
+        errors,
+      });
+    }
+  }
+  expect({
+    pinned: pins.react.split('.')[0],
+    components: components.includes('PuniButton'),
+  }).toEqual({ pinned: '19', components: true });
+  expect(shown).toEqual(
+    components.flatMap((component) =>
+      (['light', 'dark'] as const).map((theme) => ({
+        component,
+        theme,
+        react: pins.react,
+        rendered: true,
+        errors: [],
+      })),
+    ),
+  );
+}, 60_000);
+
 /**
  * The dark: utilities of `css` with no other variant that set a colour, by class, so that none is
  * named here: the kit's classes are look, which a later plan changes. A dark: utility that sets no

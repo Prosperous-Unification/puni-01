@@ -5,11 +5,12 @@ import { scrubbedFields } from '@puni-monorepo/shared-failures';
 import * as kit from '@puni-monorepo/ui-kit';
 import reactDomPackage from 'react-dom/package.json' with { type: 'json' };
 import reactPackage from 'react/package.json' with { type: 'json' };
-import { PuniUiDesignCommitUnread, PuniUiDesignComponentUnexported } from './failures';
+import { readKitComponents } from './component-cards';
+import { PuniUiDesignCommitUnread } from './failures';
 import { overridesVariable, type PuniOverridableFile, readOverrides } from './overrides';
 import { buildBundle, buildReact19 } from './scripts';
 import { buildBundleStylesheet } from './stylesheet';
-import { type PuniCardComponent, sourceRef, systemTreeFiles } from './system-tree';
+import { sourceRef, systemTreeFiles } from './system-tree';
 import { leftOutReport, tokensFile, tokensStylesheet } from './tokens-file';
 
 /** The repository's root, five directories above this file. */
@@ -22,23 +23,6 @@ function readSourceCommit(): string {
     throw new PuniUiDesignCommitUnread({ details: { stderr: git.stderr.toString() } });
   }
   return git.stdout.toString().trim();
-}
-
-/**
- * The kit's components in the order of their cards: the component of each examples file of the
- * kit, `components/button.examples.tsx` giving PuniButton.
- */
-function listComponents(): readonly PuniCardComponent[] {
-  const exported: Readonly<Record<string, unknown>> = kit;
-  return Object.keys(kit.examples).map((file) => {
-    const stem = /^components\/([a-z0-9-]+)\.examples\.tsx$/u.exec(file)?.[1] ?? file;
-    const words = stem.split('-').map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`);
-    const name = `Puni${words.join('')}`;
-    if (typeof exported[name] !== 'function') {
-      throw new PuniUiDesignComponentUnexported({ details: { file, name } });
-    }
-    return { name, examples: file };
-  });
 }
 
 /**
@@ -55,8 +39,12 @@ function listComponents(): readonly PuniCardComponent[] {
  *   from the page; it refuses a page whose React is not the pinned major.
  * - components/bundle.css: kit.css built, then the kit's role colours outside any cascade layer.
  * - tokens.json and tokens.css from the kit's theme through readPuniTokens (tokens-file.ts).
- * - design-system.json, README.md, components/lib/react-dom.js, each component's card, and under
- *   canvas/ the head lines and the probe artboard of a trial canvas (system-tree.ts).
+ * - for each component of the kit, in the order of its exports, its card and its README, and
+ *   components/index.d.ts with every Props declaration, all read from the kit's source by
+ *   componentDocs (component-cards.ts); a component without JSDoc, Props or examples stops the
+ *   build naming it. bundle.js's header lists the same components.
+ * - design-system.json, README.md, components/lib/react-dom.js, and under canvas/ the head lines
+ *   and the probe artboard of a trial canvas (system-tree.ts).
  *
  * The title is the name the tree gives itself wherever it gives one: design-system.json's title,
  * tokens.json's name, line 1 of tokens.css and the README's heading. The namespace stays PuniUi
@@ -78,7 +66,11 @@ async function writeDesignSystem(): Promise<void> {
   });
   const out = resolve(values.out);
   const { title } = values;
-  const components = listComponents();
+  const components = await readKitComponents({
+    kitSource: join(root, 'libs/puni/ui/kit/src'),
+    kitExports: kit,
+    listedExamples: Object.keys(kit.examples),
+  });
   const commit = readSourceCommit();
   const header = `/* @ds-bundle: ${JSON.stringify(
     scrubbedFields({

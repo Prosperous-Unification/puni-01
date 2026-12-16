@@ -1,11 +1,14 @@
+import { cardPath, componentReadmePath, propsFile } from './component-cards';
 import type { PuniLeftOutToken } from './tokens-file';
 
 /**
  * project/README.md, which every reader of the system and every canvas install starts from: what
  * the kit is, then "Consuming this system" with the global, every file to copy, the folder an
  * install makes, the head lines in order and why the React 19 file stands before support.js, the
- * files of a trial canvas under project/canvas/, how the palette is chosen, and the tokens
- * tokens.json leaves out with their reasons.
+ * files of a trial canvas under project/canvas/, where each component's README and the props of
+ * every component are, how the palette is chosen, and the tokens tokens.json leaves out with their
+ * reasons. With editing "code", Claude Design generates no api/ cards, where its Design type would
+ * send an agent for a component's props, so this README points to the files that hold them.
  */
 export function systemReadme({
   title,
@@ -67,6 +70,15 @@ export function systemReadme({
     `This system holds these lines as \`${canvasFiles.head}\`, and the probe artboard of a trial canvas as \`${canvasFiles.probe}\`: copied to the root of a canvas, it prints React's version and \`${namespace}.commit\` and mounts each component as it is and inside \`data-theme="dark"\`. An install need not copy either to \`ds/${folder}/\`.`,
     '',
     `Mount the real components with x-import, such as \`<x-import component-from-global-scope="${namespace}.${first}">Save</x-import>\`, and never draw a look-alike.`,
+    '',
+    '### Each component',
+    '',
+    `Each component has a README that says what it is and how to mount it, and a card that shows its examples. The props of every component are its \`<Name>Props\` declaration in \`${propsFile}\`, as the kit writes it:`,
+    '',
+    ...components.map(
+      (name) =>
+        `- \`${name}\`: \`${componentReadmePath(name)}\`, its card \`${cardPath(name)}\` and \`${name}Props\` in \`${propsFile}\`.`,
+    ),
     '',
     '### Light and dark',
     '',
