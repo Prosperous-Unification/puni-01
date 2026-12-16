@@ -12,3 +12,4 @@ export { PuniInput, type PuniInputProps } from './input';
 export { PuniOneTimeCode, type PuniOneTimeCodeProps } from './one-time-code';
 export { PuniSelect, type PuniSelectProps } from './select';
 export { PuniSeparator, type PuniSeparatorProps } from './separator';
+export { PuniTextarea, type PuniTextareaProps } from './textarea';

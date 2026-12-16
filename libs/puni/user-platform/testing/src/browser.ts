@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import dns from 'node:dns';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, chromium, type Page } from 'playwright';
@@ -14,6 +14,7 @@ import { openTestStore } from './stores';
 const root = new URL('../../../../../', import.meta.url).pathname;
 const entryFiles = {
   auth: join(root, 'apps/puni/user-platform/auth/src/main.ts'),
+  authComposition: join(root, 'apps/puni/user-platform/auth/src/composition.ts'),
   fe: join(root, 'apps/puni/user-platform/fe/src/server/main.ts'),
   feBuild: join(root, 'apps/puni/user-platform/fe/src/build/main.ts'),
 } as const;
@@ -122,11 +123,30 @@ const txtRecordsPath = '/txt-records';
  * Auth's entry, in a process whose fetches to Google, GitHub and Microsoft the provider stubs
  * answer, and whose TXT lookups the records the test publishes answer. The stubs keep the codes they
  * give out, so the process also serves their approval to the test on a port of its own, which it
- * names before auth does; the test publishes records on that port too.
+ * names before auth does; the test publishes records on that port too. Where `testHosts` name hosts,
+ * auth is composed as its entry composes it, with a safe fetch that reaches them, which only a
+ * program named as a test host may have.
  */
-const authWithProviderStubs = `
-  const { stubProviders } = await import(${JSON.stringify(join(import.meta.dir, 'provider-stubs.ts'))});
-  const { answerTxtLookupsFrom } = await import(${JSON.stringify(join(import.meta.dir, 'browser.ts'))});
+function authEntryTextOf(testHosts: ReadonlyMap<string, string>): string {
+  const importOf = (path: string) => JSON.stringify(path);
+  const startAuth =
+    testHosts.size === 0
+      ? `await import(${importOf(entryFiles.auth)});`
+      : `
+  const { installSafeFetch } = await import(${importOf(Bun.resolveSync('@puni-monorepo/user-platform-outbound', import.meta.dir))});
+  const { createSystemDnsResolver } = await import(${importOf(Bun.resolveSync('@puni-monorepo/user-platform-dns', import.meta.dir))});
+  const { composeAuth } = await import(${importOf(entryFiles.authComposition)});
+  const outbound = {
+    dnsResolver: createSystemDnsResolver(),
+    testHosts: new Map(${JSON.stringify([...testHosts])}),
+  };
+  installSafeFetch(outbound);
+  const { http, port } = await composeAuth(process.env, outbound);
+  http.listen({ port, reusePort: false });
+  process.stdout.write('auth: listening on port ' + String(http.server?.port) + '\\n');`;
+  return `
+  const { stubProviders } = await import(${importOf(join(import.meta.dir, 'provider-stubs.ts'))});
+  const { answerTxtLookupsFrom } = await import(${importOf(join(import.meta.dir, 'browser.ts'))});
   const providers = stubProviders();
   const txtRecords = new Map();
   answerTxtLookupsFrom(txtRecords);
@@ -144,8 +164,9 @@ const authWithProviderStubs = `
     },
   });
   process.stdout.write('providers: listening on port ' + String(approvals.port) + '\\n');
-  await import(${JSON.stringify(entryFiles.auth)});
+  ${startAuth}
 `;
+}
 
 /**
  * Has `node:dns` answer each TXT lookup from `records`, read at the lookup, as the name server of
@@ -175,21 +196,59 @@ function makeSocialClients(): Readonly<Record<string, string>> {
   );
 }
 
+/** The page that posts `back`, a form an identity provider's page sent, as that page would. */
+export async function postingPageOf(back: Request): Promise<string> {
+  const escape = (text: string) =>
+    text.replace(/[&<>"']/gu, (character) => `&#${String(character.charCodeAt(0))};`);
+  const fields = [...new URLSearchParams(await back.text())].map(
+    ([name, value]) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`,
+  );
+  return `<!doctype html><form method="post" action="${escape(back.url)}">${fields.join('')}</form><script>document.forms[0].submit();</script>`;
+}
+
+/** Has `signIn` answer each page of `host` that `page` opens, by the way back it returns. */
+async function answerSignInPages(
+  page: Page,
+  host: string,
+  signIn: (address: string) => Promise<Request>,
+): Promise<void> {
+  await page.route(
+    (url) => url.hostname === host,
+    async (route) => {
+      try {
+        const back = await signIn(route.request().url());
+        await (back.method === 'GET'
+          ? route.fulfill({ status: 302, headers: { location: back.url } })
+          : route.fulfill({ contentType: 'text/html', body: await postingPageOf(back) }));
+      } catch (cause) {
+        await route.fulfill({ status: 502, body: describeCause(cause) });
+      }
+    },
+  );
+}
+
 /**
  * The fe's server and auth on one origin, each a process of its own entry file: the pages built for
  * production, auth over an empty migrated store of `dialect`, writing its mail to an outbox that
  * `readLinkTokenTo` reads, with Google, GitHub and Microsoft stubbed, whose pages of approval a page
  * reaches through `answerProvidersAs`, and DNS stubbed by the TXT records `publishTxtRecord` sets.
- * All of it ends with `close`.
+ * Auth reaches the hosts of `testHosts`, each at its address, by plain http too. All of it ends with
+ * `close`.
  */
-export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
+export async function openTestOrigin(
+  dialect: 'sqlite' | 'postgres',
+  { testHosts = new Map() }: { readonly testHosts?: ReadonlyMap<string, string> } = {},
+) {
   const directory = mkdtempSync(join(tmpdir(), 'puni-fe-'));
+  // Apart from the pages, which the fe's server serves.
+  const entryDirectory = mkdtempSync(join(tmpdir(), 'puni-auth-entry-'));
   const store = await openTestStore(dialect);
   const started: (() => Promise<void>)[] = [];
   const close = async () => {
     for (const stop of started.reverse()) await stop();
     await store.close();
     rmSync(directory, { recursive: true, force: true });
+    rmSync(entryDirectory, { recursive: true, force: true });
   };
   try {
     const build = Bun.spawn([process.execPath, entryFiles.feBuild, directory], {
@@ -212,7 +271,10 @@ export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
     const outbox = join(directory, 'outbox');
     // What a page sends as the token of a passed challenge, where it signs up by email.
     const challengeToken = randomBytes(32).toString('base64url');
-    const auth = await startEntry(['providers', 'auth'], ['--eval', authWithProviderStubs], {
+    // The safe fetch takes test hosts only in a program of this name.
+    const authEntry = join(entryDirectory, 'auth.test-host.ts');
+    writeFileSync(authEntry, authEntryTextOf(testHosts));
+    const auth = await startEntry(['providers', 'auth'], [authEntry], {
       ...makeSocialClients(),
       PUNI_AUTH_URL: origin,
       PUNI_AUTH_PORT: String(authPort),
@@ -256,13 +318,49 @@ export async function openTestOrigin(dialect: 'sqlite' | 'postgres') {
       });
       if (!published.ok) throw new Error(`the TXT record of ${name} was not published`);
     };
+    /** Makes, by auth's routes, a verified account of `email`, signed in on `page` at `returnTo`. */
+    const signUpAndSignIn = async (
+      page: Page,
+      { email, returnTo }: { readonly email: string; readonly returnTo: string },
+    ): Promise<void> => {
+      const password = randomBytes(16).toString('hex');
+      await page.goto(`${origin}/`);
+      const ask = async (path: string, body: object, headers: Record<string, string> = {}) => {
+        const status = await page.evaluate(
+          async ([to, sent, more]) =>
+            (
+              await fetch(to, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', ...more },
+                body: JSON.stringify(sent),
+              })
+            ).status,
+          [path, body, headers] as const,
+        );
+        if (status !== 200) throw new Error(`${path} answered ${String(status)} for ${email}`);
+      };
+      const name = email.split('@')[0] ?? email;
+      await ask(
+        '/api/auth/sign-up/email',
+        { name, email, password },
+        { 'x-challenge-token': challengeToken },
+      );
+      await ask('/verify-email', { token: await readLinkTokenTo(email), password });
+      await page.goto(`${origin}/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
+      await page.getByLabel('Email').fill(email);
+      await page.getByLabel('Password').fill(password);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await page.waitForURL((url) => url.pathname === returnTo);
+    };
     return {
       origin,
       store,
       challengeToken,
       readLinkTokenTo,
       answerProvidersAs,
+      answerSignInPages,
       publishTxtRecord,
+      signUpAndSignIn,
       close,
     };
   } catch (cause) {
