@@ -235,3 +235,5 @@ describe('[p10] [smoke] reporting a lease that failed to release', () => {
     expect(JSON.stringify(report)).not.toContain(token);
   });
 });
+
+// Hosted qualification range fixture.

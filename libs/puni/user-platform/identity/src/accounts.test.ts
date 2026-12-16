@@ -491,3 +491,5 @@ describe('[p10] the challenge of an email sign-up', () => {
     ).toEqual({ error: 'challenge-refused', error_description: 'the token is spent' });
   });
 });
+
+// Hosted qualification range fixture.

@@ -25,3 +25,5 @@ test('[p20] only the specifier of an import is replaced, its quotes kept', () =>
     ),
   ).toBe(`import { cn } from "cn/x"\n// from 'cn'\nconst name = 'cn';\n`);
 });
+
+// Hosted qualification range fixture.

@@ -56,3 +56,5 @@ test(
   },
   startTimeoutMs,
 );
+
+// Hosted qualification range fixture.

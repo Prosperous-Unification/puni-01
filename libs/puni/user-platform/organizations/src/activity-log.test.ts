@@ -76,3 +76,5 @@ describe('[p10] the activity-log reader', () => {
     }
   });
 });
+
+// Hosted qualification range fixture.

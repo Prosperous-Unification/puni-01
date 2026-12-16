@@ -22,3 +22,5 @@ test('[p20] kit.css offers role colours and no default Tailwind colour', async (
     ['bg-red-500', false],
   ]);
 }, 60_000);
+
+// Hosted qualification range fixture.

@@ -23,3 +23,5 @@ test('[p20] a commit gives one version in any time zone', async () => {
     else process.env['TZ'] = machineZone;
   }
 });
+
+// Hosted qualification range fixture.

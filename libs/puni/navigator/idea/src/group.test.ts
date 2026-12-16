@@ -14,3 +14,5 @@ describe('[p20] ideaParser', () => {
     expect(parse(ideaParser, [line]).success).toBe(false);
   });
 });
+
+// Hosted qualification range fixture.

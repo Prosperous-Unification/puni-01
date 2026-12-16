@@ -68,3 +68,5 @@ describe('[p10] the verifier, with auth over HTTP', () => {
     expect(auth.introspected).toEqual([token]);
   });
 });
+
+// Hosted qualification range fixture.

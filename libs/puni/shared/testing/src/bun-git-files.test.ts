@@ -119,3 +119,5 @@ describe('[p20] createBunGit over a directory on disk', () => {
     expect(git.readStagedText(root, 'link')).toEqual({ text: 'new.md' });
   });
 });
+
+// Hosted qualification range fixture.

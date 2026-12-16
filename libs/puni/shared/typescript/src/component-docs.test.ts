@@ -298,3 +298,5 @@ test('[p20] componentDocs asks nothing of a module without components', () => {
   });
   expect(docs.componentsOf(modulePath)).toEqual([]);
 });
+
+// Hosted qualification range fixture.

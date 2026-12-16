@@ -237,3 +237,5 @@ describe('[p10] writing a consent choice', () => {
     expect(choices).toEqual([]);
   });
 });
+
+// Hosted qualification range fixture.

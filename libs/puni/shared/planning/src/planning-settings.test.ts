@@ -399,3 +399,5 @@ describe('[p20] planning together with the person', () => {
     expect(resolve(at('afk.json')).values.together).toBeUndefined();
   });
 });
+
+// Hosted qualification range fixture.

@@ -33,3 +33,5 @@ describe('[p20] the requests that prove an address', () => {
     expect(problem).toStartWith('newPassword must be');
   });
 });
+
+// Hosted qualification range fixture.

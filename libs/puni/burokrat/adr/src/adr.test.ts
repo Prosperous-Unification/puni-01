@@ -97,3 +97,5 @@ describe('[p20] burokrat adr add', () => {
     });
   });
 });
+
+// Hosted qualification range fixture.

@@ -72,3 +72,5 @@ describe('[p10] the envelope of a secret', () => {
     },
   );
 });
+
+// Hosted qualification range fixture.

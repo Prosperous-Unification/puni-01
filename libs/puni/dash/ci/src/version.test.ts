@@ -71,3 +71,5 @@ test('[p20] puni dash ci version of a tree with no commit is a defect that says 
   expect([run.code, run.stdout]).toEqual([1, '']);
   expect(run.stderr).toStartWith(`error: git could not read the commit checked out at ${root}: `);
 });
+
+// Hosted qualification range fixture.

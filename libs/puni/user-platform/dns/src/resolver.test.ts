@@ -189,3 +189,5 @@ describe('[p20] the test resolver', () => {
     expect(await resolver.resolve('empty.test')).toEqual({ outcome: 'missing' });
   });
 });
+
+// Hosted qualification range fixture.

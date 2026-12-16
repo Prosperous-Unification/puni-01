@@ -76,3 +76,5 @@ test('[p20] a canary started without its version and commit does not start', asy
     'canary cannot start: it was started without its version and commit; ',
   );
 });
+
+// Hosted qualification range fixture.
