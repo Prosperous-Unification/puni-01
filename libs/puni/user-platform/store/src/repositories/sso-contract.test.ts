@@ -270,9 +270,9 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
   test('find each person with an identity of a connection once, and nobody of another', async () => {
     const { authAdapter, linkedIdentities } = await openStore(dialect);
     const second = { providerId: 'connection-1', accountId: 'subject-2', userId: 'ada' };
-    // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
     await authAdapter.create({
       model: 'account',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
       data: { ...second, createdAt: at('05:00:00'), updatedAt: at('05:00:00') },
     });
     expect(await linkedIdentities.peopleOfConnection('connection-1')).toEqual(['ada']);

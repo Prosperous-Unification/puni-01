@@ -85,6 +85,12 @@ function openMemory({
       },
     },
     transactionRunner: { run: (work) => work(undefined) },
+    feedEvents: {
+      queue: (event) => {
+        steps.push(`queue ${event.kind} ${event.topic}`);
+        return Promise.resolve();
+      },
+    },
     ssoConnections: {
       byId: (id) =>
         Promise.resolve(
