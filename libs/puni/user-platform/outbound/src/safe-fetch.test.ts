@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, onTestFinished, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { DiBag } from 'di-bag';
 import type { PuniDnsAnswer, PuniDnsResolver } from '@puni-monorepo/user-platform-ports';
 
 /** Written by its octets, since the repository keeps no server's address in its text. */
@@ -408,16 +407,48 @@ describe('[p10] on Bun, a connection pinned to an address', () => {
     expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(200);
   });
 
-  test('is what the module resolves', async () => {
+  test('a host added to the map after the fetch was made is not a test host', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { userPlatformOutboundModule } = await import('./index');
-    const container = DiBag.createBuilder()
-      .withInstalledModules([userPlatformOutboundModule])
-      .withServices({
-        dnsResolver: () => createResolver({ 'idp.example': [['127.0.0.1']] }).dnsResolver,
-      })
-      .buildContainer();
-    onTestFinished(() => container.close());
-    await readRefusal(container.resolve('outboundFetch').fetch(new URL('https://idp.example/')));
+    const { createSafeFetch, installSafeFetch } = await import('./index');
+    using server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response('reached'),
+    });
+    const port = String(server.port);
+    const given = new Map([[host, '127.0.0.1']]);
+    const outbound = createSafeFetch({ dnsResolver, testHosts: given });
+    uninstalls.push(installSafeFetch({ dnsResolver, testHosts: given }));
+    // The second is no name under .test, which the check would have refused.
+    const late = ['late.example.test', 'late.example'];
+    for (const name of late) given.set(name, '127.0.0.1');
+    given.delete(host);
+    for (const name of late) {
+      const url = `http://${name}:${port}/`;
+      expect(await readRefusal(outbound.fetch(new URL(url)))).toContain('it has no address');
+      expect(await readRefusal(fetch(url))).toContain('it has no address');
+    }
+    const checked = `http://${host}:${port}/`;
+    expect(await (await outbound.fetch(new URL(checked))).text()).toBe('reached');
+    expect(await (await fetch(checked)).text()).toBe('reached');
+  });
+
+  test('a map of test hosts put on the options after the fetch was made is not read', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { createSafeFetch, installSafeFetch } = await import('./index');
+    using server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response('reached'),
+    });
+    const url = `http://${host}:${String(server.port)}/`;
+    const given: { dnsResolver: PuniDnsResolver; testHosts?: ReadonlyMap<string, string> } = {
+      dnsResolver,
+    };
+    const outbound = createSafeFetch(given);
+    uninstalls.push(installSafeFetch(given));
+    given.testHosts = new Map([[host, '127.0.0.1']]);
+    expect(await readRefusal(outbound.fetch(new URL(url)))).toContain('it has no address');
+    expect(await readRefusal(fetch(url))).toContain('it has no address');
   });
 });

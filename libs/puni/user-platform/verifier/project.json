@@ -1,0 +1,18 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-verifier",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:application"],
+  "metadata": {
+    "readWhen": "changing how a resource server checks a token on each request",
+    "readFirst": "src/verifier.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/verifier/src",
+  "targets": {
+    "test": {},
+    "test-integration": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}
