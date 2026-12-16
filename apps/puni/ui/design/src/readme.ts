@@ -67,7 +67,7 @@ export function systemReadme({
     `Not this system: its components are written for React 19, and \`react19.js\` must run before \`support.js\` to keep the runtime's React 18 from taking the page while the runtime still starts on it.`,
     `Without it, or after \`support.js\`, the page's React is 18 and \`components/bundle.js\` refuses to run: it throws an error naming \`react19.js\` and its place, and \`window.${namespace}\` is never set.`,
     '',
-    `This system holds these lines as \`${canvasFiles.head}\`, and the probe artboard of a trial canvas as \`${canvasFiles.probe}\`: copied to the root of a canvas, it prints React's version and \`${namespace}.commit\` and mounts each component as it is and inside \`data-theme="dark"\`. An install need not copy either to \`ds/${folder}/\`.`,
+    `This system holds these lines as \`${canvasFiles.head}\`, and the probe artboard of a trial canvas as \`${canvasFiles.probe}\`: copied to the root of a canvas, it prints React's version and \`${namespace}.commit\` and mounts each component in a pane of \`data-theme="light"\` and one of \`data-theme="dark"\`, each painting its own background. An install need not copy either to \`ds/${folder}/\`.`,
     '',
     `Mount the real components with x-import, such as \`<x-import component-from-global-scope="${namespace}.${first}">Save</x-import>\`, and never draw a look-alike.`,
     '',

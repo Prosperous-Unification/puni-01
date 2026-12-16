@@ -385,6 +385,12 @@ test('[p10] the README, the head lines and the probe load react19.js before supp
     ),
     refusal: /bundle\.js` refuses to run/u.test(readme),
     mounted: [...probe.matchAll(/component-from-global-scope="PuniUi\.PuniButton"/gu)].length,
+    panes: [
+      ...probe.matchAll(
+        /<div data-theme="(\w+)" style="[^"]*background: var\(--color-background\)/gu,
+      ),
+    ].map(([, theme]) => theme),
+    versionInLightPane: /<div data-theme="light"[^>]*>\n<p>React \{\{reactVersion\}\}/u.test(probe),
   }).toEqual({
     loads: [
       'ds/puniui/components/lib/react19.js',
@@ -398,6 +404,8 @@ test('[p10] the README, the head lines and the probe load react19.js before supp
     required: true,
     refusal: true,
     mounted: 2,
+    panes: ['light', 'dark'],
+    versionInLightPane: true,
   });
 }, 60_000);
 
