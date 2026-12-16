@@ -18,7 +18,10 @@ import { DiBag } from 'di-bag';
 import type { PuniSkillsInstallRequest } from './contract';
 import { skillsCommandBindings } from './group';
 import { burokratSkillsModule } from './module';
-import { codexRouteTrustHash, routeCommand, routeDirective, withRouteHook } from './prompt-route';
+// A namespace, so this file loads on a revision that lacks an export only some cases reach.
+import * as promptRoute from './prompt-route';
+
+const { codexRouteTrustHash, routeCommand, routeDirective, withRouteHook } = promptRoute;
 
 const track = closeAfterEach();
 const root = '/work/demo';
@@ -27,6 +30,10 @@ const claudeRouter = '.claude/skills/puni/SKILL.md';
 const legacy = '.agents/skills/puni-plan';
 const codexHome = '/home/someone/.codex';
 const claudeSettings = '.claude/settings.json';
+const recordsRoot = '/work/demo-records';
+const excludeFile = `${recordsRoot}/.git/info/exclude`;
+const unrouted = `records not routed: the system-records repository is not checked out at ${recordsRoot}; clone ${fixtureRemotes['system-records']} there\n`;
+const current = 'PUNI skills are current.\n';
 const hookLines = {
   claude: `installed: ${claudeSettings}\n`,
   codex: `installed: ${codexHome}/hooks.json\ninstalled: ${codexHome}/config.toml\n`,
@@ -40,11 +47,24 @@ const shippedRouter = (await shippedRouterFixture.exists())
 function open(
   tree: PuniMemoryTree = {},
   ambient: Readonly<Record<string, string>> = { CODEX_HOME: codexHome },
+  origins: Readonly<Record<string, string>> = {},
+  stateCheckout: 'present' | 'absent' = 'present',
 ) {
-  const host = createMemoryHost({
-    [`${root}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
-    ...tree,
-  });
+  const state =
+    stateCheckout === 'present'
+      ? {
+          [`${root}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
+          [`${root}/.git/HEAD`]: 'ref: refs/heads/main\n',
+        }
+      : {};
+  const host = createMemoryHost(
+    { ...state, ...tree },
+    {
+      repositories: Object.fromEntries(
+        Object.entries(origins).map(([path, url]) => [path, { remotes: { origin: [url] } }]),
+      ),
+    },
+  );
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratSkillsModule])
@@ -77,12 +97,23 @@ function open(
   };
 }
 
+/** The state checkout with its registered records beside it, as both are cloned. */
+function openPair(
+  tree: PuniMemoryTree = {},
+  ambient?: Readonly<Record<string, string>>,
+  origin = 'git@github.com:acme/demo-records.git',
+) {
+  return open({ [`${recordsRoot}/.git/HEAD`]: 'ref: refs/heads/main\n', ...tree }, ambient, {
+    [recordsRoot]: origin,
+  });
+}
+
 describe('[p20] skills install', () => {
   test('installs the router at the repository root in both discovery directories by default', async () => {
     const repo = open();
     expect(await repo.run()).toEqual({
       code: 0,
-      stdout: `installed: ${router}\ninstalled: ${claudeRouter}\n${hookLines.claude}${hookLines.codex}`,
+      stdout: `installed: ${router}\ninstalled: ${claudeRouter}\n${hookLines.claude}${hookLines.codex}${unrouted}`,
       stderr: '',
     });
     expect(repo.get(router)).toBe(routerSkill);
@@ -110,12 +141,12 @@ describe('[p20] skills install', () => {
     const repo = open({ [`${root}/${router}`]: shippedRouter });
     expect(await repo.run()).toEqual({
       code: 0,
-      stdout: `installed: ${claudeRouter}\n${hookLines.claude}${hookLines.codex}updated: ${router}\n`,
+      stdout: `installed: ${claudeRouter}\n${hookLines.claude}${hookLines.codex}updated: ${router}\n${unrouted}`,
       stderr: '',
     });
     expect(repo.get(router)).toBe(routerSkill);
     expect(repo.get(claudeRouter)).toBe(routerSkill);
-    expect((await repo.run()).stdout).toBe('PUNI skills are current.\n');
+    expect((await repo.run()).stdout).toBe(`${current}${unrouted}`);
   });
 
   test('an edit to a shipped copy preserves both destinations and explains how to keep the edit', async () => {
@@ -153,7 +184,7 @@ describe('[p20] skills install', () => {
     const repo = open();
     expect((await repo.run()).code).toBe(0);
     const prior = repo.get(router);
-    expect(await repo.run()).toEqual({ code: 0, stdout: 'PUNI skills are current.\n', stderr: '' });
+    expect(await repo.run()).toEqual({ code: 0, stdout: `${current}${unrouted}`, stderr: '' });
     expect(repo.get(router)).toBe(prior);
   });
 
@@ -188,13 +219,98 @@ describe('[p20] skills install', () => {
     expect(repo.get(router)).toBeUndefined();
   });
 
-  test('requires a governed system-state repository', async () => {
+  test('requires the system-state repository, and says where to run it from', async () => {
     const records = open({
       [`${root}/puni.json`]: formatRegistry('system-records', fixtureRemotes, 1),
     });
-    expect((await records.run()).stderr).toContain('system-state');
+    expect((await records.run()).stderr).toContain(`no system-state checkout registers ${root}`);
     expect(records.get(router)).toBeUndefined();
-    expect((await open().run(undefined, '/outside')).stderr).toContain('puni.json');
+    const outside = await open().run(undefined, '/outside');
+    expect(outside.code).toBe(1);
+    expect(outside.stderr).toContain('/outside is in no Git checkout');
+    expect(outside.stderr).toContain('puni.json');
+  });
+});
+
+describe('[p20] skills install for both repositories', () => {
+  const lines = (state: (path: string) => string) =>
+    [
+      `installed: ${state(router)}`,
+      `installed: ${state(claudeRouter)}`,
+      `installed: ${state(claudeSettings)}`,
+      `installed: ${excludeFile}`,
+      `installed: ${recordsRoot}/${claudeSettings}`,
+      `installed: ${codexHome}/hooks.json`,
+      `installed: ${codexHome}/config.toml`,
+      '',
+    ].join('\n');
+
+  test.each([
+    ['state', `${root}/sub`, (path: string) => path],
+    ['records', `${recordsRoot}/nav`, (path: string) => `${root}/${path}`],
+  ] as const)(
+    'from the %s root, installs one skill, both Claude hooks and one Codex hook, once',
+    async (_entry, cwd, shown) => {
+      const pair = openPair();
+      expect(await pair.run(undefined, cwd)).toEqual({ code: 0, stdout: lines(shown), stderr: '' });
+      expect(pair.get(router)).toBe(routerSkill);
+      expect(pair.get(`${recordsRoot}/${router}`)).toBeUndefined();
+      expect(pair.get(`${recordsRoot}/${claudeRouter}`)).toBeUndefined();
+      expect(pair.get(`${recordsRoot}/${claudeSettings}`)).toBe(pair.get(claudeSettings));
+      expect(pair.get(excludeFile)).toBe(`/${claudeSettings}\n`);
+      expect(await pair.run(undefined, cwd)).toEqual({ code: 0, stdout: current, stderr: '' });
+    },
+  );
+
+  test("keeps the records checkout's own Claude settings and excluded paths", async () => {
+    const mine = { hooks: [{ type: 'command', command: 'mine.sh' }] };
+    const pair = openPair({
+      [`${recordsRoot}/${claudeSettings}`]: JSON.stringify({
+        permissions: { allow: ['Bash(ls)'] },
+        hooks: { UserPromptSubmit: [mine] },
+      }),
+      [excludeFile]: '*.swp',
+    });
+    expect((await pair.run('claude')).code).toBe(0);
+    const settings = pair.get(`${recordsRoot}/${claudeSettings}`);
+    expect(JSON.parse(typeof settings === 'string' ? settings : '')).toEqual({
+      permissions: { allow: ['Bash(ls)'] },
+      hooks: {
+        UserPromptSubmit: [
+          mine,
+          {
+            hooks: [{ type: 'command', command: `${routeCommand} || exit 1`, timeout: 30 }],
+          },
+        ],
+      },
+      disableBundledSkills: true,
+    });
+    expect(pair.get(excludeFile)).toBe(`*.swp\n/${claudeSettings}\n`);
+  });
+
+  test('unreadable records settings stop the install before it writes to either checkout', async () => {
+    const pair = openPair({ [`${recordsRoot}/${claudeSettings}`]: '{' });
+    const run = await pair.run();
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain(`${recordsRoot}/${claudeSettings} is not valid JSON`);
+    expect(pair.get(router)).toBeUndefined();
+    expect(pair.get(claudeSettings)).toBeUndefined();
+  });
+
+  test('installs for Codex alone without touching the records checkout', async () => {
+    const pair = openPair();
+    expect((await pair.run('codex')).code).toBe(0);
+    expect(pair.get(`${recordsRoot}/${claudeSettings}`)).toBeUndefined();
+    expect(pair.get(excludeFile)).toBeUndefined();
+  });
+
+  test('leaves another repository in the place of the records alone, and says so', async () => {
+    const pair = openPair({}, undefined, 'https://github.com/acme/other');
+    const run = await pair.run();
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain(`records not routed: origin of ${recordsRoot} is not`);
+    expect(pair.get(`${recordsRoot}/${claudeSettings}`)).toBeUndefined();
+    expect(pair.get(claudeSettings)).toBeDefined();
   });
 });
 
@@ -289,9 +405,8 @@ describe('[p20] the puni router on a request to build something', () => {
 });
 
 describe('[p20] the prompt route hook', () => {
-  const routeGroup = {
-    hooks: [{ type: 'command', command: `${routeCommand} || exit 1`, timeout: 30 }],
-  };
+  const routeHandler = { type: 'command', command: `${routeCommand} || exit 1`, timeout: 30 };
+  const routeGroup = { hooks: [routeHandler] };
   const sessionStart = { SessionStart: [{ hooks: [{ type: 'command', command: 'state.sh' }] }] };
   const trustHeader = `[hooks.state."${codexHome}/hooks.json:user_prompt_submit:1:0"]`;
 
@@ -309,7 +424,7 @@ describe('[p20] the prompt route hook', () => {
       disableBundledSkills: true,
     });
     expect(repo.get(`${codexHome}/hooks.json`)).toBeUndefined();
-    expect((await repo.run('claude')).stdout).toBe('PUNI skills are current.\n');
+    expect((await repo.run('claude')).stdout).toBe(`${current}${unrouted}`);
   });
 
   test("Codex gets the hook in the user's home with the trust Codex asks of it", async () => {
@@ -333,7 +448,7 @@ describe('[p20] the prompt route hook', () => {
       `model = "m"\n\n${trustHeader}\ntrusted_hash = "${codexRouteTrustHash}"\nenabled = true\n`,
     );
     expect(repo.get(claudeSettings)).toBeUndefined();
-    expect((await repo.run('codex')).stdout).toBe('PUNI skills are current.\n');
+    expect((await repo.run('codex')).stdout).toBe(current);
   });
 
   test('the trust hash is the one Codex 0.177.3 computes for the route hook', () => {
@@ -375,7 +490,7 @@ describe('[p20] the prompt route hook', () => {
     const run = await repo.route();
     expect(run.code).toBe(0);
     expect(run.stdout).toBe(
-      `${routeDirective([`${root}/${router}`, `${root}/${claudeRouter}`])}\n`,
+      `${routeDirective([`${root}/${router}`, `${root}/${claudeRouter}`], { state: root })}\n`,
     );
     expect(run.stdout).toContain(
       'A reply within a running workflow, or a ticket of one, is no new request.',
@@ -388,11 +503,86 @@ describe('[p20] the prompt route hook', () => {
     expect((await repo.route('/outside')).stdout).toContain('load the `puni` skill');
   });
 
-  test('says nothing in a records repository, where the router cannot be installed', async () => {
-    const repo = open({
+  test.each([
+    ['its root', recordsRoot, {}],
+    ['a directory in it', `${recordsRoot}/nav/plans`, {}],
+    ['a later cd, by its project', '/outside', { CLAUDE_PROJECT_DIR: recordsRoot }],
+  ])('sends a records session to the one state skill, from %s', async (_from, cwd, ambient) => {
+    const pair = openPair({}, { CODEX_HOME: codexHome, ...ambient });
+    await pair.run(undefined, root);
+    const { code, stdout } = await pair.route(cwd);
+    expect(code).toBe(0);
+    expect(stdout).toBe(
+      `${routeDirective([`${root}/${router}`], { state: root, records: recordsRoot })}\n`,
+    );
+    expect(stdout).toContain(`- ${root}/${router}\n`);
+    expect(stdout).toContain(`Run every \`puni\` command from ${root}, `);
+    expect(stdout).not.toContain('Skill tool');
+  });
+
+  test('asks a records session to install the missing skill in the state checkout', async () => {
+    const { stdout } = await openPair().route(recordsRoot);
+    expect(stdout).toContain(`skill is not installed in ${root}`);
+    expect(stdout).toContain('run `puni burokrat skills install` there');
+  });
+
+  test.each([
+    ['nested in the state checkout', `${root}/vendor/tool`],
+    ['nested in the records checkout', `${recordsRoot}/dash/tool`],
+    ['beside both', '/work/tool'],
+  ])('says nothing in an unrelated Git checkout %s', async (_where, place) => {
+    const pair = openPair({ [`${place}/.git/HEAD`]: 'ref: refs/heads/main\n' });
+    await pair.run();
+    expect(await pair.route(`${place}/src`)).toEqual({ code: 0, stdout: '', stderr: '' });
+  });
+
+  test('says nothing in another repository that only has the name of the records', async () => {
+    const pair = openPair({}, undefined, 'https://github.com/acme/other');
+    await pair.run();
+    expect(await pair.route(recordsRoot)).toEqual({ code: 0, stdout: '', stderr: '' });
+  });
+
+  test('a records checkout the installer knew says its state checkout is gone, and why', async () => {
+    const pair = openPair();
+    await pair.run();
+    const settings = pair.get(`${recordsRoot}/${claudeSettings}`) ?? '';
+    const alone = openPair({
+      [`${recordsRoot}/${claudeSettings}`]: settings,
+      [`${root}/puni.json`]: '{',
+    });
+    const { code, stdout } = await alone.route(recordsRoot);
+    expect(code).toBe(0);
+    expect(stdout).toContain('no system-state checkout beside it registers it');
+    expect(stdout).toContain(`${root}/puni.json is not valid JSON`);
+    expect(stdout).toContain('its AGENTS.md names');
+  });
+
+  test('a records checkout the installer knew says its state checkout is missing when nothing stands beside it', async () => {
+    const pair = openPair();
+    await pair.run();
+    const settings = pair.get(`${recordsRoot}/${claudeSettings}`) ?? '';
+    const alone = open(
+      {
+        [`${recordsRoot}/.git/HEAD`]: 'ref: refs/heads/main\n',
+        [`${recordsRoot}/${claudeSettings}`]: settings,
+      },
+      undefined,
+      { [recordsRoot]: fixtureRemotes['system-records'] },
+      'absent',
+    );
+    const { code, stdout } = await alone.route(recordsRoot);
+    expect(code).toBe(0);
+    expect(stdout).toContain('no system-state checkout beside it registers it');
+    expect(stdout).toContain('clone the system-state repository its AGENTS.md names beside it');
+  });
+
+  test('a records checkout with its own puni.json names the clone that is missing beside it', async () => {
+    const alone = open({
       [`${root}/puni.json`]: formatRegistry('system-records', fixtureRemotes, 1),
     });
-    expect(await repo.route()).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect((await alone.route()).stdout).toContain(
+      `run \`git clone ${fixtureRemotes['system-state']} ${root}\``,
+    );
   });
 
   test('says nothing outside a PUNI checkout, and asks for the install where the router is missing', async () => {
@@ -485,6 +675,100 @@ describe('[p20] the prompt route hook', () => {
     expect(repo.get(`${codexHome}/config.toml`)).toBe(config);
   });
 
+  describe('upgrading a populated Codex profile', () => {
+    const before = { hooks: [{ type: 'command', command: 'before.sh' }] };
+    const after = { matcher: '*', hooks: [{ type: 'command', command: 'after.sh', timeout: 5 }] };
+    const earlier = { type: 'command', command: routeCommand, timeout: 30 };
+    // Trust saved by Codex for the original unguarded command.
+    const earlierHash = 'sha256:e0e1153412b967f73e08bbd60fcad1b90e87783a9f1fef0b71fb5d999a1b8bfa';
+    const keyOf = (group: number) =>
+      `${codexHome}/hooks.json:user_prompt_submit:${String(group)}:0`;
+    const profile = (config: string): PuniMemoryTree => ({
+      [`${codexHome}/hooks.json`]: JSON.stringify({
+        hooks: { ...sessionStart, UserPromptSubmit: [before, { hooks: [earlier] }, after] },
+      }),
+      [`${codexHome}/config.toml`]: config,
+    });
+    const tables = (hash: string) =>
+      [
+        `# was ${earlierHash}`,
+        'model = "m"',
+        `[hooks.state."${keyOf(0)}"]\ntrusted_hash = "sha256:before"\nenabled = false`,
+        `[hooks.state."/other/hooks.json:user_prompt_submit:1:0"]\ntrusted_hash = "${earlierHash}"`,
+        `[hooks.state."${keyOf(1)}"]\ntrusted_hash = "${hash}" # mine\nenabled = true`,
+        `[hooks.state."${keyOf(2)}"]\ntrusted_hash = "sha256:after"\n`,
+      ].join('\n');
+    const inline = (hash: string) =>
+      `[hooks.state]\n"${keyOf(1)}" = { enabled = true, trusted_hash = "${hash}" }\n`;
+
+    test.each([
+      ['tables', tables],
+      ['an inline table', inline],
+    ])(
+      'replaces the earlier hook and its trust in place, in %s, and nothing else',
+      async (_form, write) => {
+        const repo = open(profile(write(earlierHash)));
+        expect((await repo.run('codex')).code).toBe(0);
+        expect(json(repo.get(`${codexHome}/hooks.json`))).toEqual({
+          hooks: { ...sessionStart, UserPromptSubmit: [before, routeGroup, after] },
+        });
+        expect(repo.get(`${codexHome}/config.toml`)).toBe(
+          write(promptRoute.codexTrustHashOf(routeHandler)),
+        );
+        expect(repo.get(`${codexHome}/config.toml.before-puni-upgrade`)).toBeUndefined();
+        expect((await repo.run('codex')).stdout).toBe(current);
+      },
+    );
+
+    test('finishes an upgrade that stopped between the trust and the hook', async () => {
+      const repo = open(profile(tables(codexRouteTrustHash)));
+      expect((await repo.run('codex')).code).toBe(0);
+      expect(json(repo.get(`${codexHome}/hooks.json`))).toEqual({
+        hooks: { ...sessionStart, UserPromptSubmit: [before, routeGroup, after] },
+      });
+      expect(repo.get(`${codexHome}/config.toml`)).toBe(tables(codexRouteTrustHash));
+    });
+
+    test('leaves an earlier hook its owner disabled as it is', async () => {
+      const config = inline(earlierHash).replace('enabled = true', 'enabled = false');
+      const repo = open(profile(config));
+      expect((await repo.run('codex')).stderr).toContain('disables the');
+      expect(repo.get(`${codexHome}/config.toml`)).toBe(config);
+    });
+
+    test('names the copy an interrupted upgrade kept, and writes nothing', async () => {
+      const kept = `${codexHome}/config.toml.before-puni-upgrade`;
+      const repo = open({ ...profile(tables(earlierHash)), [kept]: 'model = "m"' });
+      expect((await repo.run('codex')).stderr).toContain(`an interrupted upgrade left ${kept}`);
+      expect(repo.get(`${codexHome}/config.toml`)).toBe(tables(earlierHash));
+      expect(repo.get(router)).toBeUndefined();
+    });
+  });
+
+  test('upgrades an earlier Claude hook among other settings without altering them', async () => {
+    const mine = { matcher: '', hooks: [{ type: 'command', command: 'mine.sh' }] };
+    const settings = {
+      model: 'opus',
+      permissions: { allow: ['Bash(ls)'], deny: ['Read(.env)'] },
+      env: { A: '1' },
+    };
+    const earlier = {
+      hooks: [{ type: 'command', command: routeCommand, timeout: 30 }],
+    };
+    const repo = open({
+      [`${root}/${claudeSettings}`]: JSON.stringify({
+        ...settings,
+        hooks: { ...sessionStart, UserPromptSubmit: [mine, earlier, mine] },
+      }),
+    });
+    expect((await repo.run('claude')).code).toBe(0);
+    expect(json(repo.get(claudeSettings))).toEqual({
+      ...settings,
+      hooks: { ...sessionStart, UserPromptSubmit: [mine, routeGroup, mine] },
+      disableBundledSkills: true,
+    });
+  });
+
   test('keeps the trust keys of hooks around an earlier route hook', async () => {
     const mine = { hooks: [{ type: 'command', command: 'mine.sh' }] };
     const trust = (group: number, hash: string) =>
@@ -500,7 +784,9 @@ describe('[p20] the prompt route hook', () => {
     const run = await repo.run('codex');
     expect(run.stderr).toContain('user_prompt_submit:0:0');
     expect(json(repo.get(`${codexHome}/hooks.json`))).toEqual({
-      hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: routeCommand }] }, mine] },
+      hooks: {
+        UserPromptSubmit: [{ hooks: [{ type: 'command', command: routeCommand }] }, mine],
+      },
     });
   });
 
