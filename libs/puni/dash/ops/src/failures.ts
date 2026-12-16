@@ -89,6 +89,23 @@ export const PuniContainerImageFailed = defineException({
   message: ({ reason }: { reason: string }) => reason,
 });
 
+/** The temporary remote Docker host of remote-fixture.test-host.ts is Docker-in-Docker. */
+export const PuniRemoteFixtureUnprivileged = defineException({
+  tag: 'puni/dash-ops/RemoteFixtureUnprivileged',
+  message: ({ reason }: { reason: string }) =>
+    `the remote fixture needs a Docker that runs privileged containers, for Docker-in-Docker, and ${reason}`,
+});
+
+export const PuniRemoteFixtureNotStarted = defineException({
+  tag: 'puni/dash-ops/RemoteFixtureNotStarted',
+  message: ({ reason }: { reason: string }) => `the remote fixture did not start: ${reason}`,
+});
+
+export const PuniRemoteFixtureLeft = defineException({
+  tag: 'puni/dash-ops/RemoteFixtureLeft',
+  message: ({ left }: { left: string }) => `removing the remote fixture left ${left}`,
+});
+
 export const PuniTestVmFailed = defineException({
   tag: 'puni/dash-ops/TestVmFailed',
   message: ({ reason }: { reason: string }) => reason,
