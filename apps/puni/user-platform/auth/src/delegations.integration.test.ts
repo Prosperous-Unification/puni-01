@@ -275,7 +275,6 @@ describeOnEachDialect('seeing and revoking delegations', (dialect) => {
       role: 'member',
     });
     const client = await flow.registerClient();
-    await flow.linkResource(client);
     const [parentKey, childKey] = await Promise.all([makeDeviceKey(), makeDeviceKey()]);
     const parent = await flow.issueParentToken(client, parentKey);
     const [grant] = (await flow.store.grants.activeOfPerson(flow.ada.id)).filter(
