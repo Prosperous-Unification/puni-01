@@ -55,6 +55,7 @@ export type {
   PuniProcessOutcome,
   PuniProcessRunner,
 } from './process-runner.port';
+export type { PuniTestServiceHost } from './test-service-host.port';
 export type { PuniWorkingTreeDigest } from './working-tree-digest.port';
 export type {
   PuniResolvedSecret,

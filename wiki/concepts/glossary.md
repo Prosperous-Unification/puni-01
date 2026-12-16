@@ -196,6 +196,10 @@ A [record of what an investigation found](../../libs/puni/navigator/research/src
 
 [Workspace or worktree where a run executes](../../libs/puni/shared/ports/src/run-sandboxes.port.ts#PuniRunSandbox).
 
+### Service Lease
+
+[A database of its own for one Postgres consumer](../../libs/puni/shared/test-services/src/leases.ts#PuniServiceLease) on the [shared test service](#shared-test-service) of a [service target](#service-target): its comment names the process that holds it and an expiry the holder renews. It is dropped on release, by a helper when its holder ends however it ends, and by sweep once its holder is gone or its expiry passed.
+
 ### Service Target
 
 [Where shared test services run](../../libs/puni/shared/test-services/src/target.ts#PuniServiceTarget): this machine, `local`, or a Docker host reached by an SSH alias that the host file `test-services.json` names. Each target has its own owner-only state and lock.
