@@ -64,10 +64,14 @@ export {
   type PuniMemberLinkBody,
   type PuniReauthenticationRequiredBody,
   type PuniReauthenticationWay,
+  type PuniRecoveryBody,
+  type PuniRecoveryRequest,
   type PuniRolloutBody,
   type PuniRolloutMove,
   readGraceDateRequest,
   readReauthenticationRequest,
+  readRecoveryConfirmation,
+  readRecoveryRequest,
   readRolloutMove,
 } from './rollout';
 export { type PuniSamlProviderMetadata, readSamlProviderMetadata } from './saml-metadata';

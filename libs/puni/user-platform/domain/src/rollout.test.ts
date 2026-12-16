@@ -46,4 +46,44 @@ describe('[p10] the rules of the guided SSO rollout', () => {
     expect(isLinkPromptDue({ ...postponed, graceDate: inDays(1) })).toBe(false);
     expect(isLinkPromptDue({ ...postponed, graceDate: inDays(-0.1) })).toBe(true);
   });
+
+  test('enforcement names the first precondition missing, and an enforcing organization keeps an owner with a passkey', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { enforcementRefusalReason, isOwnerPasskeyLost } = await import('./index');
+    const ready = {
+      state: 'available',
+      hasActiveConnection: true,
+      isSignedInBySso: true,
+      hasOwnerPasskey: true,
+    } as const;
+    expect(enforcementRefusalReason(ready)).toBeUndefined();
+    expect(enforcementRefusalReason({ ...ready, state: 'off', hasActiveConnection: false })).toBe(
+      'rollout-not-available',
+    );
+    expect(enforcementRefusalReason({ ...ready, hasActiveConnection: false })).toBe(
+      'sso-connection-not-active',
+    );
+    expect(enforcementRefusalReason({ ...ready, isSignedInBySso: false })).toBe(
+      'sso-sign-in-required',
+    );
+    expect(enforcementRefusalReason({ ...ready, hasOwnerPasskey: false })).toBe(
+      'owner-passkey-required',
+    );
+    expect(isOwnerPasskeyLost({ state: 'enforced', ownersWithPasskeysLeft: 0 })).toBe(true);
+    expect(isOwnerPasskeyLost({ state: 'enforced', ownersWithPasskeysLeft: 1 })).toBe(false);
+    expect(isOwnerPasskeyLost({ state: 'available', ownersWithPasskeysLeft: 0 })).toBe(false);
+  });
+});
+
+test('[p10] the session of a recovery confirms for fifteen minutes, is open until its recovery ends, and is ended after either', async () => {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { recoverySessionStandingOf } = await import('./index');
+  const signedInAt = now;
+  const at = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+  expect(recoverySessionStandingOf({ signedInAt, endsAt: undefined, at: at(14) })).toBe(
+    'confirming',
+  );
+  expect(recoverySessionStandingOf({ signedInAt, endsAt: undefined, at: at(15) })).toBe('ended');
+  expect(recoverySessionStandingOf({ signedInAt, endsAt: at(70), at: at(69) })).toBe('open');
+  expect(recoverySessionStandingOf({ signedInAt, endsAt: at(70), at: at(70) })).toBe('ended');
 });

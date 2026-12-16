@@ -6,6 +6,8 @@ export interface PuniSession {
   readonly ssoConnection?: string | undefined;
   /** When its person last proved themself in it: at the sign-in that made it, or since. */
   readonly reauthenticatedAt?: Date | undefined;
+  /** Made by the passkey sign-in of an owner's recovery, which confines it to that recovery. */
+  readonly isForRecovery?: boolean | undefined;
 }
 
 export interface PuniSessionRepository {

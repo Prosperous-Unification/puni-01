@@ -36,6 +36,7 @@ const disabled = [
   'POST /sso/request-domain-verification',
   'POST /sso/verify-domain',
   'POST /passkey/verify-registration',
+  'POST /passkey/delete-passkey',
   'POST /oauth2/token',
   'POST /oauth2/introspect',
   'POST /oauth2/revoke',
@@ -53,7 +54,6 @@ const accountChanges = [
   'POST /update-user',
   'POST /link-social',
   'GET /passkey/generate-register-options',
-  'POST /passkey/delete-passkey',
   'POST /passkey/update-passkey',
 ] as const;
 
@@ -161,6 +161,7 @@ const ownClasses = {
     'POST /organizations/:organization/link-prompt/links',
     'POST /reauthentication',
     'POST /passkeys',
+    'DELETE /passkeys/:passkey',
     'DELETE /linked-methods/:method',
   ],
   /** Asks the origin and the session; reads only what is its person's own. */
@@ -195,6 +196,10 @@ const ownClasses = {
     'PUT /organizations/:organization/rollout',
     'PUT /organizations/:organization/rollout/grace-date',
     'POST /organizations/:organization/link-prompt/postponement',
+    'POST /organizations/:organization/enforcement',
+    'DELETE /organizations/:organization/enforcement',
+    // The owner's membership, and the mailed token, which names the session it was sent for.
+    'POST /organizations/:organization/recovery/confirmation',
     'PATCH /organizations/:organization/members/:person',
     'DELETE /organizations/:organization/members/:person',
     'POST /organizations/:organization/leave',
@@ -212,6 +217,8 @@ const ownClasses = {
     // Sign-ins: each asks the origin and proves the account itself, by its password or provider.
     'POST /link-only-sign-ins/password',
     'POST /link-only-sign-ins/providers',
+    // An owner's passkey sign-in for a recovery, which asks the origin and the owner's membership.
+    'POST /organizations/:organization/recovery',
     // A provider's browser redirect, bound by the state and the cookie its start set.
     'GET /link-only-sign-ins/providers/:provider/callback',
     // Read nothing of anybody.

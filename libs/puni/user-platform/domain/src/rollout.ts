@@ -53,3 +53,65 @@ export function isLinkPromptDue({
   if (postponedAt === undefined) return true;
   return graceDate !== undefined && now >= graceDate;
 }
+
+export type PuniEnforcementRefusalReason =
+  | 'rollout-not-available'
+  | 'sso-connection-not-active'
+  | 'sso-sign-in-required'
+  | 'owner-passkey-required';
+
+/**
+ * Why SSO may not be enforced, the first that is missing named: SSO available, a connection with a
+ * verified domain, the admin's own session signed in through one, and an owner with a passkey, so
+ * that a lost identity provider still leaves the owner's recovery.
+ */
+export function enforcementRefusalReason(facts: {
+  readonly state: PuniRolloutState;
+  readonly hasActiveConnection: boolean;
+  readonly isSignedInBySso: boolean;
+  readonly hasOwnerPasskey: boolean;
+}): PuniEnforcementRefusalReason | undefined {
+  if (facts.state === 'off') return 'rollout-not-available';
+  if (!facts.hasActiveConnection) return 'sso-connection-not-active';
+  if (!facts.isSignedInBySso) return 'sso-sign-in-required';
+  return facts.hasOwnerPasskey ? undefined : 'owner-passkey-required';
+}
+
+/** Whether a change leaves an enforcing organization with no owner who has a passkey. */
+export function isOwnerPasskeyLost({
+  state,
+  ownersWithPasskeysLeft,
+}: {
+  readonly state: PuniRolloutState;
+  readonly ownersWithPasskeysLeft: number;
+}): boolean {
+  return state === 'enforced' && ownersWithPasskeysLeft === 0;
+}
+
+export const recoveryLifetimeMs = 3_600_000;
+
+/** How long the link of a recovery's mail confirms it. */
+export const recoveryConfirmationLifetimeMs = 15 * 60_000;
+
+/** How auth marks the session that the passkey sign-in of an owner's recovery made. */
+export const recoverySignInMethod = 'recovery';
+
+export type PuniRecoverySessionStanding = 'confirming' | 'open' | 'ended';
+
+/**
+ * Where the session a recovery's sign-in made stands at `at`: confirming its mailed link until that
+ * expires, then open until its recovery's `endsAt`, where one was opened, and ended after either.
+ */
+export function recoverySessionStandingOf({
+  signedInAt,
+  endsAt,
+  at,
+}: {
+  readonly signedInAt: Date;
+  readonly endsAt: Date | undefined;
+  readonly at: Date;
+}): PuniRecoverySessionStanding {
+  if (endsAt !== undefined) return endsAt > at ? 'open' : 'ended';
+  const confirmable = signedInAt.getTime() + recoveryConfirmationLifetimeMs > at.getTime();
+  return confirmable ? 'confirming' : 'ended';
+}

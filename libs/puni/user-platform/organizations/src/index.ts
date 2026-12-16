@@ -23,6 +23,7 @@ export {
   type PuniDirectoryPorts,
   type PuniMembershipChange,
   type PuniMembershipPorts,
+  revokeGrants,
 } from './membership';
 export {
   connectionCertificatesShownTo,

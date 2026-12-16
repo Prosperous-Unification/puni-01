@@ -5,6 +5,7 @@ import {
   retryAfterHeader,
 } from '@puni-monorepo/user-platform-contracts';
 import { logFailure } from '../log-failure';
+import { refuse } from './signed-in';
 
 /** What of Bun's server tells the address a request came from; null where it is not serving. */
 type PuniConnections = { requestIP(request: Request): { readonly address: string } | null } | null;
@@ -37,6 +38,7 @@ export function createHttpApp({
   judgeCaller,
   countOwnRequest,
   readStore,
+  confineSession,
   ownRoutes,
 }: {
   readonly authPath: string;
@@ -50,6 +52,11 @@ export function createHttpApp({
   readonly countOwnRequest: (route: string, ip: string) => Promise<number | undefined>;
   /** Any read of the store, which rejects where the store or its tables are missing. */
   readonly readStore: () => Promise<unknown>;
+  /** Why the request's session may not ask `route`, auth's own or better-auth's, of `organization`. */
+  readonly confineSession: (
+    request: Request,
+    asked: { readonly route: string; readonly organization: string | undefined },
+  ) => Promise<PuniNamedErrorBody | undefined>;
   /** The routes auth answers itself, beside better-auth's. */
   readonly ownRoutes: AnyElysia;
 }) {
@@ -69,12 +76,17 @@ export function createHttpApp({
         return status(503, refusal('not-ready', "auth's store does not answer"));
       }
     })
-    .onBeforeHandle({ as: 'global' }, async ({ request, server, route }) => {
-      if (route === `${authPath}/*`) return undefined;
-      // The headers alone, since a request made from this one would take its body.
-      const { ip } = judgeCaller(request.headers, connectionOf(request, server));
-      const retryAfter = await countOwnRequest(route, ip);
-      return retryAfter === undefined ? undefined : limitedResponseOf(retryAfter);
+    .onBeforeHandle({ as: 'global' }, async ({ request, server, route, params }) => {
+      if (route !== `${authPath}/*`) {
+        // The headers alone, since a request made from this one would take its body.
+        const { ip } = judgeCaller(request.headers, connectionOf(request, server));
+        const retryAfter = await countOwnRequest(route, ip);
+        if (retryAfter !== undefined) return limitedResponseOf(retryAfter);
+      }
+      // A route without parameters has none at all.
+      const organization = (params as { readonly organization?: string } | undefined)?.organization;
+      const confined = await confineSession(request, { route, organization });
+      return confined === undefined ? undefined : refuse(confined);
     })
     .all(
       `${authPath}/*`,

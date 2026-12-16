@@ -29,6 +29,7 @@ import type {
   PuniPersonRepository,
   PuniRateCounter,
   PuniRefreshTokenRepository,
+  PuniRecoveryRepository,
   PuniRolloutRepository,
   PuniRolloutSettingRepository,
   PuniScimLinkRepository,
@@ -86,6 +87,7 @@ interface Ports {
   readonly rollouts: PuniRolloutRepository;
   readonly rolloutSettings: PuniRolloutSettingRepository;
   readonly linkPrompts: PuniLinkPromptRepository;
+  readonly recoveries: PuniRecoveryRepository;
   readonly signInCounter: PuniSignInCounter;
   readonly rateCounter: PuniRateCounter;
   readonly waysIn: PuniWaysInRepository;

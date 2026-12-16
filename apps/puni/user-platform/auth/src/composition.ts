@@ -7,6 +7,7 @@ import {
   accountChangeRefusal,
   countRequest,
   enforcementRefusal,
+  firstFactorPasskeyRefusal,
   keyedEmailHashOf,
   limitByEmail,
   limitByIp,
@@ -16,9 +17,9 @@ import {
   linkingGuardHook,
   linkReturnRefusal,
   passwordChangeRefusal,
+  recoveryRefusal,
   removeIfEnded,
   resolveSsoUser,
-  selfGrantRefusal,
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
 import {
@@ -44,6 +45,7 @@ import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } fr
 import { clientIpOf, judgedHeadersOf } from './caller-address';
 import { consentChoiceRequestsOf, consentPortsOf, delegationEndsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
+import { enforcedMembershipGuardsOf, enforcementRoutesOf } from './enforcement-requests';
 import { introspectionEndpointOf, introspectionPath } from './introspection-endpoint';
 import { joinPolicyRequestsOf } from './join-policy-requests';
 import { logFailure } from './log-failure';
@@ -59,7 +61,7 @@ import { scimResolverOf } from './scim-provisioning';
 import { rolloutOf } from './rollout-requests';
 import { selfGrantBoundsOver, sessionPolicyRequestsOf } from './session-policy-requests';
 import { readAuthSettings } from './settings';
-import { readSessionOf, ssoRequestsOf } from './sso-requests';
+import { readSessionOf, recoverySessionGuardOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
 import type { PuniSsoResolver } from './sso-sign-in';
 import { type PuniTokenEndpoint, tokenPath } from './token-endpoint';
@@ -108,6 +110,7 @@ export async function composeAuth(
     linkIntents: container.resolve('linkIntents'),
     rollouts: container.resolve('rollouts'),
     linkedMethods: container.resolve('linkedMethods'),
+    recoveries: container.resolve('recoveries'),
   });
   const ssoResolver: PuniSsoResolver = {
     resolveSsoUser: (signIn) => resolveSsoUser(addressProofPorts(), signIn),
@@ -158,6 +161,8 @@ export async function composeAuth(
     judgeLink: (link) => linkingGuardHook(linkingGuardPorts())(link),
     removeIfEnded: (request, written) => removeIfEnded(linkingGuardPorts(), request, written),
     enforcementRefusal: (address) => enforcementRefusal(ssoResolverPorts(), address),
+    recoveryRefusal: (asked) => recoveryRefusal(ssoResolverPorts(), asked),
+    passkeySignInRefusal: (person) => firstFactorPasskeyRefusal(ssoResolverPorts(), person),
     passwordChangeRefusal: (request) => passwordChangeRefusal(linkingGuardPorts(), request),
   };
   const selfGrantBounds = selfGrantBoundsOver(() => container.resolve('sessionPolicies'));
@@ -294,7 +299,6 @@ export async function composeAuth(
     const transactionRunner = container.resolve('transactionRunner');
     const ssoRequests = ssoRequestsOf(auth, settings.url, {
       ...linkingGuardPorts(),
-      organizations: container.resolve('organizations'),
       idpCertificates: container.resolve('idpCertificates'),
       certificateReader,
       outboundFetch,
@@ -311,14 +315,11 @@ export async function composeAuth(
       selfGrantBounds,
       // Auth's own where it names no gateway, so a self grant has an audience while none mints.
       selfGrantAudience: settings.gatewayUrl ?? settings.url,
-      selfGrantRefusal: (asked: { readonly session: string; readonly organization: string }) =>
-        selfGrantRefusal(ssoResolverPorts(), asked),
+      ...enforcedMembershipGuardsOf(linkingGuardPorts),
     };
     const domainPorts = { ...membershipPorts, dnsResolver: outbound.dnsResolver, logFailure };
     const passkeyRequests = passkeyRequestsOf(auth, {
-      transactionRunner,
-      locks: container.resolve('storeLocks'),
-      signInCounter: container.resolve('signInCounter'),
+      ...linkingGuardPorts(),
       readSignInNumber: linkingGuard.readSignInNumber,
     });
     const accountRequests = accountRequestsOf(auth, {
@@ -369,6 +370,7 @@ export async function composeAuth(
           return answer?.outcome === 'limited' ? answer.retryAfterSeconds : undefined;
         },
         readStore: () => people.byId('nobody'),
+        confineSession: recoverySessionGuardOf(auth, ssoResolverPorts),
         ownRoutes: new Elysia()
           .use(createSsoRoutes(ssoRequests))
           .use(createLinkOnlyRoutes(linkOnlySignIns, judgeCaller))
@@ -377,6 +379,7 @@ export async function composeAuth(
           .use(createAccountRoutes(accountRequests))
           .use(createLinkedMethodRoutes(linkedMethodRequests))
           .use(rollout.routes)
+          .use(enforcementRoutesOf(auth, settings.url, rollout.ports))
           .use(createDomainRoutes(domainRequestsOf(auth, domainPorts)))
           .use(createJoinPolicyRoutes(joinPolicyRequestsOf(auth, joinPolicyPorts())))
           .use(createScimRoutes(scimConnectionRequestsOf(auth, membershipPorts)))

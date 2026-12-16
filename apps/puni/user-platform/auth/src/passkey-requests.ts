@@ -4,6 +4,9 @@ import {
   readNamedErrorBody,
 } from '@puni-monorepo/user-platform-contracts';
 import {
+  deletePasskey,
+  passkeyEnrolmentRefusal,
+  type PuniPasskeyDeletionPorts,
   type PuniPasskeyRegistrationPorts,
   type PuniPluginAnswer,
   registerPasskey,
@@ -17,13 +20,13 @@ type PluginRefusal = { readonly refusal: PuniNamedErrorBody; readonly status: nu
 type Registered = { readonly passkey: unknown; readonly cookies: readonly string[] };
 
 /** In the shape of auth's refusals, where the plugin named its own by a code. */
-function refusalOf(body: unknown, message: string): PuniNamedErrorBody {
+export function pluginRefusalOf(body: unknown, message: string): PuniNamedErrorBody {
   const named = readNamedErrorBody(body);
   if (named.value !== undefined) return named.value;
   const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : undefined;
   const error =
     typeof code === 'string' ? code.toLowerCase().replaceAll('_', '-') : 'passkey-refused';
-  return { error, error_description: message || 'the passkey plugin refused the registration' };
+  return { error, error_description: message || 'the passkey plugin refused it' };
 }
 
 /** The plugin's endpoint, whose refusal comes back as an answer and whose failure is rejected. */
@@ -38,15 +41,22 @@ async function verifyRegistration(
     return { outcome: 'registered', answer: registered };
   } catch (cause) {
     if (!isAPIError(cause) || cause.statusCode >= 500) throw cause;
-    const refusal = refusalOf(cause.body, cause.message);
+    const refusal = pluginRefusalOf(cause.body, cause.message);
     return { outcome: 'refused', answer: { refusal, status: cause.statusCode } };
   }
 }
 
-/** What auth's passkey route asks, answered by the plugin's endpoint inside auth's guard. */
+/**
+ * What auth's passkey routes ask: an addition answered by the plugin's endpoint inside auth's guard,
+ * once enforcement admits the session, and a deletion by auth alone.
+ */
 export function passkeyRequestsOf(
   auth: PuniAuth,
-  ports: PuniPasskeyRegistrationPorts & { readonly readSignInNumber: () => Promise<number> },
+  ports: PuniPasskeyRegistrationPorts &
+    PuniPasskeyDeletionPorts &
+    Parameters<typeof passkeyEnrolmentRefusal>[0] & {
+      readonly readSignInNumber: () => Promise<number>;
+    },
 ): PuniPasskeyRequests {
   return {
     isTrusted: async (address) =>
@@ -57,7 +67,10 @@ export function passkeyRequestsOf(
       const found = await readSessionOf(auth, headers);
       return found && { person: found.person, session: found.id, headers, signInNumber };
     },
-    async registerPasskey({ person, headers, signInNumber }, body) {
+    async registerPasskey({ person, session, headers, signInNumber }, body) {
+      // Read before the registration's transaction, which takes person:<id> and no organization.
+      const enforced = await passkeyEnrolmentRefusal(ports, { person, session });
+      if (enforced !== undefined) return { refusal: enforced };
       const answer = await answerOwnRoute({ headers, signInNumber }, () =>
         registerPasskey(ports, { person, signInNumber }, () =>
           verifyRegistration(auth, headers, body),
@@ -65,5 +78,7 @@ export function passkeyRequestsOf(
       );
       return 'refusal' in answer ? answer : answer.answer;
     },
+    deletePasskey: ({ person, session }, passkey) =>
+      deletePasskey(ports, { person, session, passkey }),
   };
 }

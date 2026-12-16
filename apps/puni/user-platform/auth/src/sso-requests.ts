@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { isAPIError } from 'better-auth/api';
-import { type PuniLinkStartPorts, startLink } from '@puni-monorepo/user-platform-identity';
-import type { PuniSsoConnectionBody } from '@puni-monorepo/user-platform-contracts';
+import {
+  enforcedSettingsRefusal,
+  type PuniLinkStartPorts,
+  type PuniRecoverySessionPorts,
+  type PuniSettingsAdmissionPorts,
+  recoverySessionRefusal,
+  startLink,
+} from '@puni-monorepo/user-platform-identity';
+import type {
+  PuniNamedErrorBody,
+  PuniSsoConnectionBody,
+} from '@puni-monorepo/user-platform-contracts';
 import {
   connectionCertificatesShownTo,
   deleteSsoConnection,
@@ -18,6 +28,7 @@ import type {
 } from '@puni-monorepo/user-platform-ports';
 import { authPath, type PuniAuth } from './better-auth';
 import { logFailure } from './log-failure';
+import { recoveryAdmissionOf } from './recovery-sessions';
 import { connectionChangerOf } from './sso-changes';
 import { startWithIntent } from './sso-round-trip';
 import type { PuniSsoRequests } from './transport/sso-routes';
@@ -30,6 +41,23 @@ export async function readSessionOf(auth: PuniAuth, headers: Headers) {
   const query = { disableRefresh: true, disableCookieCache: true };
   const found = await auth.api.getSession({ headers, query });
   return found === null ? undefined : { id: found.session.id, person: found.user.id };
+}
+
+/**
+ * Asked of every request before its route, better-auth's included: why its session may not ask
+ * it, where an owner's recovery made that session.
+ */
+export function recoverySessionGuardOf(auth: PuniAuth, ports: () => PuniRecoverySessionPorts) {
+  return async (
+    request: Request,
+    { route, organization }: { readonly route: string; readonly organization: string | undefined },
+  ): Promise<PuniNamedErrorBody | undefined> => {
+    const found = await readSessionOf(auth, request.headers);
+    if (found === undefined) return undefined;
+    const path = new URL(request.url).pathname;
+    const admission = recoveryAdmissionOf({ route, path, organization });
+    return recoverySessionRefusal(ports(), { session: found.id, admission });
+  };
 }
 
 /** The plugin checks the role of the session in `headers`, and never discovers by itself. */
@@ -95,12 +123,18 @@ export function ssoRequestsOf(
   auth: PuniAuth,
   url: string,
   ports: PuniLinkStartPorts &
-    Omit<PuniSsoManagementPorts, 'logFailure'> &
+    Omit<PuniSsoManagementPorts, 'logFailure' | 'enforcedSettingsRefusal'> &
+    PuniSettingsAdmissionPorts &
     PuniCertificateStatusPorts & {
       readonly signInCounter: Pick<PuniSignInCounter, 'read' | 'endedOf'>;
     },
 ): PuniSsoRequests {
-  const managing = { ...ports, logFailure };
+  const managing = {
+    ...ports,
+    logFailure,
+    enforcedSettingsRefusal: (asked: Parameters<typeof enforcedSettingsRefusal>[1]) =>
+      enforcedSettingsRefusal(ports, asked),
+  };
   return {
     async readSession(headers) {
       const found = await readSessionOf(auth, headers);
