@@ -9,10 +9,11 @@ import type {
   PuniTokenAnswer,
   PuniTokenEndpointRequestPorts,
 } from '@puni-monorepo/user-platform-issuance';
+import type { PuniTokenSigner } from '@puni-monorepo/user-platform-ports';
 import { authorizationCodesOf } from './authorization-codes';
 import { deviceCodesOf } from './device-codes';
 import type { PuniAuthSettings } from './settings';
-import { subjectTokensOf } from './subject-tokens';
+import { accessTokenClaims, subjectTokensOf } from './subject-tokens';
 
 /** Auth's own, beside oauth-provider's /oauth2/token, which answers 404. */
 export const tokenPath = '/oauth/token';
@@ -24,6 +25,22 @@ export interface PuniTokenEndpoint {
   ) => Promise<PuniTokenAnswer>;
   /** jwt()'s public keys, read through the outer adapter, so before a transaction of auth. */
   readonly readKeySet: () => Promise<JSONWebKeySet>;
+}
+
+/** Signs as jwt() does with auth's current key, as an access token with `resources`' claims. */
+function tokenSignerOf(
+  context: GenericEndpointContext,
+  { jwtOptions, resources }: Pick<PuniTokenPluginOptions, 'jwtOptions' | 'resources'>,
+): PuniTokenSigner {
+  return {
+    sign: (claims) =>
+      signJWT(context, {
+        options: jwtOptions,
+        header: { typ: 'at+jwt' },
+        // The start-up check keeps a resource's claims from naming any of auth's own.
+        payload: { ...resources[claims.aud]?.claims, ...claims, jti: randomUUID() },
+      }),
+  };
 }
 
 function requestPortsOf(
@@ -48,15 +65,7 @@ function requestPortsOf(
     authorizationCodes: authorizationCodesOf(context.context, async (code) =>
       provider.hashToken(code, 'authorization_code'),
     ),
-    tokenSigner: {
-      sign: (claims) =>
-        signJWT(context, {
-          options: jwtOptions,
-          header: { typ: 'at+jwt' },
-          // The start-up check keeps a resource's claims from naming any of auth's own.
-          payload: { ...resources[claims.aud]?.claims, ...claims, jti: randomUUID() },
-        }),
-    },
+    tokenSigner: tokenSignerOf(context, { jwtOptions, resources }),
     deviceCodes: deviceCodesOf(context),
     dpopProof: context.headers?.get('dpop') ?? undefined,
     subjectTokens: subjectTokensOf(readKeySet, issuer),
@@ -104,6 +113,14 @@ export function tokenEndpointPluginOf(
           if ('refusal' in answer) throw new APIError('BAD_REQUEST', answer.refusal);
           context.setHeader('cache-control', 'no-store');
           return context.json(answer.token);
+        },
+      ),
+      // For auth's own routes, which mint outside an endpoint of better-auth; HTTP never reaches it.
+      puniSignAccessToken: createAuthEndpoint.serverOnly(
+        { method: 'POST', body: accessTokenClaims },
+        async (context) => {
+          const token = await tokenSignerOf(context, options).sign(context.body);
+          return context.json({ token });
         },
       ),
     },

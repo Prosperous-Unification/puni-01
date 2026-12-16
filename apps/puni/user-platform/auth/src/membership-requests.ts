@@ -1,5 +1,7 @@
 import { isAPIError } from 'better-auth/api';
-import { readNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+import { type PuniSelectionBody, readNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
+import { mintSelfToken } from '@puni-monorepo/user-platform-issuance';
 import {
   changeMembership,
   createOrganization,
@@ -7,15 +9,37 @@ import {
   type PuniSelectionPorts,
   selectOrganization,
 } from '@puni-monorepo/user-platform-organizations';
+import type { PuniAccessTokenClaims } from '@puni-monorepo/user-platform-ports';
 import type { PuniAuth } from './better-auth';
+import type { PuniAuthSettings } from './settings';
 import { readSessionOf } from './sso-requests';
 import type { PuniMembershipRequests } from './transport/membership-routes';
+import type { PuniOrRefusal } from './transport/signed-in';
 
-/** What auth's membership and selection routes ask, answered by the organizations library. */
+/**
+ * What auth's membership and selection routes ask, answered by the organizations library. Where
+ * `gatewayUrl` names a gateway, a selection answers a self token for it, minted once its
+ * transaction has committed: introspection, not the mint, keeps it from outliving its session.
+ */
 export function membershipRequestsOf(
   auth: PuniAuth,
   ports: PuniMembershipPorts & PuniSelectionPorts,
+  { url: issuer, gatewayUrl }: Pick<PuniAuthSettings, 'url' | 'gatewayUrl'>,
 ): PuniMembershipRequests {
+  const tokenSigner = {
+    sign: async (claims: PuniAccessTokenClaims) =>
+      (await auth.api.puniSignAccessToken({ body: claims })).token,
+  };
+  const selfTokenOf = async (
+    grant: PuniGrant,
+  ): Promise<PuniOrRefusal<Pick<PuniSelectionBody, 'selfToken'>>> => {
+    if (gatewayUrl === undefined) return {};
+    const minted = await mintSelfToken({ tokenSigner, clock: ports.clock, issuer }, grant);
+    if (minted.value === undefined) {
+      return { refusal: { error: 'self-token-unminted', error_description: minted.problem } };
+    }
+    return { selfToken: minted.value };
+  };
   return {
     isTrusted: async (address) =>
       (await auth.$context).isTrustedOrigin(address, { allowRelativePaths: true }),
@@ -27,7 +51,11 @@ export function membershipRequestsOf(
       const answer = await selectOrganization(ports, { person, session, organization });
       if ('refusal' in answer) return answer;
       const { id, expiresAt } = answer.grant;
-      return { selection: { grant: id, organization, expiresAt: expiresAt.toISOString() } };
+      const token = await selfTokenOf(answer.grant);
+      if ('refusal' in token) return token;
+      return {
+        selection: { grant: id, organization, expiresAt: expiresAt.toISOString(), ...token },
+      };
     },
     createOrganization: ({ person, session, headers }, asked) =>
       createOrganization(ports, { person, session }, async () => {

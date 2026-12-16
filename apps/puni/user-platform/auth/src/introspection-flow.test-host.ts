@@ -9,20 +9,32 @@ const introspectionAddress = `${authUrl}/api/auth/oauth/introspect`;
 const resource = 'https://mcp.example.test/mcp';
 /** The client of the MCP server, which the resources setting names as its audience's. */
 const serverClient = 'mcp-server';
+/** The client of the gateway, where the flow names one. */
+const gatewayClient = 'gateway-server';
 const assertionType = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 
 type Fields = Readonly<Record<string, string>>;
 
 /**
- * Auth whose resource `resource` names `serverClient` as its server's client. Ada is an admin of
- * the fixtures' organization, and delegates to agents of a client that registered itself; the
- * resource servers' clients, whose registration is 060.8's, are fixture rows that prove themselves
- * by private_key_jwt.
+ * Auth whose resource `resource` names `serverClient` as its server's client, and, where
+ * `gatewayUrl` is given, whose gateway it is, with `gatewayClient`. Ada is an admin of the
+ * fixtures' organization, and delegates to agents of a client that registered itself; the resource
+ * servers' clients, whose registration is 060.8's, are fixture rows that prove themselves by
+ * private_key_jwt.
  */
-export async function openIntrospectionFlow(dialect: 'sqlite' | 'postgres') {
-  const resources = { [resource]: { claims: {}, introspectionClient: serverClient } };
+export async function openIntrospectionFlow(
+  dialect: 'sqlite' | 'postgres',
+  { gatewayUrl }: { readonly gatewayUrl?: string } = {},
+) {
+  const resources = {
+    [resource]: { claims: {}, introspectionClient: serverClient },
+    ...(gatewayUrl && { [gatewayUrl]: { claims: {}, introspectionClient: gatewayClient } }),
+  };
   const flow = await openTokenFlow(dialect, {
-    more: { PUNI_AUTH_RESOURCES: JSON.stringify(resources) },
+    more: {
+      PUNI_AUTH_RESOURCES: JSON.stringify(resources),
+      ...(gatewayUrl && { PUNI_AUTH_GATEWAY_URL: gatewayUrl }),
+    },
   });
   const members = await openMembershipFlow(flow);
   const { organization } = members;
@@ -58,6 +70,7 @@ export async function openIntrospectionFlow(dialect: 'sqlite' | 'postgres') {
     return { clientId, assert };
   };
   const server = await addKeyClient(serverClient);
+  const gatewayServer = await addKeyClient(gatewayClient);
   const agentClient = await flow.registerClient('none');
 
   /** A delegation of Ada's in the organization to its notes server, with `changes`. */
@@ -120,6 +133,7 @@ export async function openIntrospectionFlow(dialect: 'sqlite' | 'postgres') {
     organization,
     resource,
     server,
+    gatewayServer,
     agentClient,
     addKeyClient,
     addDelegation,

@@ -42,6 +42,8 @@ export interface PuniSelectionBody {
   readonly grant: string;
   readonly organization: string;
   readonly expiresAt: string;
+  /** The gateway's 5-minute token of the self grant; absent where auth names no gateway. */
+  readonly selfToken?: { readonly token: string; readonly expiresIn: number };
 }
 
 /** Of a request whose session is gone, or ended under way. */
