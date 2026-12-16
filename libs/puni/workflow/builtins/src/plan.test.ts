@@ -4,8 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ideaRulesVersion, type PuniRegisteredRepository } from '@puni-monorepo/shared-checkout';
-import { judgeForm2 } from '@puni-monorepo/shared-plan';
-import { type PuniPlanSettings, planSettings } from '@puni-monorepo/shared-planning';
+import { acceptedForm2Digest, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
+import {
+  planningModule,
+  type PuniPlanSettings,
+  planSettings,
+} from '@puni-monorepo/shared-planning';
 import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import { judgePlanForm2, type PuniRunFiling } from '@puni-monorepo/shared-records';
 import {
@@ -13,6 +17,7 @@ import {
   createHostFileSystem,
   createHostRunStores,
   createCountingIds,
+  createMemoryHost,
   createManualTimers,
   createAbsentCheckouts,
   createPerformingProviders,
@@ -214,6 +219,8 @@ async function begun(
   exploration: unknown = explored,
   dueIdeas: readonly PuniPlanDueIdea[] = [],
   inputs: Readonly<Record<string, string>> = {},
+  committedPreset?: object,
+  now: () => Date = () => new Date(at),
 ) {
   const root = mkdtempSync(join(tmpdir(), 'puni-plan-'));
   roots.push(root);
@@ -222,7 +229,7 @@ async function begun(
       .withInstalledModules([workflowModule])
       .withServices({
         fileSystem: createHostFileSystem,
-        clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
+        clock: () => ({ now }),
         runStores: createHostRunStores,
         timers: () => createManualTimers().timers,
         ids: () => createCountingIds(),
@@ -232,7 +239,51 @@ async function begun(
       .buildContainer(),
   ).resolve('graphWorkflowEngine');
   const env = testEnv(root, { actor: { kind: 'person', id: 'owner' } });
-  const { puni, filed } = fakeSdk(values, dueIdeas);
+  const host = fakeSdk(values, dueIdeas);
+  const { filed } = host;
+  const puni = {
+    ...host.puni,
+    navigator: { ...host.puni.navigator, planning: { ...host.puni.navigator.planning } },
+  };
+  if (committedPreset !== undefined) {
+    const records = repositories.records.root;
+    const git = createMemoryHost(
+      {},
+      {
+        repositories: {
+          [records]: {
+            committed: {
+              'nav/settings/plan/default.json': JSON.stringify(committedPreset),
+            },
+          },
+        },
+      },
+    ).services.git();
+    const head = git.readFullHead(records);
+    if (!('text' in head)) throw new Error('missing records commit');
+    const resolver = track(
+      DiBag.createBuilder()
+        .withInstalledModules([planningModule])
+        .withServices({ git: () => git })
+        .buildContainer(),
+    ).resolve('planningSettings');
+    puni.navigator.planning.pin = {
+      plan: ({ input }) =>
+        Promise.resolve({
+          meta,
+          output: {
+            repositories,
+            commit: 'c'.repeat(40),
+            settings: resolver.resolve({
+              ...input,
+              commit: head.text,
+              root: records,
+              definition: planSettings,
+            }),
+          },
+        }),
+    };
+  }
   const state = 'run.sqlite';
   const reply = (task: string, given: unknown) =>
     engine.submit(definition, puni, env, { state, task, reply: given });
@@ -365,7 +416,7 @@ describe('[p20] plan', () => {
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
       schema: 'puni.plan/7',
-      revision: 15,
+      revision: 16,
       run: {
         workflow: 'plan',
         definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
@@ -424,7 +475,7 @@ describe('[p20] plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 15,
+      revision: 16,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       points: [
@@ -775,7 +826,7 @@ describe('[p20] the mockup rounds and the one yes of a plan made together', () =
     const shows = [{ kind: 'screen', name: 'Brew' }] as const;
     handedOut(await run.reply('follow', understood(undefined, shows)), 'mockup');
     const first = handedOut(await run.reply('mockup', screens('<p>Brew</p>')), 'feel');
-    expect(first).toMatchObject({ choices: { merges: 'puni' } });
+    expect(first).toMatchObject({ choices: { merges: 'person' } });
     const merges = { by: 'person', words: 'I merge the pieces myself.' };
     const change = {
       ...{ verdict: 'change', feedback: 'Show the cup.', said: 'words' },
@@ -1004,4 +1055,405 @@ describe('[p30] a run of the plan at revision 4', () => {
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({ outcome: 'abandoned', reason: notes });
   });
+});
+
+describe('[p10] pinned plan workflow', () => {
+  test('default delegation and strict approval checkpoints', async () => {
+    const preset = {
+      schemaVersion: 2,
+      owner: {
+        finalAcceptance: 'conditional-waiver',
+        decidePointsWhenAbsent: true,
+        reviewDelegatedDecisionWhen: { impactAtLeastPercent: 70, confidenceBelowPercent: 70 },
+      },
+      ownerReview: { maxRoundsBeforeDeciding: 1 },
+    };
+    const point = {
+      ...decision('Which kettle', ['k1', 'k2']),
+      evidence: ['The office has a kettle.'],
+    };
+    const exploration = { ...explored, points: [point] };
+    const scores = {
+      scores: [
+        {
+          ...scored.scores[0],
+          impact: 40,
+          weights: [
+            { option: 'k1', weight: 70 },
+            { option: 'k2', weight: 30 },
+          ],
+        },
+      ],
+    };
+    const routine = await begun(planWorkflow, undefined, exploration, [], {}, preset);
+    handedOut(await routine.reply('score', scores), 'draft');
+    const proposed = { draft: { ...drafted.draft, mayMerge: true } };
+    expect(await routine.reply('draft', proposed)).toMatchObject({ status: 'done' });
+    const filed = fileOf(routine.filed).document;
+    expect(filed).toMatchObject({
+      outcome: 'accepted',
+      plan: { mayMerge: false },
+      acceptance: { kind: 'waived' },
+      points: [{ resolution: { by: 'delegate', option: 'k1' } }],
+    });
+    if (filed === undefined) throw new Error('missing accepted plan');
+    expect(judgeForm2Acceptance(filed)).toBeUndefined();
+
+    const strict = await begun(
+      planWorkflow,
+      undefined,
+      exploration,
+      [],
+      { strictness: 'strict' },
+      preset,
+    );
+    const ask = handedOut(await strict.reply('score', scores), 'ask');
+    expect(ask).toMatchObject({
+      needsYou: [{ id: 'f-1' }],
+      mergeAuthority: { requiredBy: 'implementation' },
+    });
+    const merges = { by: 'puni', words: 'Merge this plan after its checks pass.' };
+    handedOut(
+      await strict.reply('ask', {
+        decisions: [
+          { point: 'f-1', outcome: 'chosen', option: 'k1', said: 'words', reason: 'It is quiet.' },
+        ],
+        merges,
+      }),
+      'draft',
+    );
+    handedOut(await strict.reply('draft', drafted), 'stress');
+    const review = handedOut(await strict.reply('stress', { run: 1, candidates: [] }), 'review');
+    expect(review).toMatchObject({
+      limits: { lastReview: true },
+      draft: { mayMerge: true },
+      choices: ['accept', 'abandon'],
+    });
+    expect(
+      await strict.reply('review', { verdict: 'accept', digest: review['digest'] }),
+    ).toMatchObject({ status: 'done' });
+    const accepted = fileOf(strict.filed).document;
+    if (accepted === undefined) throw new Error('missing owner acceptance');
+    expect(judgeForm2Acceptance(accepted)).toBeUndefined();
+
+    const bounded = await begun(
+      planWorkflow,
+      undefined,
+      {
+        ...exploration,
+        points: [
+          { ...point, options: point.options.map((option) => ({ ...option, effect: 'change' })) },
+        ],
+      },
+      [],
+      { size: 'normal' },
+      {
+        ...preset,
+        owner: { finalAcceptance: 'required', decidePointsWhenAbsent: true },
+        agentBudget: { askOwnerAfterCalls: 4 },
+        draft: { maxAutomaticChangePasses: 1 },
+        verification: { maxDiscretionaryRoundsBySize: { normal: 1 } },
+      },
+    );
+    handedOut(await bounded.reply('score', scores), 'draft');
+    const full = {
+      ...drafted.draft,
+      design: {
+        ...drafted.draft.design,
+        requirements: [{ id: 'quiet', text: 'A quiet kettle.', scenarios: ['It brews.'] }],
+        components: [{ id: 'kettle', purpose: 'Brew tea.', paths: ['src/tea.ts'] }],
+      },
+    };
+    const normal = await begun(
+      planWorkflow,
+      undefined,
+      exploration,
+      [],
+      { size: 'normal' },
+      preset,
+    );
+    handedOut(await normal.reply('score', scores), 'draft');
+    handedOut(await normal.reply('draft', { draft: full }), 'stress');
+    expect(await normal.reply('stress', { run: 1, candidates: [] })).toMatchObject({
+      status: 'done',
+    });
+    expect(fileOf(normal.filed).document).toMatchObject({
+      size: 'normal',
+      acceptance: { kind: 'waived' },
+    });
+    const first = handedOut(
+      await bounded.reply('draft', {
+        draft: full,
+        applied: [{ point: 'f-1', at: 'workItem:010' }],
+      }),
+      'verify',
+    );
+    expect(first['discoverNewFindings']).toBe(true);
+    const stopped = handedOut(await bounded.reply('verify', {}), 'budget');
+    expect(stopped).toMatchObject({
+      stop: { task: 'verify', reason: 'call limit' },
+      agentAttempts: 4,
+      missingProof: ['f-1'],
+      points: [{ evidence: point.evidence }],
+    });
+    const replay = await bounded.engine.next(
+      planWorkflow,
+      bounded.puni,
+      bounded.env,
+      bounded.state,
+    );
+    expect(handedOut(replay, 'budget')).toEqual(stopped);
+    const mandatory = handedOut(
+      await bounded.reply('budget', { authorize: 'one-attempt' }),
+      'verify',
+    );
+    expect(mandatory['discoverNewFindings']).toBe(false);
+    expect(mandatory['digest']).not.toBe(first['digest']);
+    const last = handedOut(
+      await bounded.reply('verify', {
+        digest: mandatory['digest'],
+        checks: [{ point: 'f-1', holds: false, evidence: 'The work omits the quiet kettle.' }],
+        noticed: [decision('Another cup', ['c1', 'c2'])],
+      }),
+      'review',
+    );
+    expect(last).toMatchObject({
+      limits: { lastReview: true },
+      choices: ['revise', 'abandon'],
+      needsYou: [{ id: 'f-1', verification: { holds: false, draft: stopped['draftDigest'] } }],
+    });
+    expect(
+      handedOut(
+        await bounded.reply('review', { verdict: 'accept', digest: last['digest'] }),
+        'review',
+      )['choices'],
+    ).not.toContain('accept');
+    expect(bounded.filed).toHaveLength(0);
+    expect(
+      await bounded.reply('review', { verdict: 'abandon', digest: last['digest'], notes }),
+    ).toMatchObject({ status: 'done' });
+    expect(fileOf(bounded.filed).document).toMatchObject({
+      plan: { goal: full.goal },
+      agentAttempts: 5,
+      discoveryAttempts: 1,
+      stops: ['verify: call limit', 'verify: discovery round limit', 'stress: call limit'],
+    });
+
+    let elapsed = 0;
+    const timed = await begun(
+      planWorkflow,
+      undefined,
+      exploration,
+      [],
+      {},
+      {
+        ...preset,
+        agentBudget: { askOwnerAfterHours: 1 },
+      },
+      () => new Date(Date.parse(at) + elapsed),
+    );
+    elapsed = 3_599_999;
+    handedOut(await timed.reply('score', scores), 'draft');
+    elapsed = 3_600_000;
+    const retry = handedOut(await timed.reply('draft', {}), 'budget');
+    expect(retry).toMatchObject({
+      agentAttempts: 3,
+      incomplete: true,
+      stop: { task: 'draft', reason: 'elapsed time limit' },
+    });
+
+    const anchored = await begun(
+      planWorkflow,
+      undefined,
+      {
+        ...exploration,
+        points: [
+          { ...point, options: point.options.map((option) => ({ ...option, effect: 'change' })) },
+        ],
+      },
+      [],
+      {},
+      {
+        ...preset,
+        owner: { finalAcceptance: 'required', decidePointsWhenAbsent: true },
+        ownerReview: { maxRoundsBeforeDeciding: 3 },
+      },
+    );
+    handedOut(await anchored.reply('score', scores), 'draft');
+    const location = { point: 'f-1', at: 'workItem:010' };
+    const check = handedOut(
+      await anchored.reply('draft', { draft: full, applied: [location] }),
+      'verify',
+    );
+    const confirms = {
+      checks: [
+        { point: 'f-1', holds: true, evidence: 'The kettle is specified in work item 010.' },
+      ],
+      noticed: [],
+      anchors: [location],
+    };
+    const checked = handedOut(
+      await anchored.reply('verify', { ...confirms, digest: check['digest'] }),
+      'review',
+    );
+    handedOut(
+      await anchored.reply('review', {
+        verdict: 'revise',
+        digest: checked['digest'],
+        notes: 'Add a separate cup task.',
+      }),
+      'draft',
+    );
+    const kettle = full.workItems[0];
+    if (!kettle) throw new Error('missing kettle work item');
+    const unrelated = {
+      ...full,
+      workItems: [kettle, { ...kettle, number: '020', name: 'Choose cups' }],
+    };
+    const reused = handedOut(await anchored.reply('draft', { draft: unrelated }), 'review');
+    expect(reused['digest']).not.toBe(checked['digest']);
+    handedOut(
+      await anchored.reply('review', {
+        verdict: 'revise',
+        digest: reused['digest'],
+        notes: 'Specify the kettle material.',
+      }),
+      'draft',
+    );
+    const changedLeaf = {
+      ...unrelated,
+      workItems: unrelated.workItems.map((leaf) =>
+        leaf.number === '010' ? { ...leaf, notes: 'Use stainless steel.' } : leaf,
+      ),
+    };
+    const recheck = handedOut(await anchored.reply('draft', { draft: changedLeaf }), 'verify');
+    expect(recheck['digest']).not.toBe(check['digest']);
+    const verified = handedOut(
+      await anchored.reply('verify', { ...confirms, digest: recheck['digest'] }),
+      'review',
+    );
+    expect(verified['choices']).toEqual(['accept', 'abandon']);
+    expect(
+      await anchored.reply('review', { verdict: 'accept', digest: verified['digest'] }),
+    ).toMatchObject({ status: 'done' });
+    const proven = fileOf(anchored.filed).document;
+    if (proven?.schema !== 'puni.plan/8' || proven.outcome !== 'accepted')
+      throw new Error('missing accepted plan with anchored proof');
+    expect(proven.proofs?.['f-1']).toMatchObject({
+      anchor: 'workItem:010',
+      draft: proven.points[0]?.verification?.draft,
+      identity: expect.stringMatching(/^[a-f0-9]{64}$/u) as string,
+    });
+    expect(judgeForm2Acceptance(proven)).toBeUndefined();
+    const missing = { ...proven, proofs: {} };
+    expect(
+      judgeForm2Acceptance({ ...missing, acceptedDigest: acceptedForm2Digest(missing) }),
+    ).toMatch(/f-1 needs a verification round/u);
+
+    const evolving = await begun(
+      planWorkflow,
+      undefined,
+      exploration,
+      [],
+      { size: 'normal' },
+      { ...preset, ownerReview: { maxRoundsBeforeDeciding: 3 } },
+    );
+    handedOut(await evolving.reply('score', scores), 'draft');
+    const lasting = {
+      ...decision('Retire the old kettle', ['retire', 'keep']),
+      evidence: ['It cannot be replaced.'],
+    };
+    const choices = [
+      {
+        ...lasting,
+        options: lasting.options.map((option) => ({
+          ...option,
+          reversible: option.id === 'keep',
+        })),
+      },
+    ];
+    const added = handedOut(await evolving.reply('draft', { draft: full, choices }), 'score');
+    expect(added['points']).toMatchObject([{ id: 'f-2' }]);
+    const score = {
+      point: 'f-2',
+      impact: 85,
+      rationale: 'Permanent.',
+      other: 0,
+      weights: [
+        { option: 'retire', weight: 80 },
+        { option: 'keep', weight: 20 },
+      ],
+    };
+    const rescore = handedOut(await evolving.reply('score', { scores: [score] }), 'score');
+    expect(rescore['points']).toMatchObject([{ id: 'f-1' }, { id: 'f-2' }]);
+    const risks = handedOut(
+      await evolving.reply('score', { scores: [...scores.scores, score] }),
+      'ask',
+    );
+    expect(risks).toMatchObject({ size: 'risky', needsYou: [{ id: 'f-2' }, { id: 'f-1' }] });
+    const design = handedOut(
+      await evolving.reply('ask', {
+        merges,
+        decisions: [
+          { point: 'f-1', outcome: 'chosen', option: 'k1', reason: 'Quiet.', said: 'words' },
+          {
+            point: 'f-2',
+            outcome: 'chosen',
+            option: 'keep',
+            reason: 'Keep the spare.',
+            said: 'words',
+          },
+        ],
+      }),
+      'design',
+    );
+    handedOut(
+      await evolving.reply('design', { verdict: 'approve', digest: design['digest'] }),
+      'stress',
+    );
+    const reviewed = handedOut(
+      await evolving.reply('stress', { run: 1, candidates: [] }),
+      'review',
+    );
+    handedOut(
+      await evolving.reply('review', {
+        verdict: 'revise',
+        digest: reviewed['digest'],
+        notes: 'Clarify the record title.',
+      }),
+      'draft',
+    );
+    const renamed = { ...full, record: { ...full.record, title: 'Office tea' } };
+    const unchanged = handedOut(await evolving.reply('draft', { draft: renamed }), 'review');
+    expect(unchanged['mergeAuthority']).toMatchObject(merges);
+    handedOut(
+      await evolving.reply('review', {
+        verdict: 'revise',
+        digest: unchanged['digest'],
+        notes: 'Revise the design.',
+      }),
+      'draft',
+    );
+    const revised = {
+      ...renamed,
+      scope: { ...renamed.scope, includes: ['Tea and spare kettles.'] },
+      design: { ...renamed.design, overview: 'Keep the spare kettle.' },
+    };
+    const permission = handedOut(await evolving.reply('draft', { draft: revised }), 'ask');
+    expect(permission).toMatchObject({ needsYou: [], mergeAuthority: { scope: revised.scope } });
+    const approval = permission['designApproval'] as { digest: string };
+    expect(approval.digest).not.toBe(design['digest']);
+    const final = handedOut(
+      await evolving.reply('ask', { decisions: [], approvedDesign: approval.digest }),
+      'review',
+    );
+    expect(final).toMatchObject({ limits: { lastReview: true }, choices: ['accept', 'abandon'] });
+    expect(
+      await evolving.reply('review', { verdict: 'accept', digest: final['digest'] }),
+    ).toMatchObject({ status: 'done' });
+    const risky = fileOf(evolving.filed).document;
+    if (risky === undefined) throw new Error('missing risky plan');
+    expect(risky).toMatchObject({ plan: { mayMerge: false } });
+    expect(judgeForm2Acceptance(risky)).toBeUndefined();
+  }, 20000);
 });
