@@ -1,7 +1,7 @@
-import { Annotation } from '@langchain/langgraph';
-import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import { Annotation, type LangGraphRunnableConfig } from '@langchain/langgraph';
+import { isRecord, type PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
-import type { PuniPlanDraftProblem } from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest, type PuniPlanDraftProblem } from '@puni-monorepo/shared-plan';
 import type {
   PuniPlanningLook,
   PuniPlanningLookInput,
@@ -12,22 +12,19 @@ import type {
 } from '@puni-monorepo/shared-planning';
 import {
   calibratePoints,
-  delegatedForOwner,
-  needsOwner,
   leakIn,
-  mayRedo,
-  openPoints,
   planConfidence,
   planCriteria,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCriterion,
   type PuniReachedPoint,
-  settledPoints,
   withStatuses,
 } from '@puni-monorepo/shared-points';
 import {
   maskPlanNumbers,
   type PuniPlanForm2,
+  type PuniPlanMergeDecision,
+  type PuniPlanningProofs,
   type PuniPlanningDocument,
   type PuniPlanForm2Draft,
   type PuniRunFiling,
@@ -40,6 +37,7 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
 import {
+  isProfileName,
   type PuniGraphTask,
   puniChannels,
   type PuniGraphChannelsState,
@@ -49,7 +47,9 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { closingChannels, type PuniClosingSdk, requireKept, lastValueChannel } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
-import { asksAgain, type PuniPlanSize, sizeOf, planSizes, isStressTested } from './plan-size';
+import { type PuniPlanSize, valuesOf, sizeNow, policyOf } from './plan-size';
+export { isDesignOnly, nextStage, sizeNow, valuesOf, unusedSettingProblem } from './plan-size';
+import { refusePlan } from './failures';
 import { stampedPoints } from './point-stamps';
 import { pointChannels } from './point-tasks';
 import {
@@ -132,12 +132,25 @@ export const PuniPlanRunStateAnnotation = Annotation.Root({
   carries: lastValueChannel<PuniRecordRef>(),
   ideasDue: lastValueChannel<string>(),
   facts: lastValueChannel<readonly string[]>(),
+  needsMergeDecision: lastValueChannel<boolean>(),
+  mergeDecision: lastValueChannel<PuniPlanMergeDecision>(),
+  agentAttempts: lastValueChannel<number>(),
+  discoveryAttempts: lastValueChannel<number>(),
+  discovers: lastValueChannel<boolean>(),
+  budgetStop: lastValueChannel<{ readonly task: string; readonly reason: string }>(),
+  authorizedTask: lastValueChannel<string>(),
+  stops: appended<string>(),
+  verifierFindings: lastValueChannel<readonly string[]>(),
+  proofAnchors: lastValueChannel<Readonly<Record<string, string>>>(),
+  proofs: lastValueChannel<PuniPlanningProofs>(),
+  scoreIdentities: lastValueChannel<Readonly<Record<string, string>>>(),
   asked: lastValueChannel<number>(),
   chosenSize: lastValueChannel<PuniPlanSize>(),
   proposal: lastValueChannel<PuniPlanForm2Draft>(),
-  approvedDesign: lastValueChannel<string>(),
+  approvedDesign: lastValueChannel<{ readonly digest: string; readonly round: string }>(),
   flagged: lastValueChannel<readonly PuniReachedPoint[]>(),
   stressed: lastValueChannel<boolean>(),
+  stressedSize: lastValueChannel<PuniPlanSize>(),
   feedback: lastValueChannel<string>(),
   reviews: appended<PuniStoredDraftReview>(),
   /** The titles of the points dropped under the low-impact points limit. */
@@ -152,8 +165,19 @@ export type PuniPlanRunTask = PuniGraphTask<
   PuniPlanRunUpdate | Partial<PuniGraphChannelsState>
 >;
 
-/** Raised when a route or a judge changes what a run in flight would do. */
-export const planRunRevision = 15;
+/**
+ * Revision-pinned runs finish with the graph that issued their tickets. The journal counts each
+ * started agent try, including retries. A personal budget reply authorizes one pending call.
+ * Verification checks every applied claim on its draft, even after discovery closes. Only a
+ * positive check with an unchanged work-item anchor and decision evidence carries across drafts.
+ * A review cap ends optional revisions while personal approvals and missing proof stay open.
+ * An owner decision made after the last draft gets a change pass even at the automatic pass limit.
+ * Its draft and verifier still spend the shared call budget.
+ * Version 8 files the budget and approval evidence alongside the draft. Unversioned and
+ * migration-compatible policies still file version 7 unless a personal merge decision needs
+ * the new record. Without that decision the owner retains the merge.
+ */
+export const planRunRevision = 16;
 
 /** A run made together decides for the person only once its interview has nothing left to do. */
 export const isDelegated = (state: PuniPlanRunState): boolean =>
@@ -170,24 +194,11 @@ export function isBudgetSpent(state: PuniPlanRunState): boolean {
 export const idsOf = (criteria: readonly PuniWorkflowPointCriterion[]) =>
   criteria.map(({ id }) => id);
 
-export const valuesOf = ({ settings }: PuniPlanRunState) =>
-  requireKept(settings, 'settings').values;
-
-export const sizeNow = (state: PuniPlanRunState): PuniPlanSize =>
-  sizeOf(state.points, valuesOf(state).stress.ownerAt, state.chosenSize);
-
 export const planRunDraftDigest = ({ proposal }: Pick<PuniPlanRunState, 'proposal'>): string =>
   digestOfDraft(proposal ?? {});
 
 export const designDigest = (proposal: PuniPlanForm2Draft): string =>
   digestOfDraft(proposal.design);
-
-export function isDesignOnly(state: PuniPlanRunState): boolean {
-  const { proposal } = state;
-  if (!planSizes[sizeNow(state)].approvesDesign || isDelegated(state)) return false;
-  if (proposal === undefined) return true;
-  return proposal.workItems.length === 0 && state.approvedDesign !== designDigest(proposal);
-}
 
 export const criteriaOf = ({
   stressCriteria = [],
@@ -195,20 +206,6 @@ export const criteriaOf = ({
   ...planCriteria,
   ...stressCriteria.filter(({ id }) => !idsOf(planCriteria).includes(id)),
 ];
-
-export function settledPlanPoints(
-  points: readonly PuniWorkflowPoint[],
-  state: PuniPlanRunState,
-): readonly PuniWorkflowPoint[] {
-  const { resolve, ownerAt, agentFrom, minImpact, minConfidence } = valuesOf(state).stress;
-  return settledPoints(points, {
-    resolve,
-    ownerAt,
-    agentFrom,
-    minImpact,
-    ...(minConfidence === undefined ? {} : { minConfidence }),
-  });
-}
 
 /** Why a run goes where {@link stageRoutes} sends it; from `answers-to-follow` to `yes-awaited` they come only from the interview of a run made together, before the person's yes. */
 export type PuniPlanStageReason =
@@ -246,38 +243,6 @@ export const stageRoutes: Readonly<Record<PuniPlanStageReason, string>> = {
   'owner-accepts': 'review',
 };
 
-/** The owner's last word at review sent the draft back: a spent budget still drafts what they decided. */
-const isSentBack = ({ reviews }: PuniPlanRunState): boolean => reviews.at(-1)?.verdict === 'revise';
-
-export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
-  const { points, proposal, passes } = state;
-  const size = sizeNow(state);
-  if (points.some(({ impact }) => impact === undefined)) return 'unscored-points';
-  const together = togetherStage(state);
-  if (together !== undefined) return together;
-  const delegated = isDelegated(state);
-  if (delegated && points.some(needsOwner)) return 'delegated-points';
-  const values = valuesOf(state);
-  if (!delegated && asksAgain(points, state.asked ?? 0, size, values)) return 'owner-has-points';
-  if (proposal === undefined) return 'no-draft';
-  const approvesDesign = planSizes[size].approvesDesign && !delegated;
-  if (approvesDesign && state.approvedDesign !== designDigest(proposal)) {
-    return 'design-not-approved';
-  }
-  if (proposal.workItems.length === 0) return 'tasks-not-drafted';
-  const redo = mayRedo({ points, passes }, planRunDraftDigest(state), values.stress.rounds);
-  if (isBudgetSpent(state) && !(redo && isSentBack(state))) return 'owner-accepts';
-  if (redo) return 'changes-to-make';
-  if (isStressTested(size, values) && state.stressed !== true) return 'not-stress-tested';
-  const isWaived =
-    values.acceptance === 'waived' &&
-    size !== 'risky' &&
-    delegatedForOwner(points, values.autonomy?.accept).length === 0;
-  return isWaived && openPoints(points, planRunDraftDigest(state)).length === 0
-    ? 'waived'
-    : 'owner-accepts';
-}
-
 /** The ended form-2 document kept by this run. */
 export function documentOf(
   state: PuniPlanRunState,
@@ -287,16 +252,12 @@ export function documentOf(
     | { readonly outcome: 'abandoned'; readonly reason: string },
   last: readonly Stamp[],
 ): PuniPlanningDocument {
-  const points = withStatuses(
-    state.points,
-    end.outcome === 'accepted' ? planRunDraftDigest(state) : undefined,
-  );
+  const points = withStatuses(state.points, planRunDraftDigest(state));
   const rounds = [...state.rounds, ...last].map((stamp, index) => ({
     id: `S${String(index + 1)}`,
     ...stamp,
   }));
   const ended = {
-    schema: 'puni.plan/7',
     revision: planRunRevision,
     run: { ...requireKept(state.run, 'run'), endedAt: at },
     replaces: state.replaces ?? [],
@@ -309,9 +270,26 @@ export function documentOf(
     confidence: planConfidence(points),
     calibration: calibratePoints(points),
   } as const;
+  const plan = requireKept(state.proposal, 'draft');
+  if (policyOf(state) === undefined && state.mergeDecision === undefined) {
+    const legacy = { ...ended, schema: 'puni.plan/7' } as const;
+    return end.outcome === 'accepted' ? { ...legacy, ...end, plan } : { ...legacy, ...end };
+  }
+  const evidence = {
+    ...ended,
+    schema: 'puni.plan/8',
+    ...(state.approvedDesign ? { approvedDesign: state.approvedDesign } : {}),
+    ...(state.approval === undefined ? {} : { approvedInterview: state.approval.digest }),
+    ...(state.mergeDecision === undefined ? {} : { mergeDecision: state.mergeDecision }),
+    ...(state.proofs === undefined ? {} : { proofs: state.proofs }),
+    agentAttempts: state.agentAttempts ?? 0,
+    discoveryAttempts: state.discoveryAttempts ?? 0,
+    stops: state.stops,
+    plan,
+  } as const;
   return end.outcome === 'accepted'
-    ? { ...ended, ...end, plan: requireKept(state.proposal, 'draft') }
-    : { ...ended, ...end };
+    ? { ...evidence, ...end, acceptedDigest: acceptedForm2Digest(evidence) }
+    : { ...evidence, ...end };
 }
 
 /** The record candidate for a workflow that reached an outcome. */
@@ -417,15 +395,44 @@ export const acceptReply = (update: PuniPlanRunUpdate): PuniReplyVerdict<PuniPla
   update,
 });
 
-export const subjectOf = (state: PuniPlanRunState) => ({
-  goal: state.puniInputs['goal'],
-  facts: state.facts ?? [],
-  ...(state.proposal === undefined ? {} : { draft: state.proposal }),
-});
+export const dispatchContextKey = 'puni_rounds';
 
-export function unusedSettingProblem({ stress }: PuniPlanSettings): string | undefined {
-  const named = (['enabled', 'runs'] as const).find((key) => stress[key] !== undefined);
-  return named === undefined
-    ? undefined
-    : `the setting stress.${named} is not used by plan; take it out of the settings`;
+/** Resolve pinned model aliases for this dispatch against the same host and run mappings as its ordinary score hint. */
+export function planDispatchConfig(
+  state: PuniPlanRunState,
+  task: string,
+  config: LangGraphRunnableConfig,
+) {
+  if (task !== 'score' && task !== 'verify') return config;
+  const name = policyOf(state)?.agentProfiles[task];
+  if (!name) return config;
+  const context: unknown = config.configurable?.[dispatchContextKey];
+  if (!isRecord(context) || !isRecord(context['profiles']))
+    return refusePlan('planning needs its host profile registry');
+  const host = context['profiles'];
+  const choice = context['choice'];
+  const byHint = isRecord(choice) && isRecord(choice['byHint']) ? choice['byHint'] : {};
+  const hints = host['hints'];
+  const profiles = host['profiles'];
+  const selected =
+    byHint[name] ??
+    (isRecord(hints) ? hints[name] : undefined) ??
+    (isRecord(profiles) && Object.hasOwn(profiles, name) ? name : undefined);
+  if (!isProfileName(selected)) {
+    const source = state.settings?.provenance?.['agentProfiles.' + task];
+    if (source === 'preset' || source === 'override')
+      return refusePlan('unknown planning profile ' + name);
+    return config;
+  }
+  if (!isRecord(choice)) return config;
+  return {
+    ...config,
+    configurable: {
+      ...config.configurable,
+      [dispatchContextKey]: {
+        ...context,
+        choice: { ...choice, byHint: { ...byHint, score: selected } },
+      },
+    },
+  };
 }
