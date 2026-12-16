@@ -38,7 +38,7 @@ export interface PuniLeafWorkers {
   ): Promise<{ readonly cited: string } | { readonly pending: string } | PuniFailure>;
 }
 
-/** An exhausted PR needs its exact forge merge on the original target. A legacy start can leave its remote head pending reconciliation. */
+/** An exhausted PR needs its exact forge merge on the original target. A start without a recorded attempt number can leave its remote head pending reconciliation. */
 export interface PuniLeafDeliveries {
   /** A merge on a base that moved is checked again by `recheck`; an `owner` failure no retry mends. */
   deliver(
