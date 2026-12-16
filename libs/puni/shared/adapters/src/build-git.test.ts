@@ -31,11 +31,16 @@ function git(directory: string, args: readonly string[]): string {
 }
 
 let scratch: string;
+let stateHome: string | undefined;
 beforeEach(() => {
   scratch = mkdtempSync(join(tmpdir(), 'puni-build-git-'));
+  stateHome = process.env['PUNI_STATE_HOME'];
+  process.env['PUNI_STATE_HOME'] = join(scratch, 'state');
   for (const [name, value] of Object.entries(identity)) process.env[name] = value;
 });
 afterEach(() => {
+  if (stateHome === undefined) delete process.env['PUNI_STATE_HOME'];
+  else process.env['PUNI_STATE_HOME'] = stateHome;
   rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -86,6 +91,69 @@ describe('createBuildGit', () => {
     } finally {
       delete process.env['PUNI_HOST_SECRET'];
     }
+  });
+
+  test('[p20] a failed gate reports its Nx task and early assertion from retained output', async () => {
+    const work = checkout();
+    const build = createBuildGit();
+    const run = await build.runAt(work, 'HEAD', [
+      'sh',
+      '-c',
+      [
+        'echo "gate: starting gate:build"',
+        'echo "> nx run engine:test"',
+        'echo "error: stale failure from another phase"',
+        'echo "gate: starting gate:test"',
+        'echo "> nx run engine:test"',
+        'echo "error: an assertion exercised in a passing Nx run"',
+        'echo "NX   Successfully ran target test for project engine"',
+        'echo "> nx run client:test"',
+        'echo "error: a successful task tests an error"',
+        'echo "engine:test: 12 | throw new Error: example from the source"',
+        'echo "engine:test: error: expect(received).toBe(expected)"',
+        'echo "engine:test: Expected: a committed receipt" >&2',
+        'echo "client:test: Expected: another value"',
+        'echo "engine:test: Received: a pending receipt"',
+        'echo "> nx run engine:test"',
+        'echo "token=fixture-value"',
+        `bun -e 'console.log("x".repeat(100_000) + "oversized-end")'`,
+        'echo "password="',
+        'echo "split-fixture-value"',
+        'echo "error: later teardown error"',
+        'echo "> nx run worker:lint"',
+        'echo "links.resolve README.md: missing link; fix: point to an existing file"',
+        'echo "NX Running targets failed"',
+        'echo "Failed tasks:"',
+        'echo "- worker:lint"',
+        'echo "- engine:test"',
+        'echo "fix: rerun the task"',
+        'exit 7',
+      ].join('\n'),
+    ]);
+    expect(run.passed).toBe(false);
+    const [reason, path] = run.output.split('\nGate log: ');
+    expect(reason).toBe(
+      'gate:test: engine:test: error: expect(received).toBe(expected) / Expected: a committed receipt / Received: a pending receipt',
+    );
+    expect(path).toBeDefined();
+    const log = readFileSync(path ?? '', 'utf8');
+    expect(log).toContain('fix: rerun the task');
+    expect(log).not.toContain('fixture-value');
+    expect(log).not.toContain('oversized-end');
+    expect(log).toContain('[oversized line withheld]');
+    const setup = await build.runAt(work, 'HEAD', [
+      'sh',
+      '-c',
+      'echo "error: lockfile mismatch" >&2; exit 1',
+    ]);
+    expect(setup.output).toContain('gate setup: error: lockfile mismatch');
+    expect(setup.output.split('\nGate log: ')[1]).not.toBe(path);
+    const interrupted = await build.runAt(work, 'HEAD', [
+      'sh',
+      '-c',
+      'printf "%s\\n" "gate: starting gate:build" "> nx run client:build" "error TS2304: Missing export"; exit 1',
+    ]);
+    expect(interrupted.output).toContain('gate:build: client:build: error TS2304: Missing export');
   });
 
   test("[p20] a fetch lets this process's timers fire while it runs, as a lease's heartbeat must", async () => {
