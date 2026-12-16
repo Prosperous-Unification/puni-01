@@ -10,6 +10,9 @@ import { PuniResetPasswordPage } from './screens/sign-in/reset-password-page';
 import { PuniSignInPage } from './screens/sign-in/sign-in-page';
 import { PuniSignUpPage } from './screens/sign-in/sign-up-page';
 import { PuniVerifyEmailPage } from './screens/sign-in/verify-email-page';
+import { PuniSsoConnectionPage } from './screens/sso/connection-page';
+import { PuniScimPage } from './screens/sso/scim-page';
+import { PuniSsoWizardPage } from './screens/sso/sso-wizard-page';
 
 export interface PuniPage {
   /** A segment that starts with a colon matches any one segment. */
@@ -44,6 +47,13 @@ const pages: readonly PuniPage[] = [
     title: 'Session policy',
     render: PuniSessionPolicyPage,
   },
+  { path: '/orgs/:organization/sso', title: 'Single sign-on', render: PuniSsoWizardPage },
+  {
+    path: '/orgs/:organization/sso/:connection',
+    title: 'Connection',
+    render: PuniSsoConnectionPage,
+  },
+  { path: '/orgs/:organization/scim', title: 'SCIM', render: PuniScimPage },
 ];
 
 export function findPage(pathname: string): PuniPage | undefined {

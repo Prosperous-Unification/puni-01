@@ -50,3 +50,42 @@ test('[p20] TXT lookups find the records published for a name, read at each look
   });
   expect(await resolver.txt('_puni-challenge.other.example')).toEqual({ outcome: 'missing' });
 });
+
+test("[p20] the page that posts an identity provider's form holds its action and each field, escaped, and posts itself", async () => {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { postingPageOf } = await import('./browser');
+  const action = 'http://localhost:4000/api/auth/sso/saml2/sp/acs/one?a=1&b=%22%3C2%3E%22';
+  const fields = new URLSearchParams({ SAMLResponse: '<x a="1">&</x>', RelayState: "it's" });
+  const back = new Request(action, { method: 'POST', body: fields });
+
+  const page = await postingPageOf(back);
+
+  let posted = { method: '', action: '' };
+  const read = new URLSearchParams();
+  let script = '';
+  new HTMLRewriter()
+    .on('form', {
+      element: (form) => {
+        posted = {
+          method: form.getAttribute('method') ?? '',
+          action: form.getAttribute('action') ?? '',
+        };
+      },
+    })
+    .on('form input', {
+      element: (input) => {
+        read.append(input.getAttribute('name') ?? '', input.getAttribute('value') ?? '');
+      },
+    })
+    .on('script', { text: ({ text }) => void (script += text) })
+    .transform(page);
+  const decoded = (text: string) =>
+    text.replace(/&#(\d+);/gu, (_all, code: string) => String.fromCodePoint(Number(code)));
+  expect({ method: posted.method, action: decoded(posted.action) }).toEqual({
+    method: 'post',
+    action,
+  });
+  expect([...read].map(([name, value]) => [name, decoded(value)])).toEqual([...fields]);
+  expect(page).not.toContain('<x a=');
+  expect(script).toBe('document.forms[0].submit();');
+});
