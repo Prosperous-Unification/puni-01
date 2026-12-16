@@ -1,8 +1,13 @@
 import { type SCIMProjection, scim, type SCIMOptions } from '@better-auth/scim';
+import { type } from 'arktype';
 import { APIError, type BetterAuthPlugin, type DBTransactionAdapter } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
-import { type PuniScimResolution, roleOfScimGroup } from '@puni-monorepo/user-platform-domain';
+import {
+  type PuniNamedRefusal,
+  type PuniScimResolution,
+  roleOfScimGroup,
+} from '@puni-monorepo/user-platform-domain';
 import {
   projectScimPerson,
   type PuniScimProjection,
@@ -17,7 +22,7 @@ import {
   applyDirectoryChange,
   type PuniDirectoryPorts,
 } from '@puni-monorepo/user-platform-organizations';
-import { PuniScimConnectionUnnamed } from './failures';
+import { PuniScimConnectionUnnamed, PuniScimUserUnreadable } from './failures';
 import { refusalOf } from './named-refusal';
 
 export interface PuniScimResolver {
@@ -29,7 +34,10 @@ export interface PuniScimResolver {
     readonly organization: string;
     readonly email: string;
   }) => Promise<PuniNamedErrorBody | undefined>;
-  readonly projectScimPerson: (projection: PuniScimProjection) => Promise<void>;
+  /** Projects the person, or names why the directory may not make them a member. */
+  readonly projectScimPerson: (
+    projection: PuniScimProjection,
+  ) => Promise<PuniNamedRefusal | undefined>;
 }
 
 type PuniScimResolverPorts = Parameters<typeof resolveScimUser>[0] &
@@ -69,6 +77,41 @@ function scimRefusalOf(
   return new APIError(name, { schemas, status, detail: `${error}: ${description}`, scimType });
 }
 
+/** As SCIM writes a refusal of the rules, which it names a conflict only where an account is in the way. */
+function scimRefusalOfDecision({ error, reason }: PuniNamedRefusal) {
+  return scimRefusalOf(
+    { error, error_description: reason },
+    error === 'scim-account-not-member' ? 'uniqueness' : 'invalidValue',
+  );
+}
+
+/** The addresses of a user row as the SCIM plugin 1.7.30 stores them. */
+const storedScimUser = type({
+  userName: 'string',
+  primaryEmail: 'string',
+  serializedEmails: type('string.json.parse').to([{ value: 'string' }, '[]']),
+});
+
+/** The user name and every email address of the person's active sources. */
+async function addressesOf(
+  database: DBTransactionAdapter,
+  sources: readonly { readonly id: string; readonly active: boolean }[],
+): Promise<string[]> {
+  const ids = sources.filter(({ active }) => active).map(({ id }) => id);
+  if (ids.length === 0) return [];
+  const rows = await database.findMany<unknown>({
+    model: 'scimUser',
+    where: [{ field: 'id', value: ids, operator: 'in' }],
+  });
+  return rows.flatMap((row) => {
+    const user = storedScimUser(row);
+    if (user instanceof type.errors) {
+      throw new PuniScimUserUnreadable({ details: { problem: user.summary } });
+    }
+    return [user.userName, user.primaryEmail, ...user.serializedEmails.map(({ value }) => value)];
+  });
+}
+
 /** Where the person's sources are gone, the directory that held them last, decommissioned or deleted. */
 async function formerConnectionOf(
   database: DBTransactionAdapter,
@@ -103,7 +146,16 @@ function projectionOf({ projectScimPerson }: PuniScimResolver): SCIMProjection {
           ? { kind: 'system' as const }
           : { kind: 'scim-connection' as const, id: connection };
       const roles = grants.map(({ role }) => role);
-      await projectScimPerson({ organization, person, active, roles, by });
+      const addresses = await addressesOf(database, sources);
+      const refusal = await projectScimPerson({
+        organization,
+        person,
+        active,
+        roles,
+        addresses,
+        by,
+      });
+      if (refusal !== undefined) throw scimRefusalOfDecision(refusal);
     },
   };
 }
@@ -130,13 +182,8 @@ export function scimPluginOf<Schema extends BetterAuthPlugin['schema']>(
             return { action: 'create' };
           case 'link':
             return { action: 'link', userId: resolution.person, profile: 'preserve' };
-          case 'refused': {
-            const { error, reason } = resolution;
-            throw scimRefusalOf(
-              { error, error_description: reason },
-              error === 'scim-account-not-member' ? 'uniqueness' : 'invalidValue',
-            );
-          }
+          case 'refused':
+            throw scimRefusalOfDecision(resolution);
         }
       },
     },
