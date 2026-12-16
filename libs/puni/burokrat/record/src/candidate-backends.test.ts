@@ -98,5 +98,3 @@ test('[p20] a records candidate can be filed, checked and published with the mem
   if (!('text' in published)) throw new Error('the published commit lacks its candidate record');
   expect(published.text).toContain(body.trimEnd());
 });
-
-// Hosted qualification range fixture.

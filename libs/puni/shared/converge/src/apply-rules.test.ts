@@ -65,5 +65,3 @@ describe('[p10] what may be applied', () => {
     }
   });
 });
-
-// Hosted qualification range fixture.

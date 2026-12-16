@@ -49,5 +49,3 @@ describe('[p20] agentsSections', () => {
     });
   });
 });
-
-// Hosted qualification range fixture.

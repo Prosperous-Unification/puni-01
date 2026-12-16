@@ -907,5 +907,3 @@ describe('[p20] burokrat assess outcomes links each delivery to its run', () => 
     expect(links(await readDeliveries(bare))).toEqual(links(await readDeliveries()));
   });
 });
-
-// Hosted qualification range fixture.

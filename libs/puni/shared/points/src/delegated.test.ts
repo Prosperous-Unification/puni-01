@@ -37,5 +37,3 @@ test('[p20] a point decided for the owner keeps their acceptance over the bars, 
     'deferred',
   ]);
 });
-
-// Hosted qualification range fixture.

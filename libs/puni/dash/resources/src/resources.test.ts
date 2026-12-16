@@ -284,5 +284,3 @@ describe('[p20] dash resources over a temporary system-state repository', () => 
     expect(listed.stderr).toStartWith(`error: git could not list the worktrees of ${state}: `);
   });
 });
-
-// Hosted qualification range fixture.

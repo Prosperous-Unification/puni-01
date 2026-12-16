@@ -41,5 +41,3 @@ test('[p20] a count beyond a limit answers better-auth with when to come again',
     retryAfter: 12,
   });
 });
-
-// Hosted qualification range fixture.

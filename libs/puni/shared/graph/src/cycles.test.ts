@@ -31,5 +31,3 @@ describe('[p20] findCycles', () => {
     expect(findCycles(ring)[0]).toHaveLength(size);
   });
 });
-
-// Hosted qualification range fixture.

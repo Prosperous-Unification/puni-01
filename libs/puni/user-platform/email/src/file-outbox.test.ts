@@ -68,5 +68,3 @@ describe('[p10] the file outbox', () => {
     expect(existsSync(directory)).toBe(false);
   });
 });
-
-// Hosted qualification range fixture.

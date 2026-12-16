@@ -14,5 +14,3 @@ describe('[p20] navigatorProgressParser', () => {
     expect(parse(navigatorProgressParser, [line]).success).toBe(false);
   });
 });
-
-// Hosted qualification range fixture.

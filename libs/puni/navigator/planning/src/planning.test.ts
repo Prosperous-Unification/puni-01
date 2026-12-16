@@ -232,5 +232,3 @@ test('[p20] a record is cited as the remote has it, not as the checkout does', a
   expect((await run('trunk')).output.missing).toEqual([here, 'nav/plans']);
   await rejects(run('main'), PuniServiceCallRefused);
 });
-
-// Hosted qualification range fixture.
