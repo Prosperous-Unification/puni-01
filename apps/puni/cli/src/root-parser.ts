@@ -24,6 +24,7 @@ import { strictnessLevels } from '@puni-monorepo/shared-planning';
 import { skillsParser } from '@puni-monorepo/burokrat-skills';
 import { wikiParser } from '@puni-monorepo/burokrat-wiki';
 import { admissionParser } from '@puni-monorepo/dash-admission';
+import { authParser } from '@puni-monorepo/dash-auth';
 import { authorityParser } from '@puni-monorepo/dash-authority';
 import { dashCiParser } from '@puni-monorepo/dash-ci';
 import { mcpParser } from '@puni-monorepo/dash-mcp';
@@ -163,6 +164,9 @@ export const dashParser = map(
         brief: message`Create, inspect and repair the authority of a repository.`,
       }),
       command('mcp', mcpParser, { brief: message`Issue credentials for the WBS MCP server.` }),
+      command('auth', authParser, {
+        brief: message`Get an agent token from auth by the device flow, and call a resource with it.`,
+      }),
       command('pool', poolParser, { brief: message`Store the keys of agent pools.` }),
       command('ui', uiParser, {
         brief: message`Add UI kit components, run browser tests and write the Design System.`,

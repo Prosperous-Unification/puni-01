@@ -105,6 +105,7 @@ describe('[p10] runPuni', () => {
     'dash admission',
     'dash authority',
     'dash mcp',
+    'dash auth',
     'dash pool',
     'dash ui',
     'burokrat repo',

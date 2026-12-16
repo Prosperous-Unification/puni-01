@@ -11,6 +11,8 @@ import { burokratReviewModule } from '@puni-monorepo/burokrat-review';
 import { burokratSkillsModule } from '@puni-monorepo/burokrat-skills';
 import { burokratWikiModule } from '@puni-monorepo/burokrat-wiki';
 import { dashCiModule } from '@puni-monorepo/dash-ci';
+import { dashAuthModule, type PuniAuthPrompt } from '@puni-monorepo/dash-auth';
+import { authClientModule } from '@puni-monorepo/shared-auth-client';
 import { dashOpsModule, servicesNamespaceOfHost } from '@puni-monorepo/dash-ops';
 import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
@@ -88,6 +90,7 @@ import type { PuniResearchExports } from '@puni-monorepo/navigator-research';
 import type { PuniIdeaExports } from '@puni-monorepo/navigator-idea';
 import type { PuniOpsExports } from '@puni-monorepo/dash-ops';
 import type { PuniDashCiExports } from '@puni-monorepo/dash-ci';
+import type { PuniDashAuthExports } from '@puni-monorepo/dash-auth';
 import type { PuniDashRunExports } from '@puni-monorepo/dash-run';
 import type { PuniResourcesExports } from '@puni-monorepo/dash-resources';
 import type { PuniUiExports } from '@puni-monorepo/dash-ui';
@@ -119,6 +122,7 @@ type PuniServiceTables = {
   PuniDashRunExports &
   PuniResourcesExports &
   PuniDashCiExports &
+  PuniDashAuthExports &
   PuniUiExports &
   PuniCheckExports &
   PuniWikiExports &
@@ -141,6 +145,7 @@ export const puniGraph = DiBag.createBuilder()
     typescriptModule,
     serviceModule,
     workflowModule,
+    authClientModule,
   ])
   .withInstalledModules([
     navigatorPlanningModule,
@@ -151,6 +156,7 @@ export const puniGraph = DiBag.createBuilder()
     dashRunModule,
     dashResourcesModule,
     dashCiModule,
+    dashAuthModule,
     dashUiModule,
     burokratCheckModule,
     burokratWikiModule,
@@ -195,6 +201,12 @@ export const puniGraph = DiBag.createBuilder()
         },
       }),
     commandCatalog: (): PuniCommandCatalog => ({ list: () => listCommands(puniProgram) }),
+    // On stderr, so that what the command prints on stdout stays its answer alone.
+    authPrompt: (): PuniAuthPrompt => ({
+      show: (text) => {
+        process.stderr.write(text);
+      },
+    }),
     projectSources: ({ nxProjectSource }: { nxProjectSource: PuniProjectSource }) => [
       nxProjectSource,
     ],
@@ -250,6 +262,7 @@ export const puniGraph = DiBag.createBuilder()
       dashRunServices,
       dashResourcesServices,
       dashCiServices,
+      dashAuthServices,
       dashUiServices,
       burokratCheckServices,
       burokratWikiServices,
@@ -273,6 +286,7 @@ export const puniGraph = DiBag.createBuilder()
       ...dashRunServices,
       ...dashResourcesServices,
       ...dashCiServices,
+      ...dashAuthServices,
       ...dashUiServices,
       ...burokratCheckServices,
       ...burokratWikiServices,

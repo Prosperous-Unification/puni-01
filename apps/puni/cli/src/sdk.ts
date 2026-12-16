@@ -76,6 +76,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
         remove: bind('dash resources remove'),
       },
       ci: { version: bind('dash ci version') },
+      auth: { login: bind('dash auth login'), call: bind('dash auth call') },
       ui: {
         add: bind('dash ui add'),
         'test-browser': bind('dash ui test-browser'),

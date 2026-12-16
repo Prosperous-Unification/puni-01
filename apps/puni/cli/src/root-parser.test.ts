@@ -191,6 +191,7 @@ describe('readInvocation', () => {
         'admission',
         'authority',
         'mcp',
+        'auth',
         'pool',
         'ui',
       ],
@@ -447,6 +448,19 @@ describe('[p20] listCommands', () => {
         brief: 'Create, inspect and repair the authority of a repository.',
       },
       { path: 'puni dash mcp', brief: 'Issue credentials for the WBS MCP server.' },
+      {
+        path: 'puni dash auth',
+        brief: 'Get an agent token from auth by the device flow, and call a resource with it.',
+      },
+      {
+        path: 'puni dash auth login',
+        brief:
+          "Ask auth, by the device flow, for an agent token bound to this machine's key, and store it.",
+      },
+      {
+        path: 'puni dash auth call',
+        brief: 'Call a tool of the resource the stored agent token is for, with a DPoP proof.',
+      },
       { path: 'puni dash pool', brief: 'Store the keys of agent pools.' },
       {
         path: 'puni dash ui',
