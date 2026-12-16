@@ -34,7 +34,29 @@ export const PuniUiDesignCommitUnread = defineException({
 export const PuniUiDesignComponentUnexported = defineException({
   tag: 'puni/ui-design/ComponentUnexported',
   message: ({ file, name }: { file: string; name: string }) =>
-    `the kit has examples in ${file} but exports no component ${name} from its index`,
+    `${file} declares the component ${name}, which the kit's index does not export, so bundle.js would have no ${name} for its card`,
+});
+
+export const PuniUiDesignExamplesUnlisted = defineException({
+  tag: 'puni/ui-design/ExamplesUnlisted',
+  message: ({ component, file }: { component: string; file: string }) =>
+    `the card of ${component} mounts PuniUi.examples['${file}'], which examples in libs/puni/ui/kit/src/examples.ts does not list; add the file there`,
+});
+
+export const PuniUiDesignPropsImportUnresolved = defineException({
+  tag: 'puni/ui-design/PropsImportUnresolved',
+  message: ({
+    component,
+    name,
+    specifier,
+    modulePath,
+  }: {
+    component: string;
+    name: string;
+    specifier: string;
+    modulePath: string;
+  }) =>
+    `${component}Props in ${modulePath} names ${name} from ${specifier}, which components/index.d.ts cannot resolve apart from the kit; write the members out with literals, primitives and React's named types`,
 });
 
 export const PuniUiDesignTokenUnwritable = defineException({
