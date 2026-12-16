@@ -7,6 +7,7 @@ import type {
   PuniDeviceExtensionRepository,
   PuniDomainClaimRepository,
   PuniDpopProofRepository,
+  PuniEventFeed,
   PuniGrantFamilyRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
@@ -83,6 +84,7 @@ interface Ports {
   readonly rateCounter: PuniRateCounter;
   readonly waysIn: PuniWaysInRepository;
   readonly linkedMethods: PuniLinkedMethodRepository;
+  readonly eventFeed: PuniEventFeed;
 }
 
 type BetterAuthDatabase = (options: ReturnType<typeof authSchemaOptions>) => DBAdapter;
