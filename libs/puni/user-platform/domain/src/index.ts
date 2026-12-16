@@ -1,6 +1,8 @@
 export type { PuniAgent } from './agent';
 export {
   accessCatalogue,
+  mayReadEveryDelegation,
+  mayRevokeEveryDelegation,
   permissionsOfRole,
   permissionsOfScopes,
   type PuniOrganizationRole,

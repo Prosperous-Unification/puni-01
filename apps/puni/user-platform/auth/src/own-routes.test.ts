@@ -152,6 +152,8 @@ const exemptions: Readonly<Record<string, string>> = {
   'POST /oauth/token': "a client redeems what was granted to it, by oauth-provider's client check",
   'POST /oauth/introspect':
     "a resource server's client, proved by private_key_jwt, asks about a token of its own audience",
+  'POST /oauth/revoke':
+    "a client hands back a refresh token of its own, by oauth-provider's client check; another's changes nothing",
 };
 
 /** The routes auth serves itself, whose guards are their own. */
@@ -165,7 +167,7 @@ const ownClasses = {
     'DELETE /linked-methods/:method',
   ],
   /** Asks the origin and the session; reads only what is its person's own. */
-  ownReads: ['GET /link-prompts', 'GET /consent-options'],
+  ownReads: ['GET /link-prompts', 'GET /consent-options', 'GET /delegations'],
   /** Asks the origin and the session; the organization it makes has no grant yet. */
   creations: ['POST /organizations'],
   /** Each asks the origin, the session, and the membership or live self grant of its person there. */
@@ -187,6 +189,8 @@ const ownClasses = {
     'GET /organizations/:organization/session-policy',
     'PUT /organizations/:organization/session-policy',
     'GET /organizations/:organization/activity-log',
+    'GET /organizations/:organization/delegations',
+    'POST /organizations/:organization/delegations/:delegation/revocation',
     'POST /organizations/:organization/join-requests/:request/approval',
     'POST /organizations/:organization/join-requests/:request/refusal',
     'POST /organizations/:organization/selection',
@@ -443,6 +447,8 @@ describe('[p10] the routes auth serves itself', () => {
       ['DELETE /organizations/:organization/scim-connections'],
       ['DELETE /organizations/:organization/session-policy'],
       ['DELETE /organizations/:organization/activity-log'],
+      ['DELETE /delegations'],
+      ['DELETE /organizations/:organization/delegations'],
       ['DELETE /consent-options'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);

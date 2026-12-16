@@ -16,6 +16,8 @@ test('[p10] a request asks of a recovery session by its route: the SSO settings 
     ['/organizations/:organization/session-policy', { asks: 'anything' }],
     ['/organizations/:organization/selection', { asks: 'anything' }],
     ['/link-prompts', { asks: 'anything' }],
+    ['/delegations', { asks: 'anything' }],
+    ['/organizations/:organization/delegations/:delegation/revocation', { asks: 'anything' }],
   ] as const;
   for (const [route, admission] of cases) {
     const path = route.replace(':organization', organization);
@@ -29,5 +31,7 @@ test('[p10] a request asks of a recovery session by its route: the SSO settings 
     });
   expect(ofAuth('/sign-out')).toEqual({ asks: 'ending' });
   expect(ofAuth('/update-user')).toEqual({ asks: 'anything' });
+  // A recovery's session revokes no token: revocation is no SSO setting.
+  expect(ofAuth('/oauth/revoke')).toEqual({ asks: 'anything' });
   expect(ofAuth('/organization/invite-member')).toEqual({ asks: 'anything' });
 });

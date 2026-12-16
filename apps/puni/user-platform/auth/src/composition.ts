@@ -10,8 +10,6 @@ import {
   firstFactorPasskeyRefusal,
   keyedEmailHashOf,
   limitByEmail,
-  limitByIp,
-  limitedRouteOf,
   removeEndedCounters,
   signUpChallengeRefusal,
   linkingGuardHook,
@@ -44,6 +42,7 @@ import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { clientIpOf, judgedHeadersOf } from './caller-address';
 import { consentChoiceRequestsOf, consentPortsOf, delegationEndsOf } from './consent-choices';
+import { delegationRoutesOf } from './delegation-requests';
 import { domainRequestsOf } from './domain-requests';
 import { enforcedMembershipGuardsOf, enforcementRoutesOf } from './enforcement-requests';
 import { introspectionEndpointOf, introspectionPath } from './introspection-endpoint';
@@ -61,6 +60,7 @@ import { scimResolverOf } from './scim-provisioning';
 import { rolloutOf } from './rollout-requests';
 import { selfGrantBoundsOver, sessionPolicyRequestsOf } from './session-policy-requests';
 import { readAuthSettings } from './settings';
+import { revocationEndpointOf, revocationPath } from './revocation-endpoint';
 import { readSessionOf, recoverySessionGuardOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
 import type { PuniSsoResolver } from './sso-sign-in';
@@ -217,8 +217,8 @@ export async function composeAuth(
     signUpChallengeRefusal: (token, ip) =>
       signUpChallengeRefusal({ challengeVerifier }, { token, ip }),
   };
-  const { readKeySet } = tokenEndpoint;
-  const introspectionEndpoint = introspectionEndpointOf(settings, readKeySet, () => container);
+  const introspectionEndpoint = introspectionEndpointOf(settings, tokenEndpoint, () => container);
+  const revocationEndpoint = revocationEndpointOf(settings, tokenEndpoint, () => container);
   const outboundFetch = createSafeFetch(outbound);
   const container = DiBag.createBuilder()
     .withInstalledModules([
@@ -257,6 +257,7 @@ export async function composeAuth(
             {
               tokenEndpoint,
               introspectionEndpoint,
+              revocationEndpoint,
               deviceExtensions,
               consentReferences,
               fetchClientMetadata: (input: string | URL | Request, init?: RequestInit) =>
@@ -362,13 +363,7 @@ export async function composeAuth(
         authPath,
         answerAuthRequest: (request) => answerBrowser(request, auth.handler),
         judgeCaller,
-        countOwnRequest: async (route, ip) => {
-          const limited = limitedRouteOf(route);
-          const answer = limited
-            ? await limitByIp(rateLimitPorts(), { route: limited, ip })
-            : await linkOnlyLimits.countOwnStart(route, ip);
-          return answer?.outcome === 'limited' ? answer.retryAfterSeconds : undefined;
-        },
+        countOwnRequest: linkOnlyLimits.countOwnRequest,
         readStore: () => people.byId('nobody'),
         confineSession: recoverySessionGuardOf(auth, ssoResolverPorts),
         ownRoutes: new Elysia()
@@ -385,6 +380,7 @@ export async function composeAuth(
           .use(createScimRoutes(scimConnectionRequestsOf(auth, membershipPorts)))
           .use(createSessionPolicyRoutes(sessionPolicyRequestsOf(auth, membershipPorts)))
           .use(activityLogRoutesOf(auth, membershipPorts))
+          .use(delegationRoutesOf(auth, container))
           .use(
             createConsentRoutes(
               consentChoiceRequestsOf(auth, { ...membershipPorts, ...consentPorts() }),
@@ -395,8 +391,7 @@ export async function composeAuth(
               authorizationServerMetadataOf({
                 url: settings.url,
                 authPath,
-                tokenPath,
-                introspectionPath,
+                endpointPaths: { tokenPath, introspectionPath, revocationPath },
                 grantTypes: issuanceOf().grantTypes(),
                 scopes: issuedScopes,
               }),

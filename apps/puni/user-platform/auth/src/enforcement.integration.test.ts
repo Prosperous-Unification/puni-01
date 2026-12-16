@@ -132,6 +132,10 @@ describeOnEachDialect('enforced SSO', (dialect) => {
     expect(await flow.setSessionPolicy(browser)).toEqual(confined);
     expect(await flow.readLinkPrompts(browser)).toEqual(confined);
     expect((await flow.changeSecret(browser)).status).toBe(200);
+    // Nor does it revoke a token or list and revoke the owner's delegations.
+    const revoked = await browser.send('POST', '/oauth/revoke', { token: 'any' });
+    expect(await flow.readAnswer(revoked)).toEqual(confined);
+    expect(await flow.readAnswer(await browser.ask('GET', '/delegations'))).toEqual(confined);
 
     await flow.endRecoveries();
     const ended = refused(401, 'recovery-ended');
