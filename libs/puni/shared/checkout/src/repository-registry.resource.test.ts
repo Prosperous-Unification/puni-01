@@ -3,6 +3,7 @@ import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { findDefect, type PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
+  fixtureGitEnv,
   fixtureRemotes,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
@@ -363,7 +364,7 @@ describe('[p20] resolveRepository', () => {
     const git = (...args: string[]) => {
       const run = Bun.spawnSync(
         ['git', '-C', pair.state, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args],
-        { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
+        { env: { ...process.env, ...fixtureGitEnv } },
       );
       if (run.exitCode !== 0) throw new Error(run.stderr.toString());
       return run.stdout.toString().trim();

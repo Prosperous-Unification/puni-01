@@ -23,6 +23,17 @@ export const gitRepositoryPointerEnvUnset = {
   GIT_WORK_TREE: undefined,
 };
 
+/**
+ * The configuration a caller's environment lays over every repository (`git -c`, and
+ * GIT_CONFIG_COUNT with its GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n, which git reads only up to the
+ * count). Puni's own runs keep it, since a run sandbox names its hooks this way; a test fixture
+ * unsets it, so its git reads only the fixture's configuration.
+ */
+export const gitCallerConfigEnvUnset = {
+  GIT_CONFIG_COUNT: undefined,
+  GIT_CONFIG_PARAMETERS: undefined,
+};
+
 /** The C locale, so git's words are those puni reads; no optional lock, so reads never take it. */
 export const gitDefaults = {
   ...gitRepositoryPointerEnvUnset,

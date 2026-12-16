@@ -10,6 +10,7 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
+  fixtureGitEnv,
   fixtureRemotes,
   createPerformingHost,
   runGit,
@@ -43,7 +44,7 @@ export function seedAt(seed: keyof typeof seeds, rules: number): string {
 export function plain(directory: string, ...args: string[]): string {
   const child = Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
     cwd: directory,
-    env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', LC_ALL: 'C' },
+    env: { ...process.env, ...fixtureGitEnv },
     stderr: 'pipe',
   });
   equal(child.exitCode, 0, `git ${args.join(' ')}: ${child.stderr.toString()}`);
