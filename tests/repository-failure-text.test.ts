@@ -68,6 +68,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/adapters/src/host-configuration.repository.ts': {
     none: 'reads host settings; writes nothing',
   },
+  'libs/puni/shared/adapters/src/host-state.repository.ts': {
+    none: "names puni's state directory; writes nothing",
+  },
   'libs/puni/shared/adapters/src/leaf-commands.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/login-account.repository.ts': {
     none: 'reads the login account; writes nothing',

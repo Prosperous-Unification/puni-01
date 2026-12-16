@@ -2,6 +2,7 @@ import { DiBag } from 'di-bag';
 import { createCertificates } from './certificates.resource';
 import { createConvergeController } from './converge-controller.resource';
 import { createConvergeHost } from './converge.feature';
+import { createHostMemory } from './host-memory.resource';
 import { createInfraTestRecords } from './infra-test-records.resource';
 import { createNodeInventory } from './node-inventory.resource';
 import { createNodeShell } from './node-shell.feature';
@@ -10,6 +11,7 @@ import { createRemoteShell } from './remote-shell.resource';
 import { createTestVms } from './test-vms.resource';
 
 export const dashOpsModule = DiBag.createBuilder()
+  .withServices({ hostMemory: createHostMemory })
   .withServices({
     nodeInventory: createNodeInventory,
     remoteShell: createRemoteShell,

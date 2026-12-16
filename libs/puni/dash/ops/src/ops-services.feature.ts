@@ -362,7 +362,7 @@ export function createOpsServices({
           Promise.resolve(ansibleDirectoryOf(checkoutRegistry, checkoutFiles, env.workspace.root)),
         );
         try {
-          testVms.up(ansible, input.name, input.port);
+          await testVms.up(ansible, input.name, input.port);
         } catch (caught) {
           return defectCall(describeCause(caught), caught);
         }

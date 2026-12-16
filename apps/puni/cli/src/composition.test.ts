@@ -35,6 +35,7 @@ const exportedKeys = [
   'git',
   'graphWorkflowEngine',
   'hostConfiguration',
+  'hostState',
   'ids',
   'latestRules',
   'navigatorIdeaServices',
