@@ -74,7 +74,7 @@ export async function openEnforcementFlow(dialect: 'sqlite' | 'postgres') {
     /** Makes `person` a member by a fixture write, as a join or an invitation would. */
     addMember: (person: PuniPerson) =>
       auth.transactionRunner.run(() =>
-        auth.store.memberships.add({ organization, person: person.id, role: 'member' }),
+        auth.membershipPorts.memberships.add({ organization, person: person.id, role: 'member' }),
       ),
     invite: async (browser: PuniTestBrowser) => {
       const email = `invited-${randomUUID().slice(0, 8)}@people.example`;
@@ -91,7 +91,11 @@ export async function openEnforcementFlow(dialect: 'sqlite' | 'postgres') {
     /** Makes `person` an owner by a fixture write, as a change by another owner would. */
     makeOwner: (person: PuniPerson) =>
       auth.transactionRunner.run(() =>
-        auth.store.memberships.replace({ organization, person: person.id, role: 'owner' }),
+        auth.membershipPorts.memberships.replace({
+          organization,
+          person: person.id,
+          role: 'owner',
+        }),
       ),
     /** Begins a recovery with the owner's passkey in a new browser, and answers the route. */
     startRecovery: async (browser = auth.openBrowser()) => {

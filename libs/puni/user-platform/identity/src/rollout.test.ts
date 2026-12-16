@@ -120,6 +120,10 @@ function openMemory({
       },
     },
     limitPasswordSignIn: () => step('count', { outcome: 'admitted' as const }),
+    feedEvents: {
+      queue: ({ topic, kind, payload }) =>
+        step(`queue ${kind} ${topic} ${JSON.stringify(payload)}`, undefined),
+    },
   };
   return { ports, steps, log, stored, postponed, sessions };
 }
@@ -248,6 +252,7 @@ describe('[p10] the link prompt', () => {
       'read member bob',
       'read rollout',
       'postpone bob',
+      'queue linked-state-changed org:first/members {"person":"bob"}',
     ]);
     expect(await linkPromptsOf(ports, { person: 'bob' })).toEqual([]);
   });
@@ -264,10 +269,11 @@ describe('[p10] the link prompt', () => {
   ])('is not postponed %s', async (_name, rollout, person, error) => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { postponeLinkPrompt } = await import('./index');
-    const { ports, postponed } = openMemory({ rollout });
+    const { ports, postponed, steps } = openMemory({ rollout });
     const answer = await postponeLinkPrompt(ports, { organization: 'first', person });
     expect(answer).toMatchObject({ refusal: { error } });
     expect(postponed.size).toBe(0);
+    expect(steps.filter((taken) => taken.startsWith('queue'))).toEqual([]);
   });
 });
 

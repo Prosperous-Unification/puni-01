@@ -61,3 +61,9 @@ export const PuniOwnedOrganizationsUnsettled = defineException({
   message: ({ person, attempts }: { person: string; attempts: number }) =>
     `${person} came to own another organization in each of ${String(attempts)} attempts to delete a passkey, so it is not deleted`,
 });
+
+export const PuniFeedTopicUnnamed = defineException({
+  tag: 'puni/user-platform-identity/FeedTopicUnnamed',
+  message: ({ organization, problem }: { organization: string; problem: string }) =>
+    `the change of a linked state tells the organization ${organization}, which names no topic of the feed: ${problem}`,
+});

@@ -2,6 +2,7 @@ import { DiBag } from 'di-bag';
 import type { PuniStoreConfig } from './contract';
 import { generateTables } from './generate-tables.repository';
 import { createEventFeed } from './event-feed.repository';
+import { createFeedEvents } from './repositories/feed-queue.repository';
 import { createLockRows } from './lock-rows.repository';
 import { migrateUserPlatformStore } from './migrate.repository';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
@@ -198,6 +199,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       lifetime: shared,
     }),
     eventFeed: DiBag.providerWithLifetime({ provider: createEventFeed, lifetime: shared }),
+    feedEvents: DiBag.providerWithLifetime({ provider: createFeedEvents, lifetime: shared }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -234,6 +236,7 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'waysIn',
       'linkedMethods',
       'eventFeed',
+      'feedEvents',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });

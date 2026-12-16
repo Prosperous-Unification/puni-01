@@ -117,6 +117,36 @@ const feedEventBody = type({
 
 type PuniFeedEventBody = typeof feedEventBody.infer;
 
+/** An event an organization's change appends to one of its topics. */
+export type PuniOrganizationEventBody = Extract<
+  PuniFeedEventBody,
+  {
+    readonly kind:
+      'membership-changed' | 'linked-state-changed' | 'rollout-changed' | 'activity-logged';
+  }
+>;
+
+const organizationStreamOfKind: Readonly<
+  Record<PuniOrganizationEventBody['kind'], PuniOrganizationStream>
+> = {
+  'membership-changed': 'members',
+  'linked-state-changed': 'members',
+  'rollout-changed': 'rollout',
+  'activity-logged': 'activity-log',
+};
+
+/** `body` on the organization's topic of its kind, ready to append. */
+export function organizationEventOf(
+  organization: string,
+  body: PuniOrganizationEventBody,
+): PuniValueOrProblem<PuniOrganizationEventBody & { readonly topic: PuniTopic }> {
+  const { value: topic, problem } = organizationTopicOf(
+    organization,
+    organizationStreamOfKind[body.kind],
+  );
+  return topic === undefined ? { problem } : { value: { topic, ...body } };
+}
+
 const streamsOfKind: Readonly<Record<PuniFeedEventBody['kind'], readonly string[]>> = {
   'grant-revoked': ['organization/delegations', 'person/delegations'],
   'session-ended': ['person/sessions'],

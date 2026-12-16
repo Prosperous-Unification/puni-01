@@ -9,7 +9,7 @@ import {
   type PuniSelectionPorts,
   selectOrganization,
 } from '@puni-monorepo/user-platform-organizations';
-import type { PuniAccessTokenClaims } from '@puni-monorepo/user-platform-ports';
+import type { PuniAccessTokenClaims, PuniFeedEvents } from '@puni-monorepo/user-platform-ports';
 import type { PuniAuth } from './better-auth';
 import type { PuniAuthSettings } from './settings';
 import { readSessionOf } from './sso-requests';
@@ -23,7 +23,7 @@ import type { PuniOrRefusal } from './transport/signed-in';
  */
 export function membershipRequestsOf(
   auth: PuniAuth,
-  ports: PuniMembershipPorts & PuniSelectionPorts,
+  ports: PuniMembershipPorts & PuniSelectionPorts & { readonly feedEvents: PuniFeedEvents },
   { url: issuer, gatewayUrl }: Pick<PuniAuthSettings, 'url' | 'gatewayUrl'>,
 ): PuniMembershipRequests {
   const tokenSigner = {

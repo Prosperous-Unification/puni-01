@@ -561,11 +561,26 @@ describe('[p10] the membership path', () => {
         }
       },
     };
-    const logging = { ...ports, transactionRunner };
+    const queued: unknown[] = [];
+    const feedEvents = {
+      queue: (event: unknown) => {
+        queued.push(event);
+        return Promise.resolve();
+      },
+    };
+    const logging = { ...ports, transactionRunner, feedEvents };
     const created = await createOrganization(logging, ada, () =>
       Promise.resolve({ organization: 'org-2' }),
     );
     expect(created).toEqual({ organization: 'org-2' });
+    // The plugin writes the owner's membership itself, past the repository that tells the others.
+    expect(queued).toEqual([
+      {
+        topic: 'org:org-2/members',
+        kind: 'membership-changed',
+        payload: { person: 'ada', role: 'owner' },
+      },
+    ]);
     expect(activity).toMatchObject([
       {
         organization: 'org-2',
@@ -594,7 +609,8 @@ describe('[p10] the membership path', () => {
     };
     const { ports, activity } = openPorts({ people: [unverified] });
     let created = 0;
-    const answer = await createOrganization(ports, ada, () => {
+    const feedEvents = { queue: () => Promise.reject(new Error('nothing is told')) };
+    const answer = await createOrganization({ ...ports, feedEvents }, ada, () => {
       created += 1;
       return Promise.resolve({ organization: 'org-2' });
     });

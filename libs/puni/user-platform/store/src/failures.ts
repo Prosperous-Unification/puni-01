@@ -126,3 +126,9 @@ export const PuniCountInsideTransaction = defineException({
   message: ({ key }: { key: string }) =>
     `the rate counter ${key} was written inside a transaction, whose rollback would take the count back: count before the transaction begins`,
 });
+
+export const PuniFeedTopicUnnamed = defineException({
+  tag: 'puni/user-platform-store/FeedTopicUnnamed',
+  message: ({ organization, problem }: { organization: string; problem: string }) =>
+    `the change of the organization ${organization} tells no topic of the feed: ${problem}`,
+});

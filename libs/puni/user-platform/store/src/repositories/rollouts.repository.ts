@@ -1,12 +1,14 @@
 import { type } from 'arktype';
 import type { DBAdapter } from 'better-auth';
 import type {
+  PuniFeedEvents,
   PuniLinkPromptRepository,
   PuniRecoveryRepository,
   PuniRollout,
   PuniRolloutRepository,
   PuniRolloutSettingRepository,
 } from '@puni-monorepo/user-platform-ports';
+import { queueOrganizationEvent } from './feed-queue.repository';
 import { optionalText, storedTableOf } from './stored-table';
 
 interface AuthStorage {
@@ -45,10 +47,14 @@ export function createRolloutRepository({ authAdapter }: AuthStorage): PuniRollo
   };
 }
 
-/** Its caller holds organization:<id>, so no two writes of one organization's row meet. */
+/**
+ * Its caller holds organization:<id>, so no two writes of one organization's row meet. Each write is
+ * told of on the organization's rollout.
+ */
 export function createRolloutSettingRepository({
   authAdapter,
-}: AuthStorage): PuniRolloutSettingRepository {
+  feedEvents,
+}: AuthStorage & { readonly feedEvents: PuniFeedEvents }): PuniRolloutSettingRepository {
   const rollouts = storedTableOf({ authAdapter, table: 'rollout', readRow: rolloutRow });
   return {
     byOrganization: (organization) => rollouts.find({ organization }),
@@ -62,6 +68,9 @@ export function createRolloutSettingRepository({
       };
       const changed = await rollouts.replaceMatching({ organization }, row);
       if (changed === 0) await rollouts.add({ organization, ...row });
+      const { state, graceDate } = row;
+      const payload = { state, ...(graceDate && { graceDate: graceDate.toISOString() }) };
+      await queueOrganizationEvent(feedEvents, organization, { kind: 'rollout-changed', payload });
     },
     async listWithGraceDates() {
       const available = await rollouts.list({ state: 'available' });

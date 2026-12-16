@@ -10,6 +10,7 @@ import {
 import type {
   PuniActivity,
   PuniActivityActor,
+  PuniFeedEvents,
   PuniGrantRepository,
   PuniInvitationRepository,
   PuniLockPort,
@@ -22,6 +23,7 @@ import type {
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import { type PuniActivityLogPorts, recordActivity } from './activity-log';
+import { queueOrganizationEvent } from './events';
 import { PuniConnectionsUnsettled, PuniGrantChanged, PuniOrganizationNotCreated } from './failures';
 import { admitBySelfGrant, type PuniLiveSelfGrantPorts } from './selection';
 
@@ -152,13 +154,15 @@ export function joinOrganization(
 
 /**
  * Makes an organization by `create`, the plugin's endpoint, which joins this transaction and makes
- * its creator the owner, and logs it there. A refusal of the plugin rolls back all it wrote; an
- * account whose email address is not verified is refused as `email-not-verified` before it.
+ * its creator the owner, and logs it there; the plugin writes that membership itself, so it is told
+ * of here. A refusal of the plugin rolls back all it wrote; an account whose email address is not
+ * verified is refused as `email-not-verified` before it.
  */
 export async function createOrganization<Refusal>(
   ports: PuniActivityLogPorts & {
     readonly transactionRunner: PuniTransactionRunner;
     readonly people: Pick<PuniPersonRepository, 'byId'>;
+    readonly feedEvents: PuniFeedEvents;
   },
   by: PuniSignedInActor,
   create: () => Promise<{ readonly organization: string } | { readonly refusal: Refusal }>,
@@ -185,6 +189,8 @@ export async function createOrganization<Refusal>(
           summary: 'created, with its creator as owner',
         },
       );
+      const payload = { person: by.person, role: 'owner' } as const;
+      await queueOrganizationEvent(ports, organization, { kind: 'membership-changed', payload });
       return created;
     });
   } catch (cause) {

@@ -3,6 +3,7 @@ import { type DBAdapter, type DBTransactionAdapter, getCurrentAdapter } from 'be
 import type { PuniTransactionRunner } from '@puni-monorepo/user-platform-ports';
 import { PuniAuthAdapterOutsideStore, PuniBetterAuthUnusable } from '../failures';
 import type { PuniStoreTransactions } from '../running-transaction';
+import { collectAppends, nestAppends, runAppends } from './feed-queue.repository';
 
 type RunWithTransaction = <T>(adapter: DBAdapter, work: () => Promise<T>) => Promise<T>;
 
@@ -10,6 +11,7 @@ type RunWithTransaction = <T>(adapter: DBAdapter, work: () => Promise<T>) => Pro
 interface AdapterContext {
   readonly adapter: DBTransactionAdapter;
   readonly pendingHooks: unknown[];
+  readonly isTransactionActive?: boolean;
 }
 
 interface AdapterStorage {
@@ -75,7 +77,7 @@ export function createTransactionRunner({
         if (around === undefined) throw new PuniAuthAdapterOutsideStore({ details: {} });
         const pendingHooks: unknown[] = [];
         const value = await storeTransactions.run(() =>
-          storage.run({ ...around, pendingHooks }, workOnCurrent),
+          storage.run({ ...around, pendingHooks }, () => nestAppends(workOnCurrent)),
         );
         around.pendingHooks.push(...pendingHooks);
         return value;
@@ -88,5 +90,26 @@ export function createTransactionRunner({
         return workOnCurrent();
       });
     },
+  };
+}
+
+/**
+ * `adapter`, whose every transaction appends the feed events its work queued as its last writes,
+ * so after every lock it takes. They are appended inside it, through its own adapter, as better-auth
+ * keeps it for the work, whose context has ended by then.
+ */
+export function appendingQueuedEvents(adapter: DBAdapter): DBAdapter {
+  const { getCurrentDBAdapterAsyncLocalStorage } = loadTransactionCore();
+  return {
+    ...adapter,
+    transaction: (work) =>
+      adapter.transaction(async (transaction) => {
+        const { value, appends } = await collectAppends(() => work(transaction));
+        if (appends.length === 0) return value;
+        const storage = await getCurrentDBAdapterAsyncLocalStorage();
+        const context = { adapter: transaction, pendingHooks: [], isTransactionActive: true };
+        await storage.run(context, () => runAppends(appends));
+        return value;
+      }),
   };
 }

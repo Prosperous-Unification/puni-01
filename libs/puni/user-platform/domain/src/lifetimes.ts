@@ -101,3 +101,11 @@ export function idleEndOf({
 export function isIdleLapsed({ idleUntil }: Pick<PuniGrant, 'idleUntil'>, now: Date): boolean {
   return idleUntil <= now;
 }
+
+/** How long auth's event feed keeps an event, for a resume; a day, as a delegation's default. */
+export const feedRetentionSeconds = 86_400;
+
+/** The time the daily job prunes the feed's events before, at `now`. */
+export function feedPruneBeforeOf(now: Date): Date {
+  return new Date(now.getTime() - feedRetentionSeconds * 1000);
+}

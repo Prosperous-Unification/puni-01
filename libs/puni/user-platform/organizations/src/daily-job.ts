@@ -1,9 +1,10 @@
-import { dueGraceReminderOf } from '@puni-monorepo/user-platform-domain';
+import { dueGraceReminderOf, feedPruneBeforeOf } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniClock,
   PuniDomainClaimRepository,
   PuniEmailMessage,
   PuniEmailSender,
+  PuniEventFeed,
   PuniLinkedMethodRepository,
   PuniLockPort,
   PuniMembershipRepository,
@@ -125,4 +126,12 @@ export async function sendGraceReminders(ports: PuniGraceReminderPorts): Promise
   }
   if (failed.length > 0) throw new PuniGraceRemindersFailed({ details: { organizations: failed } });
   return sent;
+}
+
+/** Prunes the feed's events older than it keeps, so a resume from before them is resume-too-old. */
+export function pruneFeedEvents(ports: {
+  readonly clock: PuniClock;
+  readonly eventFeed: Pick<PuniEventFeed, 'prune'>;
+}): Promise<void> {
+  return ports.eventFeed.prune(feedPruneBeforeOf(ports.clock.now()));
 }

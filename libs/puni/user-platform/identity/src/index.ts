@@ -27,7 +27,12 @@ export {
   type PuniLinkReturn,
   startLink,
 } from './link-intents';
-export { type PuniUnlinkPorts, unlinkMethod } from './linked-methods';
+export {
+  type PuniSsoLinkPorts,
+  type PuniUnlinkPorts,
+  tellSsoLink,
+  unlinkMethod,
+} from './linked-methods';
 export { linkingGuardHook, type PuniLinkingGuardPorts } from './linking-guard';
 export {
   type PuniPasskeyRegistrationPorts,
