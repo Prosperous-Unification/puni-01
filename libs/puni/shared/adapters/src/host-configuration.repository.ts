@@ -55,3 +55,6 @@ export function createAmbientEnvironment(): PuniAmbientEnvironment {
       ),
   };
 }
+
+/** Provisioned by the host alongside the database, with an administrator-owned parent. */
+export const heavyAdmissionDirectory = '/var/lib/puni-host/admission';

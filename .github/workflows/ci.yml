@@ -166,6 +166,8 @@ jobs:
       - name: install bubblewrap for the confined-session tests
         if: matrix.part == 'test-shared'
         run: bun scripts/ci.ts bubblewrap
+      - name: provision the host admission store
+        run: bun scripts/ci.ts provision-admission
       - name: set up the gate part
         run: bun scripts/ci.ts start
       - name: ${{ matrix.part }}
@@ -245,6 +247,8 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      - name: provision the host admission store
+        run: bun scripts/ci.ts provision-admission
       - name: install Chromium
         run: bun scripts/ci.ts chromium
       - name: integration tests
