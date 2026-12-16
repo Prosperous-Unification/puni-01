@@ -130,3 +130,5 @@ export type {
   PuniTaskPin,
   PuniToolPermissions,
 } from './agent-adapter.port';
+
+// Hosted qualification range fixture.
