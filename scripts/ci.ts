@@ -1,12 +1,13 @@
 import {
   appendFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 function required(name: string): string {
   const value = Bun.env[name];
@@ -139,6 +140,48 @@ function needsIntegration(): boolean {
 async function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
   switch (task) {
+    case 'provision-admission': {
+      // Run the managed host's bootstrap verbatim on the disposable runner.
+      const role = join(import.meta.dir, '../infra/ansible/roles/agent_host/tasks/main.yml');
+      const tasks = Bun.YAML.parse(readFileSync(role, 'utf8'));
+      if (!Array.isArray(tasks)) throw new Error(`missing tasks in ${role}`);
+      const step: unknown = tasks.find(
+        (entry: unknown) =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          'register' in entry &&
+          entry.register === 'agent_host_admission',
+      );
+      const command =
+        typeof step === 'object' && step !== null && 'ansible.builtin.command' in step
+          ? step['ansible.builtin.command']
+          : undefined;
+      if (
+        typeof command !== 'object' ||
+        command === null ||
+        !('stdin' in command) ||
+        typeof command.stdin !== 'string' ||
+        !('creates' in command) ||
+        typeof command.creates !== 'string'
+      )
+        throw new Error(`missing agent_host_admission bootstrap in ${role}`);
+      const directory = Bun.argv[3] ?? command.creates;
+      const privilege = Bun.argv[3] === undefined ? ['sudo'] : [];
+      if (privilege.length) run(['sudo', 'install', '-d', '-m', '0755', dirname(directory)]);
+      else mkdirSync(dirname(directory), { recursive: true });
+      run([...privilege, process.execPath, 'run', '-', directory], {
+        stdin: Buffer.from(command.stdin),
+      });
+      if (Bun.argv[3] === undefined) {
+        run([
+          'sudo',
+          'chgrp',
+          run(['id', '-g'], { quiet: true }).toString().trim(),
+          ...['heavy.sqlite', 'heavy.sqlite-journal'].map((name) => join(directory, name)),
+        ]);
+      }
+      break;
+    }
     case 'pushed-commits': {
       const head = required('PUSHED_RANGE_HEAD');
       const base = pushedBase(required('PUSHED_RANGE_BASE'), head);
@@ -148,6 +191,8 @@ async function dispatch() {
       break;
     }
     case 'smoke': {
+      if (Bun.env['RUNNER_ENVIRONMENT'] === 'github-hosted')
+        run([process.execPath, import.meta.path, 'provision-admission']);
       let base = required('NX_BASE');
       const head = required('NX_HEAD');
       if (base === emptySha) {

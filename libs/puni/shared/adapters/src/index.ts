@@ -29,6 +29,7 @@ export { createAcpAgent } from './acp-agent.repository';
 export type { PuniAcpAgentSpec } from './acp-session.repository';
 export { type PuniCodexCliAgentSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 export {
+  createHeavyAdmission,
   createPerformanceLog,
   createProcessStopper,
   createRoundSlots,

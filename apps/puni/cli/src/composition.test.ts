@@ -35,6 +35,7 @@ const exportedKeys = [
   'fileSystem',
   'git',
   'graphWorkflowEngine',
+  'heavyAdmission',
   'hostConfiguration',
   'hostState',
   'ids',
