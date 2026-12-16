@@ -107,9 +107,10 @@ function systemIndex(source: PuniSystemSource): Readonly<Record<string, unknown>
 }
 
 /**
- * The probe artboard for a trial canvas: the head lines, React's version and the commit of the
- * system's global, and each component mounted with x-import once as it is and once inside an
- * element with data-theme dark.
+ * The probe artboard for a trial canvas: the head lines, then a pane for each palette, data-theme
+ * light then dark, each painting its own background, so that its text reads on a device of either
+ * preference. The light pane prints React's version and the commit of the system's global; each
+ * pane mounts every component with x-import.
  */
 function probeArtboard(source: PuniSystemSource, lines: readonly string[]): string {
   const mounts = source.components.map(
@@ -126,11 +127,14 @@ function probeArtboard(source: PuniSystemSource, lines: readonly string[]): stri
     '</head>',
     '<body>',
     '<x-dc>',
-    `<p>React {{reactVersion}}, ${source.namespace} {{commit}}</p>`,
-    ...mounts,
-    '<div data-theme="dark">',
-    ...mounts,
-    '</div>',
+    ...(['light', 'dark'] as const).flatMap((theme) => [
+      `<div data-theme="${theme}" style="padding: 8px; background: var(--color-background);">`,
+      ...(theme === 'light'
+        ? [`<p>React {{reactVersion}}, ${source.namespace} {{commit}}</p>`]
+        : []),
+      ...mounts,
+      '</div>',
+    ]),
     '</x-dc>',
     '<script type="text/x-dc" data-dc-script>',
     'class Component extends DCLogic {',
