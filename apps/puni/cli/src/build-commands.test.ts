@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest, buildDigest, judgeForm2 } from '@puni-monorepo/shared-plan';
 import {
   ignoreCallerGitConfig,
   removeScratchDirectoriesAfterEach,
@@ -293,6 +293,48 @@ async function rejectReportPush(host: ReturnType<typeof openPair>) {
   return { hook, savedCommit, savedPath };
 }
 
+/** The title the build report of {@link planDocument} takes. */
+const reportTitle = 'Build of 2026-01-02-ship-a';
+
+/**
+ * Files an assessment under each title through `dash run log`, as another record that holds the
+ * name, and publishes them; returns their paths.
+ */
+async function occupyReportNames(host: ReturnType<typeof openPair>, titles: readonly string[]) {
+  const occupied: string[] = [];
+  for (const title of titles) {
+    const filed = await host.run([
+      ...['dash', 'run', 'log', '--title', title, '--topics', 'build'],
+      ...['--summary', 'Another record that holds the name of the build report.'],
+    ]);
+    expect(filed).toMatchObject({ code: 0, stderr: '' });
+    occupied.push(filed.stdout.trim());
+  }
+  plain(host.records, 'add', '--', ...occupied);
+  plain(host.records, 'commit', '-qm', 'Hold the name of the build report', '--', ...occupied);
+  plain(host.records, 'push', '-q');
+  return occupied;
+}
+
+/**
+ * Completes the build, then again in a fresh run from the records as they were before its report
+ * was filed, and expects both to name one report and the second to publish nothing; returns it.
+ */
+async function completeTwice(host: ReturnType<typeof openPair>, journal: string, name: string) {
+  const before = plain(host.records, 'rev-parse', 'HEAD');
+  const delivered = await host.next();
+  expect(delivered).toMatchObject({ status: 'done' });
+  const published = plain(host.remote, 'rev-parse', 'trunk');
+  plain(host.records, 'checkout', '-q', '--detach', before);
+  host.useState(name);
+  const again = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
+  expect(again).toMatchObject({ status: 'done', outputs: { filed: delivered.outputs?.['filed'] } });
+  expect(plain(host.remote, 'rev-parse', 'trunk')).toBe(published);
+  return delivered.outputs?.['filed'] as string;
+}
+
+const planDigest = buildDigest(planDocument() as never);
+
 describe('[p10] puni workflow run build', () => {
   test('builds a valid plan of form 2', () => {
     const held = JSON.parse(JSON.stringify(planDocument())) as Parameters<typeof judgeForm2>[0];
@@ -457,6 +499,53 @@ describe('[p10] puni workflow run build', () => {
     },
     60_000,
   );
+
+  test("a build whose report name another record already holds files its report with a suffix from its plan's digest", async () => {
+    const { host } = await startReviewedBuild();
+    const [occupier = ''] = await occupyReportNames(host, [reportTitle]);
+    expect(occupier).toMatch(
+      /^bur\/assessments\/040-completed\/[\d-]+-build-of-2026-01-02-ship-a\.md$/u,
+    );
+    const held = host.held(occupier);
+
+    const delivered = await host.next();
+    expect(delivered).toMatchObject({
+      status: 'done',
+      outputs: { filed: occupier.replace(/\.md$/u, `-${planDigest.slice(0, 8)}.md`) },
+    });
+    expect(host.recorded(delivered.outputs?.['filed'] as string)).toMatchObject({
+      plan: { digest: planDigest },
+    });
+    expect(host.held(occupier)).toBe(held);
+    expect(host.held(completed)).toContain('status: 040-completed');
+  }, 60_000);
+
+  test('a repeated completion of that build finds its suffixed report', async () => {
+    const { host, journal } = await startReviewedBuild();
+    const [occupier = ''] = await occupyReportNames(host, [reportTitle]);
+    const report = await completeTwice(host, journal, 'again.sqlite');
+    expect(report).toBe(occupier.replace(/\.md$/u, `-${planDigest.slice(0, 8)}.md`));
+    const remote = plain(host.remote, 'ls-tree', '-r', '--name-only', 'trunk').split('\n');
+    expect(remote.filter((path) => path.includes('build-of-2026-01-02-ship-a'))).toEqual(
+      [occupier, report].sort(),
+    );
+  }, 90_000);
+
+  test('a report whose eight-character suffixed name another record holds files under a longer prefix of its plan digest, and a repeated completion finds it', async () => {
+    const { host, journal } = await startReviewedBuild();
+    const occupied = await occupyReportNames(host, [
+      reportTitle,
+      `${reportTitle} ${planDigest.slice(0, 8)}`,
+    ]);
+    const [occupier = ''] = occupied;
+    expect(occupied[1]).toBe(occupier.replace(/\.md$/u, `-${planDigest.slice(0, 8)}.md`));
+    const report = await completeTwice(host, journal, 'again.sqlite');
+    expect(report).toBe(occupier.replace(/\.md$/u, `-${planDigest.slice(0, 12)}.md`));
+    const remote = plain(host.remote, 'ls-tree', '-r', '--name-only', 'trunk').split('\n');
+    expect(remote.filter((path) => path.includes('build-of-2026-01-02-ship-a'))).toEqual(
+      [...occupied, report].sort(),
+    );
+  }, 90_000);
 
   test('refuses a saved report commit that includes an unrelated file', async () => {
     const { host, journal } = await startReviewedBuild();

@@ -135,6 +135,34 @@ function supersedeAll(
   return superseded;
 }
 
+const digestSuffixForm = 'lowercase hexadecimal of at least eight characters';
+
+/**
+ * The slug a record is filed under: the plain one while it is free, else suffixed as
+ * {@link PuniRecordDraft.suffix} says. A suffixed name that is taken as well is left for the filing
+ * to refuse as `PuniRecordExists`, naming where it lies.
+ */
+function chooseSuffixed(
+  slug: string,
+  suffix: PuniRecordDraft['suffix'],
+  isTaken: (text: string) => boolean,
+): string {
+  if (typeof suffix === 'object') {
+    const { digest } = suffix;
+    if (!/^[0-9a-f]{8,}$/u.test(digest)) {
+      const details = { key: 'suffix digest', problem: `is ${JSON.stringify(digest)}` };
+      throw new PuniRecordValueRefused({ details: { ...details, form: digestSuffixForm } });
+    }
+    if (!isTaken(slug)) return slug;
+    for (let length = 8; length < digest.length; length += 4) {
+      const suffixed = `${slug}-${digest.slice(0, length)}`;
+      if (!isTaken(suffixed)) return suffixed;
+    }
+    return `${slug}-${digest}`;
+  }
+  return suffix !== undefined && isTaken(slug) ? `${slug}-${suffix}` : slug;
+}
+
 /** The commit and stamps may differ: a filing that stopped half-way is repeated at whatever commit and time it is by then. */
 function isSameFiling(held: string, fields: PuniRecordFields, body: string): boolean {
   const frontMatter = parseFrontMatter(held);
@@ -221,10 +249,9 @@ export function createRecordsCatalog({
         stamps?.['created-at'].slice(0, 10) ?? draft.date ?? now.toISOString().slice(0, 10);
       const slug = slugifyTitle(title);
       const nameOf = (text: string) => `${recordDirectories[draft.kind]}/${date}-${text}.md`;
-      const isTaken =
-        files.describe(nameOf(slug)) !== 'absent' || locate(files, nameOf(slug)) !== undefined;
-      const suffix = isTaken && draft.suffix !== undefined ? `-${draft.suffix}` : '';
-      const name = nameOf(`${slug}${suffix}`);
+      const isTaken = (text: string) =>
+        files.describe(nameOf(text)) !== 'absent' || locate(files, nameOf(text)) !== undefined;
+      const name = nameOf(chooseSuffixed(slug, draft.suffix, isTaken));
       const path =
         stamps === undefined
           ? name
