@@ -228,6 +228,24 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     await rejects(ssoConnections.lock('connection-2'), /ssoProvider has no row of/u);
   });
 
+  test("find every connection's certificates that end by a time, and none that end after it", async () => {
+    const { idpCertificates } = await openStore(dialect);
+    await idpCertificates.replaceOfConnection('connection-1', [
+      { fingerprint: 'early', notAfter: at('06:00:00') },
+      { fingerprint: 'late', notAfter: at('08:00:00') },
+    ]);
+    await idpCertificates.replaceOfConnection('connection-2', [
+      { fingerprint: 'other', notAfter: at('07:00:00') },
+    ]);
+    const ending = await idpCertificates.endingBy(at('07:00:00'));
+    expect(
+      [...ending].sort((one, other) => one.fingerprint.localeCompare(other.fingerprint)),
+    ).toEqual([
+      { connection: 'connection-1', fingerprint: 'early', notAfter: at('06:00:00') },
+      { connection: 'connection-2', fingerprint: 'other', notAfter: at('07:00:00') },
+    ]);
+  });
+
   test('remove one connection or one intent, and no other', async () => {
     const { ssoConnections, linkIntents } = await openStore(dialect);
     await linkIntents.add(intent);

@@ -1,5 +1,5 @@
 import { type } from 'arktype';
-import { type DBAdapter, getCurrentAdapter } from 'better-auth';
+import { type DBAdapter, getCurrentAdapter, type Where } from 'better-auth';
 import { PuniStoredRowMissing, PuniStoredRowRefused } from '../failures';
 
 type Values = Readonly<Record<string, unknown>>;
@@ -60,6 +60,26 @@ export function storedTableOf<Row>({
       const adapter = await getCurrentAdapter(authAdapter);
       const where = whereOf(key);
       const stored = await adapter.findMany<unknown>({ model: table, where, limit: everyRow });
+      return stored.map(read);
+    },
+    /** The rows `where` matches, in `order` where one is given, at most `limit` of them. */
+    async listWhere(
+      where: readonly Where[],
+      {
+        order,
+        limit = everyRow,
+      }: {
+        readonly order?: { readonly field: string; readonly direction: 'asc' | 'desc' };
+        readonly limit?: number;
+      } = {},
+    ): Promise<readonly Row[]> {
+      const adapter = await getCurrentAdapter(authAdapter);
+      const stored = await adapter.findMany<unknown>({
+        model: table,
+        where: [...where],
+        limit,
+        ...(order && { sortBy: { ...order } }),
+      });
       return stored.map(read);
     },
     async replace(key: Key, values: Values): Promise<void> {

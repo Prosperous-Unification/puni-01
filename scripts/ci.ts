@@ -116,7 +116,7 @@ function confinementFailure(
 }
 
 /** The partitions whose pull requests the gate job holds until gate:integration passed. */
-const integrationPartitions = ['user-platform'];
+const integrationPartitions = ['user-platform', 'ui'];
 
 /**
  * Whether the integration job must run: always on main and in the merge queue, and on a pull request

@@ -49,6 +49,12 @@ export const PuniSsoChangeRefused = defineException({
     `auth refused the change of an SSO connection as ${error}, so the SSO plugin writes nothing of it`,
 });
 
+export const PuniCertificateWarningsFailed = defineException({
+  tag: 'puni/user-platform-organizations/CertificateWarningsFailed',
+  message: ({ organizations }: { organizations: readonly string[] }) =>
+    `the daily job could not warn of the ending signing certificates of the organizations ${organizations.join(', ')}; the others were warned`,
+});
+
 export const PuniGraceRemindersFailed = defineException({
   tag: 'puni/user-platform-organizations/GraceRemindersFailed',
   message: ({ organizations }: { organizations: readonly string[] }) =>

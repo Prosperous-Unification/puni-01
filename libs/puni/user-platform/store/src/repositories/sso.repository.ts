@@ -175,6 +175,7 @@ export function createIdpCertificateRepository({
       }
     },
     removeOfConnection: (connection) => certificates.remove({ connection }),
+    endingBy: (by) => certificates.listWhere([{ field: 'notAfter', operator: 'lte', value: by }]),
   };
 }
 

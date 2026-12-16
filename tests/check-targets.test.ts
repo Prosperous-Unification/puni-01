@@ -646,6 +646,14 @@ describe('[p20] the postgres part', () => {
   });
 });
 
+/** The partitions' directories whose projects, when affected, make a pull request need the job. */
+const integrationProjects = [
+  'libs/puni/user-platform/*',
+  'apps/puni/user-platform/*',
+  'libs/puni/ui/*',
+  'apps/puni/ui/*',
+].join(',');
+
 /** Runs the CI step `step` of `job` with `bunx` and `git` stubs, one of which prints `projects`. */
 function runIntegrationStep(
   job: string,
@@ -771,7 +779,7 @@ describe('[p10] the integration job', () => {
       stderr: '',
       ran: [
         'git cat-file -e base^{commit}',
-        'bunx --no-install nx show projects --affected --json --projects=libs/puni/user-platform/*,apps/puni/user-platform/*',
+        `bunx --no-install nx show projects --affected --json --projects=${integrationProjects}`,
       ],
       output: 'needed=true\n',
     });
@@ -789,8 +797,82 @@ describe('[p10] the integration job', () => {
       '{workspaceRoot}/.github/workflows/ci.yml',
       '{workspaceRoot}/scripts/ci.ts',
       '{workspaceRoot}/scripts/workspace.ts',
+      '{workspaceRoot}/libs/puni/dash/ui/src/**/*',
     ]);
   });
+});
+
+/** The run scripts of every step of every job of the CI workflow, by job. */
+function listJobScripts(): readonly (readonly [string, string])[] {
+  const jobs = Object.entries((field(workflow, 'jobs') ?? {}) as Readonly<Record<string, unknown>>);
+  return jobs.flatMap(([name, job]) => {
+    const steps = field(job, 'steps');
+    return (Array.isArray(steps) ? steps : []).flatMap((step: unknown) => {
+      const script = field(step, 'run');
+      return typeof script === 'string' ? [[name, script] as const] : [];
+    });
+  });
+}
+
+test("[p20] the integration job runs the kit's browser tests in an installed Chromium, and the gate job needs it for a ui change", () => {
+  const kit = 'libs/puni/ui/kit/project.json';
+  expect([kit, field(readJson(kit), 'targets', 'test-browser')]).toEqual([kit, {}]);
+  expect(field(nx, 'targetDefaults', 'test-browser', 'options')).toEqual({
+    command: 'bun apps/puni/cli/src/entrypoint.ts dash ui test-browser {projectName}',
+    env: { CLAUDECODE: '0', AGENT: '0' },
+  });
+
+  const scripts = Object.entries(
+    (field(readJson('package.json'), 'scripts') ?? {}) as Readonly<Record<string, string>>,
+  );
+  expect(scripts.filter(([, script]) => script.includes('gate:integration'))).toEqual([
+    ['gate:integration', 'bun scripts/workspace.ts gate:integration'],
+  ]);
+  const bin = scratchDirectories.createDirectory('puni-integration-targets-');
+  const calls = join(bin, 'calls');
+  writeBunStub(
+    join(bin, 'bunx'),
+    `import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(calls)}, Bun.argv.slice(2).join(' ') + '\\n');`,
+  );
+  const gate = Bun.spawnSync([...workspaceArgs('gate:integration'), 'sqlite'], {
+    env: { PATH: `${bin}:/usr/bin:/bin` },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  expect(gate.exitCode).toBe(0);
+  expect(readFileSync(calls, 'utf8')).toContain('nx run-many -t test-integration test-browser ');
+
+  expect(listJobScripts().filter(([, script]) => script.includes('gate:integration'))).toEqual([
+    ['integration', 'bun run gate:integration ${{ matrix.dialect }}'],
+  ]);
+  const steps = field(workflow, 'jobs', 'integration', 'steps');
+  const names = (Array.isArray(steps) ? steps : []).map((step: unknown) => field(step, 'name'));
+  expect(names.indexOf('install Chromium')).toBeGreaterThan(-1);
+  expect(names.indexOf('install Chromium')).toBeLessThan(names.indexOf('integration tests'));
+  expect(runIntegrationStep('integration', 'install Chromium').ran).toEqual([
+    'bunx --no-install playwright install --with-deps --only-shell chromium',
+  ]);
+
+  expect(field(workflow, 'jobs', 'gate', 'needs')).toContain('integration');
+  expect(
+    runIntegrationStep('integration-needed', 'decide', { projects: '["puni-ui-kit"]' }),
+  ).toEqual({
+    exitCode: 0,
+    stderr: '',
+    ran: [
+      'git cat-file -e base^{commit}',
+      `bunx --no-install nx show projects --affected --json --projects=${integrationProjects}`,
+    ],
+    output: 'needed=true\n',
+  });
+  const gateInputs = readStrings(field(nx, 'namedInputs', 'integrationGate'));
+  for (const path of [
+    'libs/puni/dash/ui/src/browser-tests.resource.ts',
+    'libs/puni/dash/ui/src/test-browser.command.ts',
+  ]) {
+    expect([path, matchesInput(gateInputs, path)]).toEqual([path, true]);
+  }
 });
 
 /**
@@ -1265,7 +1347,7 @@ describe('[p20] the fast lint step', () => {
       ['lint-user-platform', "'{apps,libs}/puni/user-platform/**'"],
       [
         'lint-rest',
-        ". --ignore-pattern 'libs/puni/{shared,burokrat}/**' --ignore-pattern '{apps,libs}/puni/user-platform/**'",
+        ". --ignore-pattern 'libs/puni/{shared,burokrat}/**' --ignore-pattern '{apps,libs}/puni/user-platform/**' --ignore-pattern '{apps,libs}/puni/ui/**'",
       ],
     ] as const) {
       expect(field(readJson('project.json'), 'targets', target)).toEqual({
@@ -1341,6 +1423,78 @@ describe('[p20] the parts of the command line tests', () => {
   });
 });
 
+/** The projects Nx shows when given `option`, as `--exclude=...` or `--projects=...`. */
+function listShownProjects(option: string): string[] {
+  const child = Bun.spawnSync(['bunx', 'nx', 'show', 'projects', '--json', option], {
+    env: { ...process.env, NX_DAEMON: 'false' },
+  });
+  if (child.exitCode !== 0) {
+    throw new Error(
+      `nx show projects ${option} exited ${String(child.exitCode)}: ${child.stderr.toString()}`,
+    );
+  }
+  return readStrings(JSON.parse(child.stdout.toString()));
+}
+
+/** The `--projects` option of the script that lints and tests the UI projects in the gate part ui. */
+function uiProjectsOption(): string {
+  const script = String(field(readJson('package.json'), 'scripts', 'gate:ui:projects'));
+  const option = /^nx run-many -t lint test (--projects=\S+)$/u.exec(script)?.[1];
+  if (option === undefined) throw new Error(`gate:ui:projects runs ${script}`);
+  return option;
+}
+
+/**
+ * The UI projects' lint and tests are the gate part ui, beside tests/ui-workspace.test.ts, so the
+ * lint and test parts, near their budgets on a slow runner, leave them out. The fast lint step,
+ * `bun lint` over the whole repository, still reads them.
+ */
+test("[p20] the UI projects' lint and tests run in the gate part ui and in no other part", () => {
+  const scripts = field(readJson('package.json'), 'scripts');
+  expect(field(scripts, 'gate:ui')).toBe(
+    'bun scripts/workspace.ts gate gate:ui:projects gate:ui:workspace',
+  );
+  expect(field(scripts, 'gate:ui:projects')).toBe(
+    'nx run-many -t lint test --projects=tag:scope:ui',
+  );
+  expect(field(scripts, 'gate:ui:workspace')).toBe(
+    'bun test tests/ui-workspace.test.ts --timeout=20000',
+  );
+  expect(workspaceArgs('gate')).toContain('gate:ui');
+  expect(workspaceArgs('gate:affected')).toContain('gate:ui');
+  expect(workflowText).toContain(
+    '- part: ui\n            budget: 72\n            whole: bun run gate:ui\n            affected: bun run gate:ui\n',
+  );
+  expect(field(readJson('project.json'), 'targets', 'test', 'options', 'command')).toContain(
+    "--path-ignore-patterns='**/ui-workspace.test.ts'",
+  );
+
+  const ui = listShownProjects(uiProjectsOption());
+  expect(ui).toContain('puni-ui-kit');
+  const roots = ui.map((name) => {
+    const path = listProjectFiles().find((file) => field(readJson(file), 'name') === name);
+    return [name, dirname(path ?? '')] as const;
+  });
+  const ignored = /--ignore-pattern '\{apps,libs\}\/puni\/ui\/\*\*'/u;
+  expect(
+    String(field(readJson('project.json'), 'targets', 'lint-rest', 'options', 'command')),
+  ).toMatch(ignored);
+  expect(roots.filter(([, path]) => !/^(?:apps|libs)\/puni\/ui\//u.test(`${path}/`))).toEqual([]);
+  expect(field(scripts, 'gate:lint:fast')).toBe('bun scripts/workspace.ts lint-fast');
+
+  // A part and its affected form share an exclusion, so Nx is asked once for each.
+  const exclusions = new Map<string, string[]>();
+  for (const script of Object.keys(scripts ?? {}).filter((name) => name.startsWith('gate:test:'))) {
+    const exclude = /--exclude='([^']+)'/u.exec(String(field(scripts, script)))?.[1];
+    if (exclude !== undefined)
+      exclusions.set(exclude, [...(exclusions.get(exclude) ?? []), script]);
+  }
+  for (const [exclude, users] of exclusions) {
+    const tested = listShownProjects(`--exclude=${exclude}`).filter((name) => ui.includes(name));
+    for (const script of users) expect([script, tested]).toEqual([script, []]);
+  }
+}, 120_000);
+
 /** The other projects' tests run in three parts, so that each CI job stays within its budget. */
 describe('[p20] the parts that run the tests of all projects but the CLI', () => {
   const parts = ['rest', 'burokrat', 'user-platform'];
@@ -1348,16 +1502,15 @@ describe('[p20] the parts that run the tests of all projects but the CLI', () =>
 
   function listTested(part: string): string[] {
     const exclude = /--exclude='([^']+)'/u.exec(String(field(scripts, `gate:test:${part}`)))?.[1];
-    const child = Bun.spawnSync(
-      ['bunx', 'nx', 'show', 'projects', '--json', `--exclude=${String(exclude)}`],
-      { env: { ...process.env, NX_DAEMON: 'false' } },
-    );
-    return readStrings(JSON.parse(child.stdout.toString()));
+    return listShownProjects(`--exclude=${String(exclude)}`);
   }
 
   test('test each of them once', () => {
     const names = listProjectFiles().map((path) => String(field(readJson(path), 'name')));
-    expect(parts.flatMap(listTested).toSorted()).toEqual(
+    // The gate part ui tests the UI projects, beside the cases of tests/ui-workspace.test.ts.
+    const ui = listShownProjects(uiProjectsOption());
+    expect(ui).not.toEqual([]);
+    expect([...parts.flatMap(listTested), ...ui].toSorted()).toEqual(
       names.filter((name) => name !== 'puni-cli').toSorted(),
     );
   });

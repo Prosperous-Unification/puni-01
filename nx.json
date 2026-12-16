@@ -24,7 +24,8 @@
     "integrationGate": [
       "{workspaceRoot}/.github/workflows/ci.yml",
       "{workspaceRoot}/scripts/ci.ts",
-      "{workspaceRoot}/scripts/workspace.ts"
+      "{workspaceRoot}/scripts/workspace.ts",
+      "{workspaceRoot}/libs/puni/dash/ui/src/**/*"
     ],
     "checkerSource": [
       "{projectRoot}/package.json",
@@ -71,8 +72,7 @@
       "executor": "nx:run-commands",
       "inputs": ["default", "^production", "integrationGate"],
       "options": {
-        "command": "bun test .browser.test.ts --timeout=60000",
-        "cwd": "{projectRoot}",
+        "command": "bun apps/puni/cli/src/entrypoint.ts dash ui test-browser {projectName}",
         "env": {
           "CLAUDECODE": "0",
           "AGENT": "0"
