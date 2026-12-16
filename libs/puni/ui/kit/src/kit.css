@@ -1,0 +1,14 @@
+/*
+ * The kit's stylesheet: Tailwind, the theme and the kit's sources. It holds no value of the look,
+ * which stands in theme.css alone. Tailwind scans no other path, so a page that imports this sheet
+ * names its own sources beside it.
+ */
+@import 'tailwindcss' source(none);
+@import './theme.css';
+
+@source './components';
+
+/* The palette follows the device's preference: each role's light-dark() picks by this. */
+:root {
+  color-scheme: light dark;
+}
