@@ -10,6 +10,7 @@
   "sourceRoot": "libs/puni/ui/kit/src",
   "targets": {
     "test": {},
+    "test-browser": {},
     "lint": {},
     "typecheck": {},
     "puni-bur-check": {}
