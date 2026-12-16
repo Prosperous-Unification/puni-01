@@ -1342,8 +1342,8 @@ describe('[p10] pinned plan workflow', () => {
     expect(proven.proofs?.['f-1']).toMatchObject({
       anchor: 'workItem:010',
       draft: proven.points[0]?.verification?.draft,
-      identity: expect.stringMatching(/^[a-f0-9]{64}$/u) as string,
     });
+    expect(proven.proofs?.['f-1']?.identity).toMatch(/^[a-f0-9]{64}$/u);
     expect(judgeForm2Acceptance(proven)).toBeUndefined();
     const missing = { ...proven, proofs: {} };
     expect(
