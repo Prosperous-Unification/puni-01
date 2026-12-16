@@ -11,6 +11,7 @@ import { type PuniCliServiceHost, puniCommandBindings, runPuni } from './main';
 const exportedKeys = [
   'agentAdapters',
   'ambientEnvironment',
+  'attachedSessions',
   'burokratAdrServices',
   'burokratAssessServices',
   'burokratCandidateServices',
