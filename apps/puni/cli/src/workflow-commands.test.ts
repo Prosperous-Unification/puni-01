@@ -154,3 +154,57 @@ describe('[p10] puni workflow in process, over the real composition', () => {
     });
   });
 });
+
+test('[p20] public cancellation is durable while another holder owns execution', async () => {
+  const root = makeStateRepository(scratchDirectories);
+  const waiting = join(root, '..', 'waiting');
+  const stopped = join(root, '..', 'stopped');
+  const dispatched = join(root, '..', 'dispatched');
+  writeRepositoryFile(
+    root,
+    'puni-workflows/queued.ts',
+    [
+      "import { writeFileSync } from 'node:fs';",
+      "import { Annotation, END, START, StateGraph, puniChannels, createTask } from '@puni-01/puni/workflow';",
+      'const State = Annotation.Root({ ...puniChannels });',
+      "export default { name: 'queued', description: 'Wait for admission.', inputs: {}, build: () =>",
+      "  new StateGraph(State).addNode(...createTask('wait', { run: async (_, env, signal) => {",
+      `    writeFileSync(${JSON.stringify(waiting)}, 'waiting');`,
+      '    await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));',
+      `    writeFileSync(${JSON.stringify(stopped)}, 'stopped');`,
+      '    signal.throwIfAborted(); return {};',
+      "  } })).addNode(...createTask('dispatch', { run: async () => {",
+      `    writeFileSync(${JSON.stringify(dispatched)}, 'dispatched'); return {};`,
+      "  } })).addEdge(START, 'wait').addEdge('wait', 'dispatch').addEdge('dispatch', END) };",
+    ].join('\n'),
+  );
+  const state = ['--state', '../queued.sqlite'];
+  const owner = process.env['PUNI_ACTOR'];
+  const cancel = () => puni.run(['workflow', 'cancel', ...state, '--reason', 'stop waiting'], root);
+  const run = puni.run(['workflow', 'run', 'queued', ...state], root);
+  try {
+    const deadline = Date.now() + 10000;
+    while (!existsSync(waiting) && Date.now() < deadline) await Bun.sleep(10);
+    expect(existsSync(waiting)).toBe(true);
+    process.env['PUNI_ACTOR'] = 'other-caller';
+    const refused = await cancel();
+    expect(refused).toMatchObject({ code: 2 });
+    expect(refused.stderr).toContain('who started');
+  } finally {
+    if (owner === undefined) delete process.env['PUNI_ACTOR'];
+    else process.env['PUNI_ACTOR'] = owner;
+  }
+  const accepted = await cancel();
+  expect([accepted.code, accepted.stderr]).toEqual([0, '']);
+  const report = JSON.parse(accepted.stdout) as {
+    stopRequested?: { reason: string };
+    ended?: { reason: string };
+  };
+  expect(report.stopRequested ?? report.ended).toMatchObject({ reason: 'stop waiting' });
+  expect((await run).stderr).toContain('stop waiting');
+  expect(existsSync(stopped)).toBe(true);
+  expect((await cancel()).code).toBe(0);
+  const next = await puni.run(['workflow', 'next', ...state], root);
+  expect(next.stderr).toContain('was cancelled');
+  expect(existsSync(dispatched)).toBe(false);
+}, 20000);
