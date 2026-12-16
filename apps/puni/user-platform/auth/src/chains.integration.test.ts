@@ -13,8 +13,6 @@ async function openFlow(dialect: 'sqlite' | 'postgres') {
   const { openExchangeFlow } = await import('./exchange.test-host');
   const flow = await openExchangeFlow(dialect);
   const { store } = flow;
-  await store.organizations.add({ id: 'org-a', name: 'A', slug: 'a' });
-  await store.memberships.add({ organization: 'org-a', person: flow.ada.id, role: 'member' });
   const client = await flow.registerClient();
 
   /** A token of `client`, its key, its grant and its agent. */
