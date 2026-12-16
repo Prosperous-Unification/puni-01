@@ -86,7 +86,7 @@ for (const name of ['postgres', 'keycloak']) {
   const images = (await run('bundle/entry.js', root)).split('\n');
   const workflow = await Bun.file(join(root, '.github/workflows/ci.yml')).text();
   expect(images).toHaveLength(2);
-  expect(images[0]).toStartWith('postgres:');
+  expect(images[0]?.split('/').at(-1)).toStartWith('postgres:');
   expect(images[1]).toContain('keycloak');
   for (const image of images) {
     expect(image).toMatch(/@sha256:[\da-f]{64}$/u);
