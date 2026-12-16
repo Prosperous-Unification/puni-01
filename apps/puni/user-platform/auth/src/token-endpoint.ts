@@ -5,9 +5,10 @@ import { createAuthEndpoint } from 'better-auth/api';
 import { type JwtOptions, signJWT } from 'better-auth/plugins';
 import type { JSONWebKeySet } from 'jose';
 import { type PuniTokenRequest, readTokenRequest } from '@puni-monorepo/user-platform-contracts';
-import type {
-  PuniTokenAnswer,
-  PuniTokenEndpointRequestPorts,
+import {
+  type PuniTokenAnswer,
+  type PuniTokenEndpointRequestPorts,
+  refuse,
 } from '@puni-monorepo/user-platform-issuance';
 import type { PuniTokenSigner } from '@puni-monorepo/user-platform-ports';
 import { authorizationCodesOf } from './authorization-codes';
@@ -43,6 +44,25 @@ function tokenSignerOf(
   };
 }
 
+/**
+ * `signer`, for the token endpoint: a token for a resource auth is not configured with, as one
+ * dropped from PUNI_AUTH_RESOURCES since its grant was made, is refused (RFC 8707), and whatever
+ * the request wrote, as a spent refresh token, is rolled back with it.
+ */
+function servedOnly(
+  signer: PuniTokenSigner,
+  resources: PuniAuthSettings['resources'],
+): PuniTokenSigner {
+  return {
+    sign: async (claims) => {
+      if (!Object.hasOwn(resources, claims.aud)) {
+        refuse('invalid_target', `requested resource ${claims.aud} is not configured`);
+      }
+      return signer.sign(claims);
+    },
+  };
+}
+
 function requestPortsOf(
   context: GenericEndpointContext,
   grantType: string,
@@ -65,7 +85,7 @@ function requestPortsOf(
     authorizationCodes: authorizationCodesOf(context.context, async (code) =>
       provider.hashToken(code, 'authorization_code'),
     ),
-    tokenSigner: tokenSignerOf(context, { jwtOptions, resources }),
+    tokenSigner: servedOnly(tokenSignerOf(context, { jwtOptions, resources }), resources),
     deviceCodes: deviceCodesOf(context),
     dpopProof: context.headers?.get('dpop') ?? undefined,
     subjectTokens: subjectTokensOf(readKeySet, issuer),

@@ -19,6 +19,7 @@ export {
   type PuniIntrospectionPorts,
 } from './introspection';
 export { endExpiredDelegations, type PuniDelegationEndPorts } from './refresh-families';
+export { refuse } from './refusal';
 export { mintSelfToken } from './self-token';
 export {
   createTokenEndpoint,

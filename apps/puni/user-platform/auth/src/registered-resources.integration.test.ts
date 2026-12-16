@@ -88,4 +88,46 @@ describeOnEachDialect("the resources auth's PUNI_AUTH_RESOURCES configures", (di
     expect(sentTo.origin).toBe('https://client.example.test');
     expect(sentTo.searchParams.get('error')).toBe('invalid_target');
   });
+
+  test('[p10] refuse authorize and refresh for one dropped from the setting, once auth starts again without it', async () => {
+    const flow = await openConsentFlow(dialect);
+    const { refreshToken } = await flow.delegate(flow, { new_agent_name: 'Notes' });
+    // Auth again over the same store, configured with another resource only.
+    const again = await composeAuth(
+      {
+        ...flow.settings,
+        PUNI_AUTH_RESOURCES: JSON.stringify({ [notesResource]: { claims: {} } }),
+      },
+      { transport: sendWithinMachine, ...noOutbound },
+    );
+    onTestFinished(() => again.close());
+
+    // Its row is there still, so a request of the earlier auth, whose session it has, is refused too.
+    const { answer } = await flow.askAuthorize(flow);
+    const sentTo = await flow.nextAddressOf(answer);
+    expect(sentTo.searchParams.get('error')).toBe('invalid_target');
+
+    const refreshed = await again.http.handle(
+      new Request('http://auth.example.test/api/auth/oauth/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          client_id: flow.client,
+          refresh_token: refreshToken ?? '',
+        }),
+      }),
+    );
+    expect(refreshed.status).toBe(400);
+    expect(await refreshed.json()).toMatchObject({ error: 'invalid_target' });
+
+    // Configured again, it is authorized again, as far as consent.
+    const restored = await composeAuth(flow.settings, {
+      transport: sendWithinMachine,
+      ...noOutbound,
+    });
+    onTestFinished(() => restored.close());
+    const { page } = await flow.startAuthorize();
+    expect(page.pathname).toBe('/consent');
+  });
 });

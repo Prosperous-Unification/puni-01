@@ -126,23 +126,38 @@ export const authPath = '/api/auth';
 export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_access'];
 
 /**
- * Refuses, as auth starts, an auth some of whose resources have no row once oauth-provider's seed,
- * which logs a failure and goes on and skips an identifier that is no absolute URI, has run.
+ * Makes the resource rows match `identifiers` as auth starts. It refuses an auth one of whose
+ * resources has no row once oauth-provider's seed has run, which logs a failure and goes on and
+ * skips an identifier that is no absolute URI. A row no longer configured is disabled, so authorize
+ * answers it invalid_target, and one configured again is enabled; a row is never deleted, which would
+ * take its clients' links with it.
  */
 const registeredResourcesPluginOf = (identifiers: readonly string[]) =>
   ({
     id: 'puni-registered-resources',
     init: async ({ adapter }) => {
-      if (identifiers.length === 0) return;
-      const rows = await adapter.findMany<{ readonly identifier: string }>({
-        model: 'oauthResource',
-        where: [{ field: 'identifier', operator: 'in', value: [...identifiers] }],
-      });
-      const found = new Set(rows.map(({ identifier }) => identifier));
-      const missing = identifiers.filter((identifier) => !found.has(identifier));
-      if (missing.length > 0) {
-        throw new PuniResourcesUnregistered({ details: { missing: missing.join(', ') } });
+      const configured = { field: 'identifier', value: [...identifiers] };
+      if (identifiers.length > 0) {
+        const rows = await adapter.findMany<{ readonly identifier: string }>({
+          model: 'oauthResource',
+          where: [{ ...configured, operator: 'in' }],
+        });
+        const found = new Set(rows.map(({ identifier }) => identifier));
+        const missing = identifiers.filter((identifier) => !found.has(identifier));
+        if (missing.length > 0) {
+          throw new PuniResourcesUnregistered({ details: { missing: missing.join(', ') } });
+        }
+        await adapter.updateMany({
+          model: 'oauthResource',
+          where: [{ ...configured, operator: 'in' }],
+          update: { disabled: false },
+        });
       }
+      await adapter.updateMany({
+        model: 'oauthResource',
+        where: identifiers.length > 0 ? [{ ...configured, operator: 'not_in' }] : [],
+        update: { disabled: true },
+      });
     },
   }) satisfies BetterAuthPlugin;
 

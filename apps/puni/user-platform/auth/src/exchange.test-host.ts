@@ -93,10 +93,7 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
     transport: (url: URL, init: BunFetchRequestInit) =>
       sendWithinMachine(url, { ...init, tls: { ...init.tls, ca: certificate } }),
   };
-  const flow = await openTokenFlow(dialect, {
-    outbound,
-    more: { PUNI_AUTH_RESOURCES: JSON.stringify({ [resource]: { claims: {} } }) },
-  });
+  const flow = await openTokenFlow(dialect, { outbound });
   const { auth, http, store, ada, session } = flow;
   const { adapter } = await auth.$context;
 

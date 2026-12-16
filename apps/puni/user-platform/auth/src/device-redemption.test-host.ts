@@ -35,9 +35,7 @@ export function storedHashOf(deviceCode: string): string {
  * route, so `approve` writes the rows it leaves, naming a live session.
  */
 export async function openDeviceFlow(dialect: 'sqlite' | 'postgres') {
-  const flow = await openTokenFlow(dialect, {
-    more: { PUNI_AUTH_RESOURCES: JSON.stringify({ [resource]: { claims: {} } }) },
-  });
+  const flow = await openTokenFlow(dialect);
   const { auth, http, store, ada, session } = flow;
   const context = await auth.$context;
   const agent = `agent_${randomUUID()}`;
