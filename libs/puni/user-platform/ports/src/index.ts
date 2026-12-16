@@ -54,6 +54,7 @@ export type {
 } from './linked-methods.port';
 export type {
   PuniAccessTokenClaims,
+  PuniActor,
   PuniAuthorizationCode,
   PuniAuthorizationCodeRepository,
   PuniClientAuthenticator,

@@ -126,7 +126,16 @@ export interface PuniRefreshTokenState {
   readonly spentAt?: Date | undefined;
 }
 
-/** What an access token says; `sub` and `sub_profile` come from the grant row alone. */
+/** Advisory: an exchange's chain, its parent agent outermost and the person innermost. */
+export interface PuniActor {
+  readonly sub: string;
+  readonly act?: PuniActor | undefined;
+}
+
+/**
+ * What an access token says; `sub` and `sub_profile` come from the grant row alone, `act` from its
+ * chain.
+ */
 export interface PuniAccessTokenClaims {
   readonly iss: string;
   readonly sub: string;
@@ -141,8 +150,7 @@ export interface PuniAccessTokenClaims {
   readonly puni_fence: number;
   /** The bearer refresh family the token was issued with; a bound token is judged by its key. */
   readonly puni_family?: string | undefined;
-  /** Advisory: the person a delegation acts for. */
-  readonly act?: { readonly sub: string } | undefined;
+  readonly act?: PuniActor | undefined;
   readonly cnf?: { readonly jkt: string } | undefined;
 }
 
