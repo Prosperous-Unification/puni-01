@@ -35,9 +35,15 @@ const resourceConfiguration = type('string.json.parse')
     return context.reject({ expected: `claims auth does not reserve, not ${reserved.join(', ')}` });
   });
 
+const origin = /^https?:\/\/[^\s/?#@]+$/u;
+
 const declaredSettings = type({
-  PUNI_AUTH_URL: type(/^https?:\/\/[^\s/?#@]+$/u).describe(
+  PUNI_AUTH_URL: type(origin).describe(
     'the http or https origin people reach auth at, with no path or final slash',
+  ),
+  // The audience of the browser's self tokens; without it, organization selection mints none.
+  'PUNI_AUTH_GATEWAY_URL?': type(origin).describe(
+    'the http or https origin of the gateway, with no path or final slash',
   ),
   PUNI_AUTH_PORT: type('string.integer.parse').to('0 <= number <= 65535').default('3000'),
   PUNI_AUTH_SECRET: 'string >= 32',
@@ -86,12 +92,29 @@ function settingsAskedFor(given: DeclaredSettings): readonly (readonly [string, 
   return [ofStore, ...ofClients, ...ofEmail];
 }
 
+/** Whether the gateway, where one is named, is a resource whose server's client introspects. */
+function isGatewayIntrospected(given: DeclaredSettings): boolean {
+  const gateway = given.PUNI_AUTH_GATEWAY_URL;
+  const resources = given.PUNI_AUTH_RESOURCES ?? {};
+  return (
+    gateway === undefined ||
+    (Object.hasOwn(resources, gateway) && resources[gateway]?.introspectionClient !== undefined)
+  );
+}
+
 const settings = declaredSettings.narrow((given, context) => {
   const missing = settingsAskedFor(given).filter(([name]) => !(name in given));
   for (const [name, asking] of missing) {
     context.reject({ path: [name], expected: `given, since ${asking} needs it` });
   }
-  return missing.length === 0;
+  const isIntrospected = isGatewayIntrospected(given);
+  if (!isIntrospected) {
+    context.reject({
+      path: ['PUNI_AUTH_RESOURCES'],
+      expected: `one that names ${String(given.PUNI_AUTH_GATEWAY_URL)} with an introspectionClient, since PUNI_AUTH_GATEWAY_URL is that gateway`,
+    });
+  }
+  return missing.length === 0 && isIntrospected;
 });
 
 function readSocialClient(given: DeclaredSettings, name: keyof typeof socialClientSettings) {
@@ -118,6 +141,7 @@ export function readAuthSettings(variables: Readonly<Record<string, string | und
   const given = readUserPlatformConfig(settings, variables);
   return {
     url: given.PUNI_AUTH_URL,
+    gatewayUrl: given.PUNI_AUTH_GATEWAY_URL,
     port: given.PUNI_AUTH_PORT,
     secret: given.PUNI_AUTH_SECRET,
     scimHashSecret: given.PUNI_AUTH_SCIM_HASH_SECRET,
