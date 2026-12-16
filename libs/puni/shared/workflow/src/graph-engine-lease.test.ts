@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import {
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { puniChannels, createTask } from './graph-tasks';
+import { holdingLease } from './graph-lease';
 import { PuniWorkflowRefused } from './failures';
 
 const directories: string[] = [];
@@ -250,3 +252,94 @@ async function holderOf(
   const taken = await store.records.lease(runId, { holder: 'probe', now: 0, until: 0 });
   return taken?.heldBy;
 }
+
+test('[p20] an accepted stop survives a checkpoint and a fresh holder finalizes it before dispatch', async () => {
+  const run = open();
+  const step = run.engine
+    .start(run.workflow, {}, { inputs: {}, env: run.env, state: 'run.sqlite' })
+    .catch((cause: unknown) => cause);
+  await run.started;
+  const store = await run.store();
+  const [runId = ''] = await store.records.list();
+  const holder = (await holderOf(store, runId)) ?? '';
+  const checkpoint = await store.records.read(runId);
+  if (checkpoint === undefined) throw new Error('missing run');
+  try {
+    await run.engine.cancel(run.workflow, {}, run.env, 'run.sqlite', 'owner stopped the build');
+    await store.records.replace(runId, checkpoint.record, checkpoint.revision, holder);
+    const request = await store.records.stopRequest(runId);
+    expect(request?.reason).toBe('owner stopped the build');
+    expect(
+      await store.records.dispatch(runId, holder, () => {
+        throw new Error('a cancelled holder dispatched');
+      }),
+    ).toEqual(request);
+    run.pass(3 * minute);
+    expect(await refusalOf(run.engine.next(run.workflow, {}, run.env, 'run.sqlite'))).toContain(
+      'owner stopped the build',
+    );
+    const finalized = await store.records.read(runId);
+    expect(finalized?.record).toMatchObject({ ended: { ...request, by: run.env.actor } });
+    run.open();
+    expect(await step).toBeInstanceOf(Error);
+    expect(await store.records.read(runId)).toEqual(finalized);
+  } finally {
+    run.open();
+    await step;
+    await store.close();
+  }
+});
+
+test.each(['at expiry', 'past expiry', 'replaced', 'stop requested'] as const)(
+  '[p20] dispatch at the lease boundary with the holder %s',
+  async (condition) => {
+    const run = open();
+    const store = await run.store();
+    const runId = 'boundary';
+    const records = store.records;
+    let dispatches = 0;
+    try {
+      await records.create(runId, {});
+      const completion = holdingLease(
+        {
+          records,
+          clock: { now: () => new Date(run.now()) },
+          timers: run.timers.timers,
+          ids: createCountingIds(),
+        },
+        runId,
+        async ({ holder, dispatch }) => {
+          run.pass(2 * minute);
+          if (condition === 'past expiry') run.pass(1);
+          if (condition === 'replaced') {
+            await records.release(runId, holder);
+            expect(
+              await records.lease(runId, {
+                holder: 'successor',
+                now: run.now(),
+                until: run.now() + minute,
+              }),
+            ).toBeUndefined();
+          }
+          if (condition === 'stop requested')
+            await records.requestStop(runId, {
+              at: new Date(run.now()).toISOString(),
+              reason: 'owner stopped',
+            });
+          await dispatch(() => {
+            dispatches += 1;
+          });
+          return 'dispatched';
+        },
+        { finalize: (_holder, request) => Promise.resolve(request.reason) },
+      );
+      if (condition === 'past expiry') await rejects(completion, /expired before dispatch/u);
+      else if (condition === 'replaced') await rejects(completion, /no longer holds the lease/u);
+      else
+        expect(await completion).toBe(condition === 'at expiry' ? 'dispatched' : 'owner stopped');
+      expect(dispatches).toBe(condition === 'at expiry' ? 1 : 0);
+    } finally {
+      await store.close();
+    }
+  },
+);

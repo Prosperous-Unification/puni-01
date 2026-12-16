@@ -1,4 +1,5 @@
-import type { PuniFailure } from '@puni-monorepo/shared-failures';
+import { describeCause, type PuniFailure } from '@puni-monorepo/shared-failures';
+import { PuniLeafScheduleRefused } from './failures';
 import { leavesOf } from '@puni-monorepo/shared-records';
 import {
   type PuniBlockedLeaf,
@@ -16,8 +17,32 @@ export type PuniLeafOutcome =
   | { readonly owner: string; readonly stops?: readonly string[] }
   | { readonly pending: string };
 
-export type PuniLeafJournalEntry =
-  | { readonly state: 'started'; readonly failures: number }
+interface PuniLeafInterruption {
+  readonly runId: string;
+  readonly holder: string;
+  readonly checkpoint: string;
+  readonly attempt: number;
+  readonly reason: string;
+  readonly proof?: string;
+}
+
+/** Keeps the logical attempt and its evidence across holder changes so an interruption preserves the retry budget. */
+export type PuniLeafJournalEntry = { readonly interruptions?: readonly PuniLeafInterruption[] } & (
+  | {
+      readonly state: 'started';
+      readonly failures: number;
+      readonly attempt?: number;
+      readonly earlier?: string;
+      readonly holder?: string;
+      readonly runId?: string;
+      readonly checkpoint?: string;
+      readonly worktree?: {
+        readonly directory: string;
+        readonly base: string;
+        readonly receipt: string;
+      };
+      readonly proof?: string;
+    }
   | {
       readonly state: 'failed';
       readonly failures: number;
@@ -25,13 +50,25 @@ export type PuniLeafJournalEntry =
       readonly stops?: readonly string[];
     }
   | { readonly state: 'done'; readonly failures: number; readonly delivery: string }
-  | { readonly state: 'pending'; readonly failures: number; readonly delivery: string };
+  | { readonly state: 'pending'; readonly failures: number; readonly delivery: string }
+);
 
+/** The execution holder fences writes to the journal that its successor will use to resume. */
 export interface PuniLeafJournal {
+  readonly execution?:
+    | {
+        readonly runId: string;
+        readonly checkpoint: string;
+        readonly holder: string;
+        readonly signal?: AbortSignal | undefined;
+        dispatch(apply?: () => void): Promise<void>;
+      }
+    | undefined;
   readonly read: () => Promise<ReadonlyMap<string, PuniLeafJournalEntry>>;
   readonly write: (number: string, entry: PuniLeafJournalEntry) => Promise<void>;
 }
 
+/** Before restarting a leaf, the runner supplies its saved entry to reconcile any existing delivery. */
 export interface PuniLeafRunPorts {
   readonly start: (
     leaf: PuniPlannedLeaf,
@@ -40,7 +77,8 @@ export interface PuniLeafRunPorts {
   ) => Promise<PuniLeafOutcome>;
   readonly findDelivery: (
     leaf: PuniPlannedLeaf,
-  ) => Promise<string | { readonly owner: string } | undefined>;
+    entry: PuniLeafJournalEntry,
+  ) => Promise<string | { readonly owner: string } | { readonly pending: string } | undefined>;
   readonly journal: PuniLeafJournal;
 }
 
@@ -65,16 +103,38 @@ export async function runLeaves(
 ): Promise<PuniLeafRunReport> {
   const leaves = new Map(leavesOf(plan.workItems).map((leaf) => [leaf.number, leaf]));
   const entries = new Map(await journal.read());
+  for (const [number, entry] of entries) {
+    if (
+      entry.state === 'started' &&
+      entry.runId !== undefined &&
+      journal.execution !== undefined &&
+      entry.runId !== journal.execution.runId
+    )
+      throw new PuniLeafScheduleRefused({
+        details: { reason: `the unfinished attempt of ${number} belongs to run ${entry.runId}` },
+      });
+  }
   const record = async (number: string, entry: PuniLeafJournalEntry) => {
-    await journal.write(number, entry);
-    entries.set(number, entry);
+    await journal.execution?.dispatch();
+    const interruptions = entry.interruptions ?? entries.get(number)?.interruptions;
+    const updated = interruptions === undefined ? entry : { ...entry, interruptions };
+    await journal.write(number, updated);
+    entries.set(number, updated);
   };
   const unknownEnds = new Set<string>();
   for (const [number, entry] of entries) {
     const leaf = leaves.get(number);
     if ((entry.state !== 'started' && entry.state !== 'pending') || leaf === undefined) continue;
-    const delivery = await findDelivery(leaf);
-    if (typeof delivery === 'string') await record(number, { ...entry, state: 'done', delivery });
+    await journal.execution?.dispatch();
+    const delivery = await findDelivery(leaf, entry);
+    if (typeof delivery === 'string')
+      await record(number, { failures: entry.failures, state: 'done', delivery });
+    else if (delivery !== undefined && 'pending' in delivery)
+      await record(number, {
+        state: 'pending',
+        failures: entry.failures,
+        delivery: delivery.pending,
+      });
     else if (delivery !== undefined) {
       await record(number, { state: 'failed', failures: triesPerLeaf, reason: delivery.owner });
     } else if (entry.state === 'started' && leaf.delivery === 'operation') unknownEnds.add(number);
@@ -94,6 +154,8 @@ export async function runLeaves(
   };
   const failuresOf = (number: string) => entries.get(number)?.failures ?? 0;
   for (;;) {
+    const signal = journal.execution?.signal;
+    if (signal?.aborted) crash ??= { cause: signal.reason };
     const done = [...entries].flatMap(([number, { state }]) => (state === 'done' ? [number] : []));
     const progress = {
       done: new Set(done),
@@ -107,9 +169,28 @@ export async function runLeaves(
       const leaf = leaves.get(number);
       if (leaf === undefined) continue;
       const before = entries.get(number);
-      const earlier = before?.state === 'failed' ? before.reason : undefined;
-      if (!(await kept(number, { state: 'started', failures: failuresOf(number) }))) break;
-      const attempt = start(leaf, failuresOf(number) + 1, earlier).then(
+      const previous = before?.state === 'started' ? before : undefined;
+      const earlier = before?.state === 'failed' ? before.reason : previous?.earlier;
+      const failures = failuresOf(number);
+      const attemptNumber = previous?.attempt ?? failures + 1;
+      const execution = journal.execution;
+      const started = {
+        ...previous,
+        state: 'started' as const,
+        failures,
+        attempt: attemptNumber,
+        ...(earlier === undefined ? {} : { earlier }),
+        ...(execution === undefined
+          ? {}
+          : { holder: execution.holder, runId: execution.runId, checkpoint: execution.checkpoint }),
+      };
+      if (!(await kept(number, started))) break;
+      const dispatch = async () => {
+        execution?.signal?.throwIfAborted();
+        await execution?.dispatch();
+        return start(leaf, attemptNumber, earlier);
+      };
+      const attempt = dispatch().then(
         (outcome) => ({ number, outcome }),
         (crash: unknown) => ({ number, crash }),
       );
@@ -132,6 +213,24 @@ export async function runLeaves(
     const settled = await Promise.race(running.values());
     running.delete(settled.number);
     if ('crash' in settled) {
+      const execution = journal.execution;
+      if (execution?.signal?.aborted && execution.signal.reason === settled.crash) {
+        const current = (await journal.read()).get(settled.number);
+        if (current?.state === 'started') {
+          const interruption = {
+            runId: execution.runId,
+            holder: execution.holder,
+            checkpoint: execution.checkpoint,
+            attempt: current.attempt ?? current.failures + 1,
+            reason: describeCause(settled.crash),
+            ...(current.proof === undefined ? {} : { proof: current.proof }),
+          };
+          await kept(settled.number, {
+            ...current,
+            interruptions: [...(current.interruptions ?? []), interruption],
+          });
+        }
+      }
       crash ??= { cause: settled.crash };
       continue;
     }

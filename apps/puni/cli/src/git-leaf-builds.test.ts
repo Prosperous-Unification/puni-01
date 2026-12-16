@@ -1,3 +1,4 @@
+import { rejects } from 'node:assert/strict';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -203,11 +204,10 @@ const besideCode: Pick<PuniTestRuns, 'run'> = {
 function builds(
   work: string,
   agent: Parameters<typeof createGitLeafBuilds>[0]['agent'],
-  mayMerge = true,
   more: Partial<Parameters<typeof createGitLeafBuilds>[0]> = {},
 ) {
   const git = createGitLeafBuilds({
-    mayMerge,
+    mayMerge: true,
     ...fakeForge().options,
     pullRequestEnd: () => Promise.resolve(undefined),
     root: work,
@@ -296,23 +296,40 @@ describe('a build over git, on a test remote', () => {
     expect(threeAtOnce).toBeLessThan(oneAtATime);
   }, 60_000);
 
-  test('[p20] a change that renames a path from outside its touches is refused', async () => {
-    const work = repository();
-    const ports = builds(work, (_, attempt, workspace) => {
-      mkdirSync(join(workspace.directory, 'libs/010'), { recursive: true });
-      git(workspace.directory, ['mv', 'README.md', 'libs/010/README.md'], workspace.environment);
-      commitFiles(
-        workspace,
-        { 'libs/010/a.ts': '', 'libs/010/a.test.ts': '', 'wiki/010.md': '' },
-        `move, attempt ${String(attempt)}`,
-      );
-      return Promise.resolve({ points: [] });
-    });
-    const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
-    expect(built.report.owner).toEqual(['010']);
-    const [[, entry] = []] = await ports.journal.read();
-    expect(entry).toMatchObject({ reason: "the change goes beyond the leaf's touches: README.md" });
-  }, 30_000);
+  test.each([
+    { source: 'README.md', destination: 'libs/010/moved.md', outside: 'README.md' },
+    { source: 'libs/010/moved.md', destination: 'outside.md', outside: 'outside.md' },
+  ])(
+    '[p20] a rename from $source to $destination is refused at $outside',
+    async ({ source, destination, outside }) => {
+      const work = repository();
+      if (source !== 'README.md') {
+        mkdirSync(dirname(join(work, source)), { recursive: true });
+        expect(git(work, ['mv', 'README.md', source]).code).toBe(0);
+        expect(git(work, ['commit', '-qm', 'place rename source']).code).toBe(0);
+        expect(git(work, ['push', '-q', 'origin', 'HEAD:main']).code).toBe(0);
+      }
+      const ports = builds(work, (_, attempt, workspace) => {
+        mkdirSync(dirname(join(workspace.directory, destination)), { recursive: true });
+        expect(
+          git(workspace.directory, ['mv', source, destination], workspace.environment).code,
+        ).toBe(0);
+        commitFiles(
+          workspace,
+          { 'libs/010/a.ts': '', 'libs/010/a.test.ts': '', 'wiki/010.md': '' },
+          `move, attempt ${String(attempt)}`,
+        );
+        return Promise.resolve({ points: [] });
+      });
+      const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
+      expect(built.report.owner).toEqual(['010']);
+      const [[, entry] = []] = await ports.journal.read();
+      expect(entry).toMatchObject({
+        reason: `the change goes beyond the leaf's touches: ${outside}`,
+      });
+    },
+    30_000,
+  );
 
   test('[p20] a push is refused by the hook, and one forced past it fails the leaf', async () => {
     const work = repository();
@@ -396,7 +413,7 @@ describe('a build over git, on a test remote', () => {
 
   test('[p20] a plan that may not merge leaves the pull request pending until the owner merges it', async () => {
     const work = repository();
-    const ports = builds(work, honest(0), false);
+    const ports = builds(work, honest(0), { mayMerge: false });
     const plan = planOf([leaf('010'), { ...leaf('020'), dependsOn: ['010'] }]);
     const first = await buildLeaves(plan, { atOnce: 1, login: 1 }, ports);
     expect(first.report).toMatchObject({
@@ -427,7 +444,7 @@ describe('a build over git, on a test remote', () => {
         commitFiles(workspace, { [`libs/${one.number}/a.test.ts`]: runsChecked }, 'its test');
         return { points: [] };
       };
-      const ports = builds(work, checked, true, {
+      const ports = builds(work, checked, {
         gateCommand: ['sh', '-c', 'sleep 30 & sleep 30'],
         commandTimeLimit: 300,
         testRuns: createGitTestRuns(),
@@ -499,7 +516,7 @@ describe('a build over git, on a test remote', () => {
   test('[p20] a plan that may merge delivers each leaf through a pull request the forge merges once its checks pass', async () => {
     const work = repository();
     const forge = fakeForge();
-    const ports = builds(work, honest(0), true, forge.options);
+    const ports = builds(work, honest(0), forge.options);
     const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
     expect(built.report.done).toEqual(['010']);
     expect(forge.opened).toEqual(['puni/leaves/digest1/010']);
@@ -515,7 +532,7 @@ describe('a build over git, on a test remote', () => {
     const forge = fakeForge();
     forge.checks.set('puni/leaves/digest1/010', { failure: 'gate: 3 tests failed' });
     forge.checks.set('puni/leaves/digest1/020', undefined);
-    const ports = builds(work, honest(0), true, { ...forge.options, checksTimeLimit: 100 });
+    const ports = builds(work, honest(0), { ...forge.options, checksTimeLimit: 100 });
     const tip = git(work, ['rev-parse', 'HEAD']).out;
     for (const number of ['010', '020']) {
       const candidate = await ports.work.perform(leaf(number), 1);
@@ -576,7 +593,8 @@ describe('a build over git, on a test remote', () => {
   test('[p20] a pull request squashed and its branch deleted is found merged through the forge', async () => {
     const work = repository();
     const forge: { merged?: string } = {};
-    const ports = builds(work, honest(0), false, {
+    const ports = builds(work, honest(0), {
+      mayMerge: false,
       pullRequestEnd: () =>
         Promise.resolve(forge.merged === undefined ? undefined : { merged: forge.merged }),
     });
@@ -594,7 +612,8 @@ describe('a build over git, on a test remote', () => {
   test('[p30] a pull request closed without being merged leaves the leaf to the owner, with what the forge says', async () => {
     const work = repository();
     const forge: { closed?: string } = {};
-    const ports = builds(work, honest(0), false, {
+    const ports = builds(work, honest(0), {
+      mayMerge: false,
       pullRequestEnd: () =>
         Promise.resolve(forge.closed === undefined ? undefined : { closed: forge.closed }),
     });
@@ -609,3 +628,80 @@ describe('a build over git, on a test remote', () => {
     expect(report.pending).toEqual([]);
   }, 30_000);
 });
+
+test('[p20] recovery reconciles a candidate and a pushed delivery before repeating work', async () => {
+  const root = repository();
+  const plan = planOf([leaf('010')]);
+  const limits = { atOnce: 1, login: 1 };
+  const forge = fakeForge();
+  const runId = 'recover';
+  const directories: string[] = [];
+  const interrupted = builds(
+    root,
+    (_leaf, _attempt, workspace) => {
+      directories.push(workspace.directory);
+      writeFileSync(join(workspace.directory, 'partial'), 'unfinished');
+      return Promise.reject(new Error('agent interrupted'));
+    },
+    { runId },
+  );
+  await rejects(buildLeaves(plan, limits, interrupted), { message: 'agent interrupted' });
+
+  const agent = async (one: PuniGitLeaf, attempt: number, workspace: PuniProcessWorkspace) => {
+    expect(workspace.directory).toBe(directories[0] ?? '');
+    expect(await Bun.file(join(workspace.directory, 'partial')).text()).toBe('unfinished');
+    rmSync(join(workspace.directory, 'partial'));
+    return honest(0)(one, attempt, workspace);
+  };
+  const proving = builds(root, agent, {
+    runId,
+    ...forge.options,
+    pullRequestChecks: () => Promise.reject(new Error('lost after push')),
+  });
+  const kept = { journal: interrupted.journal, taken: interrupted.taken };
+  await rejects(buildLeaves(plan, limits, { ...proving, ...kept }), { message: 'lost after push' });
+  const head = 'puni/leaves/digest1/010';
+  const pushed = git(join(scratch, 'remote.git'), ['rev-parse', head]).out;
+  const legacy = builds(root, agent, { runId });
+  await legacy.journal.write('010', { state: 'started', failures: 0 });
+  const uncertain = await buildLeaves(plan, limits, legacy);
+  expect(uncertain.report.pending).toEqual([
+    `010: reconcile the existing head ${pushed} of ${head}`,
+  ]);
+  const repeat = () => Promise.reject(new Error('recovery repeated completed work'));
+  const resumed = builds(root, repeat, {
+    runId,
+    ...forge.options,
+    openPullRequest: repeat,
+    testRuns: { run: repeat },
+  });
+  const remote = join(scratch, 'remote.git');
+  const base = git(remote, ['rev-parse', 'main']).out;
+  const ref = `refs/heads/${head}`;
+  expect(git(remote, ['update-ref', ref, base, pushed]).code).toBe(0);
+  expect(await resumed.deliveries.find({ number: '010' })).toBeUndefined();
+  expect(git(remote, ['update-ref', ref, pushed, base]).code).toBe(0);
+  const retained = directories[0];
+  if (retained === undefined) throw new Error('missing attempt worktree');
+  const unexpected = join(retained, 'after-proof');
+  writeFileSync(unexpected, 'needs reconciliation');
+  await rejects(
+    buildLeaves(plan, limits, { ...resumed, ...kept }),
+    /changed after its candidate receipt/u,
+  );
+  expect(await Bun.file(unexpected).text()).toBe('needs reconciliation');
+  rmSync(unexpected);
+  const { report } = await buildLeaves(plan, limits, {
+    ...resumed,
+    ...kept,
+    checks: {
+      ...resumed.checks,
+      gate: repeat,
+      score: repeat,
+    },
+  });
+  expect(report.done).toEqual(['010']);
+  expect(forge.opened).toEqual([head]);
+  expect(forge.merged).toEqual([head]);
+  expect(git(join(scratch, 'remote.git'), ['rev-parse', head]).out).toBe(pushed);
+}, 30000);

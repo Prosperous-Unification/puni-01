@@ -1,6 +1,9 @@
+import { digestOfDraft } from '@puni-monorepo/shared-drafting';
+import { leavesOf } from '@puni-monorepo/shared-records';
 import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import {
   type PuniLeafJournal,
+  type PuniLeafRunPorts,
   type PuniLeafOutcome,
   type PuniLeafRunReport,
   runLeaves,
@@ -20,6 +23,7 @@ import {
   takeLeaf,
 } from './leaf-take';
 
+/** A resumed attempt reuses its worktree until the runner releases it after a known outcome. */
 export interface PuniLeafWorkers {
   /** A fresh agent in its own worktree from the base as it is now; pushing and pull requests forbidden. */
   perform(
@@ -27,11 +31,13 @@ export interface PuniLeafWorkers {
     attempt: number,
     earlier?: string,
   ): Promise<PuniLeafCandidate | PuniFailure>;
+  release?(leaf: PuniPlannedLeaf, attempt: number): Promise<void>;
   handOut(
     leaf: PuniPlannedLeaf,
   ): Promise<{ readonly cited: string } | { readonly pending: string } | PuniFailure>;
 }
 
+/** Recovery reconciles the remote delivery before repeating work. An older start without a receipt can leave a remote head pending reconciliation. */
 export interface PuniLeafDeliveries {
   /** A merge on a base that moved is checked again by `recheck`; an `owner` failure no retry mends. */
   deliver(
@@ -44,7 +50,10 @@ export interface PuniLeafDeliveries {
     | { readonly owner: string }
     | PuniFailure
   >;
-  find(leaf: PuniPlannedLeaf): Promise<string | { readonly owner: string } | undefined>;
+  find(
+    leaf: PuniPlannedLeaf,
+    options?: { readonly legacyStart: boolean },
+  ): ReturnType<PuniLeafRunPorts['findDelivery']>;
 }
 
 interface PuniTakenLeaves {
@@ -87,6 +96,8 @@ export async function buildLeaves(
     turn = next;
     return next;
   };
+  const proofOf = (leaf: PuniPlannedLeaf, candidate: PuniLeafCandidate, accepted: PuniTakenLeaf) =>
+    digestOfDraft([leaf, candidate, accepted]);
   const outcomeOf = async (
     leaf: PuniPlannedLeaf,
     verdict: PuniLeafVerdict,
@@ -105,6 +116,14 @@ export async function buildLeaves(
       return { delivered: verdict.taken.cited ?? '' };
     }
     await taken.write(verdict.taken);
+    const started = (await journal.read()).get(leaf.number);
+    if (started?.state === 'started') {
+      await journal.execution?.dispatch();
+      await journal.write(leaf.number, {
+        ...started,
+        proof: proofOf(leaf, candidate, verdict.taken),
+      });
+    }
     const delivery = await oneAtATime(
       async () =>
         stoppedFor(leaf) ?? deliveries.deliver(leaf, candidate, (moved) => checks.gate(moved)),
@@ -127,12 +146,22 @@ export async function buildLeaves(
     }
     const candidate = await work.perform(leaf, attempt, earlier);
     if ('failure' in candidate) return candidate;
+    await journal.execution?.dispatch();
+    const started = (await journal.read()).get(leaf.number);
+    const accepted = (await taken.read()).get(leaf.number);
+    if (
+      started?.state === 'started' &&
+      accepted !== undefined &&
+      started.proof === proofOf(leaf, candidate, accepted)
+    )
+      return outcomeOf(leaf, { taken: accepted }, candidate);
     return outcomeOf(leaf, await takeLeaf(leaf, candidate, checks), candidate);
   };
-  const findDelivery = async (
-    leaf: PuniPlannedLeaf,
-  ): Promise<string | { readonly owner: string } | undefined> => {
-    if (changesCode(leaf)) return deliveries.find(leaf);
+  const findDelivery: PuniLeafRunPorts['findDelivery'] = async (leaf, entry) => {
+    if (changesCode(leaf))
+      return deliveries.find(leaf, {
+        legacyStart: entry.state === 'started' && entry.attempt === undefined,
+      });
     const handed = await work.handOut(leaf);
     if (!('cited' in handed)) return undefined;
     const verdict = takeCited(leaf, handed.cited);
@@ -141,8 +170,13 @@ export async function buildLeaves(
     return handed.cited;
   };
   const report = await runLeaves(plan, limits, { start, findDelivery, journal });
+  const leaves = new Map(leavesOf(plan.workItems).map((leaf) => [leaf.number, leaf]));
   const kept = await taken.read();
   for (const [number, entry] of await journal.read()) {
+    const planned = leaves.get(number);
+    if (entry.state === 'done' && planned !== undefined && changesCode(planned)) {
+      await work.release?.(planned, entry.failures + 1);
+    }
     const leaf = kept.get(number);
     if (entry.state !== 'done' || leaf?.commits === undefined) continue;
     if (!leaf.commits.includes(entry.delivery)) {
