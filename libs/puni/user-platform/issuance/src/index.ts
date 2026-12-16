@@ -11,6 +11,7 @@ export {
   type PuniIntrospectionAnswer,
   type PuniIntrospectionPorts,
 } from './introspection';
+export { mintSelfToken } from './self-token';
 export {
   createTokenEndpoint,
   type PuniTokenAnswer,

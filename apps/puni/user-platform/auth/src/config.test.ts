@@ -116,6 +116,19 @@ describe('[p20] the settings auth starts with', () => {
     expect(said).not.toContain('tier');
   });
 
+  test('stop start-up where the gateway is no resource whose server introspects its tokens', async () => {
+    const gateway = 'https://gw.example.test';
+    const named = { PUNI_AUTH_GATEWAY_URL: gateway };
+    const unnamed = { ...(await makeSettings()), ...named };
+    const expected = `PUNI_AUTH_RESOURCES is not set and must be one that names ${gateway} with an introspectionClient`;
+    expect(await readRefusal(unnamed)).toContain(expected);
+    const resources = { [gateway]: { claims: {} } };
+    const withoutClient = { ...unnamed, PUNI_AUTH_RESOURCES: JSON.stringify(resources) };
+    expect(await readRefusal(withoutClient)).toContain(
+      `PUNI_AUTH_RESOURCES must be one that names ${gateway} with an introspectionClient`,
+    );
+  });
+
   test('let it start and answer when all are given, and not on a port in use', async () => {
     const auth = startAuth({ ...(await makeSettings()), PUNI_AUTH_PORT: '0' });
     try {
