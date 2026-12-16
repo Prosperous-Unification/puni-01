@@ -105,6 +105,7 @@ export async function openComposedStore(
     sessions: container.resolve('sessions'),
     ssoConnections: container.resolve('ssoConnections'),
     linkedIdentities: container.resolve('linkedIdentities'),
+    idpCertificates: container.resolve('idpCertificates'),
     scimLinks: container.resolve('scimLinks'),
     linkIntents: container.resolve('linkIntents'),
     signInCounter: container.resolve('signInCounter'),

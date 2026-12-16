@@ -16,6 +16,7 @@ import {
   writeConsentChoice,
 } from '@puni-monorepo/user-platform-issuance';
 import type {
+  PuniAgentRepository,
   PuniClientOriginRepository,
   PuniConsentChoiceRepository,
   PuniDcrSettingRepository,
@@ -82,8 +83,10 @@ export function consentPostLoginOf(ports: () => PuniConsentReferencePorts) {
   };
 }
 
-/** The services a consent is judged by, by their names in auth's container. */
-interface PuniConsentGuardServices {
+/** The services a consent is written, judged and redeemed by, by their names in auth's container. */
+interface PuniConsentServices {
+  resolve(name: 'agents'): PuniAgentRepository;
+  resolve(name: 'consentChoices'): PuniConsentChoiceRepository;
   resolve(name: 'memberships'): PuniMembershipRepository;
   resolve(name: 'rollouts'): PuniRolloutRepository;
   resolve(name: 'ssoConnections'): PuniSsoConnectionRepository;
@@ -92,15 +95,17 @@ interface PuniConsentGuardServices {
 }
 
 /**
- * What a consent is judged by, besides the session and its clock, when it is written and when its
- * code is redeemed. The clients that `resources` names introspect for their servers; no
- * organization's DCR setting refuses them.
+ * The agents and choices a consent writes, and what it is judged by, besides the session and its
+ * clock, when it is written and when its code is redeemed. The clients that `resources` names
+ * introspect for their servers; no organization's DCR setting refuses them.
  */
-export function consentGuardPortsOf(
-  services: PuniConsentGuardServices,
+export function consentPortsOf(
+  services: PuniConsentServices,
   resources: PuniAuthSettings['resources'],
 ) {
   return {
+    agents: services.resolve('agents'),
+    consentChoices: services.resolve('consentChoices'),
     memberships: services.resolve('memberships'),
     rollouts: services.resolve('rollouts'),
     ssoConnections: services.resolve('ssoConnections'),

@@ -69,6 +69,7 @@ export type { PuniDnsAnswer, PuniDnsResolver, PuniOutboundFetch } from './outbou
 export type {
   PuniActivity,
   PuniActivityActor,
+  PuniActivityFilter,
   PuniInvitation,
   PuniInvitationRepository,
   PuniMembership,

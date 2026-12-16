@@ -17,6 +17,7 @@ try {
     removeEndedCounters,
     sendGraceReminders,
     endExpiredDelegations,
+    warnExpiringCertificates,
   } = await composeAuth(process.env, outbound);
   // Elysia lets processes share a port by default, so a second auth would answer unseen.
   http.listen({ port, reusePort: false });
@@ -34,6 +35,9 @@ try {
     });
     endExpiredDelegations().catch((cause: unknown) => {
       logFailure('the daily revocation of delegations past their end failed', cause);
+    });
+    warnExpiringCertificates().catch((cause: unknown) => {
+      logFailure('the daily warnings of ending signing certificates failed', cause);
     });
   }, dayMs).unref();
   process.stdout.write(`auth: listening on port ${String(http.server?.port)}\n`);

@@ -6,6 +6,15 @@ export {
   type PuniOrganizationRole,
   type PuniPermission,
 } from './catalogue';
+export {
+  certificateStatusOf,
+  certificateWarningDays,
+  connectionCertificateStatusOf,
+  dueCertificateWarningOf,
+  mayReadActivityLog,
+  type PuniCertificateStatus,
+  type PuniConnectionCertificateStatus,
+} from './certificates';
 export { maySetDcrSetting } from './client-registration';
 export { decide, type PuniDecision } from './decide';
 export {

@@ -1,4 +1,9 @@
-export { recordActivity } from './activity-log';
+export {
+  activityPageRows,
+  activityShownTo,
+  type PuniActivityReadingPorts,
+  recordActivity,
+} from './activity-log';
 export { checkVerifiedDomains, type PuniGraceReminderPorts, sendGraceReminders } from './daily-job';
 export { claimDomain, type PuniDomainPorts, recheckDomain, verifyDomain } from './domains';
 export {
@@ -19,7 +24,13 @@ export {
   type PuniMembershipChange,
   type PuniMembershipPorts,
 } from './membership';
-export { readCertificates } from './certificates';
+export {
+  connectionCertificatesShownTo,
+  type PuniCertificateStatusPorts,
+  type PuniCertificateWarningPorts,
+  readCertificates,
+  warnExpiringCertificates,
+} from './certificates';
 export {
   createScimConnection,
   decommissionScimConnection,

@@ -202,7 +202,11 @@ export function createGrantRepository({
       return 'lapsed';
     },
     activeDelegationsEndedBy: (at) =>
-      grants.listEndedBy({ kind: 'delegation', state: 'active' }, at),
+      grants.listWhere([
+        { field: 'kind', value: 'delegation' },
+        { field: 'state', value: 'active' },
+        { field: 'expiresAt', operator: 'lte', value: at },
+      ]),
     async endSelfGrant({ id, at }) {
       const adapter = await getCurrentAdapter(authAdapter);
       await adapter.incrementOne<unknown>({
