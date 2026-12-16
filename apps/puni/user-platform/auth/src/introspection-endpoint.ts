@@ -33,10 +33,13 @@ interface PuniIntrospectionServices {
   resolve(name: 'memberships'): Ports['memberships'];
 }
 
-/** Introspection over auth's keys, the catalogue's roles and `resources`' introspection clients. */
+/**
+ * Introspection over auth's keys, which the token endpoint's `readKeySet` reads, the catalogue's
+ * roles and `resources`' introspection clients.
+ */
 export function introspectionEndpointOf(
   { url, resources }: Pick<PuniAuthSettings, 'url' | 'resources'>,
-  readKeySet: Parameters<typeof subjectTokensOf>[0],
+  { readKeySet }: { readonly readKeySet: Parameters<typeof subjectTokensOf>[0] },
   servicesOf: () => PuniIntrospectionServices,
 ): PuniIntrospectionEndpoint {
   const subjectTokens = subjectTokensOf(readKeySet, url);

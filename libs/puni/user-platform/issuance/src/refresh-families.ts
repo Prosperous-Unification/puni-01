@@ -18,18 +18,18 @@ import type {
   PuniClock,
   PuniDpopProofRepository,
   PuniDpopProofUse,
-  PuniEndedDelegationRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniLockPort,
   PuniRefreshFamily,
   PuniRefreshTokenRepository,
   PuniSessionPolicyRepository,
+  PuniSubjectTokenVerifier,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import { type PuniChosenCodePorts, redeemChosenCode } from './consent-choice';
 import { spendDpopProof, verifyDpopProof } from './dpop';
-import { PuniDelegationsNotEnded, PuniGrantChangedUnderLock } from './failures';
+import { PuniGrantChangedUnderLock } from './failures';
 import type { PuniGrantContext } from './grant-context';
 import { mint } from './mint';
 import { refresh } from './refresh-token';
@@ -73,16 +73,21 @@ async function policyOf(
   return (await sessionPolicies.ofOrganization(organization)) ?? platformSessionPolicy;
 }
 
-/** A grant the token endpoint makes ends by its organization's lifetime and lapses by its idle time. */
+/**
+ * A grant the token endpoint makes ends by its organization's lifetime and lapses by its idle time.
+ * A child hangs on its parent, so it is made under the parent's organization and tree, which a
+ * revocation takes before it reads the descendants, and only while the parent still lives there.
+ */
 export async function addCappedGrant(
-  ports: Pick<PuniRefreshFamilyPorts, 'sessionPolicies' | 'grants'> & {
+  ports: Pick<PuniRefreshFamilyPorts, 'locks' | 'sessionPolicies' | 'grants'> & {
     readonly clock: PuniClock;
   },
   grant: PuniGrant,
 ): Promise<void> {
   const policy = await policyOf(ports, grant.organization);
   const from = ports.clock.now();
-  const parent = grant.parent === undefined ? undefined : await ports.grants.byId(grant.parent);
+  const parent =
+    grant.parent === undefined ? undefined : await lockedLiveParentOf(ports, grant.parent, from);
   const expiresAt = cappedEndOf({
     from,
     asked: grant.expiresAt,
@@ -93,14 +98,31 @@ export async function addCappedGrant(
   await ports.grants.add({ ...grant, expiresAt, idleUntil });
 }
 
+async function lockedLiveParentOf(
+  ports: Pick<PuniRefreshFamilyPorts, 'locks' | 'grants'>,
+  id: PuniGrantId,
+  now: Date,
+): Promise<PuniGrant> {
+  const found = await ports.grants.byId(id);
+  if (found !== undefined) await lockTreeOf(ports, found);
+  const parent = await ports.grants.byId(id);
+  if (parent?.state !== 'active' || parent.expiresAt <= now) {
+    return refuse('invalid_grant', `the parent delegation ${id} is revoked or has ended`);
+  }
+  return parent;
+}
+
 /** What revoking a grant's tree under its organization's and tree's locks reads and writes. */
-interface PuniTreeRevocationPorts {
+export interface PuniTreeRevocationPorts {
   readonly locks: PuniLockPort;
   readonly grants: Pick<PuniGrantRepository, 'ancestorsOf' | 'activeChildrenOf' | 'replace'>;
   readonly refreshTokens: Pick<PuniRefreshTokenRepository, 'revokeFamiliesOfGrants'>;
 }
 
-async function rootOf(context: PuniTreeRevocationPorts, grant: PuniGrant): Promise<PuniGrantId> {
+async function rootOf(
+  context: { readonly grants: Pick<PuniGrantRepository, 'ancestorsOf'> },
+  grant: PuniGrant,
+): Promise<PuniGrantId> {
   if (grant.parent === undefined) return grant.id;
   return (await context.grants.ancestorsOf(grant.id)).at(-1)?.id ?? grant.id;
 }
@@ -119,8 +141,19 @@ async function lockInOrder(
   if (held.root !== undefined) await locks.lock(`grant-tree:${held.root}`);
 }
 
+/** organization:<id> of `grant`, then grant-tree:<id of its root>, which never change. */
+export async function lockTreeOf(
+  ports: Pick<PuniTreeRevocationPorts, 'locks' | 'grants'>,
+  grant: PuniGrant,
+): Promise<void> {
+  await lockInOrder(ports, { organization: grant.organization, root: await rootOf(ports, grant) });
+}
+
 /** Revokes `grant` where it is active, every active descendant, and the families of them all. */
-async function revokeGrantTree(context: PuniTreeRevocationPorts, grant: PuniGrant): Promise<void> {
+export async function revokeGrantTree(
+  context: PuniTreeRevocationPorts,
+  grant: PuniGrant,
+): Promise<readonly PuniGrantId[]> {
   const tree = new Map([[grant.id, grant]]);
   let level: readonly PuniGrant[] = [grant];
   while (level.length > 0) {
@@ -128,19 +161,29 @@ async function revokeGrantTree(context: PuniTreeRevocationPorts, grant: PuniGran
     level = children.filter(({ id }) => !tree.has(id));
     for (const child of level) tree.set(child.id, child);
   }
+  const revoked: PuniGrantId[] = [];
   for (const member of tree.values()) {
     if (member.state !== 'active') continue;
-    const revoked = { ...member, state: 'revoked' as const, version: member.version + 1 };
-    if ((await context.grants.replace(revoked)) === 'stale') {
+    const replaced = { ...member, state: 'revoked' as const, version: member.version + 1 };
+    if ((await context.grants.replace(replaced)) === 'stale') {
       throw new PuniGrantChangedUnderLock({ details: { grant: member.id } });
     }
+    revoked.push(member.id);
   }
   await context.refreshTokens.revokeFamiliesOfGrants([...tree.keys()]);
+  return revoked;
 }
+
+type PuniFamilyEndPorts = PuniTreeRevocationPorts & {
+  readonly refreshTokens: Pick<
+    PuniRefreshTokenRepository,
+    'revokeFamily' | 'revokeFamiliesOfKey' | 'revokeFamiliesOfGrants'
+  >;
+};
 
 /** A bearer family is its code's redemption alone; a bound one is every family of its grant and key. */
 async function endFamily(
-  context: PuniFamilyContext,
+  context: PuniFamilyEndPorts,
   family: PuniRefreshFamily,
   grant: PuniGrant,
 ): Promise<void> {
@@ -354,10 +397,7 @@ export async function rotateRefresh(
     const before = await context.refreshTokens.stateOf(token);
     const found = before && (await context.grants.byId(before.family.grant));
     if (found === undefined) return { refusal: invalidRefresh };
-    await lockInOrder(context, {
-      organization: found.organization,
-      root: await rootOf(context, found),
-    });
+    await lockTreeOf(context, found);
     const state = await context.refreshTokens.stateOf(token);
     const grant = await context.grants.byId(found.id);
     const isLive = state?.family.state === 'active' && grant?.state === 'active';
@@ -403,40 +443,41 @@ export async function rotateRefresh(
   return answerOf(outcome);
 }
 
-export interface PuniDelegationEndPorts extends PuniTreeRevocationPorts {
+export interface PuniTokenRevocationPorts extends PuniFamilyEndPorts {
   readonly transactionRunner: PuniTransactionRunner;
-  readonly clock: PuniClock;
-  readonly grants: PuniTreeRevocationPorts['grants'] &
-    Pick<PuniGrantRepository, 'byId'> &
-    PuniEndedDelegationRepository;
-  readonly logFailure: (what: string, cause: unknown) => void;
+  readonly grants: PuniTreeRevocationPorts['grants'] & Pick<PuniGrantRepository, 'byId'>;
+  readonly refreshTokens: PuniFamilyEndPorts['refreshTokens'] &
+    Pick<PuniRefreshTokenRepository, 'stateOf'>;
+  readonly subjectTokens: PuniSubjectTokenVerifier;
 }
 
+const unsupportedTokenType: PuniNamedErrorBody = {
+  error: 'unsupported_token_type',
+  error_description: 'auth revokes refresh tokens alone; an access token lives 5 minutes',
+};
+
 /**
- * The daily job that revokes each active delegation past its end that no refresh has met, with its
- * tree and families, as a refresh past its end does: each in a transaction under its organization's
- * and tree's locks, read again there, so one a refresh revoked meanwhile is left as it is.
+ * RFC 7009: ends the family of a refresh token of `client`, as a replay ends it, by the same function
+ * under the same locks, its descendants with it. A token unknown or of another client changes
+ * nothing and is answered as one revoked; an access token of auth is refused as a type it does not
+ * revoke. Auth's keys are read through the outer adapter, so before the transaction.
  */
-export async function endExpiredDelegations(ports: PuniDelegationEndPorts): Promise<number> {
-  const now = ports.clock.now();
-  const failed: string[] = [];
-  let ended = 0;
-  for (const found of await ports.grants.activeDelegationsEndedBy(now)) {
-    try {
-      const isEnded = await ports.transactionRunner.run(async () => {
-        const root = await rootOf(ports, found);
-        await lockInOrder(ports, { organization: found.organization, root });
-        const grant = await ports.grants.byId(found.id);
-        if (grant?.state !== 'active' || grant.expiresAt > now) return false;
-        await revokeGrantTree(ports, grant);
-        return true;
-      });
-      if (isEnded) ended += 1;
-    } catch (cause) {
-      ports.logFailure(`the delegation ${found.id} past its end cannot be revoked`, cause);
-      failed.push(found.id);
-    }
+export async function revokeToken(
+  ports: PuniTokenRevocationPorts,
+  { token, client }: { readonly token: string; readonly client: string },
+): Promise<{ readonly refusal: PuniNamedErrorBody } | undefined> {
+  if ((await ports.subjectTokens.claimsOf(token)) !== undefined) {
+    return { refusal: unsupportedTokenType };
   }
-  if (failed.length > 0) throw new PuniDelegationsNotEnded({ details: { grants: failed } });
-  return ended;
+  await ports.transactionRunner.run(async () => {
+    const before = await ports.refreshTokens.stateOf(token);
+    const found = before && (await ports.grants.byId(before.family.grant));
+    if (found === undefined) return;
+    await lockTreeOf(ports, found);
+    const state = await ports.refreshTokens.stateOf(token);
+    const grant = await ports.grants.byId(found.id);
+    if (state?.family.state !== 'active' || grant?.client !== client) return;
+    await endFamily(ports, state.family, grant);
+  });
+  return undefined;
 }

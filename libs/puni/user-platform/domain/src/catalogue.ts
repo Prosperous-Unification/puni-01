@@ -48,6 +48,14 @@ export function permissionsOfRole(role: PuniOrganizationRole): readonly PuniPerm
   return accessCatalogue.roles[role];
 }
 
+export function mayReadEveryDelegation(role: PuniOrganizationRole | undefined): boolean {
+  return role !== undefined && accessCatalogue.roles[role].includes('delegation.read');
+}
+
+export function mayRevokeEveryDelegation(role: PuniOrganizationRole | undefined): boolean {
+  return role !== undefined && accessCatalogue.roles[role].includes('delegation.revoke');
+}
+
 export function permissionsOfScopes(
   scopes: readonly string[],
 ): PuniValueOrProblem<readonly PuniPermission[]> {
