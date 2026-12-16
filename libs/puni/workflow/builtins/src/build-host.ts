@@ -385,9 +385,12 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           });
       }
       const title = `Build of ${recordPlaceOf(path)?.name.split('/').at(-1)?.replace(/\.md$/u, '') ?? path}`;
+      // A report whose name another record holds is named by its plan's digest, the same in every
+      // attempt; a repeated completion found its own report by digest above, so it never gets here.
       const record = recordsCatalog.file(files, {
         kind: 'assessment',
         title,
+        suffix: { digest: report.plan.digest },
         topics: 'build',
         summary: 'What the build of the plan delivered, and the evidence that it passed.',
         commit: report.gate.revision,
