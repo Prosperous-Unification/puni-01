@@ -144,15 +144,17 @@ describe('[p10] the session a recovery made', () => {
   };
   const settings = { asks: 'sso-settings', organization } as const;
 
-  test('confirms its link and asks nothing else until it is confirmed', async () => {
+  test('reads itself and confirms its link, and asks nothing else until it is confirmed', async () => {
     expect(await refusalOf(undefined, { asks: 'confirmation' })).toBeUndefined();
     expect(await refusalOf(undefined, { asks: 'ending' })).toBeUndefined();
+    expect(await refusalOf(undefined, { asks: 'own-session' })).toBeUndefined();
     expect(await refusalOf(undefined, settings)).toBe('recovery-session-confined');
     expect(await refusalOf(undefined, { asks: 'anything' })).toBe('recovery-session-confined');
   });
 
-  test("once confirmed, changes the SSO settings of its recovery's organization alone", async () => {
+  test("once confirmed, reads itself and changes the SSO settings of its recovery's organization alone", async () => {
     expect(await refusalOf(recovery, settings)).toBeUndefined();
+    expect(await refusalOf(recovery, { asks: 'own-session' })).toBeUndefined();
     expect(await refusalOf(recovery, { asks: 'sso-settings', organization: 'org-2' })).toBe(
       'recovery-session-confined',
     );
@@ -163,6 +165,7 @@ describe('[p10] the session a recovery made', () => {
     const ended = { ...recovery, endsAt: now };
     expect(await refusalOf(ended, settings)).toBe('recovery-ended');
     expect(await refusalOf(ended, { asks: 'anything' })).toBe('recovery-ended');
+    expect(await refusalOf(ended, { asks: 'own-session' })).toBe('recovery-ended');
     expect(await refusalOf(ended, { asks: 'ending' })).toBeUndefined();
     const lateAt = new Date(signedInAt.getTime() + 15 * 60_000);
     expect(await refusalOf(undefined, { asks: 'confirmation' }, { at: lateAt })).toBe(

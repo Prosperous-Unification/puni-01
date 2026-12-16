@@ -7,6 +7,7 @@ import { type Browser, chromium, type Page } from 'playwright';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { readFileOutbox } from '@puni-monorepo/user-platform-email';
 import { PuniToolUnstarted } from '@puni-monorepo/shared-service';
+import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import { PuniPublicCallsMade } from './failures';
 import { isLocalHost } from './local-hosts';
 import { openTestStore } from './stores';
@@ -31,6 +32,21 @@ async function launchChromium(): Promise<Browser> {
   }
 }
 
+async function addVirtualAuthenticator(page: Page): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  await session.send('WebAuthn.enable', { enableUI: false });
+  await session.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+}
+
 /** Headless Chromium, whose pages may not reach off this machine: `close` then fails naming it. */
 export async function openTestBrowser() {
   const browser = await launchChromium();
@@ -47,11 +63,34 @@ export async function openTestBrowser() {
       });
       return context.newPage();
     },
+    /** Gives `page` an authenticator of its own that keeps discoverable passkeys and verifies the person. */
+    addVirtualAuthenticator,
     close: async (): Promise<void> => {
       await browser.close();
       if (refused.length > 0) throw new PuniPublicCallsMade({ details: { calls: refused } });
     },
   };
+}
+
+type PuniTestStore = Awaited<ReturnType<typeof openTestStore>>;
+
+const sessionAgeMs = 3_600_000;
+
+/** Has every session of the person at `email` have re-authenticated an hour ago. */
+export async function ageSessions(
+  store: Pick<PuniTestStore, 'people' | 'betterAuthDatabase'>,
+  { email }: { readonly email: string },
+): Promise<void> {
+  const person = await store.people.byEmail(email);
+  if (person === undefined) throw new Error(`no person has the address ${email}`);
+  const adapter = store.betterAuthDatabase(
+    authSchemaOptions({ scimCredentialHashSecret: randomUUID() }),
+  );
+  await adapter.updateMany({
+    model: 'session',
+    where: [{ field: 'userId', value: person.id }],
+    update: { reauthenticatedAt: new Date(Date.now() - sessionAgeMs) },
+  });
 }
 
 function reservePort(): number {
@@ -288,12 +327,15 @@ export async function openTestOrigin(
         : { PUNI_STORE_FILE: storeConfig.file }),
     });
     started.push(auth.stop);
-    const readLinkTokenTo = async (to: string): Promise<string> => {
+    /** The link of the last mail sent to `to`. */
+    const readLinkTo = async (to: string): Promise<URL> => {
       const sent = (await readFileOutbox(outbox)).filter((message) => message.to === to).at(-1);
       const link = /https?:\/\/\S+/u.exec(sent?.text ?? '')?.[0];
       if (link === undefined) throw new Error(`no mail with a link was sent to ${to}`);
-      return new URL(link).searchParams.get('token') ?? '';
+      return new URL(link);
     };
+    const readLinkTokenTo = async (to: string): Promise<string> =>
+      (await readLinkTo(to)).searchParams.get('token') ?? '';
     const approvals = `http://127.0.0.1:${String(auth.portOf('providers'))}`;
     /** Has `account`'s person approve at each provider's page that `page` opens from now on. */
     const answerProvidersAs = (page: Page, account: PuniProviderAccount) =>
@@ -318,11 +360,14 @@ export async function openTestOrigin(
       });
       if (!published.ok) throw new Error(`the TXT record of ${name} was not published`);
     };
-    /** Makes, by auth's routes, a verified account of `email`, signed in on `page` at `returnTo`. */
+    /**
+     * Makes, by auth's routes, a verified account of `email`, signed in on `page` at `returnTo`.
+     * Returns its password.
+     */
     const signUpAndSignIn = async (
       page: Page,
       { email, returnTo }: { readonly email: string; readonly returnTo: string },
-    ): Promise<void> => {
+    ): Promise<{ readonly password: string }> => {
       const password = randomBytes(16).toString('hex');
       await page.goto(`${origin}/`);
       const ask = async (path: string, body: object, headers: Record<string, string> = {}) => {
@@ -348,15 +393,22 @@ export async function openTestOrigin(
       await ask('/verify-email', { token: await readLinkTokenTo(email), password });
       await page.goto(`${origin}/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
       await page.getByLabel('Email').fill(email);
+      // Where SSO is available at the domain, the password is another way.
+      const anotherWay = page.getByRole('button', { name: 'Sign in another way' });
+      await page.getByLabel('Password').or(anotherWay).waitFor();
+      if (await anotherWay.isVisible()) await anotherWay.click();
       await page.getByLabel('Password').fill(password);
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       await page.waitForURL((url) => url.pathname === returnTo);
+      return { password };
     };
     return {
       origin,
       store,
       challengeToken,
+      readLinkTo,
       readLinkTokenTo,
+      ageSessions: (asked: { readonly email: string }) => ageSessions(store, asked),
       answerProvidersAs,
       answerSignInPages,
       publishTxtRecord,
