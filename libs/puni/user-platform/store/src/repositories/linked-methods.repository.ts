@@ -1,14 +1,10 @@
 import { type } from 'arktype';
 import type { DBAdapter } from 'better-auth';
-import type {
-  PuniLinkedMethodRepository,
-  PuniRolloutRepository,
-} from '@puni-monorepo/user-platform-ports';
+import type { PuniLinkedMethodRepository } from '@puni-monorepo/user-platform-ports';
 import { storedTableOf } from './stored-table';
 
 const accountRow = type({ '+': 'delete', id: 'string', providerId: 'string', accountId: 'string' });
 const sessionRow = type({ '+': 'delete', id: 'string' });
-const rolloutRow = type({ '+': 'delete', state: "'off' | 'available' | 'enforced'" });
 
 export function createLinkedMethodRepository({
   authAdapter,
@@ -28,16 +24,5 @@ export function createLinkedMethodRepository({
       const key = { userId: person, signInProviderId: provider, signInAccountId: subject };
       return (await sessions.list(key)).map(({ id }) => id);
     },
-  };
-}
-
-export function createRolloutRepository({
-  authAdapter,
-}: {
-  readonly authAdapter: DBAdapter;
-}): PuniRolloutRepository {
-  const rollouts = storedTableOf({ authAdapter, table: 'rollout', readRow: rolloutRow });
-  return {
-    stateOf: async (organization) => (await rollouts.find({ organization }))?.state ?? 'off',
   };
 }

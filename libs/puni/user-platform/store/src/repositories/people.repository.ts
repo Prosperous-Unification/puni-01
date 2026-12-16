@@ -108,6 +108,8 @@ export function createOrganizationRepository({
       (await activities.list({ organization }))
         .map(activityOf)
         .sort((first, second) => first.at.getTime() - second.at.getTime()),
+    hasActivity: async ({ organization, action, target }) =>
+      (await activities.find({ organization, action, target })) !== undefined,
   };
 }
 

@@ -4,6 +4,8 @@ export interface PuniSession {
   readonly expiresAt: Date;
   /** The SSO connection whose identity provider made it, where one did. */
   readonly ssoConnection?: string | undefined;
+  /** When its person last proved themself in it: at the sign-in that made it, or since. */
+  readonly reauthenticatedAt?: Date | undefined;
 }
 
 export interface PuniSessionRepository {
@@ -19,4 +21,12 @@ export interface PuniSignedInSession extends PuniSession {
 export interface PuniSignedInSessionRepository {
   /** As `byId`, with the time of its sign-in, which an organization's lifetime runs from. */
   signedInSessionOf(id: string): Promise<PuniSignedInSession | undefined>;
+}
+
+export interface PuniSessionStampRepository {
+  /** In one write; `ended` where the session is gone. */
+  markReauthenticated(asked: {
+    readonly id: string;
+    readonly at: Date;
+  }): Promise<'marked' | 'ended'>;
 }

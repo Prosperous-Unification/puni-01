@@ -53,6 +53,13 @@ export {
   type PuniMembershipFacts,
   type PuniMembershipRefusalReason,
 } from './membership';
+export { isJustReauthenticated } from './reauthentication';
+export {
+  dueGraceReminderOf,
+  isLinkPromptDue,
+  type PuniRolloutMoveRefusalReason,
+  rolloutMoveRefusalReason,
+} from './rollout';
 export {
   type PuniRateAnswer,
   type PuniRateCount,

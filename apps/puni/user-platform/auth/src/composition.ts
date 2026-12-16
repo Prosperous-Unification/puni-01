@@ -22,7 +22,6 @@ import {
 } from '@puni-monorepo/user-platform-identity';
 import { createTokenEndpoint } from '@puni-monorepo/user-platform-issuance';
 import {
-  admitBySelfGrant,
   applyJoinPolicy,
   checkVerifiedDomains,
   domainHolderOf,
@@ -49,12 +48,13 @@ import { logFailure } from './log-failure';
 import { linkedMethodRequestsOf } from './linked-method-requests';
 import { linkOnlyLimitsOf, linkOnlySignInsOf } from './link-only-sign-ins';
 import type { PuniLinkingGuard } from './linking';
-import type { PuniOrganizationScope } from './organization-scope';
+import { organizationScopeOf } from './organization-scope';
 import { membershipRequestsOf } from './membership-requests';
 import { passkeyRequestsOf } from './passkey-requests';
 import { scimConnectionRequestsOf } from './scim-connection-requests';
 import { assertTrustedOriginsWorded } from './saml-form-page';
 import { scimResolverOf } from './scim-provisioning';
+import { rolloutOf } from './rollout-requests';
 import { selfGrantBoundsOver, sessionPolicyRequestsOf } from './session-policy-requests';
 import { readAuthSettings } from './settings';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
@@ -159,24 +159,10 @@ export async function composeAuth(
     passwordChangeRefusal: (request) => passwordChangeRefusal(linkingGuardPorts(), request),
   };
   const selfGrantBounds = selfGrantBoundsOver(() => container.resolve('sessionPolicies'));
-  const organizationScope: PuniOrganizationScope = {
-    readSession: async (headers) => {
-      const query = { disableRefresh: true, disableCookieCache: true };
-      const found = await container.resolve('auth').api.getSession({ headers, query });
-      if (found === null) return undefined;
-      // The organization plugin adds the column, which the session's type does not show.
-      const active: unknown = Reflect.get(found.session, 'activeOrganizationId');
-      return {
-        id: found.session.id,
-        activeOrganization: typeof active === 'string' ? active : undefined,
-      };
-    },
-    organizationOfInvitation: async (id) =>
-      (await container.resolve('invitations').byId(id))?.organization,
-    organizationOfConnection: async (id) =>
-      (await container.resolve('ssoConnections').byId(id))?.organization,
-    admitBySelfGrant: (key) => admitBySelfGrant({ ...linkingGuardPorts(), selfGrantBounds }, key),
-  };
+  const organizationScope = organizationScopeOf(
+    () => container,
+    () => ({ ...linkingGuardPorts(), selfGrantBounds }),
+  );
   const accountMail = accountMailOf(settings.url, () => container.resolve('emailSender'));
   // Made once the container is, since better-auth's options are there before the ports it reads.
   let issuance: ReturnType<typeof createTokenEndpoint> | undefined;
@@ -345,6 +331,15 @@ export async function composeAuth(
       const judged = judgedHeadersOf(headers, connection, trustedProxies);
       return { headers: judged, ip: clientIpOf(judged, trustedProxies) };
     };
+    const rollout = rolloutOf(auth, judgeCaller, {
+      ...linkingGuardPorts(),
+      rolloutSettings: container.resolve('rolloutSettings'),
+      linkPrompts: container.resolve('linkPrompts'),
+      limitPasswordSignIn: linkOnlyLimits.limitPasswordSignIn,
+      emailSender: container.resolve('emailSender'),
+      signInAddress: settings.url,
+      logFailure,
+    });
     return {
       auth,
       transactionRunner,
@@ -353,7 +348,9 @@ export async function composeAuth(
       signInCounter: container.resolve('signInCounter'),
       membershipPorts,
       joinPolicyPorts: joinPolicyPorts(),
+      rolloutPorts: rollout.ports,
       checkDomains: () => checkVerifiedDomains(domainPorts),
+      sendGraceReminders: rollout.sendGraceReminders,
       removeEndedCounters: () => removeEndedCounters(rateLimitPorts()),
       http: createHttpApp({
         authPath,
@@ -374,6 +371,7 @@ export async function composeAuth(
           .use(createMembershipRoutes(membershipRequestsOf(auth, membershipPorts)))
           .use(createAccountRoutes(accountRequests))
           .use(createLinkedMethodRoutes(linkedMethodRequests))
+          .use(rollout.routes)
           .use(createDomainRoutes(domainRequestsOf(auth, domainPorts)))
           .use(createJoinPolicyRoutes(joinPolicyRequestsOf(auth, joinPolicyPorts())))
           .use(createScimRoutes(scimConnectionRequestsOf(auth, membershipPorts)))
