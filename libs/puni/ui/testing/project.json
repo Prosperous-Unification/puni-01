@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-ui-testing",
+  "projectType": "library",
+  "tags": ["scope:ui", "type:testing"],
+  "metadata": {
+    "readWhen": "writing a browser test of the UI: opening Chromium or auditing a page against WCAG 2.2 AA",
+    "readFirst": "src/index.ts"
+  },
+  "sourceRoot": "libs/puni/ui/testing/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

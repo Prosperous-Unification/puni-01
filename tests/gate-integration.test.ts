@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { removeScratchDirectoriesAfterAll } from '@puni-monorepo/shared-testing';
+import { removeScratchDirectoriesAfterAll, runGit } from '@puni-monorepo/shared-testing';
 
 const root = new URL('../', import.meta.url).pathname;
 const scratchDirectories = removeScratchDirectoriesAfterAll();
@@ -18,18 +18,25 @@ test('${name}', () => {
 `;
 }
 
-/** An Nx workspace under this repository's own `nx.json` with the projects `files` writes. */
+/**
+ * An Nx workspace under this repository's own `nx.json` with the projects `files` writes. It holds
+ * what the `test-browser` default's puni command needs: puni.json, the CLI linked in where the
+ * command names it, and a Git repository, whose files the command lists.
+ */
 function createWorkspace(files: (log: string) => Readonly<Record<string, string>>) {
   const directory = scratchDirectories.createDirectory('puni-gate-integration-');
   const log = join(directory, 'ran');
-  for (const shared of ['nx.json', 'package.json']) {
+  for (const shared of ['nx.json', 'package.json', 'puni.json']) {
     copyFileSync(join(root, shared), join(directory, shared));
   }
   symlinkSync(join(root, 'node_modules'), join(directory, 'node_modules'));
+  mkdirSync(join(directory, 'apps/puni'), { recursive: true });
+  symlinkSync(join(root, 'apps/puni/cli'), join(directory, 'apps/puni/cli'), 'dir');
   for (const [path, text] of Object.entries(files(log))) {
     mkdirSync(dirname(join(directory, path)), { recursive: true });
     writeFileSync(join(directory, path), text);
   }
+  runGit(directory, ['init', '-q']);
   return { directory, log };
 }
 
