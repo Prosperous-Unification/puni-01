@@ -275,12 +275,6 @@ describeOnEachDialect('seeing and revoking delegations', (dialect) => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { openExchangeFlow } = await import('./exchange.test-host');
     const flow = await openExchangeFlow(dialect);
-    await flow.store.organizations.add({ id: 'org-a', name: 'A', slug: 'a' });
-    await flow.store.memberships.add({
-      organization: 'org-a',
-      person: flow.ada.id,
-      role: 'member',
-    });
     const client = await flow.registerClient();
     const [parentKey, childKey] = await Promise.all([makeDeviceKey(), makeDeviceKey()]);
     const parent = await flow.issueParentToken(client, parentKey);

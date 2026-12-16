@@ -96,6 +96,9 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
   const flow = await openTokenFlow(dialect, { outbound });
   const { auth, http, store, ada, session } = flow;
   const { adapter } = await auth.$context;
+  // A redemption judges the approval again: Ada's membership and her session there.
+  await store.organizations.add({ id: 'org-a', name: 'A', slug: 'a' });
+  await store.memberships.add({ organization: 'org-a', person: ada.id, role: 'member' });
 
   const postForm = (path: string, fields: Fields, headers: Fields = {}) =>
     http.handle(
@@ -148,7 +151,7 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
     });
     if (!asked.ok) throw new Error(`the device request was refused: ${await asked.text()}`);
     const { device_code: deviceCode } = (await asked.json()) as { readonly device_code: string };
-    // Approval is 060.4's route, so these are the rows it leaves.
+    // The rows auth's approval leaves, as the device-approval tests show.
     await adapter.update({
       model: 'deviceCode',
       where: [{ field: 'deviceCode', value: deviceCode }],
