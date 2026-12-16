@@ -43,6 +43,7 @@ import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { clientIpOf, judgedHeadersOf } from './caller-address';
 import { consentChoiceRequestsOf, consentPortsOf, delegationEndsOf } from './consent-choices';
+import { delegationRoutesOf } from './delegation-requests';
 import { domainRequestsOf } from './domain-requests';
 import { introspectionEndpointOf, introspectionPath } from './introspection-endpoint';
 import { joinPolicyRequestsOf } from './join-policy-requests';
@@ -59,6 +60,7 @@ import { scimResolverOf } from './scim-provisioning';
 import { rolloutOf } from './rollout-requests';
 import { selfGrantBoundsOver, sessionPolicyRequestsOf } from './session-policy-requests';
 import { readAuthSettings } from './settings';
+import { revocationEndpointOf, revocationPath } from './revocation-endpoint';
 import { readSessionOf, ssoRequestsOf } from './sso-requests';
 import { answerBrowser } from './sso-round-trip';
 import type { PuniSsoResolver } from './sso-sign-in';
@@ -212,8 +214,8 @@ export async function composeAuth(
     signUpChallengeRefusal: (token, ip) =>
       signUpChallengeRefusal({ challengeVerifier }, { token, ip }),
   };
-  const { readKeySet } = tokenEndpoint;
-  const introspectionEndpoint = introspectionEndpointOf(settings, readKeySet, () => container);
+  const introspectionEndpoint = introspectionEndpointOf(settings, tokenEndpoint, () => container);
+  const revocationEndpoint = revocationEndpointOf(settings, tokenEndpoint, () => container);
   const outboundFetch = createSafeFetch(outbound);
   const container = DiBag.createBuilder()
     .withInstalledModules([
@@ -252,6 +254,7 @@ export async function composeAuth(
             {
               tokenEndpoint,
               introspectionEndpoint,
+              revocationEndpoint,
               deviceExtensions,
               consentReferences,
               fetchClientMetadata: (input: string | URL | Request, init?: RequestInit) =>
@@ -382,6 +385,7 @@ export async function composeAuth(
           .use(createScimRoutes(scimConnectionRequestsOf(auth, membershipPorts)))
           .use(createSessionPolicyRoutes(sessionPolicyRequestsOf(auth, membershipPorts)))
           .use(activityLogRoutesOf(auth, membershipPorts))
+          .use(delegationRoutesOf(auth, container))
           .use(
             createConsentRoutes(
               consentChoiceRequestsOf(auth, { ...membershipPorts, ...consentPorts() }),
@@ -392,8 +396,7 @@ export async function composeAuth(
               authorizationServerMetadataOf({
                 url: settings.url,
                 authPath,
-                tokenPath,
-                introspectionPath,
+                endpointPaths: { tokenPath, introspectionPath, revocationPath },
                 grantTypes: issuanceOf().grantTypes(),
                 scopes: issuedScopes,
               }),

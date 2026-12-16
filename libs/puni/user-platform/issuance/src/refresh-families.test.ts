@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createHash, randomUUID } from 'node:crypto';
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, SignJWT } from 'jose';
-import type { PuniTokenRequest } from '@puni-monorepo/user-platform-contracts';
+import type { PuniNamedErrorBody, PuniTokenRequest } from '@puni-monorepo/user-platform-contracts';
 import type { PuniGrant, PuniGrantId } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniAccessTokenClaims,
@@ -416,7 +416,7 @@ describe('[p10] the locks of refresh families', () => {
       families: [{ id: 'family-1', grant: 'grant_root', codeHash: 'hash-a', state: 'active' }],
     });
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { endExpiredDelegations } = await import('./refresh-families');
+    const { endExpiredDelegations } = await import('./delegations');
     const ports = { ...families.context, logFailure: () => undefined };
     // The child is ended with its root's tree, so the second lock pair finds it revoked.
     expect(await endExpiredDelegations(ports)).toBe(1);
@@ -440,7 +440,7 @@ describe('[p10] the locks of refresh families', () => {
   test('the daily end of delegations leaves one a refresh revoked or prolonged between its list and its lock', async () => {
     const families = openFamilies({ grants: [{ ...root, expiresAt: now }] });
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { endExpiredDelegations } = await import('./refresh-families');
+    const { endExpiredDelegations } = await import('./delegations');
     const { lock } = families.context.locks;
     for (const changed of [{ state: 'revoked' as const }, { expiresAt: later }]) {
       families.stored.set('grant_root', { ...root, expiresAt: now });
@@ -521,5 +521,80 @@ describe('[p10] refresh families bound to a DPoP key', () => {
       locks: ['organization:org-a', 'grant-tree:grant_root'],
       isWrittenAfter: true,
     });
+  });
+});
+
+/** Revocation's ports over `families`, and auth's keys, which prove `accessToken` alone. */
+function revocationPortsOf({ context }: Families, accessToken = 'access-token') {
+  const claimsOf = (token: string) =>
+    Promise.resolve(token === accessToken ? ({} as PuniAccessTokenClaims) : undefined);
+  return { ...context, subjectTokens: { claimsOf } };
+}
+
+describe("[p10] auth's revocation endpoint and the making of a child", () => {
+  test("revoking a client's bound refresh token takes the organization's, then the tree's, and ends the family as a replay does", async () => {
+    const [key, other] = await Promise.all([makeKey(), makeKey()]);
+    const families = openFamilies({
+      families: [
+        { id: 'family-1', grant: 'grant_root', keyThumbprint: key.thumbprint, state: 'active' },
+        { id: 'family-2', grant: 'grant_root', keyThumbprint: other.thumbprint, state: 'active' },
+      ],
+      tokens: new Map([['token-1', { family: 'family-1' }]]),
+    });
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { revokeToken } = await import('./refresh-families');
+    const answer = await revokeToken(revocationPortsOf(families), {
+      token: 'token-1',
+      client: 'client-1',
+    });
+    expect(answer).toBeUndefined();
+    expect(families.readLocks()).toEqual({
+      locks: ['organization:org-a', 'grant-tree:grant_root'],
+      isWrittenAfter: true,
+    });
+    expect(families.families.map(({ state }) => state)).toEqual(['revoked', 'active']);
+    expect(families.stored.get('grant_child')?.state).toBe('revoked');
+    expect(families.stored.get('grant_root')?.state).toBe('active');
+  });
+
+  test("another client's token and an unknown one change nothing, and an access token is refused as a type it does not revoke", async () => {
+    const families = openFamilies({
+      families: [{ id: 'family-1', grant: 'grant_root', codeHash: 'hash-a', state: 'active' }],
+      tokens: new Map([['token-1', { family: 'family-1' }]]),
+    });
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { revokeToken } = await import('./refresh-families');
+    const ports = revocationPortsOf(families);
+    for (const asked of [
+      { token: 'token-1', client: 'client-2' },
+      { token: 'token-unknown', client: 'client-1' },
+    ]) {
+      expect(await revokeToken(ports, asked)).toBeUndefined();
+    }
+    expect(await revokeToken(ports, { token: 'access-token', client: 'client-1' })).toEqual({
+      refusal: expect.objectContaining({ error: 'unsupported_token_type' }) as PuniNamedErrorBody,
+    });
+    expect(families.steps.filter((step) => writes.has(step))).toEqual([]);
+    expect(families.families[0]?.state).toBe('active');
+  });
+
+  test("a child is made under its parent's organization and tree, and refused once the parent is revoked", async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { addCappedGrant } = await import('./refresh-families');
+    const families = openFamilies({ grants: [root] });
+    await addCappedGrant(families.context, child);
+    expect(families.readLocks()).toEqual({
+      locks: ['organization:org-a', 'grant-tree:grant_root'],
+      isWrittenAfter: true,
+    });
+    const afterLocks = families.steps.slice(families.steps.lastIndexOf('grant-tree:grant_root'));
+    expect(afterLocks).toEqual(['grant-tree:grant_root', 'grants.byId', 'grants.add']);
+
+    const revoked = openFamilies({ grants: [{ ...root, state: 'revoked' }] });
+    expect(await refusalOf(addCappedGrant(revoked.context, child))).toEqual({
+      error: 'invalid_grant',
+      error_description: 'the parent delegation grant_root is revoked or has ended',
+    });
+    expect(revoked.steps.filter((step) => writes.has(step))).toEqual([]);
   });
 });

@@ -43,6 +43,7 @@ const statuses: Readonly<Record<string, number>> = {
   'domain-not-claimed': 404,
   'join-request-not-found': 404,
   'member-not-found': 404,
+  'delegation-not-found': 404,
   'organization-not-found': 404,
   'already-a-member': 409,
   'challenge-not-found': 409,

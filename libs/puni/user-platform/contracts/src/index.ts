@@ -16,6 +16,13 @@ export {
   type PuniConsentOptionsBody,
   readConsentChoiceRequest,
 } from './consent-choice';
+export {
+  type PuniDelegationBody,
+  type PuniDelegationRevokedBody,
+  readDelegationsBody,
+  readGrantId,
+  readTokenRevocationRequest,
+} from './delegations';
 export { readDeviceRequest } from './device-request';
 export {
   type PuniDomainClaimBody,

@@ -29,6 +29,14 @@ describe('[p10] the access catalogue', () => {
     expect(permissionsOfRole('member')).not.toContain('activity-log.read');
   });
 
+  test("an owner or admin reads and revokes every delegation of the organization, a member only their own and nobody else's", async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { mayReadEveryDelegation, mayRevokeEveryDelegation } = await import('./index');
+    const roles = ['owner', 'admin', 'member', undefined] as const;
+    expect(roles.map((role) => mayReadEveryDelegation(role))).toEqual([true, true, false, false]);
+    expect(roles.map((role) => mayRevokeEveryDelegation(role))).toEqual([true, true, false, false]);
+  });
+
   test('scopes open their permissions once each, and an unknown one is refused by name', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { permissionsOfScopes } = await import('./index');
