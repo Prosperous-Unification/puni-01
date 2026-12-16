@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ResourceUriSchema } from '@better-auth/oauth-provider';
 import { type } from 'arktype';
 import { readUserPlatformConfig } from '@puni-monorepo/user-platform-config';
 import { isReservedClaim } from '@puni-monorepo/user-platform-contracts';
@@ -17,8 +18,8 @@ const socialClientSettings = {
 /**
  * By each resource's URI, as JSON: the claims its tokens carry besides auth's own, and the client
  * of its server, the one that alone introspects them. These are the resources a client may ask
- * for (RFC 8707): `betterAuthOptionsOf` makes each a row at start-up, and links each new client to
- * them all.
+ * for (RFC 8707): `betterAuthOptionsOf` makes each a row at start-up, disables any other, and links
+ * each new client to them all.
  */
 const resourceConfiguration = type('string.json.parse')
   .to({
@@ -28,6 +29,15 @@ const resourceConfiguration = type('string.json.parse')
     },
   })
   .narrow((resources, context) => {
+    // As oauth-provider requires of a resource row, which it skips for any other identifier.
+    const unnamed = Object.keys(resources).filter(
+      (resource) => !ResourceUriSchema.safeParse(resource).success,
+    );
+    if (unnamed.length > 0) {
+      return context.reject({
+        expected: `keyed by absolute URIs with no fragment, not ${unnamed.join(', ')}`,
+      });
+    }
     const reserved = Object.entries(resources).flatMap(([resource, { claims }]) =>
       Object.keys(claims)
         .filter(isReservedClaim)

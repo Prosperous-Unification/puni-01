@@ -42,12 +42,6 @@ export const PuniOAuthProviderUnmounted = defineException({
     "the store's options mount no oauth-provider, whose authorize, consent and client check auth's token endpoint rests on",
 });
 
-export const PuniResourcesUnregistered = defineException({
-  tag: 'puni/user-platform-auth/ResourcesUnregistered',
-  message: ({ missing }: { missing: string }) =>
-    `PUNI_AUTH_RESOURCES names ${missing}, of which oauth-provider made no resource row at start-up: each must be an absolute URI with no fragment, and the store must be migrated and reachable`,
-});
-
 export const PuniConnectionChangeUnguarded = defineException({
   tag: 'puni/user-platform-auth/ConnectionChangeUnguarded',
   message: ({ connection, action }: { connection: string; action: string }) =>

@@ -24,7 +24,7 @@ import {
   refuseEndedSessionOf,
   signInNumberHookOf,
 } from './ended-sign-ins';
-import { PuniOAuthProviderUnmounted, PuniResourcesUnregistered } from './failures';
+import { PuniOAuthProviderUnmounted } from './failures';
 import { introspectionPluginOf, type PuniIntrospectionEndpoint } from './introspection-endpoint';
 import { type PuniRevocationEndpoint, revocationPluginOf } from './revocation-endpoint';
 import {
@@ -126,39 +126,44 @@ export const authPath = '/api/auth';
 /** The catalogue's scopes and offline_access; openid, profile and email are refused at authorize. */
 export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_access'];
 
+/** As oauth-provider tells a store whose migrations have not run yet, which it seeds later. */
+const missingTable =
+  /no such table|relation.*does not exist|table.*does(?: not|n'?t) exist|model.*(?:does not exist|was not found in the schema)/iu;
+
+function isMissingTable(cause: unknown): boolean {
+  for (let current = cause; current instanceof Error; current = current.cause) {
+    if (missingTable.test(current.message)) return true;
+  }
+  return false;
+}
+
 /**
- * Makes the resource rows match `identifiers` as auth starts. It refuses an auth one of whose
- * resources has no row once oauth-provider's seed has run, which logs a failure and goes on and
- * skips an identifier that is no absolute URI. A row no longer configured is disabled, so authorize
- * answers it invalid_target, and one configured again is enabled; a row is never deleted, which would
- * take its clients' links with it.
+ * Makes the resource rows match `identifiers` as auth starts, after oauth-provider's seed: a row
+ * no longer configured is disabled, so authorize answers it invalid_target, and one configured
+ * again is enabled. A row is never deleted, which would take its clients' links with it. A store
+ * whose migrations have not run has no row to change, and oauth-provider seeds it on first use.
  */
 const registeredResourcesPluginOf = (identifiers: readonly string[]) =>
   ({
     id: 'puni-registered-resources',
     init: async ({ adapter }) => {
       const configured = { field: 'identifier', value: [...identifiers] };
-      if (identifiers.length > 0) {
-        const rows = await adapter.findMany<{ readonly identifier: string }>({
-          model: 'oauthResource',
-          where: [{ ...configured, operator: 'in' }],
-        });
-        const found = new Set(rows.map(({ identifier }) => identifier));
-        const missing = identifiers.filter((identifier) => !found.has(identifier));
-        if (missing.length > 0) {
-          throw new PuniResourcesUnregistered({ details: { missing: missing.join(', ') } });
+      try {
+        if (identifiers.length > 0) {
+          await adapter.updateMany({
+            model: 'oauthResource',
+            where: [{ ...configured, operator: 'in' }],
+            update: { disabled: false },
+          });
         }
         await adapter.updateMany({
           model: 'oauthResource',
-          where: [{ ...configured, operator: 'in' }],
-          update: { disabled: false },
+          where: identifiers.length > 0 ? [{ ...configured, operator: 'not_in' }] : [],
+          update: { disabled: true },
         });
+      } catch (cause) {
+        if (!isMissingTable(cause)) throw cause;
       }
-      await adapter.updateMany({
-        model: 'oauthResource',
-        where: identifiers.length > 0 ? [{ ...configured, operator: 'not_in' }] : [],
-        update: { disabled: true },
-      });
     },
   }) satisfies BetterAuthPlugin;
 

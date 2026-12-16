@@ -65,11 +65,10 @@ describeOnEachDialect("the resources auth's PUNI_AUTH_RESOURCES configures", (di
     }
   });
 
-  test('[p10] stop start-up naming one that cannot be a resource row, as it is no absolute URI', async () => {
+  test('[p10] stop start-up naming one that is no absolute URI, which can be no resource row', async () => {
     const { composeOver } = await openStore();
     await rejects(composeOver({ ...resources, notes: { claims: {} } }), {
-      message:
-        /^PUNI_AUTH_RESOURCES names notes, of which oauth-provider made no resource row at start-up/u,
+      message: /PUNI_AUTH_RESOURCES must be keyed by absolute URIs with no fragment, not notes/u,
     });
   });
 
