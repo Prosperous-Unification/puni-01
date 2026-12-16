@@ -14,7 +14,7 @@ import { agentEnvironment, isRecord } from './agent-processes.repository';
 import { gitTimeLimit, runGitAwaited } from './bun-git-run.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { type PuniPullRequestChecks, type PuniPullRequestEnd } from './git-leaf-builds.repository';
-import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
+import { ambientEnvironment, runGate } from './leaf-commands.repository';
 import { PuniToolFailed, PuniDeliveryRefused } from './failures';
 
 /** Recovery reads the commit that added the completed plan, so later local changes stay private. */
@@ -262,7 +262,7 @@ export function createBuildGit(): PuniBuildHostOperations {
         added: { PUNI_PUSH: 'forbidden' },
       });
       return withCheckout(root, revision, (directory) =>
-        runCommand(directory, command, environment, commandTimeLimit),
+        runGate(directory, command, { environment }),
       );
     },
     async openPullRequest(directory, { base, head, title }) {

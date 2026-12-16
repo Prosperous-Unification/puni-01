@@ -354,6 +354,23 @@ describe('a build over git, on a test remote', () => {
     expect(built.report.owner).toEqual(['010']);
   }, 30_000);
 
+  test('[p20] a leaf gate refusal includes the concrete task failure', async () => {
+    const ports = builds(repository(), honest(0), {
+      gateCommand: [
+        'sh',
+        '-c',
+        'printf "%s\\n" "> nx run widget:build" "entry.ts(1,1): error TS2304: Missing name" "Failed tasks:" "- widget:build" "fix: rerun"; exit 1',
+      ],
+    });
+    const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
+    expect(built.report.owner).toEqual(['010']);
+    expect(await ports.taken.read()).toEqual(new Map());
+    const entry = (await ports.journal.read()).get('010');
+    expect(entry?.state === 'failed' && entry.reason).toContain(
+      'widget:build: entry.ts(1,1): error TS2304: Missing name',
+    );
+  }, 30_000);
+
   test('[p20] a test that passes without the change is refused', async () => {
     const work = repository();
     const built = await buildLeaves(
@@ -445,7 +462,7 @@ describe('a build over git, on a test remote', () => {
         return { points: [] };
       };
       const ports = builds(work, checked, {
-        gateCommand: ['sh', '-c', 'sleep 30 & sleep 30'],
+        gateCommand: ['sh', '-c', 'echo "gate: starting gate:lint"; sleep 30 & sleep 30'],
         commandTimeLimit: 300,
         testRuns: createGitTestRuns(),
       });
@@ -455,8 +472,8 @@ describe('a build over git, on a test remote', () => {
         kind: 'passed',
       });
       const started = performance.now();
-      expect(await ports.checks.gate(candidate)).toBe(
-        'sh -c sleep 30 & sleep 30 was killed after 0.3 s',
+      expect(await ports.checks.gate(candidate)).toContain(
+        'gate:lint was killed after 0.3 s\nGate log: ',
       );
       expect(performance.now() - started).toBeLessThan(10_000);
     } finally {
