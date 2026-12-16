@@ -140,6 +140,43 @@ export const PuniTestVmHostShort = defineException({
     `the test VM ${name} needs ${String(neededGiB)} GiB of memory and this host has ${freeGiB.toFixed(1)} GiB free; free some, or test on a larger host`,
 });
 
+/** `puni dash ops k9s` with no NODE, and no single node to choose by role, then by type. */
+export const PuniK9sNodeUnchosen = defineException({
+  tag: 'puni/dash-ops/K9sNodeUnchosen',
+  message: ({
+    role,
+    holders,
+    type,
+    typed,
+  }: {
+    readonly role: string;
+    readonly holders: readonly string[];
+    readonly type: string;
+    readonly typed: readonly string[];
+  }) =>
+    `no NODE was named, and neither one node holds ${role} (${holders.join(', ') || 'none does'}) nor one node is of type ${type} (${typed.join(', ') || 'none is'}); name the node: puni dash ops k9s NODE`,
+});
+
+/**
+ * The SSH master of a k9s session, still open or not known to be closed after `ssh -O exit`, so
+ * the private directory of its control socket is kept; the kubeconfig in it is already removed.
+ */
+export const PuniK9sMasterKept = defineException({
+  tag: 'puni/dash-ops/K9sMasterKept',
+  message: ({
+    node,
+    state,
+    directory,
+    close,
+  }: {
+    readonly node: string;
+    readonly state: 'alive' | 'unknown';
+    readonly directory: string;
+    readonly close: string;
+  }) =>
+    `the SSH connection to ${node} is ${state === 'alive' ? 'still open' : 'not known to be closed'} after ssh -O exit, so ${directory} is kept, holding only its control socket; close it with: ${close}`,
+});
+
 export const PuniOpsCommandUnstarted = defineException({
   tag: 'puni/dash-ops/OpsCommandUnstarted',
   message: ({ command, reason }: { command: string; reason: string }) =>
