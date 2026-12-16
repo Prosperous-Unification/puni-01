@@ -1,4 +1,6 @@
 import { expect, onTestFinished, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -88,4 +90,60 @@ test("[p20] the page that posts an identity provider's form holds its action and
   expect([...read].map(([name, value]) => [name, decoded(value)])).toEqual([...fields]);
   expect(page).not.toContain('<x a=');
   expect(script).toBe('document.forms[0].submit();');
+});
+
+test("[p20] a test ages the sessions of the person at an address, by their rows, and no one else's", async () => {
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { ageSessions } = await import('./browser');
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { authSchemaOptions } = await import('@puni-monorepo/user-platform-store');
+  // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+  const { openTestStore } = await import('./stores');
+  const store = await openTestStore('sqlite');
+  onTestFinished(() => store.close());
+  const adapter = store.betterAuthDatabase(
+    authSchemaOptions({ scimCredentialHashSecret: randomUUID() }),
+  );
+  const now = new Date();
+  const signIn = async (email: string) => {
+    const person = await adapter.create<{ readonly id: string }>({
+      model: 'user',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      data: { name: 'Ada', email, emailVerified: true, createdAt: now, updatedAt: now },
+    });
+    for (let count = 0; count < 2; count += 1) {
+      await adapter.create({
+        model: 'session',
+        // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+        data: {
+          userId: person.id,
+          token: randomUUID(),
+          expiresAt: new Date(now.getTime() + 86_400_000),
+          reauthenticatedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+    }
+    return person.id;
+  };
+  const aged = await signIn(`ada-${randomUUID()}@acme.example`);
+  const kept = await signIn(`bob-${randomUUID()}@acme.example`);
+
+  await ageSessions(store, { email: (await store.people.byId(aged))?.email ?? '' });
+
+  const sessions = await adapter.findMany<{
+    readonly userId: string;
+    readonly reauthenticatedAt: Date;
+  }>({ model: 'session' });
+  const ageOf = (person: string) =>
+    sessions
+      .filter(({ userId }) => userId === person)
+      .map(({ reauthenticatedAt }) => now.getTime() - reauthenticatedAt.getTime() >= 3_599_000);
+  expect(ageOf(aged)).toEqual([true, true]);
+  expect(ageOf(kept)).toEqual([false, false]);
+  await rejects(
+    ageSessions(store, { email: `nobody-${randomUUID()}@acme.example` }),
+    /no person has the address/u,
+  );
 });

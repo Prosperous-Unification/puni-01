@@ -179,6 +179,7 @@ const frozenSchemas = {
   'idea/2': '27fe84e624914a3170e1f348271f1dfdd39ab3b94b37a91adb09cd06b05ed791',
   'plan/6': 'aede6e833b37ec5fc82fd3522d1bcbc235f3a00156cb5f8bec975573006cb88d',
   'plan/7': 'ac0375021163b0ee51bbb79d91584fa7c499021a91db42285e1932ab5a1e3a98',
+  'plan/8': 'b65dc86c4269ea6135b9d8c162e67186eaace04e88d71979c5b6eb3f79cb77ce',
 };
 
 test('[p10] the schema of a data version never changes under its number', () => {
@@ -232,5 +233,19 @@ describe('[p20] unfiledVersionProblems', () => {
     ]);
     const all = ['puni.adr/1', 'puni.adr/2', 'puni.adr/3'];
     expect(unfiledVersionProblems(made, { adr: all })).toEqual([]);
+  });
+});
+
+test('[p20] a conflicting version 8 filing preserves the draft and its decision evidence', () => {
+  const accepted = JSON.parse(readFileSync(join(filedData, 'plan-8.json'), 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  const { acceptance, ...evidence } = accepted;
+  expect(acceptance).toBeDefined();
+  const conflict = { ...evidence, outcome: 'conflict', reason: 'The predecessor changed.' };
+  expect(readRecordData('plan', fence(JSON.stringify(conflict)), recordDataSchemas)).toEqual({
+    kind: 'document',
+    document: conflict,
   });
 });
