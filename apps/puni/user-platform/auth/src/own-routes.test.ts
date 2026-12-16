@@ -158,9 +158,13 @@ const exemptions: Readonly<Record<string, string>> = {
 const ownClasses = {
   accountChanges: [
     'POST /sso-connections/:connection/links',
+    'POST /organizations/:organization/link-prompt/links',
+    'POST /reauthentication',
     'POST /passkeys',
     'DELETE /linked-methods/:method',
   ],
+  /** Asks the origin and the session; reads only what is its person's own. */
+  ownReads: ['GET /link-prompts'],
   /** Asks the origin and the session; the organization it makes has no grant yet. */
   creations: ['POST /organizations'],
   /** Each asks the origin, the session, and the membership or live self grant of its person there. */
@@ -184,6 +188,10 @@ const ownClasses = {
     'POST /organizations/:organization/join-requests/:request/refusal',
     'POST /organizations/:organization/selection',
     'POST /organizations/:organization/consent-choices',
+    'GET /organizations/:organization/rollout',
+    'PUT /organizations/:organization/rollout',
+    'PUT /organizations/:organization/rollout/grace-date',
+    'POST /organizations/:organization/link-prompt/postponement',
     'PATCH /organizations/:organization/members/:person',
     'DELETE /organizations/:organization/members/:person',
     'POST /organizations/:organization/leave',
@@ -418,6 +426,8 @@ describe('[p10] the routes auth serves itself', () => {
       ['DELETE /health'],
       ['DELETE /ready'],
       ['DELETE /link-only-sign-ins/providers/:provider/callback'],
+      ['DELETE /organizations/:organization/rollout'],
+      ['DELETE /link-prompts'],
       ['DELETE /organizations/:organization/join-requests'],
       ['DELETE /organizations/:organization/scim-connections'],
       ['DELETE /organizations/:organization/session-policy'],
@@ -429,6 +439,7 @@ describe('[p10] the routes auth serves itself', () => {
     const { http, openBrowser } = await openRoutes();
     const changing: readonly string[] = [
       ...ownClasses.accountChanges,
+      ...ownClasses.ownReads,
       ...ownClasses.creations,
       ...ownClasses.organizationScoped,
       ...ownClasses.invitations,
@@ -457,7 +468,12 @@ describe('[p10] the routes auth serves itself', () => {
     await stampSessions(routes);
     for (const route of ownClasses.accountChanges) {
       const [method = '', path = ''] = route.split(' ');
-      const body = { callbackUrl: '/linked', errorUrl: '/refused', response: {} };
+      const body = {
+        callbackUrl: '/linked',
+        errorUrl: '/refused',
+        response: {},
+        password: 'correct horse battery',
+      };
       const answer = await routes.ask(method, path, body);
       expect([route, answer.status]).toEqual([route, 403]);
       expect(await answer.json()).toMatchObject({ error: 'sso-session-confined' });

@@ -10,7 +10,7 @@ try {
   const outbound = { dnsResolver: createSystemDnsResolver() };
   // better-auth and its plugins fetch with the global one.
   installSafeFetch(outbound);
-  const { http, port, checkDomains, removeEndedCounters } = await composeAuth(
+  const { http, port, checkDomains, removeEndedCounters, sendGraceReminders } = await composeAuth(
     process.env,
     outbound,
   );
@@ -24,6 +24,9 @@ try {
     });
     removeEndedCounters().catch((cause: unknown) => {
       logFailure('the daily removal of ended rate counters failed', cause);
+    });
+    sendGraceReminders().catch((cause: unknown) => {
+      logFailure('the daily reminders of grace dates failed', cause);
     });
   }, dayMs).unref();
   process.stdout.write(`auth: listening on port ${String(http.server?.port)}\n`);

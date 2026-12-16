@@ -1,6 +1,12 @@
 import { createAuthMiddleware } from 'better-auth/api';
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
+import { admitBySelfGrant } from '@puni-monorepo/user-platform-organizations';
+import type {
+  PuniInvitationRepository,
+  PuniSsoConnectionRepository,
+} from '@puni-monorepo/user-platform-ports';
+import type { PuniAuth } from './better-auth';
 
 /** The plugins' routes that name an organization or derive one from the session or a row. */
 export const organizationScopedPaths = [
@@ -44,6 +50,38 @@ export interface PuniOrganizationScope {
     readonly session: string;
     readonly organization: string;
   }) => Promise<PuniGrant | undefined>;
+}
+
+/** The services the scope reads, by their names in auth's container. */
+interface PuniOrganizationScopeServices {
+  resolve(name: 'auth'): Pick<PuniAuth, 'api'>;
+  resolve(name: 'invitations'): Pick<PuniInvitationRepository, 'byId'>;
+  resolve(name: 'ssoConnections'): Pick<PuniSsoConnectionRepository, 'byId'>;
+}
+
+/** The scope over auth's container, read at each request since better-auth's options come first. */
+export function organizationScopeOf(
+  servicesOf: () => PuniOrganizationScopeServices,
+  selfGrantPortsOf: () => Parameters<typeof admitBySelfGrant>[0],
+): PuniOrganizationScope {
+  return {
+    readSession: async (headers) => {
+      const query = { disableRefresh: true, disableCookieCache: true };
+      const found = await servicesOf().resolve('auth').api.getSession({ headers, query });
+      if (found === null) return undefined;
+      // The organization plugin adds the column, which the session's type does not show.
+      const active: unknown = Reflect.get(found.session, 'activeOrganizationId');
+      return {
+        id: found.session.id,
+        activeOrganization: typeof active === 'string' ? active : undefined,
+      };
+    },
+    organizationOfInvitation: async (id) =>
+      (await servicesOf().resolve('invitations').byId(id))?.organization,
+    organizationOfConnection: async (id) =>
+      (await servicesOf().resolve('ssoConnections').byId(id))?.organization,
+    admitBySelfGrant: (key) => admitBySelfGrant(selfGrantPortsOf(), key),
+  };
 }
 
 type Fields = Readonly<Record<string, unknown>> | undefined;

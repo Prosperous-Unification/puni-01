@@ -12,7 +12,13 @@ const asked = {
   connection: 'connection-1',
   signInNumber: 3 as number | undefined,
 };
-const adaSession: PuniSession = { id: 'session-1', person: 'ada', expiresAt: later };
+/** Ada signed in again two minutes before the request. */
+const adaSession: PuniSession = {
+  id: 'session-1',
+  person: 'ada',
+  expiresAt: later,
+  reauthenticatedAt: new Date('2026-12-14T05:58:00Z'),
+};
 const adaIntent: PuniLinkIntent = {
   id: 'intent-1',
   person: 'ada',
@@ -186,6 +192,29 @@ describe('[p10] the start of a link', () => {
     expect(await answer).toMatchObject({ refusal: { error } });
     expect([[...open], started]).toEqual([[], []]);
   });
+
+  test.each([
+    ['with a password', ['credential'], 'off', ['password', 'sign-in']],
+    ['without a password', [], 'off', ['sign-in']],
+    ['at a domain whose organization enforces SSO', ['credential'], 'enforced', ['sign-in']],
+  ] as const)(
+    'makes none, under the session lock, for a session that did not just re-authenticate, and names the ways %s',
+    async (_name, identities, rollout, ways) => {
+      for (const reauthenticatedAt of [undefined, new Date('2026-12-14T05:49:59Z'), later]) {
+        const sessions = [{ ...adaSession, reauthenticatedAt }];
+        const { answer, open, started, steps } = await start({ sessions, identities, rollout });
+        // The refusal's type names no ways, which the answer carries beside its name.
+        expect((await answer) as unknown).toEqual({
+          refusal: {
+            error: 'reauthentication-required',
+            error_description: expect.any(String) as string,
+            ways,
+          },
+        });
+        expect([[...open], started, steps.at(-1)]).toEqual([[], [], 'lock session:session-1']);
+      }
+    },
+  );
 
   test('makes none for a session that another provider made, before the connection is looked for', async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists

@@ -38,7 +38,11 @@ export type { PuniIds } from './ids.port';
 export type {
   PuniLinkedMethod,
   PuniLinkedMethodRepository,
+  PuniLinkPrompt,
+  PuniLinkPromptRepository,
+  PuniRollout,
   PuniRolloutRepository,
+  PuniRolloutSettingRepository,
   PuniRolloutState,
 } from './linked-methods.port';
 export type {
@@ -84,6 +88,7 @@ export type {
 export type {
   PuniSession,
   PuniSessionRepository,
+  PuniSessionStampRepository,
   PuniSignedInSession,
   PuniSignedInSessionRepository,
 } from './sessions.port';

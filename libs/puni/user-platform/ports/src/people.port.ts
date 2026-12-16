@@ -48,6 +48,7 @@ export interface PuniOrganizationRepository {
   addActivity(activity: PuniActivity): Promise<void>;
   /** In the order they happened. */
   activityOf(organization: string): Promise<readonly PuniActivity[]>;
+  hasActivity(key: Pick<PuniActivity, 'organization' | 'action' | 'target'>): Promise<boolean>;
 }
 
 export interface PuniMembershipKey {

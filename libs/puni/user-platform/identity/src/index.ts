@@ -59,3 +59,14 @@ export {
   selfGrantRefusal,
 } from './session-stamp';
 export { type PuniSsoResolverPorts, type PuniSsoSignIn, resolveSsoUser } from './sso-resolver';
+export {
+  linkPromptsOf,
+  moveRollout,
+  postponeLinkPrompt,
+  type PuniReauthenticationPorts,
+  type PuniRolloutPorts,
+  reauthenticateByPassword,
+  rolloutOverviewOf,
+  setGraceDate,
+  startPromptedLink,
+} from './rollout';

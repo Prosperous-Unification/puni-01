@@ -20,10 +20,7 @@ import {
   createConsentedGrantRepository,
   createGrantRepository,
 } from './repositories/grants.repository';
-import {
-  createLinkedMethodRepository,
-  createRolloutRepository,
-} from './repositories/linked-methods.repository';
+import { createLinkedMethodRepository } from './repositories/linked-methods.repository';
 import {
   createInvitationRepository,
   createMembershipRepository,
@@ -32,6 +29,11 @@ import {
 } from './repositories/people.repository';
 import { createRateCounter } from './repositories/rate-counter.repository';
 import { createRefreshTokenRepository } from './repositories/refresh-tokens.repository';
+import {
+  createLinkPromptRepository,
+  createRolloutRepository,
+  createRolloutSettingRepository,
+} from './repositories/rollouts.repository';
 import { createSessionPolicyRepository } from './repositories/session-policies.repository';
 import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
@@ -162,6 +164,14 @@ export const storeRepositoryModule = DiBag.createBuilder()
       lifetime: shared,
     }),
     rollouts: DiBag.providerWithLifetime({ provider: createRolloutRepository, lifetime: shared }),
+    rolloutSettings: DiBag.providerWithLifetime({
+      provider: createRolloutSettingRepository,
+      lifetime: shared,
+    }),
+    linkPrompts: DiBag.providerWithLifetime({
+      provider: createLinkPromptRepository,
+      lifetime: shared,
+    }),
     signInCounter: DiBag.providerWithLifetime({ provider: createSignInCounter, lifetime: shared }),
     rateCounter: DiBag.providerWithLifetime({ provider: createRateCounter, lifetime: shared }),
     waysIn: DiBag.providerWithLifetime({ provider: createWaysInRepository, lifetime: shared }),
@@ -195,6 +205,8 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'linkIntents',
       'idpCertificates',
       'rollouts',
+      'rolloutSettings',
+      'linkPrompts',
       'signInCounter',
       'rateCounter',
       'waysIn',
