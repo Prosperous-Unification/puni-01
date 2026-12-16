@@ -1,4 +1,4 @@
-import { errnoOf } from '@puni-monorepo/shared-failures';
+import { errnoOf, isMissingPath } from '@puni-monorepo/shared-failures';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -8,7 +8,7 @@ import type {
   PuniSessionHandle,
   PuniToolPermissions,
 } from '@puni-monorepo/shared-ports';
-import { PuniAmbientSettingInvalid, PuniIdEmpty } from './failures';
+import { PuniAmbientSettingInvalid, PuniIdEmpty, PuniToolFailed } from './failures';
 
 /** Every other variable, a credential above all, reaches an agent only through its profile. */
 const kept = new Set([
@@ -95,6 +95,9 @@ export function checkedEnvironment(
   );
   return {
     ...rest,
+    ...(ambient['PUNI_HEAVY_DELEGATION'] === undefined
+      ? {}
+      : { PUNI_HEAVY_DELEGATION: ambient['PUNI_HEAVY_DELEGATION'] }),
     GIT_CONFIG_COUNT: '1',
     GIT_CONFIG_KEY_0: 'credential.helper',
     GIT_CONFIG_VALUE_0: '',
@@ -278,4 +281,28 @@ export function afterRepositoryInstructions(text: string, agents: string | undef
 /** A command that is not there, or is there but cannot be run: the round is blocked by it. */
 export function isUnusableCommand(cause: unknown): boolean {
   return ['ENOENT', 'ENOTDIR', 'EACCES', 'ENOEXEC'].includes(errnoOf(cause) ?? '');
+}
+
+/** Linux start ticks and process group distinguish a live workload, including a stopped one. */
+export function workloadProcess(
+  pid: number,
+  readText: (path: string) => string = (path) => readFileSync(path, 'utf8'),
+) {
+  let stat: string;
+  try {
+    stat = readText(`/proc/${String(pid)}/stat`);
+  } catch (cause) {
+    if (isMissingPath(cause) || errnoOf(cause) === 'ESRCH') return undefined;
+    throw cause;
+  }
+  // Field 2 is parenthesized and can itself contain spaces and closing parentheses.
+  const [state, parent, group, ...fields] = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  if (state === 'Z' || state === 'X') return undefined;
+  const start = fields[16]; // Field 22, in clock ticks since boot.
+  if (!start || !Number(group) || (!Number(parent) && parent !== '0')) {
+    throw new PuniToolFailed({
+      details: { tool: '/proc', reason: `unreadable process identity for ${String(pid)}` },
+    });
+  }
+  return { pid, parent: Number(parent), group: Number(group), start };
 }
