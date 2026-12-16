@@ -99,16 +99,17 @@ export interface PuniRecoverySessionPorts {
 
 /**
  * What a request asks of the session that it is: `ending` signs it out or begins another recovery,
- * `confirmation` confirms a recovery's link, `ssoSettingsOf` reads or changes the SSO connections,
- * enforcement or rollout of that organization, and `anything` is any other.
+ * `confirmation` confirms a recovery's link, `own-session` reads that session itself,
+ * `sso-settings` reads or changes the SSO connections, enforcement or rollout of that
+ * organization, and `anything` is any other.
  */
 export type PuniRecoveryAdmission =
-  | { readonly asks: 'ending' | 'confirmation' | 'anything' }
+  | { readonly asks: 'ending' | 'confirmation' | 'own-session' | 'anything' }
   | { readonly asks: 'sso-settings'; readonly organization: string };
 
 const admitted: Readonly<Record<PuniRecoverySessionStanding, readonly string[]>> = {
-  confirming: ['ending', 'confirmation'],
-  open: ['ending', 'confirmation', 'sso-settings'],
+  confirming: ['ending', 'confirmation', 'own-session'],
+  open: ['ending', 'confirmation', 'own-session', 'sso-settings'],
   ended: ['ending'],
 };
 
@@ -126,8 +127,8 @@ const recoveryEnded: PuniNamedErrorBody = {
 
 /**
  * Why the session may not do what `admission` says, where a recovery's passkey sign-in made it: it
- * confirms its link, and once confirmed changes its organization's SSO settings until the recovery
- * ends; after that it does nothing. Every request is asked this before its route answers it.
+ * reads itself and confirms its link, and once confirmed reads and changes its organization's SSO
+ * settings until the recovery ends; after that it does nothing. Every request is asked this before its route answers it.
  */
 export async function recoverySessionRefusal(
   ports: PuniRecoverySessionPorts,

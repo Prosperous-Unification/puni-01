@@ -55,7 +55,7 @@ export function recoverySessionGuardOf(auth: PuniAuth, ports: () => PuniRecovery
     const found = await readSessionOf(auth, request.headers);
     if (found === undefined) return undefined;
     const path = new URL(request.url).pathname;
-    const admission = recoveryAdmissionOf({ route, path, organization });
+    const admission = recoveryAdmissionOf({ method: request.method, route, path, organization });
     return recoverySessionRefusal(ports(), { session: found.id, admission });
   };
 }

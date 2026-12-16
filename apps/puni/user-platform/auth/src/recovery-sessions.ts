@@ -20,19 +20,25 @@ const endingAuthPaths: ReadonlySet<string> = new Set([
   '/passkey/generate-authenticate-options',
 ]);
 
-/** What a request at `route`, auth's own or `path` of better-auth's, asks of its session. */
+/** better-auth's route that reads the session itself, which a recovery's pages ask first. */
+const ownSessionAuthPath = '/get-session';
+
+/** What a `method` request at `route`, auth's own or `path` of better-auth's, asks of its session. */
 export function recoveryAdmissionOf({
+  method,
   route,
   path,
   organization,
 }: {
+  readonly method: string;
   readonly route: string;
   readonly path: string;
   readonly organization: string | undefined;
 }): PuniRecoveryAdmission {
   if (route === `${authPath}/*`) {
-    const isEnding = endingAuthPaths.has(path.slice(authPath.length));
-    return { asks: isEnding ? 'ending' : 'anything' };
+    const authRoute = path.slice(authPath.length);
+    if (method === 'GET' && authRoute === ownSessionAuthPath) return { asks: 'own-session' };
+    return { asks: endingAuthPaths.has(authRoute) ? 'ending' : 'anything' };
   }
   if (route === recoveryRoute) return { asks: 'ending' };
   if (route === recoveryConfirmationRoute) return { asks: 'confirmation' };
