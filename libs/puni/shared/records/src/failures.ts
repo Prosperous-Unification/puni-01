@@ -107,6 +107,13 @@ export const PuniReviewRecordInvalid = defineException({
   message: ({ reason }: { reason: string }) => reason,
 });
 
+/** Two final reviews share the file name a build report cites, so neither is guessed. */
+export const PuniFinalReviewAmbiguous = defineException({
+  tag: 'puni/shared-records/FinalReviewAmbiguous',
+  message: ({ cited, paths }: { readonly cited: string; readonly paths: readonly string[] }) =>
+    `the final review ${cited} is ambiguous: ${paths.join(' and ')} both have its file name`,
+});
+
 export const PuniRunLinkMissing = defineException({
   tag: 'puni/shared-records/RunLinkMissing',
   message: ({ reason }: { reason: string }) => reason,

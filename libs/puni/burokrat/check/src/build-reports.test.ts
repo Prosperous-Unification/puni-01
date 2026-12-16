@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { buildDigest, finalReviewBar, judgeForm2 } from '@puni-monorepo/shared-plan';
 import { formatReviewBody, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
-import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
+import {
+  removeScratchDirectoriesAfterEach,
+  runGit,
+  writeRepositoryFile,
+} from '@puni-monorepo/shared-testing';
+import { readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
@@ -181,6 +187,30 @@ describe('[p20] records.build-report', () => {
       breach();
       expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
     }
+  });
+
+  test('a finding that shares the cited file name does not change which review resolves', () => {
+    write(plan, accepted);
+    write(report, reportOf(['libs/a/a.test.ts']));
+    const finding = `bur/findings/020-confirmed/${posix.basename(review)}`;
+    writeRecord(records, finding, { 'puni-doc-type': 'record', ...describeRecord(finding) });
+    expect(judge()).toEqual([]);
+  });
+
+  test('a cited review whose file name two final reviews have is named as ambiguous', () => {
+    write(plan, accepted);
+    write(report, reportOf(['libs/a/a.test.ts']));
+    const twin = review.replace('020-confirmed', '040-completed');
+    writeRepositoryFile(records, twin, readFileSync(join(records, review), 'utf8'));
+
+    const [breach, ...others] = host.container
+      .resolve('recordsCheck')
+      .judge(state, records)
+      .filter(({ path }) => path === plan);
+
+    expect(others).toEqual([]);
+    expect(breach?.message).toContain(`the final review ${review} is ambiguous`);
+    expect(breach?.message).toContain(twin);
   });
 
   test('a rules version before it does not judge it', () => {

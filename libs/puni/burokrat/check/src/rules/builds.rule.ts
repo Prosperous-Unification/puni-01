@@ -10,8 +10,9 @@ import {
   isPlanForm2Schema,
   type PuniFiledReviewRecord,
   readFiledReview,
+  finalReviewCitedAs,
+  PuniFinalReviewAmbiguous,
 } from '@puni-monorepo/shared-records';
-import { posix } from 'node:path';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 import { describeCause } from '@puni-monorepo/shared-failures';
 
@@ -36,10 +37,13 @@ function finalReviewProblem(
   records: readonly PuniRecordFile[],
   { files }: PuniRuleReading,
 ): string | undefined {
-  const name = posix.basename(report.review.record);
-  const file = records.find(
-    ({ kind, path }) => kind === 'assessment-review' && posix.basename(path) === name,
-  );
+  let file: PuniRecordFile | undefined;
+  try {
+    file = finalReviewCitedAs(records, report.review.record);
+  } catch (error) {
+    if (error instanceof PuniFinalReviewAmbiguous) return describeCause(error);
+    throw error;
+  }
   if (file === undefined) return `its final review ${report.review.record} is no review record`;
   let filed: PuniFiledReviewRecord;
   try {

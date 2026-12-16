@@ -17,6 +17,7 @@ import {
   PuniCheckoutRootRefused,
   PuniCheckoutUnlistable,
   PuniCommitsUnlistable,
+  PuniFileUnreadable,
   PuniHeadCommitUnreadable,
   PuniRevisionUnknown,
   PuniStagedTextUnreadable,
@@ -199,6 +200,43 @@ function openStaged(root: string, fileSystem: PuniFileSystem, git: PuniGit): Pun
   };
 }
 
+function openCommitted(
+  root: string,
+  type: PuniRepositoryType,
+  commit: string,
+  git: PuniGit,
+): PuniCheckoutFiles {
+  const listCommitted = listOnce(() => git.listCommittedFiles(root, commit));
+  const readOnly = (path: string): never =>
+    refuse(path, `a committed view of a ${type} checkout writes nothing`);
+  const describe: PuniCheckoutFiles['describe'] = (path) => {
+    const normal = normalise(path);
+    if (normal === '.') return 'directory';
+    const listed = listCommitted();
+    if (listed.includes(normal)) return 'file';
+    return listed.some((held) => held.startsWith(`${normal}/`)) ? 'directory' : 'absent';
+  };
+  return {
+    root,
+    readText(path) {
+      const read = git.readCommittedText(root, commit, normalise(path));
+      if ('text' in read) return read.text;
+      const reason = 'failure' in read ? read.failure : `commit ${commit} holds no file there`;
+      throw new PuniFileUnreadable({ details: { path, reason } });
+    },
+    describe,
+    exists: (path) => describe(path) !== 'absent',
+    isShown: (path) => isShownIn(listCommitted(), path, () => true),
+    readLinkTarget: (path) => refuse(path, 'a committed view lists no symlink'),
+    readHeadCommit: () => commit,
+    listVisible: (scope) => listCommitted().filter((path) => ownsPath(scope, path)),
+    listVisibleEntries: () => listCommitted().map((path) => ({ path, kind: 'file' })),
+    listIndexEntries: () => [],
+    write: readOnly,
+    createFile: readOnly,
+  };
+}
+
 function openCommits(
   root: string,
   base: string,
@@ -335,6 +373,7 @@ export function createCheckoutFiles({
   return {
     open: (root, type) => openCheckout(root, type, fileSystem, git),
     openStaged: (root) => openStaged(root, fileSystem, git),
+    openCommitted: (root, type, commit) => openCommitted(root, type, commit, git),
     openCommits: (root, base, head) => openCommits(root, base, head, fileSystem, git),
     create: (root, type, place) => createCheckout(root, type, place, fileSystem),
   };
