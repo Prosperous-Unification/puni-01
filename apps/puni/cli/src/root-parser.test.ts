@@ -134,6 +134,19 @@ describe('readInvocation', () => {
     ],
     ['d ops k3s get nodes', 'dash', { kind: 'dash ops k3s', args: ['get', 'nodes'] }],
     [
+      'd ops k9s m1plat1 --kubeconfig-only',
+      'dash',
+      {
+        kind: 'dash ops k9s',
+        node: 'm1plat1',
+        testVm: undefined,
+        port: undefined,
+        readOnly: false,
+        write: false,
+        kubeconfigOnly: true,
+      },
+    ],
+    [
       'n plan add --title T --topics a --summary S',
       'navigator',
       {
@@ -154,7 +167,7 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops', ['node', 'k3s', 'vm', 'certs']],
+    ['d ops', ['node', 'k3s', 'k9s', 'vm', 'certs']],
     ['d ops node', ['list', 'ssh', 'converge', 'verify']],
     ['d ops vm', ['up', 'down', 'test']],
     ['d ui', ['add', 'test-browser', 'design-system']],
@@ -343,6 +356,10 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni dash ops k3s',
         brief: 'Run kubectl on the node that runs the k3s server.',
+      },
+      {
+        path: 'puni dash ops k9s',
+        brief: "Open k9s on this machine against a node's k3s cluster, through SSH.",
       },
       {
         path: 'puni dash ops vm',

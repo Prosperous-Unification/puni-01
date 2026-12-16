@@ -3,6 +3,7 @@ import type { PuniOpsRequirements } from './contract';
 import type { PuniConvergeControllerRequirements } from './converge-controller.resource';
 import type { PuniHostMemoryRequirements } from './host-memory.resource';
 import type { PuniInfraTestRecordsRequirements } from './infra-test-records.resource';
+import type { PuniK9sSessionRequirements } from './k9s/k9s-session.resource';
 import { dashOpsModule } from './module';
 import type { PuniRemoteShellRequirements } from './remote-shell.resource';
 import type { PuniTestVmsRequirements } from './test-vms.resource';
@@ -12,7 +13,8 @@ declare const requirements: PuniOpsRequirements &
   PuniTestVmsRequirements &
   PuniConvergeControllerRequirements &
   PuniInfraTestRecordsRequirements &
-  PuniHostMemoryRequirements;
+  PuniHostMemoryRequirements &
+  PuniK9sSessionRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([dashOpsModule])
@@ -29,5 +31,6 @@ DiBag.createBuilder()
     ids: () => requirements.ids,
     traceSender: () => requirements.traceSender,
     timers: () => requirements.timers,
+    attachedSessions: () => requirements.attachedSessions,
   })
   .verifyGraphAtCompileTime() satisfies void;

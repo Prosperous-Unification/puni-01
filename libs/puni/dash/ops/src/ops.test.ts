@@ -10,6 +10,7 @@ import {
   createRecordingTraceSender,
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
+import type { PuniAttachedSessions } from '@puni-monorepo/shared-ports';
 import { DiBag } from 'di-bag';
 import type { PuniOpsNode } from './contract';
 import { opsCommandBindings } from './group';
@@ -42,8 +43,42 @@ interface Run {
   readonly attached: readonly (readonly string[])[];
 }
 
+/**
+ * Attached sessions with no tool on PATH: a k9s session through this module is refused at its tool
+ * check, so any other use is a defect of the module and fails the case.
+ */
+function createToolessAttachedSessions(): PuniAttachedSessions & { readonly guarded: string[] } {
+  const guarded: string[] = [];
+  const unused = () => {
+    throw new Error('a k9s session with no ssh on PATH used more than the guard and which');
+  };
+  return {
+    guarded,
+    guardSignals() {
+      guarded.push('held');
+      return {
+        noted: () => undefined,
+        whenNoted: new Promise<string>(() => undefined),
+        release: () => {
+          guarded.push('released');
+        },
+      };
+    },
+    which: () => undefined,
+    startAttached: unused,
+    temporaryBase: unused,
+    makePrivateDirectory: unused,
+    writePrivateFile: unused,
+    removePrivateFile: unused,
+    removeDirectory: unused,
+    writeStdout: unused,
+    writeStderr: unused,
+  };
+}
+
 function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> = {}) {
   const host: PuniMemoryHost = createMemoryHost(tree, { attached });
+  const attachedSessions = createToolessAttachedSessions();
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, dashOpsModule])
@@ -54,6 +89,7 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
         hostState: () => ({ directory: () => '/state/puni' }),
         workflowCatalog: () => ({ list: () => Promise.resolve([]) }),
         traceSender: () => createRecordingTraceSender(),
+        attachedSessions: () => attachedSessions,
       })
       .buildContainer(),
   );
@@ -86,6 +122,15 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
         state,
       );
       return { code, stderr, attached: host.attachedRuns };
+    },
+    k9s: async () => {
+      const run = await runTestCliCommand(
+        tables(),
+        'dash ops k9s',
+        { kind: 'dash ops k9s', readOnly: false, write: false, kubeconfigOnly: false },
+        state,
+      );
+      return { ...run, guarded: attachedSessions.guarded };
     },
   };
 }
@@ -467,6 +512,18 @@ describe('[p20] ops k3s', () => {
       code: 1,
       stderr: `error: ${inventory} gives the role k3s-server to ${holders}; exactly one node must hold it; fix: give the role k3s-server to exactly one node in dash/ops/nodes.json\n`,
       attached: [],
+    });
+  });
+});
+
+describe('[p20] ops k9s', () => {
+  test('is served by the module, through its session, and refused while ssh is missing', async () => {
+    expect(await open(pair(valid)).k9s()).toEqual({
+      code: 2,
+      stdout: '',
+      stderr:
+        'error: ssh is not on PATH: install the OpenSSH client from the system package manager (openssh-client on Debian and Ubuntu)\n',
+      guarded: ['held', 'released'],
     });
   });
 });
