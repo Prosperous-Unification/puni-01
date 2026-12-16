@@ -69,10 +69,26 @@ export async function readJson(request: Request): Promise<unknown> {
   }
 }
 
+const readingMethods: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+
+async function isFromOwnOrigin(
+  request: Request,
+  isTrusted: (address: string) => Promise<boolean>,
+): Promise<boolean> {
+  const origin = request.headers.get('origin');
+  if (origin !== null) return isTrusted(origin);
+  return (
+    readingMethods.has(request.method.toUpperCase()) &&
+    request.headers.get('sec-fetch-site') === 'same-origin'
+  );
+}
+
 /**
  * Who sent `request`, read by `readSession`, where it comes from one of auth's own origins.
  * better-auth checks the origin of the requests it is sent and not of auth's own calls, so each own
- * route that changes something checks it here.
+ * route checks it here: by a trusted Origin header, or, for a GET or HEAD that carries none (a
+ * browser sends none on a same-origin read), by `Sec-Fetch-Site: same-origin`, which the browser
+ * sets and a page's script cannot. Any other method needs a trusted Origin header.
  */
 export async function readSignedIn<SignedIn>(
   request: Request,
@@ -84,8 +100,7 @@ export async function readSignedIn<SignedIn>(
     readonly readSession: (headers: Headers) => Promise<SignedIn | undefined>;
   },
 ): Promise<PuniOrRefusal<{ readonly signedIn: SignedIn }>> {
-  const origin = request.headers.get('origin');
-  if (origin === null || !(await isTrusted(origin))) {
+  if (!(await isFromOwnOrigin(request, isTrusted))) {
     const reason = "the request's origin is none of auth's own";
     return { refusal: { error: 'untrusted-origin', error_description: reason } };
   }

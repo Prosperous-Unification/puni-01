@@ -1,6 +1,11 @@
 import type { ComponentType } from 'react';
 import { PuniAccountPage } from './screens/account/linked-methods-page';
 import { PuniHomePage } from './screens/home/home-page';
+import { PuniDomainsPage } from './screens/organization/domains-page';
+import { PuniJoinRequestsPage } from './screens/organization/join-requests-page';
+import { PuniOrganizationPage } from './screens/organization/organization-page';
+import { PuniOrganizationsPage } from './screens/organization/organizations-page';
+import { PuniSessionPolicyPage } from './screens/organization/session-policy-page';
 import { PuniResetPasswordPage } from './screens/sign-in/reset-password-page';
 import { PuniSignInPage } from './screens/sign-in/sign-in-page';
 import { PuniSignUpPage } from './screens/sign-in/sign-up-page';
@@ -25,6 +30,20 @@ const pages: readonly PuniPage[] = [
   { path: '/verify-email', title: 'Verify your email address', render: PuniVerifyEmailPage },
   { path: '/reset-password', title: 'Reset your password', render: PuniResetPasswordPage },
   { path: '/account', title: 'Sign-in methods', render: PuniAccountPage },
+  // Under /orgs, since auth answers GETs under /organizations.
+  { path: '/orgs', title: 'Organizations', render: PuniOrganizationsPage },
+  { path: '/orgs/:organization', title: 'Organization', render: PuniOrganizationPage },
+  { path: '/orgs/:organization/domains', title: 'Domains', render: PuniDomainsPage },
+  {
+    path: '/orgs/:organization/join-requests',
+    title: 'Join requests',
+    render: PuniJoinRequestsPage,
+  },
+  {
+    path: '/orgs/:organization/session-policy',
+    title: 'Session policy',
+    render: PuniSessionPolicyPage,
+  },
 ];
 
 export function findPage(pathname: string): PuniPage | undefined {

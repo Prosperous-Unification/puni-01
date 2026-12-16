@@ -451,10 +451,24 @@ describe('[p10] the routes auth serves itself', () => {
     for (const route of changing) {
       const [method = '', path = ''] = route.split(' ');
       const address = `http://auth.example.test${path}`;
-      for (const headers of [{}, { origin: 'http://elsewhere.example' }]) {
+      const isRead = method === 'GET';
+      const foreignHeaders = [
+        {},
+        { origin: 'http://elsewhere.example' },
+        { 'sec-fetch-site': 'cross-site' },
+        ...(isRead ? [] : [{ 'sec-fetch-site': 'same-origin' }]),
+      ];
+      for (const headers of foreignHeaders) {
         const foreign = await http.handle(new Request(address, { method, headers }));
-        expect([route, foreign.status]).toEqual([route, 403]);
+        expect([route, headers, foreign.status]).toEqual([route, headers, 403]);
         expect(await foreign.json()).toMatchObject({ error: 'untrusted-origin' });
+      }
+      if (isRead) {
+        // A browser sends no Origin header on a read of its own origin, only Sec-Fetch-Site.
+        const headers = { 'sec-fetch-site': 'same-origin' };
+        const own = await http.handle(new Request(address, { method, headers }));
+        expect([route, own.status]).toEqual([route, 401]);
+        expect(await own.json()).toMatchObject({ error: 'session-required' });
       }
       const nobody = await openBrowser().ask(method, path, {});
       expect([route, nobody.status]).toEqual([route, 401]);

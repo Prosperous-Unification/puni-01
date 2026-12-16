@@ -8,6 +8,7 @@ import type {
   PuniFieldProps,
   PuniInputProps,
   PuniOneTimeCodeProps,
+  PuniSelectProps,
   PuniSeparatorProps,
 } from './index';
 
@@ -18,6 +19,7 @@ const kitNames = [
   'PuniField',
   'PuniInput',
   'PuniOneTimeCode',
+  'PuniSelect',
   'PuniSeparator',
 ];
 
@@ -31,6 +33,7 @@ const kitProps: {
   readonly PuniField: PuniFieldProps;
   readonly PuniInput: PuniInputProps;
   readonly PuniOneTimeCode: PuniOneTimeCodeProps;
+  readonly PuniSelect: PuniSelectProps;
   readonly PuniSeparator: PuniSeparatorProps;
 } = {
   PuniAlert: { variant: 'destructive', title: 'Refused' },
@@ -39,6 +42,7 @@ const kitProps: {
   PuniField: { label: 'Email', hint: 'Yours', children: (id: string) => id },
   PuniInput: { name: 'email', type: 'email' },
   PuniOneTimeCode: { value: '123', onChange: () => undefined, length: 6 },
+  PuniSelect: { name: 'role', options: [{ value: 'member', label: 'Member' }] },
   PuniSeparator: { orientation: 'vertical' },
 };
 
@@ -80,6 +84,9 @@ describe('[p20] the fe-local kit module', () => {
     expect(markup['PuniField']).toMatch(/<label for="([^"]+)"[^>]*>Email<\/label>\1/u);
     expect(markup['PuniInput']).toMatch(/^<input class="[^"]*" type="email" name="email"\/>$/u);
     expect(markup['PuniOneTimeCode']).toContain('autoComplete="one-time-code"');
+    expect(markup['PuniSelect']).toMatch(
+      /^<select class="[^"]*" name="role"><option value="member">Member<\/option><\/select>$/u,
+    );
     expect(markup['PuniSeparator']).toContain('aria-orientation="vertical"');
   });
 
