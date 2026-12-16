@@ -227,6 +227,10 @@ function openTestSocket(address: string, origin: string | undefined) {
     send: (frame: PuniTestFrame) => {
       socket.send(JSON.stringify(frame));
     },
+    /** Sends `text` as it is, which need be no frame at all. */
+    sendText: (text: string) => {
+      socket.send(text);
+    },
     close: () => {
       socket.close();
     },

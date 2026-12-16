@@ -1,10 +1,12 @@
 import { decodeJwt, errors } from 'jose';
 import {
+  invalidFrameRefusalOf,
   organizationStreamPermissions,
   organizationTopicOf,
   type PuniClientFrame,
   type PuniServerFrame,
   type PuniTopic,
+  readClientFrame,
   topicPartsOf,
 } from '@puni-monorepo/user-platform-contracts';
 import {
@@ -38,7 +40,12 @@ import {
   type PuniSocketRequest,
 } from './verification';
 type PuniAuthFrame = Extract<PuniClientFrame, { readonly type: 'auth' }>;
-type PuniLaterFrame = Exclude<PuniClientFrame, PuniAuthFrame>;
+/** A message the contract does not read as a client frame, with why. */
+interface PuniUnreadFrame {
+  readonly type: 'unread';
+  readonly problem: string;
+}
+type PuniLaterFrame = Exclude<PuniClientFrame, PuniAuthFrame> | PuniUnreadFrame;
 
 export interface PuniGatewayOptions {
   readonly verifyAuthFrame: PuniSocketCheck;
@@ -217,7 +224,7 @@ function requestOf(gateway: PuniGateway, frame: PuniAuthFrame, nonce: string): P
  * refused, whatever path the router gave the socket's route, an origin other than the fe's, a token
  * in the URL and any path but the socket's.
  */
-export function admitSocket(
+function admitSocket(
   gateway: PuniGateway,
   connection: string,
   frame: PuniAuthFrame,
@@ -386,6 +393,10 @@ async function answerLaterFrame(
     state.socket.send({ type: 'pong' });
     return;
   }
+  if (frame.type === 'unread') {
+    state.socket.send(invalidFrameRefusalOf(frame.problem));
+    return;
+  }
   state.socket.send({
     type: 'command-refused',
     id: frame.id,
@@ -396,10 +407,10 @@ async function answerLaterFrame(
 
 /**
  * Answers a frame other than auth, each checked anew by the verifier with the token the socket was
- * admitted by, whatever topics it names: a socket whose grant has ended is closed, and a topic its grant does not open is
- * refused while the socket stays.
+ * admitted by, whatever topics it names and whether or not it could be read: a socket whose grant
+ * has ended is closed, and a topic its grant does not open is refused while the socket stays.
  */
-export function answerFrame(
+function answerFrame(
   gateway: PuniGateway,
   connection: string,
   frame: PuniLaterFrame,
@@ -410,10 +421,23 @@ export function answerFrame(
       await answerLaterFrame(gateway, state, admission, frame);
       return;
     }
+    if (frame.type === 'unread') {
+      state.socket.send(invalidFrameRefusalOf(frame.problem));
+      return;
+    }
     state.socket.send({
       type: 'refused',
       error: 'not-authenticated',
       error_description: 'send an auth frame with an access token first',
     });
   });
+}
+
+/** Answers a message the socket sent, as `admitSocket` an auth frame and `answerFrame` any other. */
+export function answerMessage(gateway: PuniGateway, connection: string, text: string) {
+  const { value: frame, problem } = readClientFrame(text);
+  if (frame === undefined) return answerFrame(gateway, connection, { type: 'unread', problem });
+  return frame.type === 'auth'
+    ? admitSocket(gateway, connection, frame)
+    : answerFrame(gateway, connection, frame);
 }

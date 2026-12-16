@@ -2,13 +2,10 @@ import { Elysia } from 'elysia';
 import {
   closeCodes,
   frameText,
-  invalidFrameRefusalOf,
   type PuniNamedErrorBody,
-  readClientFrame,
 } from '@puni-monorepo/user-platform-contracts';
 import {
-  admitSocket,
-  answerFrame,
+  answerMessage,
   closeIfUnadmitted,
   openSocket,
   type PuniGateway,
@@ -103,14 +100,7 @@ export function createGatewayHttpApp({
         message(ws, message) {
           // Elysia hands over a frame it could read as JSON already parsed.
           const text = typeof message === 'string' ? message : JSON.stringify(message);
-          const { value: frame, problem } = readClientFrame(text);
-          if (frame === undefined) {
-            ws.send(frameText(invalidFrameRefusalOf(problem)));
-            return;
-          }
-          void (frame.type === 'auth'
-            ? admitSocket(gateway, ws.id, frame)
-            : answerFrame(gateway, ws.id, frame));
+          void answerMessage(gateway, ws.id, text);
         },
         close(ws) {
           clearTimeout(deadlines.get(ws.id));

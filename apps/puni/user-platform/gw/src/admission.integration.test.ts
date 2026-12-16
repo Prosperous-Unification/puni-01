@@ -187,6 +187,10 @@ describe("[p10] the gateway's admission", () => {
     const socket = await openAdmitted(flow, token);
     socket.send({ type: 'ping' });
     expect(await socket.next()).toEqual({ type: 'pong' });
+    socket.sendText('{not a frame');
+    expect(await socket.next()).toMatchObject({ type: 'refused', error: 'invalid-frame' });
+    socket.send({ type: 'teleport' });
+    expect(await socket.next()).toMatchObject({ type: 'refused', error: 'invalid-frame' });
 
     const members = `org:${host.organization}/members`;
     const laterFrames = {
@@ -203,6 +207,9 @@ describe("[p10] the gateway's admission", () => {
         command: 'revoke-delegation',
         grant: 'grant_agent',
       },
+      'frame of no kind': { type: 'teleport' },
+      'text that is no frame': '{not a frame',
+      'auth frame renewing the token': 'renew',
     } as const;
     const sockets = [];
     for (const [kind, frame] of Object.entries(laterFrames)) {
@@ -216,12 +223,19 @@ describe("[p10] the gateway's admission", () => {
     socket.send({ type: 'ping' });
     expect(await socket.closed).toMatchObject({ code: 4010 });
     expect(auth.introspected.filter((each) => each === token)).toEqual([token, token]);
+    const answers: Record<string, unknown> = {};
+    const reintrospected: Record<string, number> = {};
     for (const { kind, frame, token: kindToken, socket: kindSocket } of sockets) {
-      kindSocket.send(frame);
+      if (frame === 'renew') kindSocket.send({ type: 'auth', token: kindToken });
+      else if (typeof frame === 'string') kindSocket.sendText(frame);
+      else kindSocket.send(frame);
       const answer = await Promise.race([kindSocket.closed, kindSocket.next()]);
-      expect({ kind, answer }).toMatchObject({ kind, answer: { code: 4010 } });
-      expect(auth.introspected.filter((each) => each === kindToken)).toHaveLength(2);
+      answers[kind] = 'code' in answer ? answer.code : answer;
+      reintrospected[kind] = auth.introspected.filter((each) => each === kindToken).length;
     }
+    const kinds = Object.keys(laterFrames);
+    expect(answers).toEqual(Object.fromEntries(kinds.map((kind) => [kind, 4010])));
+    expect(reintrospected).toEqual(Object.fromEntries(kinds.map((kind) => [kind, 2])));
   });
 
   test('refuses a subscription to a topic the catalogue does not open, and keeps the socket', async () => {

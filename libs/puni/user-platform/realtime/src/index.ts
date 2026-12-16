@@ -1,6 +1,5 @@
 export {
-  admitSocket,
-  answerFrame,
+  answerMessage,
   closeIfUnadmitted,
   createGateway,
   openSocket,
