@@ -4,6 +4,8 @@ import { createConvergeController } from './converge-controller.resource';
 import { createConvergeHost } from './converge.feature';
 import { createHostMemory } from './host-memory.resource';
 import { createInfraTestRecords } from './infra-test-records.resource';
+import { createK9sSession } from './k9s/k9s-session.resource';
+import { createK9sSessions } from './k9s/k9s.feature';
 import { createNodeInventory } from './node-inventory.resource';
 import { createNodeShell } from './node-shell.feature';
 import { createOpsServices } from './ops-services.feature';
@@ -18,9 +20,14 @@ export const dashOpsModule = DiBag.createBuilder()
     testVms: createTestVms,
     certificates: createCertificates,
     infraTestRecords: createInfraTestRecords,
+    k9sSession: createK9sSession,
   })
   .withServices({ convergeController: createConvergeController })
-  .withServices({ nodeShell: createNodeShell, dashOpsConvergeHost: createConvergeHost })
+  .withServices({
+    nodeShell: createNodeShell,
+    dashOpsConvergeHost: createConvergeHost,
+    k9sSessions: createK9sSessions,
+  })
   .withServices({ dashOpsServices: createOpsServices })
   .buildModule({
     exportedServiceKeys: ['dashOpsServices', 'dashOpsConvergeHost'],

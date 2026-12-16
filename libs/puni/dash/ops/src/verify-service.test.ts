@@ -22,6 +22,7 @@ const preview: PuniConvergePlayReport = {
 async function verifyWith(probed: { varsSha256: string; machine: typeof machine }) {
   const services = createOpsServices({
     infraTestRecords: {} as never,
+    k9sSessions: {} as never,
     nodeShell: {} as never,
     nodeInventory: {} as never,
     dashOpsConvergeHost: {

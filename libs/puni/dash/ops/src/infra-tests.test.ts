@@ -170,6 +170,7 @@ async function convergeWith(
   const ran: string[] = [];
   const services = createOpsServices({
     infraTestRecords: {} as never,
+    k9sSessions: {} as never,
     nodeShell: {} as never,
     nodeInventory: {} as never,
     dashOpsConvergeHost: {
@@ -325,6 +326,7 @@ describe('[p10] puni dash ops vm test, as a service', () => {
         now: () => new Date('2026-12-09T00:00:00Z'),
       } as never,
       nodeShell: {} as never,
+      k9sSessions: {} as never,
       nodeInventory: {} as never,
       dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
       convergeController: { pin: () => 'c1', treeOf: () => 'tree1' } as never,
@@ -367,6 +369,7 @@ describe('[p10] a quick puni dash ops vm test, as a service', () => {
         now: () => new Date('2026-12-09T00:00:00Z'),
       } as never,
       nodeShell: {} as never,
+      k9sSessions: {} as never,
       nodeInventory: {} as never,
       dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
       convergeController: {
