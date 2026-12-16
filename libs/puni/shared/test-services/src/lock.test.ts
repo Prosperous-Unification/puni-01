@@ -67,8 +67,10 @@ async function goneOwner(): Promise<string> {
 }
 
 // Starts trying at `startAt`, reports its attempt, and runs until `release` exists, so that no
-// taker finds another gone while the test still looks.
+// taker finds another gone while the test still looks. The report is written beside its path and
+// renamed into place, so the test never reads it empty or half-written.
 const taker = `
+import { renameSync } from 'node:fs';
 import { createNodeFileSystem } from ${JSON.stringify(nodeFileSystemPath)};
 import { readProcessOwner, tryTakeLock } from ${JSON.stringify(indexPath)};
 const [lock, startAt, report, release] = process.argv.slice(2);
@@ -78,7 +80,9 @@ while (Date.now() < Number(startAt)) {
   // Every taker starts at once.
 }
 const attempt = tryTakeLock(files, lock, owner);
-await Bun.write(report, JSON.stringify({ owner, attempt }));
+const writing = report + '.writing';
+await Bun.write(writing, JSON.stringify({ owner, attempt }));
+renameSync(writing, report);
 const deadline = Date.now() + 30000;
 while (!(await Bun.file(release).exists()) && Date.now() < deadline) await Bun.sleep(5);
 `;

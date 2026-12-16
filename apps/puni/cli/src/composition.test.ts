@@ -63,6 +63,7 @@ const exportedKeys = [
   'serviceSecrets',
   'sourceReaders',
   'testRuns',
+  'testServiceHost',
   'timers',
   'tomlParser',
   'traceSender',
