@@ -39,7 +39,8 @@ async function proveExchange(flow: Flow, client: string) {
   const { payload } = await flow.verify(String(issued['access_token']));
   expect(payload).toMatchObject({
     sub_profile: 'ai_agent',
-    act: { sub: flow.ada.id },
+    // The parent outermost, the person innermost.
+    act: { sub: parent.agent, act: { sub: flow.ada.id } },
     client_id: client,
     org_id: 'org-a',
     scope: 'mcp:read',
