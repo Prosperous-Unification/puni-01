@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { randomUUID } from 'node:crypto';
 import { describeOnEachDialect } from '@puni-monorepo/user-platform-testing';
 
 async function openFlow(dialect: 'sqlite' | 'postgres') {
@@ -113,7 +114,7 @@ describeOnEachDialect('enforced SSO', (dialect) => {
     });
   });
 
-  test("[p10] the session a recovery makes changes nothing else of the owner's: not before its link is confirmed, not beside the SSO settings once it is, and nothing after its hour", async () => {
+  test("[p10] the session a recovery makes reads itself, and changes nothing else of the owner's: not before its link is confirmed, not beside the SSO settings of its organization once it is, and nothing after its hour", async () => {
     const flow = await openFlow(dialect);
     const { auth, automatic, bySso, organization } = flow;
     await flow.enrolOwner();
@@ -121,6 +122,17 @@ describeOnEachDialect('enforced SSO', (dialect) => {
     const { browser } = await flow.startRecovery();
 
     const confined = refused(403, 'recovery-session-confined');
+    const readSession = async () => flow.readAnswer(await browser.send('GET', '/get-session'));
+    const readRolloutOf = async (of: string) =>
+      flow.readAnswer(await browser.ask('GET', `/organizations/${of}/rollout`));
+    const elsewhere = `org-${randomUUID()}`;
+    // Its pages read the session it is, and nothing else, until the link is confirmed.
+    expect(await readSession()).toMatchObject({
+      status: 200,
+      body: { user: { id: automatic.owner.id } },
+    });
+    expect(await flow.readAnswer(await browser.send('POST', '/get-session'))).toEqual(confined);
+    expect(await readRolloutOf(organization)).toEqual(confined);
     expect(await flow.rename(browser, 'Mallory')).toEqual(confined);
     expect(await flow.setSessionPolicy(browser)).toEqual(confined);
     expect(await flow.readLinkPrompts(browser)).toEqual(confined);
@@ -128,9 +140,17 @@ describeOnEachDialect('enforced SSO', (dialect) => {
 
     const opened = await flow.confirmRecovery(browser, await flow.readRecoveryToken());
     expect(opened.status).toBe(200);
+    // The enforcement and rollout pages of its organization read, and no other organization's.
+    expect((await readSession()).status).toBe(200);
+    expect(await readRolloutOf(organization)).toMatchObject({
+      status: 200,
+      body: { organization, state: 'enforced' },
+    });
+    expect(await readRolloutOf(elsewhere)).toEqual(confined);
     expect(await flow.rename(browser, 'Mallory')).toEqual(confined);
     expect(await flow.setSessionPolicy(browser)).toEqual(confined);
     expect(await flow.readLinkPrompts(browser)).toEqual(confined);
+    expect(await flow.readAnswer(await browser.send('GET', '/list-sessions'))).toEqual(confined);
     expect((await flow.changeSecret(browser)).status).toBe(200);
     // Nor does it revoke a token or list and revoke the owner's delegations.
     const revoked = await browser.send('POST', '/oauth/revoke', { token: 'any' });
@@ -139,6 +159,7 @@ describeOnEachDialect('enforced SSO', (dialect) => {
 
     await flow.endRecoveries();
     const ended = refused(401, 'recovery-ended');
+    expect(await readSession()).toEqual(ended);
     expect(await flow.rename(browser, 'Mallory')).toEqual(ended);
     expect(await flow.setSessionPolicy(browser)).toEqual(ended);
     expect(await flow.changeSecret(browser)).toEqual(ended);
