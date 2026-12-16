@@ -7,6 +7,7 @@ import { createInfraTestRecords } from './infra-test-records.resource';
 import { type PuniInfraTestTools, testNodeType } from './infra-test-run';
 import { scenarioArguments } from './infra-test-scenarios';
 import { dropReach, keepReach, reachDelay, settleApt } from './infra-test-vm-scripts';
+import { unusedHostMemory } from './host-memory.test-host';
 import { createTestVms } from './test-vms.resource';
 import { filledTestVars } from './test-vars';
 import type { PuniCaseFile, PuniVerifyCase } from './verify-cases';
@@ -72,7 +73,10 @@ function harness(
   };
   const tools: PuniInfraTestTools = {
     testVms: {
-      up: (_, name) => ran.push(`up ${name}`),
+      up: (_, name) => {
+        ran.push(`up ${name}`);
+        return Promise.resolve();
+      },
       down: (name) => ran.push(`down ${name}`),
       names: () => [],
       runAsRoot: (_, script) => {
@@ -524,6 +528,7 @@ describe('[p10] what the test runs on a VM', () => {
       },
       fileSystem: host.services.fileSystem(),
       ambientEnvironment: { variables: () => ({}) },
+      hostMemory: unusedHostMemory,
     });
     expect(
       await testVms.runAsRoot('m1plat1', 'true').then(

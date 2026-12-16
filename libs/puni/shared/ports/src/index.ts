@@ -5,6 +5,7 @@ export type { PuniIds } from './ids.port';
 export type {
   PuniAmbientEnvironment,
   PuniHostConfiguration,
+  PuniHostState,
   PuniTomlParser,
 } from './host-configuration.port';
 export type {

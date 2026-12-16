@@ -51,6 +51,7 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
         ...host.services,
         ambientEnvironment: () => ({ variables: () => ({}) }),
         hostConfiguration: () => ({ read: () => Promise.resolve(undefined) }),
+        hostState: () => ({ directory: () => '/state/puni' }),
         workflowCatalog: () => ({ list: () => Promise.resolve([]) }),
         traceSender: () => createRecordingTraceSender(),
       })

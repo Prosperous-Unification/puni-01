@@ -11,6 +11,7 @@ import {
   createHostConfiguration,
   createTomlParser,
 } from './host-configuration.repository';
+import { createHostState } from './host-state.repository';
 import { createRunSandboxes } from './run-sandboxes.repository';
 import {
   createPerformanceLog,
@@ -47,6 +48,7 @@ export const nodeHostModule = DiBag.createBuilder()
       provider: createAmbientEnvironment,
       lifetime: shared,
     }),
+    hostState: DiBag.providerWithLifetime({ provider: createHostState, lifetime: shared }),
     tomlParser: DiBag.providerWithLifetime({ provider: createTomlParser, lifetime: shared }),
     runSandboxes: DiBag.providerWithLifetime({ provider: createRunSandboxes, lifetime: shared }),
     roundSlots: DiBag.providerWithLifetime({ provider: createRoundSlots, lifetime: shared }),
@@ -89,6 +91,7 @@ export const nodeHostModule = DiBag.createBuilder()
       'fileSystem',
       'git',
       'hostConfiguration',
+      'hostState',
       'ids',
       'performanceLog',
       'processRunner',
