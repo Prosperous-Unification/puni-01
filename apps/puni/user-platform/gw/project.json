@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-gw",
+  "projectType": "application",
+  "tags": ["scope:user-platform", "layer:app"],
+  "metadata": {
+    "readWhen": "changing the WebSocket gateway: its socket route, settings and composition",
+    "readFirst": "src/composition.ts"
+  },
+  "sourceRoot": "apps/puni/user-platform/gw/src",
+  "targets": {
+    "test": {},
+    "test-integration": {},
+    "lint": {},
+    "typecheck": {},
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/puni/user-platform/gw"],
+      "options": {
+        "command": "bun build apps/puni/user-platform/gw/src/main.ts --target bun --packages external --outfile dist/apps/puni/user-platform/gw/gw.js"
+      }
+    },
+    "puni-bur-check": {}
+  }
+}

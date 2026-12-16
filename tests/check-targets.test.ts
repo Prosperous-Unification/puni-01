@@ -326,6 +326,7 @@ else console.log(await Bun.stdin.text());`,
       ['lint-burokrat', 90],
       ['lint-user-platform', 90],
       ['test', 72],
+      ['test-shared', 72],
       ['test-burokrat', 72],
       ['test-user-platform', 72],
       ['test-cli-1', 72],
@@ -1495,9 +1496,9 @@ test("[p20] the UI projects' lint and tests run in the gate part ui and in no ot
   }
 }, 120_000);
 
-/** The other projects' tests run in three parts, so that each CI job stays within its budget. */
+/** The other projects' tests run in four parts, so that each CI job stays within its budget. */
 describe('[p20] the parts that run the tests of all projects but the CLI', () => {
-  const parts = ['rest', 'burokrat', 'user-platform'];
+  const parts = ['rest', 'shared', 'burokrat', 'user-platform'];
   const scripts = field(readJson('package.json'), 'scripts');
 
   function listTested(part: string): string[] {
