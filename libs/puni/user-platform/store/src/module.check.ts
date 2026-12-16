@@ -2,8 +2,10 @@ import type { DBAdapter } from 'better-auth';
 import { DiBag } from 'di-bag';
 import type {
   PuniAgentRepository,
+  PuniClientOriginRepository,
   PuniConsentChoiceRepository,
   PuniConsentedGrantRepository,
+  PuniDcrSettingRepository,
   PuniDeviceExtensionRepository,
   PuniDomainClaimRepository,
   PuniDpopProofRepository,
@@ -64,6 +66,8 @@ interface Ports {
     PuniSelfGrantEndRepository;
   readonly consentedGrants: PuniConsentedGrantRepository;
   readonly consentChoices: PuniConsentChoiceRepository;
+  readonly clientOrigins: PuniClientOriginRepository;
+  readonly dcrSettings: PuniDcrSettingRepository;
   readonly refreshTokens: PuniRefreshTokenRepository & PuniGrantFamilyRepository;
   readonly deviceExtensions: PuniDeviceExtensionRepository;
   readonly dpopProofs: PuniDpopProofRepository;

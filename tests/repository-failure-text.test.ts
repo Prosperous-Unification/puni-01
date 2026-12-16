@@ -142,6 +142,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/user-platform/store/src/repositories/linked-methods.repository.ts': {
     none: 'reads accounts and the sessions they made; writes nothing',
   },
+  'libs/puni/user-platform/store/src/repositories/oauth-clients.repository.ts': {
+    none: "reads oauth-provider's clients and writes an organization's DCR setting, a boolean",
+  },
   'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
     none: 'writes people, organizations and memberships, none of whose columns holds failure text',
   },

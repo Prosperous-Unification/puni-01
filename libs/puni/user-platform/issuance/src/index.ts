@@ -1,4 +1,11 @@
 export {
+  completeConsent,
+  consentOptionsOf,
+  type PuniConsentOptionPorts,
+  type PuniDcrSettingPorts,
+  setDcrSetting,
+} from './consent';
+export {
   consentReferenceOf,
   type PuniConsentChoicePorts,
   writeConsentChoice,

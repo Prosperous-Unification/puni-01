@@ -40,7 +40,7 @@ import { certificateReader } from './certificate-reader';
 import { accountRequestsOf } from './account-requests';
 import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } from './better-auth';
 import { clientIpOf, judgedHeadersOf } from './caller-address';
-import { consentChoiceRequestsOf } from './consent-choices';
+import { consentChoiceRequestsOf, consentGuardPortsOf } from './consent-choices';
 import { domainRequestsOf } from './domain-requests';
 import { introspectionEndpointOf, introspectionPath } from './introspection-endpoint';
 import { joinPolicyRequestsOf } from './join-policy-requests';
@@ -164,6 +164,7 @@ export async function composeAuth(
     () => ({ ...linkingGuardPorts(), selfGrantBounds }),
   );
   const accountMail = accountMailOf(settings.url, () => container.resolve('emailSender'));
+  const consentGuardPorts = () => consentGuardPortsOf(container, settings.resources);
   // Made once the container is, since better-auth's options are there before the ports it reads.
   let issuance: ReturnType<typeof createTokenEndpoint> | undefined;
   const issuanceOf = () =>
@@ -177,6 +178,7 @@ export async function composeAuth(
       agents: container.resolve('agents'),
       consentedGrants: container.resolve('consentedGrants'),
       consentChoices: container.resolve('consentChoices'),
+      ...consentGuardPorts(),
       refreshTokens: container.resolve('refreshTokens'),
       deviceExtensions: container.resolve('deviceExtensions'),
       dpopProofs: container.resolve('dpopProofs'),
@@ -380,6 +382,7 @@ export async function composeAuth(
             createConsentRoutes(
               consentChoiceRequestsOf(auth, {
                 ...membershipPorts,
+                ...consentGuardPorts(),
                 agents: container.resolve('agents'),
                 consentChoices: container.resolve('consentChoices'),
               }),

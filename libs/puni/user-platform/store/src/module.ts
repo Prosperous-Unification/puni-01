@@ -22,6 +22,10 @@ import {
 } from './repositories/grants.repository';
 import { createLinkedMethodRepository } from './repositories/linked-methods.repository';
 import {
+  createClientOriginRepository,
+  createDcrSettingRepository,
+} from './repositories/oauth-clients.repository';
+import {
   createInvitationRepository,
   createMembershipRepository,
   createOrganizationRepository,
@@ -129,6 +133,14 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createConsentChoiceRepository,
       lifetime: shared,
     }),
+    clientOrigins: DiBag.providerWithLifetime({
+      provider: createClientOriginRepository,
+      lifetime: shared,
+    }),
+    dcrSettings: DiBag.providerWithLifetime({
+      provider: createDcrSettingRepository,
+      lifetime: shared,
+    }),
     refreshTokens: DiBag.providerWithLifetime({
       provider: createRefreshTokenRepository,
       lifetime: shared,
@@ -194,6 +206,8 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'grants',
       'consentedGrants',
       'consentChoices',
+      'clientOrigins',
+      'dcrSettings',
       'refreshTokens',
       'deviceExtensions',
       'dpopProofs',

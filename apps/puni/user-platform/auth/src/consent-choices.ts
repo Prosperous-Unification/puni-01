@@ -5,12 +5,24 @@ import {
   readNamedErrorBody,
 } from '@puni-monorepo/user-platform-contracts';
 import {
+  consentOptionsOf,
   consentReferenceOf,
   type PuniConsentChoicePorts,
+  type PuniConsentOptionPorts,
+  type PuniDcrSettingPorts,
+  setDcrSetting,
   writeConsentChoice,
 } from '@puni-monorepo/user-platform-issuance';
-import type { PuniConsentChoiceRepository } from '@puni-monorepo/user-platform-ports';
+import type {
+  PuniClientOriginRepository,
+  PuniConsentChoiceRepository,
+  PuniDcrSettingRepository,
+  PuniMembershipRepository,
+  PuniRolloutRepository,
+  PuniSsoConnectionRepository,
+} from '@puni-monorepo/user-platform-ports';
 import type { PuniAuth } from './better-auth';
+import type { PuniAuthSettings } from './settings';
 import { readSessionOf } from './sso-requests';
 import type { PuniConsentChoiceRequests } from './transport/consent-routes';
 
@@ -67,6 +79,38 @@ export function consentPostLoginOf(ports: () => PuniConsentReferencePorts) {
   };
 }
 
+/** The services a consent is judged by, by their names in auth's container. */
+interface PuniConsentGuardServices {
+  resolve(name: 'memberships'): PuniMembershipRepository;
+  resolve(name: 'rollouts'): PuniRolloutRepository;
+  resolve(name: 'ssoConnections'): PuniSsoConnectionRepository;
+  resolve(name: 'clientOrigins'): PuniClientOriginRepository;
+  resolve(name: 'dcrSettings'): PuniDcrSettingRepository;
+}
+
+/**
+ * What a consent is judged by, besides the session and its clock, when it is written and when its
+ * code is redeemed. The clients that `resources` names introspect for their servers; no
+ * organization's DCR setting refuses them.
+ */
+export function consentGuardPortsOf(
+  services: PuniConsentGuardServices,
+  resources: PuniAuthSettings['resources'],
+) {
+  return {
+    memberships: services.resolve('memberships'),
+    rollouts: services.resolve('rollouts'),
+    ssoConnections: services.resolve('ssoConnections'),
+    clientOrigins: services.resolve('clientOrigins'),
+    dcrSettings: services.resolve('dcrSettings'),
+    namedClients: new Set(
+      Object.values(resources).flatMap(({ introspectionClient }) =>
+        introspectionClient === undefined ? [] : [introspectionClient],
+      ),
+    ),
+  };
+}
+
 /** The refusal of oauth-provider's consent, which a page shows, or the cause where it failed. */
 function consentRefusalOf(cause: unknown) {
   if (!isAPIError(cause) || cause.statusCode >= 500) throw cause;
@@ -75,12 +119,13 @@ function consentRefusalOf(cause: unknown) {
 }
 
 /**
- * Auth's consent route: the signed request is proved, the choice written in a transaction of auth,
- * and oauth-provider's consent called after it, since it reads and writes through the outer adapter.
+ * Auth's consent routes: the signed request is proved, the choice written in a transaction of auth,
+ * and oauth-provider's consent called after it, since it reads and writes through the outer adapter;
+ * and the picker's options and the organization's DCR setting.
  */
 export function consentChoiceRequestsOf(
   auth: PuniAuth,
-  ports: PuniConsentChoicePorts,
+  ports: PuniConsentChoicePorts & PuniConsentOptionPorts & PuniDcrSettingPorts,
 ): PuniConsentChoiceRequests {
   return {
     isTrusted: async (address) =>
@@ -89,6 +134,9 @@ export function consentChoiceRequestsOf(
       const found = await readSessionOf(auth, headers);
       return found && { person: found.person, session: found.id, headers };
     },
+    consentOptionsOf: ({ person }) => consentOptionsOf(ports, { person }),
+    setDcrSetting: ({ person, session }, asked) =>
+      setDcrSetting(ports, { ...asked, person, session }),
     async chooseConsent({ person, session, headers }, organization, asked) {
       const { oauthQuery } = asked;
       const query = new URLSearchParams(oauthQuery);

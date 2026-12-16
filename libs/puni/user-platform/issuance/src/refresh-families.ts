@@ -329,10 +329,10 @@ export async function redeemAuthorizationCode(
  * A family bound to a DPoP key rotates only with a proof by that key, and gives access tokens bound
  * to it. A token used a second time is a replay: its family ends, the bearer family of one code's
  * redemption alone and a bound family with every other of its grant and key, and the request is
- * refused. A grant not used within its organization's idle timeout, as the organization sets it
- * now, lapses: one conditional write revokes it, then its descendants and families end. Each such
- * end is kept, though the request is refused; any other refusal rolls back, so the token stays good
- * for a right retry.
+ * refused. A grant past its end, or not used within its organization's idle timeout, as the
+ * organization sets them now, is revoked, by one conditional write for a lapse, and its descendants
+ * and families end with it. Each such end is kept, though the request is refused; any other
+ * refusal rolls back, so the token stays good for a right retry.
  */
 export async function rotateRefresh(
   context: PuniFamilyContext,
@@ -365,6 +365,8 @@ export async function rotateRefresh(
     const now = context.clock.now();
     const { current, unusedSince } = await underPolicyOf(context, grant, now);
     if (current.expiresAt <= now) {
+      // Its end revokes it, as a lapse does, and so removes its consent row in this transaction.
+      await revokeGrantTree(context, grant);
       return {
         refusal: { error: 'invalid_grant', error_description: `the grant ${grant.id} has ended` },
       };

@@ -75,4 +75,10 @@ export interface PuniAgentRepository {
     readonly person: string;
     readonly organization: string;
   }): Promise<readonly PuniAgent[]>;
+  /** The one agent that stands for the person when the client acts as them in the organization. */
+  implicitOf(key: {
+    readonly person: string;
+    readonly client: string;
+    readonly organization: string;
+  }): Promise<PuniAgent | undefined>;
 }

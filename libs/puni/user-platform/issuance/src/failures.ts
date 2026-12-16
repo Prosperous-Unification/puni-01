@@ -26,3 +26,10 @@ export const PuniGrantUnjudgeable = defineException({
   message: ({ grant, problem }: { grant: string; problem: string }) =>
     `the grant ${grant} cannot be judged: ${problem}`,
 });
+
+/** A redemption of an 'as themself' choice given agents it cannot find an implicit one among. */
+export const PuniImplicitAgentsUnread = defineException({
+  tag: 'puni/user-platform-issuance/ImplicitAgentsUnread',
+  message: ({ client }: { client: string }) =>
+    `an 'as themself' choice for ${client} was redeemed with no implicitOf on its agents: give the redemption the agent repository`,
+});

@@ -27,6 +27,8 @@ const statuses: Readonly<Record<string, number>> = {
   'reauthentication-required': 403,
   'invalid-password': 403,
   'sso-sign-in-required': 403,
+  'sso-required': 403,
+  'dcr-refused': 403,
   'link-prompt-not-found': 404,
   'rollout-step-skipped': 409,
   'enforcement-not-served': 409,

@@ -69,6 +69,26 @@ export interface PuniConsentChoiceRepository {
   markUsed(id: string): Promise<'used' | 'taken'>;
 }
 
+/** How a client came to auth: described by a metadata document at its id, or registered (RFC 7591). */
+export type PuniClientOrigin = 'metadata-document' | 'registration';
+
+export interface PuniClientOriginRepository {
+  /** Absent where no client has the id. */
+  originOf(client: string): Promise<PuniClientOrigin | undefined>;
+}
+
+/** Whether an organization's members may consent to clients that registered themselves. */
+export type PuniDcrSetting = 'allowed' | 'refused';
+
+export interface PuniDcrSettingRepository {
+  /** Absent where no organization has the id. */
+  dcrSettingOf(organization: string): Promise<PuniDcrSetting | undefined>;
+  saveDcrSetting(setting: {
+    readonly organization: string;
+    readonly dcr: PuniDcrSetting;
+  }): Promise<void>;
+}
+
 export interface PuniRefreshFamily {
   readonly id: string;
   readonly grant: PuniGrantId;

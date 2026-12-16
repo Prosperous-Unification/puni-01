@@ -6,6 +6,7 @@ export {
   type PuniOrganizationRole,
   type PuniPermission,
 } from './catalogue';
+export { maySetDcrSetting } from './client-registration';
 export { decide, type PuniDecision } from './decide';
 export {
   challengeRecordNameOf,
