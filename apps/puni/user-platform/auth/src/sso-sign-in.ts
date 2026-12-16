@@ -14,7 +14,6 @@ import {
 import { isEmailDeniedBy, type PuniSsoResolution } from '@puni-monorepo/user-platform-domain';
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import type { PuniLinkReturn, PuniSsoSignIn } from '@puni-monorepo/user-platform-identity';
-import { connectionsPerPerson } from '@puni-monorepo/user-platform-organizations';
 import { PuniSsoSessionUnstamped } from './failures';
 import { logFailure } from './log-failure';
 import { samlCallbackPath } from './saml-form-page';
@@ -123,12 +122,16 @@ function answerOf(resolution: PuniSsoResolution): SSOUserResolution {
   }
 }
 
-/** A person joins an organization by its join policy, so the plugin adds nobody to one. */
+/**
+ * A person joins an organization by its join policy, so the plugin adds nobody to one. The plugin
+ * limits no one: it counts outside the person's lock, so concurrent registrations would each find
+ * the others' rows. Auth judges its own limit itself, under that lock, after the write.
+ */
 export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
   return sso({
     domainVerification: { enabled: true },
     organizationProvisioning: { disabled: true },
-    providersLimit: connectionsPerPerson,
+    providersLimit: Number.POSITIVE_INFINITY,
     guardProviderMutation: guardConnectionChange,
     resolveUser: async (signIn: SSOUserResolutionInput) => {
       try {
