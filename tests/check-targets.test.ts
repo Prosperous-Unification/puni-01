@@ -588,7 +588,11 @@ describe('[p20] the postgres part', () => {
 
   test('alone names a postgres:17-alpine image pinned by digest, which the service starts', () => {
     expect(named.map((entry: unknown) => field(entry, 'part'))).toEqual(['postgres']);
-    expect(field(named[0], 'postgres')).toMatch(/^postgres:17-alpine@sha256:[0-9a-f]{64}$/u);
+    const image = field(named[0], 'postgres');
+    expect(image).toMatch(
+      /^public\.ecr\.aws\/docker\/library\/postgres:17-alpine@sha256:[0-9a-f]{64}$/u,
+    );
+    expect(field(workflow, 'jobs', 'integration', 'services', 'postgres', 'image')).toBe(image);
     expect(field(workflow, 'jobs', 'part', 'services', 'postgres', 'image')).toBe(
       "${{ matrix.postgres || '' }}",
     );
