@@ -119,11 +119,11 @@ export function createNodeFileSystem(): PuniFileSystem {
         name: entry.name,
         kind: kindOf(entry),
       })),
-    write(path, text) {
+    write(path, text, mode) {
       const staging = mkdtempSync(join(dirname(requireAbsolute(path)), '.puni-write-'));
       const temporary = join(staging, 'text');
       try {
-        writeFileSync(temporary, text);
+        writeFileSync(temporary, text, { mode });
         renameSync(temporary, path);
       } finally {
         rmSync(staging, { recursive: true, force: true });
