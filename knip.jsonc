@@ -7,8 +7,9 @@
     // The published package's API, imported by code outside this repository.
     "apps/puni/cli/src/package-sdk.ts",
     "apps/puni/cli/src/package-workflow.ts",
-    // The auth app, started by path.
+    // The auth app and the gateway, started by path.
     "apps/puni/user-platform/auth/src/main.ts",
+    "apps/puni/user-platform/gw/src/main.ts",
     // The fe's server, started by path, and the script and stylesheet index.html loads.
     "apps/puni/user-platform/fe/src/server/main.ts",
     "apps/puni/user-platform/fe/src/main.tsx",
