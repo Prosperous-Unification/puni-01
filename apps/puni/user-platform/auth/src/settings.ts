@@ -16,7 +16,9 @@ const socialClientSettings = {
 
 /**
  * By each resource's URI, as JSON: the claims its tokens carry besides auth's own, and the client
- * of its server, the one that alone introspects them.
+ * of its server, the one that alone introspects them. These are the resources a client may ask
+ * for (RFC 8707): `betterAuthOptionsOf` makes each a row at start-up, and links each new client to
+ * them all.
  */
 const resourceConfiguration = type('string.json.parse')
   .to({

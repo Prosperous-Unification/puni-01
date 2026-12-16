@@ -67,7 +67,6 @@ describeOnEachDialect('token exchange at auth’s token endpoint', (dialect) => 
   test('[p10] exchanges a parent token of a client that registered itself for a child token bound to the child’s key', async () => {
     const { flow } = await openFlow(dialect);
     const client = await flow.registerClient();
-    await flow.linkResource(client);
     await proveExchange(flow, client);
   });
 
@@ -81,7 +80,6 @@ describeOnEachDialect('token exchange at auth’s token endpoint', (dialect) => 
       client_name: 'Research agent',
     });
     expect(await flow.readClients()).toContain(flow.cimdClient);
-    await flow.linkResource(flow.cimdClient);
     await proveExchange(flow, flow.cimdClient);
   });
 
@@ -102,7 +100,6 @@ describeOnEachDialect('token exchange at auth’s token endpoint', (dialect) => 
   test('[p10] refuses an exchange without a proof by each key, and makes no child', async () => {
     const { flow } = await openFlow(dialect);
     const client = await flow.registerClient();
-    await flow.linkResource(client);
     const [parentKey, childKey, otherKey] = [
       await flow.makeDeviceKey(),
       await flow.makeDeviceKey(),

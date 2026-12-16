@@ -28,6 +28,8 @@ export function authorizationServerMetadataOf({
   return {
     issuer: url,
     authorization_endpoint: endpoint('/oauth2/authorize'),
+    // RFC 7591, where an MCP client registers itself before it asks to authorize.
+    registration_endpoint: endpoint('/oauth2/register'),
     token_endpoint: endpoint(tokenPath),
     ...(grantTypes.includes(deviceCodeGrantType) && {
       device_authorization_endpoint: endpoint('/device/code'),

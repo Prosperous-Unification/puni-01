@@ -30,16 +30,16 @@ export function storedHashOf(deviceCode: string): string {
   return `sha256:${createHash('sha256').update(deviceCode).digest('base64url')}`;
 }
 
-/** Approval is 060.4's route, so `approve` writes the rows it leaves, naming a live session. */
+/**
+ * Auth configured with `resource`, to which it links the device's client. Approval is 060.4's
+ * route, so `approve` writes the rows it leaves, naming a live session.
+ */
 export async function openDeviceFlow(dialect: 'sqlite' | 'postgres') {
-  const flow = await openTokenFlow(dialect);
+  const flow = await openTokenFlow(dialect, {
+    more: { PUNI_AUTH_RESOURCES: JSON.stringify({ [resource]: { claims: {} } }) },
+  });
   const { auth, http, store, ada, session } = flow;
   const context = await auth.$context;
-  await context.adapter.create({
-    model: 'oauthResource',
-    // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-    data: { identifier: resource, name: 'MCP', createdAt: new Date(), updatedAt: new Date() },
-  });
   const agent = `agent_${randomUUID()}`;
   await store.agents.add({
     id: agent,
@@ -56,12 +56,6 @@ export async function openDeviceFlow(dialect: 'sqlite' | 'postgres') {
   });
   if (!registered.ok) throw new Error(`the client was refused: ${await registered.text()}`);
   const { client_id: client } = (await registered.json()) as { readonly client_id: string };
-  // The resource server's registration is 060.8's; the client may ask for its tokens.
-  await context.adapter.create({
-    model: 'oauthClientResource',
-    // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-    data: { clientId: client, resourceId: resource, createdAt: new Date() },
-  });
 
   // As a device sends it, with no cookie and no origin.
   const postForm = (path: string, fields: Fields, headers: Fields = {}) =>

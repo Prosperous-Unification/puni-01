@@ -24,8 +24,8 @@ async function nextAddressOf(answer: Response): Promise<URL> {
 
 /**
  * Auth with a person, Ada, signed in and a member of org-a, and a client that registered itself by
- * RFC 7591. The resource and the client's link to it are fixture rows, since 060.8 registers them;
- * so is the resource server's client, which introspects by private_key_jwt.
+ * RFC 7591, which auth links to the resource it is configured with. The resource server's client,
+ * which introspects by private_key_jwt, is a fixture row, as its operator registers it.
  */
 export async function openConsentFlow(
   dialect: 'sqlite' | 'postgres',
@@ -45,11 +45,6 @@ export async function openConsentFlow(
   await store.memberships.add({ organization: 'org-a', person: ada.id, role: 'member' });
   const { adapter } = await flow.auth.$context;
   const now = new Date();
-  await adapter.create({
-    model: 'oauthResource',
-    // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-    data: { identifier: resource, name: 'MCP', createdAt: now, updatedAt: now },
-  });
 
   const registered = await http.handle(
     new Request(`${authUrl}/api/auth/oauth2/register`, {
@@ -67,14 +62,9 @@ export async function openConsentFlow(
   );
   if (!registered.ok) throw new Error(`the client was refused: ${await registered.text()}`);
   const { client_id: client } = (await registered.json()) as { readonly client_id: string };
-  await adapter.create({
-    model: 'oauthClientResource',
-    // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-    data: { clientId: client, resourceId: resource, createdAt: now },
-  });
 
-  /** An authorize in `browser`, until oauth-provider sends it to the consent page. */
-  const startAuthorize = async (browser: PuniTestBrowser = flow) => {
+  /** oauth-provider's first answer to an authorize in `browser` for `asked`, and its verifier. */
+  const askAuthorize = async (browser: PuniTestBrowser = flow, asked = resource) => {
     const verifier = randomBytes(32).toString('base64url');
     const query = new URLSearchParams({
       response_type: 'code',
@@ -84,11 +74,16 @@ export async function openConsentFlow(
       state: randomUUID(),
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
-      resource,
+      resource: asked,
     });
-    const page = await nextAddressOf(
-      await browser.ask('GET', `/api/auth/oauth2/authorize?${query.toString()}`),
-    );
+    const answer = await browser.ask('GET', `/api/auth/oauth2/authorize?${query.toString()}`);
+    return { answer, verifier };
+  };
+
+  /** An authorize in `browser`, until oauth-provider sends it to the consent page. */
+  const startAuthorize = async (browser: PuniTestBrowser = flow) => {
+    const { answer, verifier } = await askAuthorize(browser);
+    const page = await nextAddressOf(answer);
     return { page, oauthQuery: page.search.slice(1), verifier };
   };
 
@@ -208,6 +203,9 @@ export async function openConsentFlow(
     ...flow,
     ada,
     client,
+    resource,
+    askAuthorize,
+    nextAddressOf,
     startAuthorize,
     choose,
     codeOf,

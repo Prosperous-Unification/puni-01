@@ -10,6 +10,8 @@
     // The auth app and the gateway, started by path.
     "apps/puni/user-platform/auth/src/main.ts",
     "apps/puni/user-platform/gw/src/main.ts",
+    // The mcp app, started by path.
+    "apps/puni/user-platform/mcp/src/main.ts",
     // The fe's server, started by path, and the script and stylesheet index.html loads.
     "apps/puni/user-platform/fe/src/server/main.ts",
     "apps/puni/user-platform/fe/src/main.tsx",

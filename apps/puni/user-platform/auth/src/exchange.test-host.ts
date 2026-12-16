@@ -61,6 +61,7 @@ export function makeParentProof(key: PuniTestDeviceKey, subjectToken: string) {
  * Auth whose safe fetch reaches a client's metadata document over HTTPS on `agentHost`, a test host
  * of this machine, trusting the certificate made for it. Ada, signed in, approves device requests of
  * two clients: one that registered itself (DCR) and one whose id is its document's address (CIMD).
+ * Auth is configured with `resource`, and links each client to it as it registers or resolves it.
  */
 export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
   const { certificate, key } = await createCertificate(agentHost);
@@ -92,15 +93,12 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
     transport: (url: URL, init: BunFetchRequestInit) =>
       sendWithinMachine(url, { ...init, tls: { ...init.tls, ca: certificate } }),
   };
-  const flow = await openTokenFlow(dialect, { outbound });
+  const flow = await openTokenFlow(dialect, {
+    outbound,
+    more: { PUNI_AUTH_RESOURCES: JSON.stringify({ [resource]: { claims: {} } }) },
+  });
   const { auth, http, store, ada, session } = flow;
   const { adapter } = await auth.$context;
-  const now = new Date();
-  await adapter.create({
-    model: 'oauthResource',
-    // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-    data: { identifier: resource, name: 'MCP', createdAt: now, updatedAt: now },
-  });
 
   const postForm = (path: string, fields: Fields, headers: Fields = {}) =>
     http.handle(
@@ -132,15 +130,6 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
   /** Asks oauth-provider for `client` as the consent page does, which resolves a document's client. */
   const findClient = (client: string) =>
     flow.ask('GET', `/api/auth/oauth2/public-client?client_id=${encodeURIComponent(client)}`);
-
-  /** The resource server's registration is 060.8's; the client may ask for its tokens. */
-  const linkResource = async (client: string) => {
-    await adapter.create({
-      model: 'oauthClientResource',
-      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-      data: { clientId: client, resourceId: resource, createdAt: new Date() },
-    });
-  };
 
   /** A token of a delegation of Ada's to a new agent of `client`, bound to `key` (040.2's flow). */
   const issueParentToken = async (client: string, parentKey: PuniTestDeviceKey) => {
@@ -222,7 +211,6 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
     cimdClient,
     registerClient,
     findClient,
-    linkResource,
     issueParentToken,
     exchange,
     readClients,

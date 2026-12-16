@@ -24,7 +24,7 @@ import {
   refuseEndedSessionOf,
   signInNumberHookOf,
 } from './ended-sign-ins';
-import { PuniOAuthProviderUnmounted } from './failures';
+import { PuniOAuthProviderUnmounted, PuniResourcesUnregistered } from './failures';
 import { introspectionPluginOf, type PuniIntrospectionEndpoint } from './introspection-endpoint';
 import {
   accountLinking,
@@ -124,6 +124,27 @@ export const authPath = '/api/auth';
 
 /** The catalogue's scopes and offline_access; openid, profile and email are refused at authorize. */
 export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_access'];
+
+/**
+ * Refuses, as auth starts, an auth some of whose resources have no row once oauth-provider's seed,
+ * which logs a failure and goes on and skips an identifier that is no absolute URI, has run.
+ */
+const registeredResourcesPluginOf = (identifiers: readonly string[]) =>
+  ({
+    id: 'puni-registered-resources',
+    init: async ({ adapter }) => {
+      if (identifiers.length === 0) return;
+      const rows = await adapter.findMany<{ readonly identifier: string }>({
+        model: 'oauthResource',
+        where: [{ field: 'identifier', operator: 'in', value: [...identifiers] }],
+      });
+      const found = new Set(rows.map(({ identifier }) => identifier));
+      const missing = identifiers.filter((identifier) => !found.has(identifier));
+      if (missing.length > 0) {
+        throw new PuniResourcesUnregistered({ details: { missing: missing.join(', ') } });
+      }
+    },
+  }) satisfies BetterAuthPlugin;
 
 /** Those auth's own token endpoint redeems, so that oauth-provider registers no client for another. */
 const grantTypes = [
@@ -297,6 +318,7 @@ export function betterAuthOptionsOf(
   const metadataDocuments = createCimdClientDiscovery({
     fetchClientMetadataResource: fetchClientMetadata,
   });
+  const resourceIdentifiers = Object.keys(resources);
   const mounted = plugins.map((plugin) => {
     if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
     if (plugin.id === 'scim') return scimPluginOf(plugin, scimResolver);
@@ -311,6 +333,13 @@ export function betterAuthOptionsOf(
           allowDynamicClientRegistration: true,
           allowUnauthenticatedClientRegistration: true,
           postLogin: consentPostLoginOf(consentReferences),
+          // Each resource auth is configured with is a row from start-up, which a client may ask
+          // for once it is linked to it; every new client is, whether it registered itself, a
+          // person registered it or its metadata document was read. Consent still decides each
+          // delegation, and a resource auth is not configured with stays refused.
+          resources: [...resourceIdentifiers],
+          clientRegistrationDefaultResources: resourceIdentifiers,
+          enforcePerClientResources: true,
           // Clients whose id is the address of their metadata document; it adds no route and no
           // table. The cimd plugin's init adds a new extension object each time an auth is built
           // from these options, which oauth-provider refuses as a duplicate; this one is built once.
@@ -350,6 +379,8 @@ export function betterAuthOptionsOf(
       abuseGuardsOf(abuseGuards),
       guardsOf(ssoResolver, linkingGuard, organizationScope),
       ...mounted,
+      // After oauth-provider, whose init seeds the resource rows.
+      registeredResourcesPluginOf(resourceIdentifiers),
       deviceRequestPluginOf(deviceExtensions),
       tokenEndpointPluginOf(tokenEndpoint, {
         oauthOptions: oauth.options,
