@@ -15,7 +15,7 @@ import {
   isProcessOwnerFromEarlierBoot,
   isProcessOwnerGone,
   isLeaseLockHeldBy,
-  leaseVerdictOf,
+  leaseHoldingOf,
   listLeasesWhileLockHeld,
   newLeaseLockHolder,
   readProcessOwner,
@@ -116,7 +116,10 @@ export async function removePostgresUnderLeaseLock(
     await awaitLeaseLock(host, server, holder, { ended: () => ending });
     const leases = await listLeasesWhileLockHeld(processRunner, server);
     const now = clock.now();
-    const live = leases.filter((lease) => leaseVerdictOf(lease, now, fileSystem) === 'held').length;
+    // Every unexpired lease counts, its holder gone or not: only --force may remove its database.
+    const live = leases.filter(
+      (lease) => (leaseHoldingOf(lease)?.expires.getTime() ?? 0) > now.getTime(),
+    ).length;
     if (live > 0 && !force) {
       throw new PuniServiceLeasesLive({ details: { count: live, target: target.name } });
     }

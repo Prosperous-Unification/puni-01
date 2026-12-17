@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -336,6 +337,46 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
       expect(callsOf(scratch, 'run')).toEqual([]);
       expect(callsOf(scratch, 'start')).toEqual([]);
       expect(worldAt(scratch.world).leases).toEqual([liveLease]);
+    },
+    cliCaseMs,
+  );
+
+  test(
+    '[p20] up refuses a pinned container that reports no Docker health, removing nothing',
+    async () => {
+      const unchecked = { ...runningService('postgres'), health: 'none' as const };
+      const scratch = makeScratch({
+        containers: { 'puni-services-local-postgres': unchecked },
+        leases: [],
+      });
+      const ran = await runPuni(scratch, ['up', 'postgres']);
+      expect(ran.code).not.toBe(0);
+      expect(ran.stderr).toContain('puni-services-local-postgres reports no Docker health check');
+      expect(ran.stderr).toContain('puni dash ops services down postgres --target local');
+      expect(callsOf(scratch, 'rm')).toEqual([]);
+      expect(callsOf(scratch, 'run')).toEqual([]);
+    },
+    cliCaseMs,
+  );
+
+  test(
+    '[p20] down of Postgres refuses for an unexpired lease whose holder has exited',
+    async () => {
+      // A process of this machine that has ended: this boot and pid namespace, no such process.
+      const scope = `${readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()} ${readlinkSync('/proc/self/ns/pid')}`;
+      const orphaned = {
+        database: `puni_lease_${'d'.repeat(32)}`,
+        comment: JSON.stringify({
+          owner: `${scope} 999999999 1`,
+          expires: '2099-01-01T00:00:00.000Z',
+        }),
+      };
+      const scratch = makeScratch({ containers: bothRunning(), leases: [orphaned] });
+      const refused = await runPuni(scratch, ['down', 'postgres']);
+      expect(refused.code).not.toBe(0);
+      expect(refused.stderr).toContain('1 lease of Postgres on the service target local is live');
+      expect(callsOf(scratch, 'rm')).toEqual([]);
+      expect(worldAt(scratch.world).leases).toEqual([orphaned]);
     },
     cliCaseMs,
   );

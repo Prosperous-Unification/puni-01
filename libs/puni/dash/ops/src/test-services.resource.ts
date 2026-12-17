@@ -44,6 +44,7 @@ import type { PuniHostMemoryResource } from './contract';
 import {
   PuniServiceDockerFailed,
   PuniServiceDrifted,
+  PuniServiceHealthMissing,
   PuniServicePostgresStopped,
   PuniServicesMemoryShort,
   PuniServiceTargetLockHeld,
@@ -320,7 +321,12 @@ export function createTestServices({
       let reason: string;
       if (running !== 'true') {
         reason = 'its container stopped';
-      } else if (health === 'healthy' || health === 'none') {
+      } else if (health === 'none') {
+        // The pin's options give every container up starts a health check; none never changes.
+        throw new PuniServiceHealthMissing({
+          details: { service, container, target: target.name },
+        });
+      } else if (health === 'healthy') {
         const answer = await testServiceHost.ask(service, url);
         if (answer.kind === 'answered') return;
         reason = answer.reason;

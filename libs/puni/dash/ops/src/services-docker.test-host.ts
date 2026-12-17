@@ -11,7 +11,8 @@ import { PuniFixtureDockerExit } from './failures';
 export interface PuniFixtureContainer {
   readonly image: string;
   readonly running: boolean;
-  readonly health: 'starting' | 'healthy' | 'unhealthy';
+  /** none: the container has no Docker health check, so inspect reports no Health. */
+  readonly health: 'starting' | 'healthy' | 'unhealthy' | 'none';
   readonly env: readonly string[];
   readonly labels: Readonly<Record<string, string>>;
 }
@@ -73,7 +74,10 @@ function inspect(world: PuniFixtureWorld, args: readonly string[]): void {
       return {
         Name: `/${name}`,
         Config: { Image: container.image, Env: container.env, Labels: container.labels },
-        State: { Running: container.running, Health: { Status: container.health } },
+        State: {
+          Running: container.running,
+          Health: container.health === 'none' ? null : { Status: container.health },
+        },
       };
     });
     process.stdout.write(JSON.stringify(described));

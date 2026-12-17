@@ -257,6 +257,21 @@ export const PuniServiceDrifted = defineException({
     `${service} of the service target ${target} has ${running} in ${container}, running or stopped, but the pin is ${pinned}; when its consumers are done, run puni dash ops services down ${service} --target ${target}, then puni dash ops services up ${service} --target ${target}`,
 });
 
+/** A running service with no Docker health check, which every container up starts has from its pin. */
+export const PuniServiceHealthMissing = defineException({
+  tag: 'puni/dash-ops/ServiceHealthMissing',
+  message: ({
+    service,
+    container,
+    target,
+  }: {
+    service: string;
+    container: string;
+    target: string;
+  }) =>
+    `${container} reports no Docker health check, which the pin's options give every container up starts, so its readiness cannot be judged; when its consumers are done, run puni dash ops services down ${service} --target ${target}, then puni dash ops services up ${service} --target ${target}`,
+});
+
 /** Shared services that need more memory than this host has free, refused before any starts. */
 export const PuniServicesMemoryShort = defineException({
   tag: 'puni/dash-ops/ServicesMemoryShort',
@@ -300,7 +315,7 @@ export const PuniServiceUnanswered = defineException({
 export const PuniServiceLeasesLive = defineException({
   tag: 'puni/dash-ops/ServiceLeasesLive',
   message: ({ count, target }: { count: number; target: string }) =>
-    `${String(count)} ${count === 1 ? 'lease' : 'leases'} of Postgres on the service target ${target} ${count === 1 ? 'is' : 'are'} live, and removing Postgres removes their databases; wait for their holders to release them, or add --force to drop them: puni dash ops services down postgres --target ${target} --force`,
+    `${String(count)} ${count === 1 ? 'lease' : 'leases'} of Postgres on the service target ${target} ${count === 1 ? 'is' : 'are'} live (unexpired), and removing Postgres removes their databases; wait for their holders to release them or for them to expire, or add --force to drop them: puni dash ops services down postgres --target ${target} --force`,
 });
 
 /** Postgres is there but not running, so its leases cannot be read before it is removed. */
