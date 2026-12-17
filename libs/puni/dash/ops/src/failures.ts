@@ -215,3 +215,104 @@ export const PuniInfraTestFileMissing = defineException({
   message: ({ path }: { readonly path: string }) =>
     `${path} is missing, and puni dash ops vm test reads it to test a node type`,
 });
+
+/** A services command asked for a remote target, which no services command reaches yet. */
+export const PuniServiceTargetRemote = defineException({
+  tag: 'puni/dash-ops/ServiceTargetRemote',
+  message: ({ target }: { target: string }) =>
+    `the service target ${target} is remote, and puni dash ops services runs only on the target local until a remote can be probed; use --target local`,
+});
+
+/** A target's lock, still held by a live owner when the wait for it ended. */
+export const PuniServiceTargetLockHeld = defineException({
+  tag: 'puni/dash-ops/ServiceTargetLockHeld',
+  message: ({
+    path,
+    owner,
+    waitedSeconds,
+  }: {
+    path: string;
+    owner: string;
+    waitedSeconds: number;
+  }) =>
+    `${path} is still held by ${owner} after ${String(waitedSeconds)} s; wait for that services command to end, or end that process`,
+});
+
+/** A running shared service whose image is not the pin: replacing it would cut its consumers. */
+export const PuniServiceDrifted = defineException({
+  tag: 'puni/dash-ops/ServiceDrifted',
+  message: ({
+    service,
+    target,
+    container,
+    running,
+    pinned,
+  }: {
+    service: string;
+    target: string;
+    container: string;
+    running: string;
+    pinned: string;
+  }) =>
+    `${service} of the service target ${target} runs ${running} in ${container}, but the pin is ${pinned}; when its consumers are done, run puni dash ops services down ${service} --target ${target}, then puni dash ops services up ${service} --target ${target}`,
+});
+
+/** Shared services that need more memory than this host has free, refused before any starts. */
+export const PuniServicesMemoryShort = defineException({
+  tag: 'puni/dash-ops/ServicesMemoryShort',
+  message: ({
+    services,
+    neededGiB,
+    freeGiB,
+  }: {
+    services: readonly string[];
+    neededGiB: number;
+    freeGiB: number;
+  }) =>
+    `starting ${services.join(' and ')} needs ${neededGiB.toFixed(2)} GiB of memory and this host has ${freeGiB.toFixed(2)} GiB free; free some, or start fewer`,
+});
+
+/** A docker command of the shared services that failed: its subcommand and container, never its arguments. */
+export const PuniServiceDockerFailed = defineException({
+  tag: 'puni/dash-ops/ServiceDockerFailed',
+  message: ({ step, reason }: { step: string; reason: string }) =>
+    `docker could not ${step}: ${reason}`,
+});
+
+/** A started shared service that did not answer within its wait. */
+export const PuniServiceUnanswered = defineException({
+  tag: 'puni/dash-ops/ServiceUnanswered',
+  message: ({
+    service,
+    container,
+    waitedSeconds,
+    reason,
+  }: {
+    service: string;
+    container: string;
+    waitedSeconds: number;
+    reason: string;
+  }) =>
+    `${service} in ${container} did not answer within ${String(waitedSeconds)} s: ${reason}; see docker logs ${container}`,
+});
+
+/** down of Postgres while leases are live: their databases would go with it. */
+export const PuniServiceLeasesLive = defineException({
+  tag: 'puni/dash-ops/ServiceLeasesLive',
+  message: ({ count, target }: { count: number; target: string }) =>
+    `${String(count)} ${count === 1 ? 'lease' : 'leases'} of Postgres on the service target ${target} ${count === 1 ? 'is' : 'are'} live, and removing Postgres removes their databases; wait for their holders to release them, or add --force to drop them: puni dash ops services down postgres --target ${target} --force`,
+});
+
+/** The session that holds lease takes off while Postgres is removed did not take the lease lock. */
+export const PuniLeaseLockUntaken = defineException({
+  tag: 'puni/dash-ops/LeaseLockUntaken',
+  message: ({ container, reason }: { container: string; reason: string }) =>
+    `psql in ${container} did not take the lease lock, so Postgres was not removed: ${reason}`,
+});
+
+/** The stub docker of the services tests ended as docker would, with `message` and `code`. */
+export const PuniFixtureDockerExit = defineException({
+  tag: 'puni/dash-ops/FixtureDockerExit',
+  message: ({ message, code }: { message: string; code: number }) =>
+    `the stub docker exited with ${String(code)}: ${message}`,
+});

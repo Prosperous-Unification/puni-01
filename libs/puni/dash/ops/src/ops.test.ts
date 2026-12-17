@@ -11,6 +11,7 @@ import {
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import type { PuniAttachedSessions } from '@puni-monorepo/shared-ports';
+import { servicesNamespaceIn } from '@puni-monorepo/shared-test-services';
 import { DiBag } from 'di-bag';
 import type { PuniOpsNode } from './contract';
 import { opsCommandBindings } from './group';
@@ -76,6 +77,14 @@ function createToolessAttachedSessions(): PuniAttachedSessions & { readonly guar
   };
 }
 
+/** No command these cases run starts a shared service, so any use of this host is a fault. */
+const unusedTestServiceHost = {
+  releaseWithThisProcess: () => {
+    throw new Error('these cases start no shared service, so they register no exit helper');
+  },
+  ask: () => Promise.reject(new Error('these cases start no shared service, so they ask none')),
+};
+
 function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> = {}) {
   const host: PuniMemoryHost = createMemoryHost(tree, { attached });
   const attachedSessions = createToolessAttachedSessions();
@@ -90,6 +99,8 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
         workflowCatalog: () => ({ list: () => Promise.resolve([]) }),
         traceSender: () => createRecordingTraceSender(),
         attachedSessions: () => attachedSessions,
+        testServiceHost: () => unusedTestServiceHost,
+        testServicesNamespace: () => servicesNamespaceIn('/state/puni'),
       })
       .buildContainer(),
   );

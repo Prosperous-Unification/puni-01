@@ -533,6 +533,25 @@ describe('[p20] dashParser', () => {
     ['ops vm up t1bast1 2201', { kind: 'dash ops vm up', name: 't1bast1', port: 2201 }],
     ['ops vm down t1bast1', { kind: 'dash ops vm down', target: { name: 't1bast1' } }],
     ['ops vm down --all', { kind: 'dash ops vm down', target: { all: true } }],
+    ['ops services', { kind: 'help', path: ['ops', 'services'] }],
+    ['ops services up', { kind: 'dash ops services up', services: [], target: undefined }],
+    [
+      'ops services up keycloak --target local',
+      { kind: 'dash ops services up', services: ['keycloak'], target: 'local' },
+    ],
+    [
+      'ops services down',
+      { kind: 'dash ops services down', services: [], target: undefined, force: false },
+    ],
+    [
+      'ops services down postgres keycloak --target local --force',
+      {
+        kind: 'dash ops services down',
+        services: ['postgres', 'keycloak'],
+        target: 'local',
+        force: true,
+      },
+    ],
     ['ops certs ca platform', { kind: 'dash ops certs ca', authority: 'platform' }],
     [
       'ops certs issue m1plat1 --ca platform --use server --address a1 --address a2',

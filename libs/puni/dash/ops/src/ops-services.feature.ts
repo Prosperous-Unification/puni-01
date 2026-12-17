@@ -10,7 +10,6 @@ import {
   defectToolUnstarted,
   type PuniServiceCallEnv,
   refuseCall,
-  type PuniServiceTable,
   serviceOf,
   unlessStopped,
 } from '@puni-monorepo/shared-service';
@@ -38,8 +37,8 @@ import type {
   PuniK9sSessions,
   PuniNodeShell,
   PuniNodeShellOutcome,
-  PuniOpsCommandSignatures,
   PuniTestVmsResource,
+  PuniOpsServicesBesideTestServices,
   PuniInfraTestRecordsResource,
 } from './contract';
 import { testNodeTypes } from './infra-test-types';
@@ -133,7 +132,8 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
 
 /**
  * The service of every `puni dash ops` command. `puni dash ops k9s` is the entry createK9sSessions
- * makes, handed in as `k9sSessions`; the rest are made here.
+ * makes, handed in as `k9sSessions`; the rest but `puni dash ops services`, which the module adds
+ * from createTestServicesCommands, are made here.
  */
 export function createOpsServices({
   nodeShell,
@@ -159,7 +159,7 @@ export function createOpsServices({
   readonly workflowCatalog: PuniWorkflowCatalog;
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
-}): PuniServiceTable<PuniOpsCommandSignatures> {
+}): PuniOpsServicesBesideTestServices {
   const converge = async (
     input: PuniOpsConvergeInput,
     env: PuniServiceCallEnv,

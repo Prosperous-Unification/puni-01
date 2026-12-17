@@ -6,11 +6,13 @@ import type { PuniInfraTestRecordsRequirements } from './infra-test-records.reso
 import type { PuniK9sSessionRequirements } from './k9s/k9s-session.resource';
 import { dashOpsModule } from './module';
 import type { PuniRemoteShellRequirements } from './remote-shell.resource';
+import type { PuniTestServicesRequirements } from './test-services.resource';
 import type { PuniTestVmsRequirements } from './test-vms.resource';
 
 declare const requirements: PuniOpsRequirements &
   PuniRemoteShellRequirements &
   PuniTestVmsRequirements &
+  PuniTestServicesRequirements &
   PuniConvergeControllerRequirements &
   PuniInfraTestRecordsRequirements &
   PuniHostMemoryRequirements &
@@ -32,5 +34,7 @@ DiBag.createBuilder()
     traceSender: () => requirements.traceSender,
     timers: () => requirements.timers,
     attachedSessions: () => requirements.attachedSessions,
+    testServiceHost: () => requirements.testServiceHost,
+    testServicesNamespace: () => requirements.testServicesNamespace,
   })
   .verifyGraphAtCompileTime() satisfies void;

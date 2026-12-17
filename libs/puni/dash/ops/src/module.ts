@@ -1,4 +1,6 @@
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
+import type { PuniOpsCommandSignatures, PuniTestServicesCommands } from './contract';
 import { createCertificates } from './certificates.resource';
 import { createConvergeController } from './converge-controller.resource';
 import { createConvergeHost } from './converge.feature';
@@ -10,6 +12,8 @@ import { createNodeInventory } from './node-inventory.resource';
 import { createNodeShell } from './node-shell.feature';
 import { createOpsServices } from './ops-services.feature';
 import { createRemoteShell } from './remote-shell.resource';
+import { createTestServicesCommands } from './test-services.feature';
+import { createTestServices } from './test-services.resource';
 import { createTestVms } from './test-vms.resource';
 
 export const dashOpsModule = DiBag.createBuilder()
@@ -18,6 +22,7 @@ export const dashOpsModule = DiBag.createBuilder()
     nodeInventory: createNodeInventory,
     remoteShell: createRemoteShell,
     testVms: createTestVms,
+    testServices: createTestServices,
     certificates: createCertificates,
     infraTestRecords: createInfraTestRecords,
     k9sSession: createK9sSession,
@@ -27,8 +32,18 @@ export const dashOpsModule = DiBag.createBuilder()
     nodeShell: createNodeShell,
     dashOpsConvergeHost: createConvergeHost,
     k9sSessions: createK9sSessions,
+    testServicesCommands: createTestServicesCommands,
   })
-  .withServices({ dashOpsServices: createOpsServices })
+  .withServices({
+    dashOpsServices: (
+      requirements: Parameters<typeof createOpsServices>[0] & {
+        readonly testServicesCommands: PuniTestServicesCommands;
+      },
+    ): PuniServiceTable<PuniOpsCommandSignatures> => ({
+      ...createOpsServices(requirements),
+      ...requirements.testServicesCommands,
+    }),
+  })
   .buildModule({
     exportedServiceKeys: ['dashOpsServices', 'dashOpsConvergeHost'],
     moduleLabel: 'puni-dash-ops',

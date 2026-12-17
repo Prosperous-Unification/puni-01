@@ -1251,7 +1251,8 @@ describe('[p20] the test VMs', () => {
       checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
     });
     const run = await runTestCliCommand(
-      { commands: opsCommandBindings, services },
+      // The module adds the services commands, which this case of vm up never reaches.
+      { commands: opsCommandBindings, services: services as never },
       'dash ops vm up',
       { kind: 'dash ops vm up', name: 't2bast1', port: 2205 },
       '/repo',

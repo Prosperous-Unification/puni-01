@@ -1,0 +1,119 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type {
+  PuniClock,
+  PuniFileSystem,
+  PuniIds,
+  PuniProcessRunner,
+  PuniTestServiceHost,
+} from '@puni-monorepo/shared-ports';
+import {
+  dropLease,
+  endLeaseLockHold,
+  endLeaseLockHoldWithThisProcess,
+  holdLeaseLock,
+  isLeaseLockHeldBy,
+  leaseVerdictOf,
+  listLeasesWhileLockHeld,
+  newLeaseLockHolder,
+  type PuniLeaseServer,
+  type PuniServiceTarget,
+} from '@puni-monorepo/shared-test-services';
+import { PuniLeaseLockUntaken, PuniServiceLeasesLive } from './failures';
+
+/**
+ * How long each wait of a services command lasts and how often it asks again: for the target's
+ * lock a live holder keeps (an up holds it through its image pulls and health waits), for a
+ * started service to answer, and for the session that holds lease takes off to take its lock,
+ * which it then keeps for at most `leaseHoldSeconds`.
+ */
+export const testServiceWaits = {
+  targetLock: { limitMs: 15 * 60_000, everyMs: 1_000 },
+  answer: { limitMs: 5 * 60_000, everyMs: 1_000 },
+  leaseLock: { limitMs: 60_000, everyMs: 200 },
+  leaseHoldSeconds: 10 * 60,
+} as const;
+
+/** What removing Postgres under the lease lock reads and runs. */
+export interface PuniPostgresRemovalHost {
+  readonly processRunner: PuniProcessRunner;
+  readonly fileSystem: PuniFileSystem;
+  readonly clock: PuniClock;
+  readonly ids: PuniIds;
+  readonly testServiceHost: PuniTestServiceHost;
+  readonly pause: (ms: number) => Promise<void>;
+}
+
+/** The Postgres to remove, whether live leases are dropped, and how its containers are removed. */
+export interface PuniPostgresRemoval {
+  readonly target: PuniServiceTarget;
+  readonly server: PuniLeaseServer;
+  readonly force: boolean;
+  readonly removeContainers: () => Promise<readonly string[]>;
+}
+
+/** Waits until the session `holder` started has taken the lease lock, or ended without it. */
+async function awaitLeaseLock(
+  { processRunner, clock, pause }: PuniPostgresRemovalHost,
+  server: PuniLeaseServer,
+  holder: string,
+  session: { readonly ended: () => string | undefined },
+): Promise<void> {
+  const started = clock.now().getTime();
+  for (;;) {
+    if (await isLeaseLockHeldBy(processRunner, server, holder)) return;
+    const ended = session.ended();
+    const waited = clock.now().getTime() - started;
+    if (ended !== undefined || waited >= testServiceWaits.leaseLock.limitMs) {
+      const reason = ended ?? `it did not take it within ${String(Math.round(waited / 1000))} s`;
+      throw new PuniLeaseLockUntaken({ details: { container: server.container, reason } });
+    }
+    await pause(testServiceWaits.leaseLock.everyMs);
+  }
+}
+
+/**
+ * Removes Postgres while one psql session holds the lease lock, from the lease check until the
+ * container is gone (which ends that session), so a lease take meanwhile waits and then fails
+ * naming Postgres as down. Live leases refuse it unless `force`, which drops every lease
+ * database first. Answers the containers it removed and how many leases it dropped.
+ */
+export async function removePostgresUnderLeaseLock(
+  host: PuniPostgresRemovalHost,
+  { target, server, force, removeContainers }: PuniPostgresRemoval,
+): Promise<{ readonly removed: readonly string[]; readonly droppedLeases: number }> {
+  const { processRunner, fileSystem, clock, ids, testServiceHost } = host;
+  const holder = newLeaseLockHolder(ids);
+  endLeaseLockHoldWithThisProcess(testServiceHost, server, holder);
+  let ending: string | undefined;
+  const session = holdLeaseLock(
+    processRunner,
+    server,
+    holder,
+    testServiceWaits.leaseHoldSeconds,
+  ).then(
+    (answer) => {
+      ending = answer.stderr === '' ? `it exited with ${String(answer.exitCode)}` : answer.stderr;
+    },
+    (caught: unknown) => {
+      ending = describeCause(caught);
+    },
+  );
+  try {
+    await awaitLeaseLock(host, server, holder, { ended: () => ending });
+    const leases = await listLeasesWhileLockHeld(processRunner, server);
+    const now = clock.now();
+    const live = leases.filter((lease) => leaseVerdictOf(lease, now, fileSystem) === 'held').length;
+    if (live > 0 && !force) {
+      throw new PuniServiceLeasesLive({ details: { count: live, target: target.name } });
+    }
+    const dropped = force ? leases : [];
+    for (const { database } of dropped) await dropLease(processRunner, server, database);
+    return { removed: await removeContainers(), droppedLeases: dropped.length };
+  } catch (caught) {
+    // A session not ended here is ended by the exit helper registered above, once this ends.
+    if (ending === undefined) await endLeaseLockHold(processRunner, server, holder);
+    throw caught;
+  } finally {
+    await session;
+  }
+}
