@@ -137,6 +137,42 @@ function needsIntegration(): boolean {
   return affected.length > 0;
 }
 
+/**
+ * `integration-partition <dialect> <auth-1|auth-2|rest>` runs one hosted matrix cell.
+ * Nx owns auth discovery, cwd, timeout and agent environment. Only Bun's native shard changes.
+ * Rest runs serially against shared services and attempts every browser target even when an
+ * integration target fails, so one run reports failures from both groups.
+ */
+function runIntegrationPartition(coordinate: readonly string[]): number {
+  const [dialect, partition] = coordinate;
+  if (
+    coordinate.length !== 2 ||
+    (dialect !== 'sqlite' && dialect !== 'postgres') ||
+    (partition !== 'auth-1' && partition !== 'auth-2' && partition !== 'rest')
+  ) {
+    throw new Error(
+      `invalid integration coordinate ${JSON.stringify(coordinate)}; expected <sqlite|postgres> <auth-1|auth-2|rest>`,
+    );
+  }
+  const auth = 'puni-user-platform-auth';
+  const runNx = (args: readonly string[]) => {
+    const child = Bun.spawnSync(['bunx', '--no-install', 'nx', ...args, '--output-style=static'], {
+      env: { ...Bun.env, PUNI_TEST_DIALECT: dialect },
+      stdout: 'inherit',
+      stderr: 'inherit',
+    });
+    return child.signalCode ? 1 : child.exitCode;
+  };
+  if (partition !== 'rest') {
+    const shard = partition === 'auth-1' ? '1/2' : '2/2';
+    return runNx(['run', `${auth}:test-integration`, `--args=--shard=${shard}`]);
+  }
+  const serial = ['run-many', '--parallel=1', '-t'];
+  const integration = runNx([...serial, 'test-integration', `--exclude=${auth}`]);
+  const browser = runNx([...serial, 'test-browser']);
+  return integration || browser;
+}
+
 async function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
   switch (task) {
@@ -240,6 +276,9 @@ async function dispatch() {
       if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
       break;
     }
+    case 'integration-partition':
+      process.exitCode = runIntegrationPartition(Bun.argv.slice(3));
+      break;
     case 'integration-needed': {
       const needed = String(needsIntegration());
       appendFileSync(required('GITHUB_OUTPUT'), `needed=${needed}\n`);
