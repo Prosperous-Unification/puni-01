@@ -1,6 +1,8 @@
 import {
   settingsExplanationText,
   type PuniSettingsExplanation,
+  type createSettingsMigration,
+  type PuniSettingsMigrationInput,
 } from '@puni-monorepo/shared-planning';
 import { hostname, userInfo } from 'node:os';
 import {
@@ -74,6 +76,7 @@ import { createPuniContainer, puniHostOf } from './composition';
 import {
   type PuniCommandAction,
   type PuniSettingsRequest,
+  type PuniMigrationRequest,
   puniProgram,
   selectCommandAction,
 } from './root-parser';
@@ -92,6 +95,11 @@ export const failureExitCodes: PuniFailureExitCodes = {
 };
 
 interface PuniSettingsSignatures {
+  readonly 'navigator settings migrate': {
+    request: PuniMigrationRequest;
+    input: PuniSettingsMigrationInput;
+    output: ReturnType<ReturnType<typeof createSettingsMigration>>;
+  };
   readonly 'navigator settings explain': {
     request: PuniSettingsRequest;
     input: Omit<PuniSettingsRequest, 'kind' | 'json'>;
@@ -100,6 +108,13 @@ interface PuniSettingsSignatures {
 }
 
 const settingsBindings: PuniCommandBindingTable<PuniSettingsSignatures> = {
+  'navigator settings migrate': {
+    input: ({ isApplying, commit, digest }) => ({ isApplying, commit, digest }),
+    print(output, io) {
+      io.stdout(JSON.stringify(output) + '\n');
+      return puniExitCodes.done.code;
+    },
+  },
   'navigator settings explain': {
     input: ({ target, ref, size, strictness, preset, set, compare, scenario, history }) => ({
       target,
@@ -119,8 +134,8 @@ const settingsBindings: PuniCommandBindingTable<PuniSettingsSignatures> = {
   },
 };
 
-/** Ties each CLI request to its service input and output so the Navigator settings renderer
- * receives the same explanation for both text and JSON.
+/** Ties each CLI request to its service input and output, including settings explanations
+ * rendered as text or JSON and checked migration reports rendered as JSON.
  */
 export type PuniAllCommandSignatures = PuniSettingsSignatures &
   PuniPlanCommandSignatures &

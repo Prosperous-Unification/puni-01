@@ -314,6 +314,10 @@ describe('[p20] listCommands', () => {
       },
       { path: 'puni navigator settings', brief: 'Inspect workflow settings.' },
       {
+        path: 'puni navigator settings migrate',
+        brief: 'Preview or apply the live preset migration.',
+      },
+      {
         path: 'puni navigator settings explain',
         brief: 'Explain effective plan or build settings and compare levels.',
       },

@@ -40,6 +40,7 @@ const exportedKeys = [
   'hostState',
   'ids',
   'latestRules',
+  'migrateSettings',
   'navigatorIdeaServices',
   'navigatorPlanRunServices',
   'navigatorPlanServices',
