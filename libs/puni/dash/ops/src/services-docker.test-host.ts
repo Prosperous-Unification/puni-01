@@ -33,10 +33,10 @@ function variable(name: string): string {
   return value;
 }
 
-export const readWorld = (path: string): PuniFixtureWorld =>
+const worldAt = (path: string): PuniFixtureWorld =>
   JSON.parse(readFileSync(path, 'utf8')) as PuniFixtureWorld;
 
-export function writeWorld(path: string, world: PuniFixtureWorld): void {
+function writeWorld(path: string, world: PuniFixtureWorld): void {
   writeFileSync(`${path}.new`, JSON.stringify(world));
   renameSync(`${path}.new`, path);
 }
@@ -141,7 +141,7 @@ async function psql(path: string, world: PuniFixtureWorld, args: readonly string
     writeWorld(path, { ...world, hold: application });
     for (;;) {
       await Bun.sleep(50);
-      const now = readWorld(path);
+      const now = worldAt(path);
       if (!(container in now.containers)) fail('', 137);
       if (now.hold !== application)
         fail('FATAL:  terminating connection due to administrator command', 2);
@@ -170,7 +170,7 @@ async function psql(path: string, world: PuniFixtureWorld, args: readonly string
 async function main(args: readonly string[]): Promise<void> {
   const path = variable('PUNI_STUB_DOCKER_WORLD');
   appendFileSync(variable('PUNI_STUB_DOCKER_LOG'), `${JSON.stringify(args)}\n`);
-  const world = readWorld(path);
+  const world = worldAt(path);
   const command = args[0] ?? '';
   switch (command) {
     case 'ps':

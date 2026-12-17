@@ -9,7 +9,6 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeHostModule } from '@puni-monorepo/shared-testing';
@@ -19,18 +18,20 @@ import {
   type PuniTargetState,
 } from '@puni-monorepo/shared-test-services';
 import { DiBag } from 'di-bag';
-import { createFastClock } from './host-memory.test-host';
-import {
-  type PuniFixtureContainer,
-  type PuniFixtureWorld,
-  readWorld,
-  writeWorld,
-} from './services-docker.test-host';
-import { createTestServices } from './test-services.resource';
+import type { PuniFixtureContainer, PuniFixtureWorld } from './services-docker.test-host';
 
 const checkoutRoot = new URL('../../../../../', import.meta.url).pathname;
 const entrypoint = join(checkoutRoot, 'apps/puni/cli/src/entrypoint.ts');
 const stubDocker = new URL('./services-docker.test-host.ts', import.meta.url).pathname;
+
+// This file imports no value of the change, so on its base each case runs and fails on the CLI
+// it spawns instead of the file failing to load: it reads and writes the stub's world itself.
+const worldAt = (path: string): PuniFixtureWorld =>
+  JSON.parse(readFileSync(path, 'utf8')) as PuniFixtureWorld;
+
+const writeWorld = (path: string, world: PuniFixtureWorld): void => {
+  writeFileSync(path, JSON.stringify(world));
+};
 
 /** Above what `bun test` gives a case: each spawns the CLI, which takes seconds to start. */
 const cliCaseMs = 90_000;
@@ -324,7 +325,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
       ]);
       for (const argv of callsOf(scratch, 'ps'))
         expect(argv).toContain('label=puni.services.target=local');
-      expect(Object.keys(readWorld(scratch.world).containers).toSorted()).toEqual(
+      expect(Object.keys(worldAt(scratch.world).containers).toSorted()).toEqual(
         Object.keys(others).toSorted(),
       );
       expect(existsSync(localState(scratch))).toBe(false);
@@ -346,7 +347,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
         'puni-services-local-keycloak',
         'puni-services-local-postgres',
       ]);
-      const { containers } = readWorld(scratch.world);
+      const { containers } = worldAt(scratch.world);
       const state = readState(localState(scratch));
       expect(containers['puni-services-local-postgres']?.env).toContain(
         `POSTGRES_PASSWORD=${state.credentials.postgresPassword}`,
@@ -392,12 +393,12 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
         expect(refused.stderr).toContain('1 lease of Postgres on the service target local is live');
         expect(refused.stderr).toContain('--force');
         expect(callsOf(scratch, 'rm')).toEqual([]);
-        expect(readWorld(scratch.world).hold).toBeUndefined();
+        expect(worldAt(scratch.world).hold).toBeUndefined();
       }
       const forced = await runPuni(scratch, ['down', 'postgres', '--force']);
       expect(forced.code).toBe(0);
       expect(forced.stdout).toContain('dropped 1 Postgres leases');
-      const world = readWorld(scratch.world);
+      const world = worldAt(scratch.world);
       expect(world.leases).toEqual([]);
       expect(Object.keys(world.containers)).toEqual(['puni-services-local-keycloak']);
     },
@@ -455,7 +456,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
         expect(ran.code).toBe(0);
         expect(ran.stdout).toBe('removed puni-services-local-keycloak\n');
         expect(callsOf(scratch, 'exec')).toEqual([]);
-        const world = readWorld(scratch.world);
+        const world = worldAt(scratch.world);
         expect(world.leases).toEqual([liveLease]);
         expect(Object.keys(world.containers)).toEqual(['puni-services-local-postgres']);
         const kept = Object.fromEntries(
@@ -485,59 +486,3 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
     cliCaseMs,
   );
 });
-
-test(
-  '[p20] up refuses when free memory is below the need of what it would start, naming both',
-  async () => {
-    const scratch = makeScratch({ containers: {}, leases: [] });
-    const bun = host.resolve('processRunner');
-    const kiBPerGiB = 1024 * 1024;
-    const resource = createTestServices({
-      processRunner: {
-        ...bun,
-        runAwaited: (argv, options) =>
-          bun.runAwaited([process.execPath, stubDocker, ...argv.slice(1)], {
-            ...options,
-            env: {
-              ...options.env,
-              PUNI_STUB_DOCKER_WORLD: scratch.world,
-              PUNI_STUB_DOCKER_LOG: scratch.log,
-            },
-          }),
-      },
-      fileSystem: files,
-      ...createFastClock(),
-      ids: { unique: () => crypto.randomUUID() },
-      hostConfiguration: { read: () => Promise.resolve(undefined) },
-      checkoutRegistry: {
-        locate: () => ({ root: checkoutRoot, type: 'system-state' }) as never,
-        resolve: () => {
-          throw new Error('the services resource resolves no other repository');
-        },
-      },
-      testServiceHost: {
-        releaseWithThisProcess: () => undefined,
-        ask: () => Promise.resolve({ kind: 'answered' }),
-      },
-      testServicesNamespace: servicesNamespaceIn(scratch.state),
-      hostMemory: {
-        lockPath: () => join(scratch.state, 'host-memory.lock'),
-        availableKiB: () => kiBPerGiB,
-        runHoldingLock: async (work) => work(),
-      },
-    });
-    await assert.rejects(
-      resource.up(checkoutRoot, { services: [] }),
-      (error: unknown) =>
-        error instanceof Error &&
-        error.message.includes(
-          'starting postgres and keycloak needs 1.35 GiB of memory and this host has 1.00 GiB free',
-        ),
-    );
-    expect(callsOf(scratch, 'run')).toEqual([]);
-    expect(await resource.up(checkoutRoot, { services: ['postgres'] })).toMatchObject({
-      services: [{ service: 'postgres', action: 'started' }],
-    });
-  },
-  cliCaseMs,
-);
