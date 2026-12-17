@@ -9,6 +9,16 @@ export const serviceVariables = {
 
 export type PuniTestService = keyof typeof serviceVariables;
 
+/**
+ * What services run sets beside the services' variables when any service is up: the target in
+ * use, so the Nx test targets of its command lease their own databases, and the scope `command`,
+ * which tells a bun shim under it that the command already holds its lease.
+ */
+export const servicesRunVariables = {
+  target: 'PUNI_TEST_SERVICES_TARGET',
+  leaseScope: 'PUNI_TEST_LEASE_SCOPE',
+} as const;
+
 /** Every shared service, in the order up starts them: Postgres, then Keycloak. */
 export const testServices: readonly PuniTestService[] = ['postgres', 'keycloak'];
 

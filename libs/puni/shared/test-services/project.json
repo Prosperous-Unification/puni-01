@@ -4,7 +4,7 @@
   "projectType": "library",
   "tags": ["scope:shared", "type:shared"],
   "metadata": {
-    "readWhen": "changing the shared test services: pins, targets, containers, state and credentials, locks, gone owners, docker runner or Postgres leases",
+    "readWhen": "changing the shared test services: pins, the variables services run hands out, targets, containers, state and credentials, locks, gone owners, docker runner or Postgres leases",
     "readFirst": "src/index.ts"
   },
   "sourceRoot": "libs/puni/shared/test-services/src",
