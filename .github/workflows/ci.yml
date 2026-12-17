@@ -63,7 +63,15 @@ jobs:
           - part: checks
             budget: 72
             whole: bun run gate:checks
-            affected: bun run gate:checks:affected
+            affected: bun run gate:projects:rest
+          - part: checks-shared
+            budget: 72
+            whole: bun run gate:checks:covered
+            affected: bun run gate:checks:shared
+          - part: checks-user-platform
+            budget: 72
+            whole: bun run gate:checks:covered
+            affected: bun run gate:checks:user-platform
           - part: build
             budget: 72
             whole: bun run gate:build
@@ -88,6 +96,8 @@ jobs:
             budget: 72
             whole: bun run gate:test:rest
             affected: bun run gate:test:rest:affected
+            # workspace:test compares the hosted rows with the local gate on identical Git ranges.
+            checks-reference: bun run gate:checks:affected
           - part: test-shared
             budget: 72
             whole: bun run gate:test:shared
@@ -175,6 +185,7 @@ jobs:
         env:
           NX_BASE: ${{ github.event.pull_request.base.sha }}
           GATE_WHOLE: ${{ matrix.whole }}
+          CHECKS_REFERENCE: ${{ matrix.checks-reference }}
           GATE_AFFECTED: ${{ matrix.affected }}
         run: bun scripts/ci.ts part
       # A part that nears its cap fails while it still finishes, so the gate is made faster before
