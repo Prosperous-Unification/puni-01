@@ -10,7 +10,9 @@ import type {
 } from '@puni-monorepo/shared-auth-client';
 import { defectCall, type PuniServiceTable, refuseCall } from '@puni-monorepo/shared-service';
 import type {
+  PuniAuthCall,
   PuniAuthCallInput,
+  PuniAuthLogin,
   PuniAuthLoginInput,
   PuniDashAuthCommandSignatures,
   PuniDashAuthRequirements,
@@ -117,7 +119,7 @@ export function createAuthServices({
     return valueOf(answer, namedRefusal('the device code'));
   };
 
-  const login = async (input: PuniAuthLoginInput) => {
+  const login = async (input: PuniAuthLoginInput): Promise<PuniAuthLogin> => {
     const { keyPath, credentialPath } = pathsIn(input.directory);
     const key = await authKeyFiles.openKey(keyPath);
     const requested = await authDeviceClient.requestDeviceCode(input, key.signer);
@@ -147,7 +149,7 @@ export function createAuthServices({
     };
   };
 
-  const call = async (input: PuniAuthCallInput) => {
+  const call = async (input: PuniAuthCallInput): Promise<PuniAuthCall> => {
     const { credentialPath } = pathsIn(input.directory);
     const credential = await authCredentialFiles.credentialAt(credentialPath);
     if (credential === undefined) {
