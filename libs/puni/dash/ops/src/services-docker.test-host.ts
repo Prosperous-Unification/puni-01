@@ -115,6 +115,15 @@ function remove(path: string, world: PuniFixtureWorld, args: readonly string[]):
   writeWorld(path, { ...world, containers });
 }
 
+/** Starts the stopped containers `args` names in place, as they were. */
+function startContainers(path: string, world: PuniFixtureWorld, args: readonly string[]): void {
+  const containers = { ...world.containers };
+  for (const name of args.slice(1).filter((arg) => !arg.startsWith('--'))) {
+    containers[name] = { ...containerOf(world, name), running: true };
+  }
+  writeWorld(path, { ...world, containers });
+}
+
 function port(world: PuniFixtureWorld, name: string): void {
   const service = containerOf(world, name).labels[serviceLabel] ?? '';
   const published = world.ports[service] ?? fail(`no port for ${service}`);
@@ -187,6 +196,9 @@ async function main(args: readonly string[]): Promise<void> {
       return;
     case 'rm':
       remove(path, world, args);
+      return;
+    case 'start':
+      startContainers(path, world, args);
       return;
     case 'port':
       port(world, args[1] ?? '');

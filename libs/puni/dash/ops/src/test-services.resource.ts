@@ -285,9 +285,13 @@ export function createTestServices({
         });
       }
       for (const { service, pinned } of starting) {
-        // A stopped container of the service is stale: it goes, and its credential stays.
-        if (reconciled.containers.has(service)) await removeContainers(target, service);
         const container = serviceContainerOf(namespace, target.name, service);
+        if (reconciled.containers.has(service)) {
+          // A stopped container of the pin is restarted as it is, so its data (Postgres's lease
+          // databases) is kept; only down --force removes it.
+          await docker(target, `restart the stopped ${container}`, ['start', container]);
+          continue;
+        }
         await docker(
           target,
           `start ${container}`,
@@ -351,7 +355,8 @@ export function createTestServices({
         }));
         for (const { service, pinned } of selected) {
           const found = reconciled.containers.get(service);
-          if (found?.isRunning === true && found.image !== pinned.image) {
+          // A stopped container is checked too: up never replaces one, it only restarts it.
+          if (found !== undefined && found.image !== pinned.image) {
             const details = { service, target: target.name, container: found.name };
             throw new PuniServiceDrifted({
               details: { ...details, running: found.image, pinned: pinned.image },

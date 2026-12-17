@@ -254,7 +254,7 @@ export const PuniServiceDrifted = defineException({
     running: string;
     pinned: string;
   }) =>
-    `${service} of the service target ${target} runs ${running} in ${container}, but the pin is ${pinned}; when its consumers are done, run puni dash ops services down ${service} --target ${target}, then puni dash ops services up ${service} --target ${target}`,
+    `${service} of the service target ${target} has ${running} in ${container}, running or stopped, but the pin is ${pinned}; when its consumers are done, run puni dash ops services down ${service} --target ${target}, then puni dash ops services up ${service} --target ${target}`,
 });
 
 /** Shared services that need more memory than this host has free, refused before any starts. */
@@ -307,7 +307,7 @@ export const PuniServiceLeasesLive = defineException({
 export const PuniServicePostgresStopped = defineException({
   tag: 'puni/dash-ops/ServicePostgresStopped',
   message: ({ container, target }: { container: string; target: string }) =>
-    `${container} is not running, so the leases it holds cannot be read, and removing it removes their databases; start it with puni dash ops services up postgres --target ${target} and run down again, or add --force to remove it with its leases: puni dash ops services down postgres --target ${target} --force`,
+    `${container} is not running, so the leases it holds cannot be read, and removing it removes their databases; restart that same container, keeping its databases, with puni dash ops services up postgres --target ${target} and run down again, or add --force to remove it with its leases: puni dash ops services down postgres --target ${target} --force`,
 });
 
 /** The session that holds lease takes off while Postgres is removed did not take the lease lock. */

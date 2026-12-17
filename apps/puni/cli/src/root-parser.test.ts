@@ -389,7 +389,8 @@ describe('[p20] listCommands', () => {
       },
       {
         path: 'puni dash ops services up',
-        brief: "Start the shared test services from CI's pins, or keep the healthy ones.",
+        brief:
+          "Start the shared test services from CI's pins, restart stopped ones in place, or keep the healthy ones.",
       },
       {
         path: 'puni dash ops services down',

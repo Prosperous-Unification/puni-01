@@ -301,6 +301,46 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
   );
 
   test(
+    '[p20] up restarts a stopped Postgres in place, keeping its leases',
+    async () => {
+      const stopped = { ...runningService('postgres'), running: false };
+      const scratch = makeScratch({
+        containers: { 'puni-services-local-postgres': stopped },
+        leases: [liveLease],
+      });
+      const ran = await runPuni(scratch, ['up', 'postgres']);
+      expect(ran.code).toBe(0);
+      expect(callsOf(scratch, 'start')).toEqual([['start', 'puni-services-local-postgres']]);
+      expect(callsOf(scratch, 'rm')).toEqual([]);
+      expect(callsOf(scratch, 'run')).toEqual([]);
+      const world = worldAt(scratch.world);
+      expect(world.containers['puni-services-local-postgres']?.running).toBe(true);
+      expect(world.leases).toEqual([liveLease]);
+    },
+    cliCaseMs,
+  );
+
+  test(
+    '[p20] up refuses a stopped Postgres of another image, removing nothing',
+    async () => {
+      const drifted = `postgres:16-alpine@sha256:${'0'.repeat(64)}`;
+      const stopped = { ...runningService('postgres', { image: drifted }), running: false };
+      const scratch = makeScratch({
+        containers: { 'puni-services-local-postgres': stopped },
+        leases: [liveLease],
+      });
+      const ran = await runPuni(scratch, ['up', 'postgres']);
+      expect(ran.code).not.toBe(0);
+      expect(ran.stderr).toContain(drifted);
+      expect(callsOf(scratch, 'rm')).toEqual([]);
+      expect(callsOf(scratch, 'run')).toEqual([]);
+      expect(callsOf(scratch, 'start')).toEqual([]);
+      expect(worldAt(scratch.world).leases).toEqual([liveLease]);
+    },
+    cliCaseMs,
+  );
+
+  test(
     "[p20] down removes only the target's own services",
     async () => {
       const others = {
