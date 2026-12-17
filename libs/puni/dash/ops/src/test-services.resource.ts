@@ -235,7 +235,12 @@ export function createTestServices({
     };
     const services: Partial<Record<PuniTestService, { pin: string; port: number }>> = {};
     for (const container of containers) {
-      if (!container.isRunning) continue;
+      if (!container.isRunning) {
+        // A stopped container keeps its recorded entry: only down of that service removes it.
+        const kept = recorded?.services[container.service];
+        if (kept !== undefined) services[container.service] = kept;
+        continue;
+      }
       services[container.service] = {
         pin: container.image,
         port: await portOf(target, container.name),
@@ -401,8 +406,12 @@ export function createTestServices({
         const reconciled = await reconcile(target);
         const removed: string[] = [];
         let droppedLeases = 0;
-        const server = leaseServerOf(namespace, target, reconciled.state);
         const postgres = reconciled.containers.get('postgres');
+        // Leases are read only from a running Postgres; a stopped one is refused below.
+        const server =
+          postgres?.isRunning === true
+            ? leaseServerOf(namespace, target, reconciled.state)
+            : undefined;
         if (selected.includes('postgres') && server !== undefined) {
           const guarded = await removePostgresHoldingLeases(target, server, { force });
           removed.push(...guarded.removed);

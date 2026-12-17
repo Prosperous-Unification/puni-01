@@ -579,6 +579,28 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
   );
 
   test(
+    '[p20] down keycloak keeps the state entry of a stopped, unselected Postgres',
+    async () => {
+      const scratch = makeScratch({ containers: bothRunning(), leases: [liveLease] });
+      expect((await runPuni(scratch, ['up'])).code).toBe(0);
+      const before = readState(localState(scratch));
+      const world = worldAt(scratch.world);
+      const postgres = world.containers['puni-services-local-postgres'];
+      if (postgres === undefined) throw new Error('the stub world has no Postgres after up');
+      const containers = {
+        ...world.containers,
+        'puni-services-local-postgres': { ...postgres, running: false },
+      };
+      writeFileSync(scratch.world, JSON.stringify({ ...world, containers }));
+      const ran = await runPuni(scratch, ['down', 'keycloak']);
+      expect(ran.code).toBe(0);
+      expect(readState(localState(scratch)).services.postgres).toEqual(before.services.postgres);
+      expect(worldAt(scratch.world).leases).toEqual([liveLease]);
+    },
+    cliCaseMs,
+  );
+
+  test(
     '[p20] every services command refuses a remote target, naming it, before docker runs',
     async () => {
       const scratch = makeScratch({ containers: {}, leases: [] });
