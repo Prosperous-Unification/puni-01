@@ -191,7 +191,7 @@ test(
 );
 
 test(
-  '[p20] a lease taken, or an expired one renewed, during down postgres waits and fails, never handed a removed database',
+  '[p20] a lease taken during down postgres waits and fails, never handed a removed database',
   async () => {
     const namespace = isolatedNamespace();
     expect((await composeServices(namespace).up(['postgres'])).services).toHaveLength(1);
