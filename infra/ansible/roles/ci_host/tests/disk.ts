@@ -200,16 +200,19 @@ export async function proveFullDisk(
   };
   const [before, first] = [free(), written()];
   const claim = { metadata: { name: 'work' }, ...claimOf(disk.storageClass).volumeClaimTemplate };
+  // Its own deadline, not the scenario's 600 seconds: a test VM's disk may write slower than the
+  // 7 MB a second that fills 4 GiB in 600, and a workflow ended by its deadline proves nothing.
+  const deadline = 1800;
   workflows.start(
     'fill',
-    { volumeClaimTemplates: [claim] },
+    { volumeClaimTemplates: [claim], activeDeadlineSeconds: deadline },
     {
       command: ['sh', '-c', 'df -B1 /work | tail -n 1; exec dd if=/dev/zero of=/work/fill bs=1M'],
       volumeMounts: [{ name: 'work', mountPath: '/work' }],
     },
   );
   const answers: number[] = [];
-  const ended = await until(900, () => {
+  const ended = await until(deadline + 120, () => {
     answers.push(written());
     return ['Succeeded', 'Failed', 'Error'].includes(workflows.phaseOf('fill'));
   });
@@ -220,7 +223,23 @@ export async function proveFullDisk(
   );
   const phase = workflows.phaseOf('fill');
   const full = ended && phase === 'Failed' && log.includes('No space left on device');
-  check('a CI pod that writes without end fails for want of space', full, phase);
+  // Why it ended, read before the scenario's cleanup deletes the workflow and its pod.
+  const why = [
+    kubectl(vm, '--namespace', ci, 'get', 'workflow', 'fill', '-o', 'jsonpath={.status.message}'),
+    kubectl(
+      ...[vm, '--namespace', ci, 'get', 'pods', '-l', 'workflows.argoproj.io/workflow=fill'],
+      ...[
+        '-o',
+        'jsonpath={range .items[*].status.containerStatuses[*]}{.name}:{.state.terminated.reason}:{.state.terminated.exitCode} {end}',
+      ],
+    ),
+    log.trim().split('\n').slice(-2).join(' | '),
+  ];
+  check(
+    'a CI pod that writes without end fails for want of space',
+    full,
+    [phase, ...why].join('; '),
+  );
   const size = Number(/^\S+\s+(\d+)\s/mu.exec(log)?.[1] ?? Number.NaN);
   const onDisk = size > disk.bytes * 0.9 && size <= disk.bytes;
   check(`its claim lay on CI's disk of ${String(disk.bytes)} bytes`, onDisk, String(size));

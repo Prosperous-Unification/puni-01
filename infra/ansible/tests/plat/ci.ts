@@ -323,9 +323,10 @@ function proveViewer(vm: string, check: Check): void {
     'k() { /usr/local/bin/k3s kubectl --namespace argo-workflows "$@"; }',
     'url="https://$(k get service argo-server -o \'jsonpath={.spec.clusterIP}\'):2746/api/v1/workflows/ci"',
     'token=$(k create token dashboard-viewer --duration 10m) || exit 3',
-    'call() { curl -sk --max-time 10 -o /dev/null -w "%{http_code}" "$@"; }',
+    'body=$(mktemp); call() { curl -sk --max-time 10 -o "$body" -w "%{http_code}" "$@"; }',
     'echo "reads=$(call -H "Authorization: Bearer $token" "$url")"',
-    'echo "stops=$(call -X PUT -H "Authorization: Bearer $token" "$url/beyond/stop")"',
+    // With what the server said to the stop, for a failed check.
+    'echo "stops=$(call -X PUT -H "Authorization: Bearer $token" "$url/beyond/stop")"; echo "stopsSaid=$(head -c 300 "$body" | tr -d "\\n&=")"',
     'echo "deletes=$(call -X DELETE -H "Authorization: Bearer $token" "$url/beyond")"',
     'echo "anonymous=$(call "$url")"',
   ].join('\n');
@@ -341,7 +342,7 @@ function proveViewer(vm: string, check: Check): void {
     check(
       `the dashboard answers ${call} with ${status}`,
       said.get(call) === status,
-      said.get(call) ?? '',
+      [said.get(call), call === 'stops' ? said.get('stopsSaid') : undefined].join(' '),
     );
   }
 }
@@ -416,8 +417,11 @@ async function prove(vm: string, image: string): Promise<number> {
       },
       phaseOf: (name: string) => phaseOf(vm, name),
     };
-    await proveFullDisk(vm, scenario, { workflows, check });
+    // Before the full disk: the stop it asks for is of the workflow beyond, which proveLimits
+    // leaves waiting and its deadline of 600 seconds ends; Argo's server refuses to stop an ended
+    // workflow with 500, before it asks the cluster whether the caller may.
     proveViewer(vm, check);
+    await proveFullDisk(vm, scenario, { workflows, check });
     await proveLabelOff(vm, image, placement, check);
   } finally {
     const onVmKubectl = ['/usr/local/bin/k3s', 'kubectl'];
