@@ -186,7 +186,11 @@ export async function takeLease(
   return { database, ...holding, url: leaseUrlOf(server, database) };
 }
 
-/** Moves the expiry of `lease` ahead by rewriting its comment; a lease already dropped is an error. */
+/**
+ * Moves the expiry of `lease` ahead by rewriting its comment under {@link leaseLockKey}, so it
+ * waits out a down that counted the lease expired and then fails; a lease already dropped is an
+ * error.
+ */
 export async function renewLease(
   ports: { readonly processRunner: PuniDockerRunner; readonly clock: PuniClock },
   server: PuniLeaseServer,
@@ -195,7 +199,9 @@ export async function renewLease(
   const renewed = { ...lease, expires: expiryFrom(ports.clock) };
   const database = requireLeaseDatabase(lease.database);
   await runPsql(ports.processRunner, server, `renew the lease database ${database}`, [
+    takeLock,
     `COMMENT ON DATABASE ${database} IS ${sqlText(commentOf(renewed))}`,
+    releaseLock,
   ]);
   return renewed;
 }

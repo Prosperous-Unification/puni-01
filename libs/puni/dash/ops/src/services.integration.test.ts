@@ -7,10 +7,12 @@ import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import { nodeHostModule, testEnv } from '@puni-monorepo/shared-testing';
 import {
   leaseServerOf,
+  leaseTiming,
   localTarget,
   readTargetState,
   serviceTargetOf,
   readServiceTargets,
+  renewLease,
   takeLease,
   type PuniServicesNamespace,
 } from '@puni-monorepo/shared-test-services';
@@ -189,7 +191,7 @@ test(
 );
 
 test(
-  '[p20] a lease taken during down postgres waits and fails, never handed a removed database',
+  '[p20] a lease taken, or an expired one renewed, during down postgres waits and fails, never handed a removed database',
   async () => {
     const namespace = isolatedNamespace();
     expect((await composeServices(namespace).up(['postgres'])).services).toHaveLength(1);
@@ -201,6 +203,16 @@ test(
     );
     const server = leaseServerOf(namespace, target, state);
     assert.ok(server, 'the state names a Postgres server');
+    // A lease whose expiry has passed, so down counts it as not live and goes on without --force.
+    const expired = await takeLease(
+      {
+        processRunner,
+        clock: { now: () => new Date(Date.now() - leaseTiming.expiryMs - 60_000) },
+        ids: { unique: () => crypto.randomUUID() },
+      },
+      server,
+      'a consumer whose lease expired',
+    );
 
     // down's removal of Postgres waits here, after its lease check, holding the lease lock: a
     // docker first on PATH holds `rm` of its container until the test lets it go on.
@@ -213,7 +225,8 @@ test(
         '#!/bin/sh',
         `if [ "$1" = rm ] && printf '%s\\n' "$@" | grep -qx ${JSON.stringify(server.container)}; then`,
         `  touch ${JSON.stringify(join(pause, 'removing'))}`,
-        `  while [ ! -e ${JSON.stringify(join(pause, 'resume'))} ]; do sleep 0.1; done`,
+        // A test that fails first removes the pause directory, which lets the removal go on too.
+        `  while [ -d ${JSON.stringify(pause)} ] && [ ! -e ${JSON.stringify(join(pause, 'resume'))} ]; do sleep 0.1; done`,
         'fi',
         `exec ${JSON.stringify(realDocker)} "$@"`,
         '',
@@ -230,6 +243,18 @@ test(
     while (!existsSync(join(pause, 'removing'))) await Bun.sleep(100);
 
     let settled = false;
+    const renew = renewLease(
+      { processRunner, clock: { now: () => new Date() } },
+      server,
+      expired,
+    ).then(
+      (lease) => lease,
+      (caught: unknown) => caught,
+    );
+    let renewSettled = false;
+    void renew.finally(() => {
+      renewSettled = true;
+    });
     const take = takeLease(
       {
         processRunner,
@@ -246,13 +271,16 @@ test(
       settled = true;
     });
     await Bun.sleep(3_000);
-    expect(settled).toBe(false);
+    expect([settled, renewSettled]).toEqual([false, false]);
 
     writeFileSync(join(pause, 'resume'), '');
     expect((await down).removed).toEqual([server.container]);
     const failed = await take;
     assert.ok(failed instanceof Error, 'the lease take failed');
     expect(failed.message).toContain('Postgres of the service target local is down');
+    const unrenewed = await renew;
+    assert.ok(unrenewed instanceof Error, 'the renewal of the expired lease failed');
+    expect(unrenewed.message).toContain('Postgres of the service target local is down');
     expect(await containersLabelled(namespace.label)).toEqual([]);
   },
   realContainersMs,
