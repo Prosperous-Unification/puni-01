@@ -1,4 +1,9 @@
 import {
+  missingPullRequest,
+  originalMergeTarget,
+  type PuniOriginalPullRequest,
+} from './run-stores.repository';
+import {
   existsSync,
   lstatSync,
   mkdirSync,
@@ -17,7 +22,10 @@ import { type PuniPullRequestChecks, type PuniPullRequestEnd } from './git-leaf-
 import { ambientEnvironment, runGate } from './leaf-commands.repository';
 import { PuniToolFailed, PuniDeliveryRefused } from './failures';
 
-/** Recovery reads the commit that added the completed plan, so later local changes stay private. */
+/**
+ * Recovery reads the commit that added the completed plan, so later local changes stay private.
+ * For an exhausted leaf, Git checks reachability on the base identified by the original PR evidence.
+ */
 export interface PuniBuildHostOperations {
   readRecordAddition<T>(
     root: string,
@@ -53,6 +61,10 @@ export interface PuniBuildHostOperations {
     head: string,
     commit: string,
   ): Promise<{ readonly merged: string } | { readonly refused: string }>;
+  readonly verifiedPullRequestMerge: (
+    directory: string,
+    proof: PuniOriginalPullRequest,
+  ) => Promise<string | undefined>;
   pullRequestEnd(directory: string, head: string): Promise<PuniPullRequestEnd>;
   readText(path: string): string | undefined;
   /** Through a file renamed onto it, so a kill leaves the old text or the new. */
@@ -146,6 +158,51 @@ async function pullRequestEnd(directory: string, head: string): Promise<PuniPull
   }
   return { merged: oid };
 }
+
+export const verifiedPullRequestMerge: PuniBuildHostOperations['verifiedPullRequestMerge'] = async (
+  directory,
+  proof,
+) => {
+  const target = await originalMergeTarget(proof, async (args) => {
+    const reply = await ghRun(directory, args);
+    if (reply.code === 0) return JSON.parse(reply.stdout) as unknown;
+    if (reply.stdout.trim().startsWith('{')) {
+      const response: unknown = JSON.parse(reply.stdout);
+      if (missingPullRequest.allows(response)) return undefined;
+    }
+    throw new PuniToolFailed({
+      details: { tool: 'gh', reason: `gh api graphql failed: ${reply.stderr.trim()}` },
+    });
+  });
+  if (target === undefined) return undefined;
+  const { repository, originalBase, merge } = target;
+  const ref = `refs/heads/${originalBase}`;
+  const gitEvidence = async (args: readonly string[]) => {
+    const checked = await runGitAwaited(directory, args);
+    if (checked.code === 1) return undefined;
+    if (checked.code !== 0)
+      throw new PuniToolFailed({ details: { tool: 'git', reason: checked.stderr } });
+    return checked.stdout;
+  };
+  if ((await gitEvidence(['check-ref-format', ref])) === undefined) return undefined;
+  const fetched = await git(directory, [
+    'fetch',
+    '--porcelain',
+    '--no-tags',
+    '--refmap=',
+    `https://github.com/${repository}.git`,
+    ref,
+  ]);
+  const tip = /^\* [0-9a-f]+ ([0-9a-f]+) FETCH_HEAD$/u.exec(fetched)?.[1];
+  if (tip === undefined)
+    throw new PuniToolFailed({
+      details: { tool: 'git', reason: `git fetch named no tip for ${ref}` },
+    });
+  const commit = await gitEvidence(['rev-parse', '--quiet', '--verify', `${merge}^{commit}`]);
+  if (commit !== merge) return undefined;
+  const ancestry = await gitEvidence(['merge-base', '--is-ancestor', merge, tip]);
+  return ancestry === undefined ? undefined : merge;
+};
 
 async function withCheckout<T>(
   root: string,
@@ -353,6 +410,7 @@ export function createBuildGit(): PuniBuildHostOperations {
       }
       return ended;
     },
+    verifiedPullRequestMerge,
     pullRequestEnd,
     readText: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     writeText(path, text) {

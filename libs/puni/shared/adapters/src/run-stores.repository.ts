@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { isRecord } from './agent-processes.repository';
 import { type } from 'arktype';
 import { join } from 'node:path';
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -191,6 +192,123 @@ export function worktreeReceipts({
   };
 }
 
+export interface PuniOriginalPullRequest {
+  readonly pull: string;
+  readonly head: string;
+  readonly receipt?: {
+    readonly branch: string;
+    readonly commit: string;
+    readonly destination: string;
+  };
+}
+
+export const missingPullRequest = type({
+  errors: type({ type: "'NOT_FOUND'" }).array().atLeastLength(1),
+});
+const mergedPull = type({
+  url: 'string',
+  state: "'MERGED'",
+  repository: { nameWithOwner: 'string' },
+  headRepository: { nameWithOwner: 'string' },
+  headRefName: 'string',
+  headRefOid: 'string',
+  baseRefName: 'string',
+  mergeCommit: { oid: commitId },
+});
+// GitHub can count unrelated events even when timeline nodes are filtered.
+const historyPage = type({
+  nodes: 'unknown[]',
+  pageInfo: { hasPreviousPage: 'boolean', hasNextPage: 'boolean', endCursor: 'string | null' },
+});
+const mergeQuery = `query($owner:String!, $name:String!, $number:Int!, $after:String) {
+  repository(owner:$owner, name:$name) {
+    pullRequest(number:$number) {
+      url state repository { nameWithOwner } headRepository { nameWithOwner }
+      headRefName headRefOid baseRefName mergeCommit { oid }
+      timelineItems(first:100, after:$after, itemTypes:[BASE_REF_CHANGED_EVENT]) {
+        nodes { __typename } pageInfo { hasPreviousPage hasNextPage endCursor }
+      }
+    }
+  }
+}`;
+
+export async function originalMergeTarget(
+  { pull, head, receipt }: PuniOriginalPullRequest,
+  page: (args: readonly string[]) => Promise<unknown>,
+) {
+  const [, owner, name, number] =
+    /^https:\/\/github\.com\/([\w-]+)\/([\w.-]+)\/pull\/([1-9]\d*)$/u.exec(pull) ?? [];
+  if (
+    owner === undefined ||
+    name === undefined ||
+    number === undefined ||
+    name === '.' ||
+    name === '..'
+  )
+    return undefined;
+  const repository = `${owner}/${name}`;
+  if (receipt !== undefined) {
+    const destination =
+      /^(?:https:\/\/github\.com\/|(?:ssh:\/\/git@github\.com\/|git@github\.com:))([\w.-]+\/[\w.-]+?)(?:\.git)?$/iu.exec(
+        receipt.destination,
+      )?.[1];
+    if (destination?.toLowerCase() !== repository.toLowerCase()) return undefined;
+  }
+  const cursors = new Set<string>();
+  let after: string | undefined;
+  let originalBase: string | undefined;
+  let merge: string | undefined;
+  for (;;) {
+    const response = await page([
+      'api',
+      'graphql',
+      '--hostname',
+      'github.com',
+      '-f',
+      `query=${mergeQuery}`,
+      '-f',
+      `owner=${owner}`,
+      '-f',
+      `name=${name}`,
+      '-F',
+      `number=${number}`,
+      ...(after === undefined ? [] : ['-f', `after=${after}`]),
+    ]);
+    if (!isRecord(response) || 'errors' in response || !isRecord(response['data']))
+      return undefined;
+    const repo = response['data']['repository'];
+    const raw = isRecord(repo) ? repo['pullRequest'] : undefined;
+    const pr = mergedPull(raw);
+    if (
+      pr instanceof type.errors ||
+      pr.url !== pull ||
+      pr.repository.nameWithOwner !== repository ||
+      pr.headRepository.nameWithOwner !== repository ||
+      pr.headRefName !== head ||
+      (receipt !== undefined &&
+        (pr.baseRefName !== receipt.branch || pr.headRefOid !== receipt.commit)) ||
+      (originalBase !== undefined &&
+        (originalBase !== pr.baseRefName || merge !== pr.mergeCommit.oid))
+    )
+      return undefined;
+    originalBase = pr.baseRefName;
+    merge = pr.mergeCommit.oid;
+    const history = historyPage(isRecord(raw) ? raw['timelineItems'] : undefined);
+    if (
+      history instanceof type.errors ||
+      history.nodes.length !== 0 ||
+      (after === undefined && history.pageInfo.hasPreviousPage)
+    )
+      return undefined;
+    if (!history.pageInfo.hasNextPage) break;
+    const cursor = history.pageInfo.endCursor;
+    if (!cursor || cursors.has(cursor)) return undefined;
+    cursors.add(cursor);
+    after = cursor;
+  }
+  return { repository, originalBase, merge };
+}
+
 export function pushReceipts(
   directory: string,
   target: {
@@ -204,6 +322,29 @@ export function pushReceipts(
   const path = join(directory, `puni-push-${digestOf(JSON.stringify(target))}.json`);
   let receipt = receiptOf(path, pushReceipt);
   return {
+    originalPullRequest(reason: string) {
+      const pinned =
+        /^(?:CI failed on |the forge refused to merge )(\S+?):(?=\s|$)/u.exec(reason)?.[1] ??
+        /^the checks of (\S+) had not passed after [0-9]+(?:\.[0-9]+)? s(?=\s|$)/u.exec(
+          reason,
+        )?.[1];
+      if (
+        receipt !== undefined &&
+        (receipt.pull === undefined || (pinned !== undefined && pinned !== receipt.pull))
+      )
+        return undefined;
+      const pull = receipt?.pull ?? pinned;
+      if (pull === undefined) return undefined;
+      return {
+        pull,
+        head: target.head,
+        ...(receipt === undefined
+          ? {}
+          : {
+              receipt: { branch: target.branch, commit: receipt.head, destination: target.target },
+            }),
+      };
+    },
     get pull() {
       return receipt?.pull;
     },

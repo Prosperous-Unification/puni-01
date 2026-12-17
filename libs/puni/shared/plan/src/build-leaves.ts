@@ -11,6 +11,7 @@ import {
 import {
   type PuniLeafLimits,
   pathsOverlap,
+  triesPerLeaf,
   type PuniPlannedLeaf,
   type PuniSchedulablePlan,
 } from './leaf-schedule';
@@ -37,7 +38,7 @@ export interface PuniLeafWorkers {
   ): Promise<{ readonly cited: string } | { readonly pending: string } | PuniFailure>;
 }
 
-/** Recovery reconciles the remote delivery before repeating work. An older start without a receipt can leave a remote head pending reconciliation. */
+/** An exhausted PR needs its exact forge merge on the original target. A start without a recorded attempt number can leave its remote head pending reconciliation. */
 export interface PuniLeafDeliveries {
   /** A merge on a base that moved is checked again by `recheck`; an `owner` failure no retry mends. */
   deliver(
@@ -52,7 +53,7 @@ export interface PuniLeafDeliveries {
   >;
   find(
     leaf: PuniPlannedLeaf,
-    options?: { readonly legacyStart: boolean },
+    options?: { readonly legacyStart: boolean } | { readonly exhaustedReason: string },
   ): ReturnType<PuniLeafRunPorts['findDelivery']>;
 }
 
@@ -84,9 +85,7 @@ export async function buildLeaves(
   { work, checks, deliveries, journal, taken }: PuniLeafBuildPorts,
 ): Promise<PuniBuiltLeaves> {
   let turn: Promise<unknown> = Promise.resolve();
-  const stopped = [...(await journal.read()).values()].flatMap((entry) =>
-    entry.state === 'failed' ? (entry.stops ?? []) : [],
-  );
+  const stopped: string[] = [];
   const stoppedFor = (leaf: PuniPlannedLeaf): PuniLeafOutcome | undefined =>
     leaf.touches.some((path) => stopped.some((other) => pathsOverlap(path, other)))
       ? { owner: 'it touches what a decision against the design bears on: a new plan is needed' }
@@ -158,6 +157,7 @@ export async function buildLeaves(
     return outcomeOf(leaf, await takeLeaf(leaf, candidate, checks), candidate);
   };
   const findDelivery: PuniLeafRunPorts['findDelivery'] = async (leaf, entry) => {
+    if (entry.state === 'failed') return deliveries.find(leaf, { exhaustedReason: entry.reason });
     if (changesCode(leaf))
       return deliveries.find(leaf, {
         legacyStart: entry.state === 'started' && entry.attempt === undefined,
@@ -169,19 +169,36 @@ export async function buildLeaves(
     await taken.write(verdict.taken);
     return handed.cited;
   };
-  const report = await runLeaves(plan, limits, { start, findDelivery, journal });
+  const report = await runLeaves(plan, limits, {
+    start,
+    findDelivery,
+    journal,
+    onReconciled(entries) {
+      for (const entry of entries.values())
+        if (entry.state === 'failed') stopped.push(...(entry.stops ?? []));
+    },
+  });
   const leaves = new Map(leavesOf(plan.workItems).map((leaf) => [leaf.number, leaf]));
   const kept = await taken.read();
   for (const [number, entry] of await journal.read()) {
     const planned = leaves.get(number);
-    if (entry.state === 'done' && planned !== undefined && changesCode(planned)) {
+    // Exhausted credit has no new worktree. Its failure count cannot identify a fourth attempt.
+    if (
+      entry.state === 'done' &&
+      entry.failures < triesPerLeaf &&
+      planned !== undefined &&
+      changesCode(planned)
+    ) {
       await work.release?.(planned, entry.failures + 1);
     }
     const leaf = kept.get(number);
     if (entry.state !== 'done' || leaf?.commits === undefined) continue;
     if (!leaf.commits.includes(entry.delivery)) {
-      // eslint-disable-next-line puni/scrubbed-writes -- a done leaf's delivery is its commit, and the build host scrubs what it writes
-      await taken.write({ ...leaf, commits: [entry.delivery] });
+      // For terminal recovery the earlier commits identify the candidate that earned the scores.
+      const commits =
+        // eslint-disable-next-line puni/scrubbed-writes -- a done leaf's delivery is its commit, and the build host scrubs what it writes
+        entry.failures >= triesPerLeaf ? [...leaf.commits, entry.delivery] : [entry.delivery];
+      await taken.write({ ...leaf, commits });
     }
   }
   return { report, taken: await taken.read() };

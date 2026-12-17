@@ -38,7 +38,10 @@ import {
 } from './build-report-publication';
 import { createLeafJournal, leafExecution, takenLeavesAt } from './leaf-journal';
 
-/** Leaf builds bind worktrees to journaled attempts for recovery. Completion uses the records remote as evidence even when a local publish attempt failed. */
+/**
+ * Leaf builds bind worktrees to journaled attempts. Recovery passes their recorded PR identity to Git
+ * even when the host resolves a new default branch. Completion checks publication on the records remote.
+ */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
@@ -72,6 +75,7 @@ export interface PuniBuildHostRequirements {
       directory: string,
       head: string,
     ): Promise<{ readonly merged: string } | { readonly closed: string } | undefined>;
+    readonly verifiedPullRequestMerge: PuniLeafBuildOptions['verifiedPullRequestMerge'];
     pullRequestChecks(
       directory: string,
       head: string,
@@ -218,6 +222,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         openPullRequest: (at, head, title) =>
           git.openPullRequest(at, { base: branch, head, title }),
         pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
+        verifiedPullRequestMerge: (at, proof) => git.verifiedPullRequestMerge(at, proof),
         pullRequestChecks: (at, head, commit) => git.pullRequestChecks(at, head, commit),
         mergePullRequest: (at, head, commit) => git.mergePullRequest(at, head, commit),
         agent: async (leaf, attempt, workspace, earlier) => {

@@ -495,3 +495,97 @@ describe('[p20] buildLeaves', () => {
     expect(second.taken.get('010')).toMatchObject({ cited: 'the record nav/y.md' });
   });
 });
+
+test.each(['accepted', 'shared stop', 'missing acceptance'])(
+  '[p20] terminal recovery with %s repairs only recorded evidence',
+  async (scenario) => {
+    const { ports, entries } = portsOf();
+    const merge = 'aa4591830ea5e0943e4aee0f8a17519f03655280';
+    const accepted = {
+      number: '020',
+      commits: ['4f7f0175de52fa7a5b7bd3601647c51131bdd34b'],
+      scores: [82],
+      docs: ['guide'],
+      docsNone: ['reason'],
+      tests: ['case'],
+      points: ['choice'],
+    };
+    const failed = {
+      state: 'failed',
+      failures: 3,
+      reason: 'original failure',
+      stops: ['libs/030'],
+      interruptions: [
+        { runId: 'run', holder: 'worker', checkpoint: 'validated', attempt: 3, reason: 'halted' },
+      ],
+    } as const;
+    entries.set('020', failed);
+    if (scenario === 'shared stop') entries.set('010', failed);
+    if (scenario !== 'missing acceptance') await ports.taken.write(accepted);
+    let interrupt = scenario === 'accepted';
+    const lookups: string[] = [];
+    const repaired: string[] = [];
+    const planned = planOf(
+      ...(scenario === 'shared stop' ? [leaf('010')] : []),
+      leaf('020'),
+      leaf('030', { dependsOn: ['020'] }),
+    );
+    const resume = () =>
+      buildLeaves(
+        planned,
+        { atOnce: 1, login: 1 },
+        {
+          ...ports,
+          work: {
+            ...ports.work,
+            release(one) {
+              expect(one.number).toBe('030');
+              return Promise.resolve();
+            },
+          },
+          deliveries: {
+            ...ports.deliveries,
+            find(one, options) {
+              expect(options).toEqual({ exhaustedReason: failed.reason });
+              lookups.push(one.number);
+              return Promise.resolve(one.number === '020' ? merge : undefined);
+            },
+          },
+          taken: {
+            ...ports.taken,
+            write(one) {
+              if (one.number === '020') {
+                if (interrupt) {
+                  interrupt = false;
+                  return Promise.reject(new Error('interrupted repair'));
+                }
+                repaired.push(one.number);
+              }
+              return ports.taken.write(one);
+            },
+          },
+        },
+      );
+    if (interrupt) await rejects(resume(), /interrupted repair/u);
+    const built = await resume();
+    expect(entries.get('020')).toEqual({
+      state: 'done',
+      failures: 3,
+      delivery: merge,
+      interruptions: failed.interruptions,
+    });
+    expect(built.report.done.includes('030')).toBe(scenario !== 'shared stop');
+    if (scenario === 'shared stop') {
+      expect(entries.get('010')).toEqual(failed);
+      expect(built.report.owner).toContain('030');
+    }
+    expect(built.taken.get('020')).toEqual(
+      scenario === 'missing acceptance'
+        ? undefined
+        : { ...accepted, commits: [...accepted.commits, merge] },
+    );
+    if (scenario !== 'shared stop') expect((await resume()).taken).toEqual(built.taken);
+    expect(lookups.filter((number) => number === '020')).toEqual(['020']);
+    expect(repaired).toEqual(scenario === 'missing acceptance' ? [] : ['020']);
+  },
+);
