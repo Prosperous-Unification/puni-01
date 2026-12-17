@@ -207,7 +207,13 @@ export async function proveFullDisk(
     'fill',
     { volumeClaimTemplates: [claim], activeDeadlineSeconds: deadline },
     {
-      command: ['sh', '-c', 'df -B1 /work | tail -n 1; exec dd if=/dev/zero of=/work/fill bs=1M'],
+      // Direct writes: through the page cache, the dirty pages count against the pod's memory limit
+      // and the kernel kills it before the disk is full.
+      command: [
+        'sh',
+        '-c',
+        'df -B1 /work | tail -n 1; exec dd if=/dev/zero of=/work/fill bs=1M oflag=direct',
+      ],
       volumeMounts: [{ name: 'work', mountPath: '/work' }],
     },
   );
