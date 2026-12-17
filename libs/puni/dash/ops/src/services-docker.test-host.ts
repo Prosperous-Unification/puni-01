@@ -151,6 +151,9 @@ async function psql(path: string, world: PuniFixtureWorld, args: readonly string
     process.stdout.write(
       world.hold === quotedAfter(statements, 'application_name') ? 't\n' : 'f\n',
     );
+  } else if (statements.includes("LIKE 'puni-lease-hold-%'")) {
+    // No hold of an earlier removal is left in the stub's Postgres.
+    process.stdout.write('[]\n');
   } else if (statements.includes('json_agg')) {
     process.stdout.write(`${JSON.stringify(world.leases)}\n`);
   } else if (statements.includes('DROP DATABASE')) {

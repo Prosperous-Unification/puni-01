@@ -328,19 +328,75 @@ export function leaseVerdictOf(
 export const newLeaseLockHolder = (ids: PuniIds): string =>
   `puni-lease-hold-${ids.unique().replaceAll('-', '')}`;
 
+/** How a hold's session names the process that keeps it, so it can be found once that is gone. */
+const holdOwnerPattern = /\/\* puni-lease-hold-owner: ([\w :[\]-]+) \*\//u;
+
 /**
- * One psql session that takes {@link leaseLockKey} for `holder` and keeps it for at most
- * `limitSeconds`: a lease take meanwhile waits. It ends when its container is removed, its
- * backend ended (see endLeaseLockHold) or the limit passes; the answer is how it ended.
+ * One psql session that takes {@link leaseLockKey} for `holder` and keeps it, with no time limit,
+ * until it is ended: by its container's removal, by endLeaseLockHold, or by the exit helper
+ * endLeaseLockHoldWithThisProcess registers. A lease take meanwhile waits. `owner` (as
+ * readProcessOwner names one) is written into the session's query, so endGoneLeaseLockHolds can
+ * end a hold whose process was killed before any of those ran. The answer is how it ended.
  */
 export function holdLeaseLock(
   processRunner: PuniDockerRunner,
   server: PuniLeaseServer,
   holder: string,
-  limitSeconds: number,
+  owner: string,
 ): Promise<PuniDockerAnswer> {
-  const statements = [takeLock, `SELECT pg_sleep(${String(Math.trunc(limitSeconds))})`];
+  const marked = `/* puni-lease-hold-owner: ${owner} */`;
+  if (holdOwnerPattern.exec(marked)?.[1] !== owner) {
+    throw new PuniLeaseCommandFailed({
+      details: {
+        step: 'hold the lease lock',
+        container: server.container,
+        reason: `the process owner ${owner} cannot be written into the hold's query`,
+      },
+    });
+  }
+  // One statement, so the marker is in the session's query while it waits for the lock too.
+  const statements = [
+    `DO $$BEGIN ${marked} PERFORM pg_advisory_lock(${String(leaseLockKey)}); LOOP PERFORM pg_sleep(3600); END LOOP; END$$`,
+  ];
   return runDocker(processRunner, server.target, psqlArgs(server.container, statements, holder));
+}
+
+const listedHolds = type({ holder: 'string', query: 'string' }).array();
+
+/**
+ * Ends every hold of {@link leaseLockKey} whose owner `isGone` answers true for, as when the process
+ * that kept it was killed: its lock is released. Answers the holders it ended.
+ */
+export async function endGoneLeaseLockHolds(
+  processRunner: PuniDockerRunner,
+  server: PuniLeaseServer,
+  isGone: (owner: string) => boolean,
+): Promise<readonly string[]> {
+  const printed = await runPsql(processRunner, server, 'list the lease lock holds', [
+    `SELECT coalesce(json_agg(json_build_object('holder', application_name, 'query', query)), '[]') FROM pg_stat_activity WHERE application_name LIKE 'puni-lease-hold-%'`,
+  ]);
+  const step = 'list the lease lock holds';
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(printed);
+  } catch (cause) {
+    const reason = `it printed no JSON (${describeCause(cause)}): ${printed}`;
+    throw new PuniLeaseCommandFailed({
+      details: { step, container: server.container, reason },
+      cause,
+    });
+  }
+  const holds = listedHolds(parsed);
+  if (holds instanceof type.errors) {
+    const reason = `it printed no listing: ${holds.summary}`;
+    throw new PuniLeaseCommandFailed({ details: { step, container: server.container, reason } });
+  }
+  const gone = holds.flatMap(({ holder, query }) => {
+    const owner = holdOwnerPattern.exec(query)?.[1];
+    return owner !== undefined && isGone(owner) ? [holder] : [];
+  });
+  for (const holder of gone) await endLeaseLockHold(processRunner, server, holder);
+  return gone;
 }
 
 /** Whether the session holdLeaseLock started for `holder` has taken {@link leaseLockKey}. */

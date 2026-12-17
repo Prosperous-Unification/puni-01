@@ -54,6 +54,7 @@ export {
 } from './lock';
 export {
   dropLease,
+  endGoneLeaseLockHolds,
   endLeaseLockHold,
   endLeaseLockHoldWithThisProcess,
   holdLeaseLock,
