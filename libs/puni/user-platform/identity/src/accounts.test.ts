@@ -99,6 +99,10 @@ function openMemory(start: World, onStep: (step: string, world: World) => void =
           emailVerified: world.isVerified,
         }),
     },
+    ssoConnections: {
+      idsOfOrganization: (organization) => Promise.resolve([`sso-${organization}`]),
+    },
+    feedEvents: { queue: (event) => take(`queue ${event.kind} ${event.topic}`, () => undefined) },
     memberships: {
       ofPerson: (person) =>
         Promise.resolve(

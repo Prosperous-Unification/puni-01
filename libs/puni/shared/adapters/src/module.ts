@@ -11,8 +11,10 @@ import {
   createHostConfiguration,
   createTomlParser,
 } from './host-configuration.repository';
+import { createHostState } from './host-state.repository';
 import { createRunSandboxes } from './run-sandboxes.repository';
 import {
+  createHeavyAdmission,
   createPerformanceLog,
   createProcessStopper,
   createRoundSlots,
@@ -24,6 +26,7 @@ import { createWbsPlans } from './wbs-plans.repository';
 import { createWorkflowModules } from './workflow-modules.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
 import { createTraceSender } from './trace-sender.repository';
+import { createTestServiceHost } from './test-service-host.repository';
 
 const shared = 'singleton:one-per-container-tree';
 
@@ -46,8 +49,13 @@ export const nodeHostModule = DiBag.createBuilder()
       provider: createAmbientEnvironment,
       lifetime: shared,
     }),
+    hostState: DiBag.providerWithLifetime({ provider: createHostState, lifetime: shared }),
     tomlParser: DiBag.providerWithLifetime({ provider: createTomlParser, lifetime: shared }),
     runSandboxes: DiBag.providerWithLifetime({ provider: createRunSandboxes, lifetime: shared }),
+    heavyAdmission: DiBag.providerWithLifetime({
+      provider: createHeavyAdmission,
+      lifetime: shared,
+    }),
     roundSlots: DiBag.providerWithLifetime({ provider: createRoundSlots, lifetime: shared }),
     performanceLog: DiBag.providerWithLifetime({
       provider: createPerformanceLog,
@@ -62,6 +70,10 @@ export const nodeHostModule = DiBag.createBuilder()
       lifetime: shared,
     }),
     traceSender: DiBag.providerWithLifetime({ provider: createTraceSender, lifetime: shared }),
+    testServiceHost: DiBag.providerWithLifetime({
+      provider: createTestServiceHost,
+      lifetime: shared,
+    }),
   })
   .withServices({
     git: DiBag.providerWithLifetime({ provider: createBunGit, lifetime: shared }),
@@ -84,6 +96,8 @@ export const nodeHostModule = DiBag.createBuilder()
       'fileSystem',
       'git',
       'hostConfiguration',
+      'heavyAdmission',
+      'hostState',
       'ids',
       'performanceLog',
       'processRunner',
@@ -93,6 +107,7 @@ export const nodeHostModule = DiBag.createBuilder()
       'runStores',
       'secretProviders',
       'testRuns',
+      'testServiceHost',
       'tomlParser',
       'timers',
       'traceSender',

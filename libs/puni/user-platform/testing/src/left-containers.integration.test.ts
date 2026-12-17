@@ -24,6 +24,19 @@ async function docker(...args: readonly string[]): Promise<string> {
   return stdout.trim();
 }
 
+/** The next start removes a killed process's container too, and may not have finished. */
+const removedElsewhere =
+  /^Error(?: response from daemon)?: (?:No such container|removal of container \S+ is already in progress)/u;
+
+async function removeContainer(name: string): Promise<void> {
+  const child = Bun.spawn(['docker', 'rm', '--force', '--volumes', name], {
+    stdout: 'ignore',
+    stderr: 'pipe',
+  });
+  const [stderr, exitCode] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+  assert.ok(exitCode === 0 || removedElsewhere.test(stderr.trim()), stderr);
+}
+
 const listNames = async () =>
   (await docker('ps', '--all', '--format', '{{.Names}}')).split('\n').filter((name) => name !== '');
 
@@ -79,9 +92,7 @@ describe('[p10] the next start of a service', () => {
       const { ownerLabel, pinnedServiceOf, readOwner } = await loadServices();
       const killed = await startProcess();
       const living = await startProcess();
-      onTestFinished(() =>
-        docker('rm', '--force', '--volumes', killed.container).then(() => undefined),
-      );
+      onTestFinished(() => removeContainer(killed.container));
 
       const { image } = await pinnedServiceOf('postgres', 'generated');
       const owner = (await readOwner()).split(' ');

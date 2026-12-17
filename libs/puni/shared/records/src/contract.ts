@@ -23,7 +23,14 @@ export interface PuniRecordDraft {
   readonly title: string;
   /** `YYYY-MM-DD`; today in UTC when not given. */
   readonly date?: string | undefined;
-  readonly suffix?: string | undefined;
+  /**
+   * Added to the slug after a hyphen only when the plain name is taken; a name taken with it too is
+   * `PuniRecordExists`. A `digest` gives one stable name per digest: its first eight characters,
+   * then four more at a time while that name is held, up to the whole digest, a name held there
+   * being `PuniRecordExists`. It is lowercase hexadecimal of at least eight characters, or refused
+   * naming it, whether the plain name is taken or not.
+   */
+  readonly suffix?: string | { readonly digest: string } | undefined;
   readonly topics: string;
   readonly summary: string;
   readonly commit: string;

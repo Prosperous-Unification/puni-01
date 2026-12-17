@@ -27,6 +27,21 @@ import { createMemoryIndex } from './memory-git-index';
 
 type PuniMemoryStagedTexts = Readonly<Record<string, string>>;
 
+type PuniGitHistoryCommit = Extract<
+  ReturnType<PuniGit['listCommitHistory']>,
+  { readonly commits: unknown }
+>['commits'][number];
+
+/** A commit `listCommitHistory` lists, and what it changes. */
+interface PuniMemoryHistoryCommit extends PuniGitHistoryCommit {
+  /**
+   * The files it changes from its first parent, by repository path; `null` deletes one. A listed
+   * commit holds these over what its first parent holds, a listed root commit these alone, and its
+   * paths, committed files and texts are read from them.
+   */
+  readonly changes?: Readonly<Record<string, string | null>>;
+}
+
 export interface PuniMemoryGitOptions {
   readonly gitFailure?: string;
   /** Index texts by absolute path; below a seeded root they start that worktree's index. */
@@ -36,10 +51,18 @@ export interface PuniMemoryGitOptions {
   readonly changed?: Readonly<Record<string, readonly string[]>>;
   readonly unmerged?: readonly string[];
   readonly merges?: Readonly<Record<string, Readonly<Record<string, readonly PuniGitMerge[]>>>>;
+  /** By root, then by the revisions `listCommitHistory` is asked for. */
+  readonly commitHistory?: Readonly<
+    Record<string, Readonly<Record<string, readonly PuniMemoryHistoryCommit[]>>>
+  >;
   readonly commits?: Readonly<Record<string, Readonly<Record<string, readonly PuniGitCommit[]>>>>;
   readonly repositories?: Readonly<Record<string, PuniMemoryRepository>>;
   /** Files a root no seed names holds out of its index; a seeded root's index says so itself. */
   readonly untracked?: readonly string[];
+  /** Roots whose history is cut, as a `--depth` clone leaves it; none by default. */
+  readonly shallowRoots?: readonly string[];
+  /** Roots whose configuration marks a promisor remote, as a `--filter` clone's does; none by default. */
+  readonly partialCloneRoots?: readonly string[];
 }
 
 export type PuniMemoryGit = PuniGit & { readonly stage: (absolute: string) => void };
@@ -74,6 +97,21 @@ export function createMemoryGit(
     const tip = open(root).branches.get(branch);
     const head = headOf(root);
     return tip !== undefined && head !== undefined && !reaches(head, tip);
+  };
+  const listedCommit = (root: string, hash: string): PuniMemoryHistoryCommit | undefined =>
+    Object.values(options.commitHistory?.[root] ?? {})
+      .flat()
+      .find((commit) => commit.hash === hash);
+  /** What a listed commit holds: its changes over each first parent listed before it. */
+  const listedTree = (root: string, listed: PuniMemoryHistoryCommit): Map<string, string> => {
+    const [first] = listed.parents;
+    const parent = first === undefined ? undefined : listedCommit(root, first);
+    const tree = parent === undefined ? new Map<string, string>() : listedTree(root, parent);
+    for (const [path, text] of Object.entries(listed.changes ?? {})) {
+      if (text === null) tree.delete(path);
+      else tree.set(path, text);
+    }
+    return tree;
   };
   const listFiles = (
     root: string,
@@ -113,6 +151,8 @@ export function createMemoryGit(
       return head === undefined ? { failure: `${root} has no commit` } : { text: head };
     },
     listCommittedFiles(root, commit): PuniGitListing {
+      const listed = listedCommit(root, commit);
+      if (listed !== undefined) return { files: [...listedTree(root, listed).keys()].sort() };
       const at = listFiles(root, commit);
       if ('failure' in at) return at;
       return { files: at.listed.filter(([, node]) => typeof node === 'string').map(([p]) => p) };
@@ -125,6 +165,11 @@ export function createMemoryGit(
     },
     readCommittedText(root, commit, path) {
       if (!isNormalised(path)) return { failure: `${path} is not a normalised path` };
+      const listed = listedCommit(root, commit);
+      if (listed !== undefined) {
+        const text = listedTree(root, listed).get(path);
+        return text === undefined ? { absent: true } : { text };
+      }
       const at = resolved(root, commit);
       if ('failure' in at) return at;
       const node = at.commit.files.get(path);
@@ -134,6 +179,10 @@ export function createMemoryGit(
       return isTree ? { irregular: true } : { absent: true };
     },
     listCommitPaths(root, fullHash) {
+      const listed = listedCommit(root, fullHash);
+      if (listed !== undefined) {
+        return { parents: [...listed.parents], paths: Object.keys(listed.changes ?? {}).sort() };
+      }
       const at = resolved(root, fullHash);
       if ('failure' in at) return at;
       const [first] = at.commit.parents;
@@ -144,6 +193,8 @@ export function createMemoryGit(
       );
       return { parents: [...at.commit.parents], paths: changed.sort() };
     },
+    isShallowRepository: (root) => ({ isShallow: options.shallowRoots?.includes(root) === true }),
+    isPartialClone: (root) => ({ isPartial: options.partialCloneRoots?.includes(root) === true }),
     containsCommit(root, tip, commit) {
       const descendant = resolved(root, tip);
       if ('failure' in descendant) return descendant;
@@ -263,6 +314,21 @@ export function createMemoryGit(
       return merges === undefined
         ? { failure: `unknown revision ${revisions} in ${root}` }
         : { merges: [...merges] };
+    },
+    listCommitHistory(root, revisions, ancestry) {
+      const key = ancestry === 'all' ? `all ${revisions}` : revisions;
+      const commits = options.commitHistory?.[root]?.[key];
+      return commits === undefined
+        ? { failure: `unknown revision ${revisions} in ${root}` }
+        : {
+            // Without its changes, as git lists a commit.
+            commits: commits.map(({ hash, parents, committedAt, message }) => ({
+              hash,
+              parents,
+              committedAt,
+              message,
+            })),
+          };
     },
     listCommits(root, base, head): PuniGitCommitsResult {
       if (failure !== undefined) return { failure };

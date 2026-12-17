@@ -18,12 +18,6 @@ export const PuniTestDialectRefused = defineException({
     `PUNI_TEST_DIALECT is ${JSON.stringify(given)}: name sqlite or postgres, or unset it to run on both`,
 });
 
-export const PuniPinnedServiceRefused = defineException({
-  tag: 'puni/user-platform-testing/PinnedServiceRefused',
-  message: ({ path, problems }: { path: string; problems: readonly string[] }) =>
-    `${path} does not say how to start the services of the integration tests: ${problems.join('; ')}`,
-});
-
 export const PuniDockerMissing = defineException({
   tag: 'puni/user-platform-testing/DockerMissing',
   message: ({ service, variable, reason }: { service: string; variable: string; reason: string }) =>

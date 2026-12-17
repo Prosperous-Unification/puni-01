@@ -17,3 +17,10 @@ export const PuniTestHostsRefused = defineException({
   tag: 'puni/user-platform-outbound/TestHostsRefused',
   message: ({ reason }: { reason: string }) => `test hosts are refused: ${reason}`,
 });
+
+/** Never names the token asked about. */
+export const PuniAuthAnswerUnusable = defineException({
+  tag: 'puni/user-platform-outbound/AuthAnswerUnusable',
+  message: ({ endpoint, reason }: { endpoint: string; reason: string }) =>
+    `auth's ${endpoint} answer is unusable: ${reason}`,
+});

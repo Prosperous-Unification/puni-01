@@ -63,7 +63,15 @@ jobs:
           - part: checks
             budget: 72
             whole: bun run gate:checks
-            affected: bun run gate:checks:affected
+            affected: bun run gate:projects:rest
+          - part: checks-shared
+            budget: 72
+            whole: bun run gate:checks:covered
+            affected: bun run gate:checks:shared
+          - part: checks-user-platform
+            budget: 72
+            whole: bun run gate:checks:covered
+            affected: bun run gate:checks:user-platform
           - part: build
             budget: 72
             whole: bun run gate:build
@@ -88,6 +96,12 @@ jobs:
             budget: 72
             whole: bun run gate:test:rest
             affected: bun run gate:test:rest:affected
+            # workspace:test compares the hosted rows with the local gate on identical Git ranges.
+            checks-reference: bun run gate:checks:affected
+          - part: test-shared
+            budget: 72
+            whole: bun run gate:test:shared
+            affected: bun run gate:test:shared:affected
           - part: test-burokrat
             budget: 72
             whole: bun run gate:test:burokrat
@@ -119,7 +133,7 @@ jobs:
             budget: 72
             whole: bun run gate:test:postgres
             affected: bun run gate:test:postgres
-            postgres: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+            postgres: public.ecr.aws/docker/library/postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
     # Only a part that names a postgres image starts the service: an empty image starts none.
     services:
       postgres:
@@ -160,8 +174,10 @@ jobs:
         run: bun scripts/ci.ts merge-group
       # Before the part's clock starts, so its install falls outside the time budget.
       - name: install bubblewrap for the confined-session tests
-        if: matrix.part == 'test'
+        if: matrix.part == 'test-shared'
         run: bun scripts/ci.ts bubblewrap
+      - name: provision the host admission store
+        run: bun scripts/ci.ts provision-admission
       - name: set up the gate part
         run: bun scripts/ci.ts start
       - name: ${{ matrix.part }}
@@ -169,6 +185,7 @@ jobs:
         env:
           NX_BASE: ${{ github.event.pull_request.base.sha }}
           GATE_WHOLE: ${{ matrix.whole }}
+          CHECKS_REFERENCE: ${{ matrix.checks-reference }}
           GATE_AFFECTED: ${{ matrix.affected }}
         run: bun scripts/ci.ts part
       # A part that nears its cap fails while it still finishes, so the gate is made faster before
@@ -198,10 +215,10 @@ jobs:
           NX_BASE: ${{ github.event.pull_request.base.sha }}
         run: bun scripts/ci.ts integration-needed
 
-  # The integration and browser tests on each dialect, against real services. Keycloak's start and
-  # Chromium do not fit a gate part's two minutes, so this is a job of its own.
+  # Each auth shard gets its own database and Keycloak realms on each dialect. Rest runs the
+  # remaining integration targets and all browser targets on a runner with Docker and Chromium.
   integration:
-    name: integration ${{ matrix.dialect }}
+    name: integration ${{ matrix.dialect }} ${{ matrix.partition }}
     needs: integration-needed
     if: needs.integration-needed.outputs.needed == 'true'
     runs-on: ubuntu-latest
@@ -210,10 +227,11 @@ jobs:
       fail-fast: false
       matrix:
         dialect: [sqlite, postgres]
+        partition: [auth-1, auth-2, rest]
     # These images are the pins: a test that starts a service itself starts the one named here.
     services:
       postgres:
-        image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+        image: public.ecr.aws/docker/library/postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['127.0.0.1:5432:5432']
@@ -241,10 +259,15 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      - name: provision the host admission store
+        run: bun scripts/ci.ts provision-admission
+      - name: check fixture variables
+        run: bun scripts/ci.ts check-integration-fixtures
       - name: install Chromium
+        if: matrix.partition == 'rest'
         run: bun scripts/ci.ts chromium
       - name: integration tests
-        run: bun run gate:integration ${{ matrix.dialect }}
+        run: bun scripts/ci.ts integration-partition ${{ matrix.dialect }} ${{ matrix.partition }}
 
   # The check main requires: it passes only when every part passed, and the integration job too where
   # it is needed.

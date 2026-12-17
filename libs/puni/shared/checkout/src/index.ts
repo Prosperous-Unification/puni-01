@@ -13,12 +13,16 @@ export type {
   PuniMissingTypes,
   PuniProjectScopeResource,
   PuniProjectSource,
+  PuniRecordsCheckout,
+  PuniRepositoryPairsRequirements,
+  PuniRepositoryPairsResource,
   PuniRepositoryRegistryResource,
   PuniSourceDeclaration,
   PuniSourceReader,
   PuniSourceReading,
   PuniSourceOffering,
   PuniSourceRegistry,
+  PuniStateLookup,
 } from './contract';
 export {
   PuniCheckoutMissing,
@@ -81,7 +85,8 @@ export {
   readMarkdown,
   slugHeading,
 } from './markdown';
-export { checkoutModule } from './module';
+export { realPathOf } from './git-root';
+export { checkoutModule, repositoryPairsModule } from './module';
 export {
   type PuniCheckScope,
   findOwner,

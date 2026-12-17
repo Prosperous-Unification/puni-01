@@ -146,32 +146,41 @@ export function takeClaims(
   }));
 }
 
-function verifyDigest(points: readonly PuniWorkflowPoint[], draft: string): string {
-  return sha256(canonicalJson([draft, changesToMake(points, draft)]));
+function verifyDigest(
+  points: readonly PuniWorkflowPoint[],
+  draft: string,
+  context?: string,
+): string {
+  const claims = [draft, changesToMake(points, draft)];
+  return sha256(canonicalJson(context === undefined ? claims : [...claims, context]));
 }
 
+/** Includes the evidence context in the digest when the caller pins it. */
 export function verifyInput(
   subject: unknown,
   criteria: readonly PuniWorkflowPointCriterion[],
   points: readonly PuniWorkflowPoint[],
   draft: string,
+  context?: string,
 ) {
   return {
     subject,
     criteria,
     points: changesToMake(points, draft),
     known: points.map(({ title }) => title),
-    digest: verifyDigest(points, draft),
+    digest: verifyDigest(points, draft, context),
   };
 }
 
+/** Requires the reply to name the same draft and evidence context that the verifier received. */
 export function takeChecks(
   reply: typeof verifyReplySchema.infer,
   points: readonly PuniWorkflowPoint[],
   draft: string,
   criteria: readonly PuniWorkflowPointCriterion[],
+  context?: string,
 ): PuniWorkflowPointStepResult<'another-digest' | 'checks'> {
-  const digest = verifyDigest(points, draft);
+  const digest = verifyDigest(points, draft, context);
   if (reply.digest !== digest) {
     const reason = `the reply is of ${reply.digest}; the draft and the changes to check are ${digest}`;
     return { code: 'another-digest', reason };

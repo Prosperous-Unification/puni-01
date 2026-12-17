@@ -11,6 +11,7 @@ import type {
 } from '@puni-monorepo/shared-converge';
 import { opsCommandBindings } from './group';
 import { createOpsServices } from './ops-services.feature';
+import { unusedTestServicesCommands } from './services-docker.test-host';
 import {
   changeIdOf,
   confirmRun,
@@ -23,10 +24,12 @@ import {
 } from './controller-run';
 import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
+import { unusedHostMemory } from './host-memory.test-host';
 import { createNodeInventory } from './node-inventory.resource';
 import type { PuniOpsNode } from './contract';
 import { everyTestPasses, infraTestStampPath } from './infra-tests';
 import { puniCacheDirectory, testInventoryText } from './nodes';
+import { setUpReach } from './play-reach.resource';
 import { readVars, refusedRoleConstant, roleConstantNames, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
 import { isLoopbackAddress, readKnownHost, readKnownHostLines, readSshTarget } from './ssh-target';
@@ -296,9 +299,9 @@ describe("[p20] the controller's inventory and container", () => {
     expect(real(true).startsWith('Host *\n  ForwardAgent no\n  ControlMaster no\n')).toBe(true);
   });
 
-  // Only config and known_hosts reach the controller for an agentproxy node, so an IdentityFile
-  // the owner's alias names is not there; with the alias's IdentitiesOnly yes, ssh would then offer
-  // no key at all, the agent's included.
+  // No private key reaches the controller for an agentproxy node, so an IdentityFile the owner's
+  // alias names is not there; with the alias's IdentitiesOnly yes, ssh would then offer no key at
+  // all, the agent's included.
   test("offers the agent's keys to an agentproxy node whatever key file the owner's alias names", () => {
     const text = playSshConfigText({
       alias: 'm4agentproxy1',
@@ -316,6 +319,39 @@ describe("[p20] the controller's inventory and container", () => {
         reach: { agent: false },
       }),
     ).not.toContain('IdentitiesOnly no');
+  });
+
+  // The jump host's alias in the owner's config names its key with IdentitiesOnly too; ssh offers
+  // the agent's key for it only when that key's .pub is there.
+  test("mounts the owner's config, known_hosts and public keys, and no private key, for an agentproxy node", () => {
+    const fileSystem = createMemoryHost({}).services.fileSystem();
+    for (const name of ['config', 'known_hosts', 'jump_ed25519', 'jump_ed25519.pub']) {
+      fileSystem.write(`/h/.ssh/${name}`, 'x');
+    }
+    const { mounts } = setUpReach(
+      {
+        ...{ fileSystem, home: () => '/h', testVmsDirectory: () => '/cache/vms' },
+        processRunner: {
+          run: () => ({ kind: 'exited', exitCode: 0, stdout: '', stderr: '' }),
+        } as never,
+        ambientEnvironment: { variables: () => ({ SSH_AUTH_SOCK: '/run/agent.sock' }) },
+        refuse: (reason: string) => assert.fail(reason),
+      },
+      {
+        read: {
+          ...{ name: 'm4agentproxy1', type: 'agentproxy', isTestMachine: false },
+          ...{ puniManaged: true, ssh: 'm4agentproxy1', address: '192.0.2.4' },
+        },
+        machine: pinned,
+        ...{ files: '/f', actor: 'person', applying: true },
+      },
+    );
+    expect(mounts.map(([from]) => from).sort()).toEqual([
+      '/h/.ssh/config',
+      '/h/.ssh/jump_ed25519.pub',
+      '/h/.ssh/known_hosts',
+      '/run/agent.sock',
+    ]);
   });
 
   // The bastion admits 20 new SSH connections from one address, then one a second: a play that
@@ -703,7 +739,12 @@ describe('[p10] the apply service', () => {
         ...{ find: () => node, findByRole: () => node, findTestVm: () => node },
         ...{ list: () => [node], listTestVms: () => [node] },
       },
-      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+      testVms: createTestVms({
+        processRunner,
+        fileSystem,
+        ambientEnvironment,
+        hostMemory: unusedHostMemory,
+      }),
     });
     const approval: PuniConvergeApproval = {
       ...{ runId: 'r1', node: node.name, digest: 'd1', commit: 'c1', varsSha256: '' },
@@ -953,7 +994,12 @@ describe('[p10] the converge log', () => {
         ...{ find: () => node, findByRole: () => node, findTestVm: () => node },
         ...{ list: () => [node], listTestVms: () => [node] },
       },
-      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+      testVms: createTestVms({
+        processRunner,
+        fileSystem,
+        ambientEnvironment,
+        hostMemory: unusedHostMemory,
+      }),
     });
 
     const checked = await controller
@@ -988,7 +1034,12 @@ describe('[p30] the collector', () => {
       checkoutRegistry: {} as never,
       checkoutFiles: {} as never,
       nodeInventory: createNodeInventory({ fileSystem }),
-      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+      testVms: createTestVms({
+        processRunner,
+        fileSystem,
+        ambientEnvironment,
+        hostMemory: unusedHostMemory,
+      }),
     });
   };
 
@@ -1135,6 +1186,7 @@ describe('[p20] the test VMs', () => {
         processRunner: host.services.processRunner(),
         fileSystem: host.services.fileSystem(),
         ambientEnvironment: { variables: () => ({ XDG_CACHE_HOME: '/cache' }) },
+        hostMemory: unusedHostMemory,
       });
       let caught: unknown;
       try {
@@ -1162,6 +1214,7 @@ describe('[p20] the test VMs', () => {
       },
       fileSystem: host.services.fileSystem(),
       ambientEnvironment: { variables: () => ({ XDG_CACHE_HOME: '/cache' }) },
+      hostMemory: unusedHostMemory,
     });
     vms.down('t1bast1');
     expect(ran).toEqual([
@@ -1174,6 +1227,8 @@ describe('[p20] the test VMs', () => {
   test('a VM that does not start is one error line, exit 1', async () => {
     const services = createOpsServices({
       infraTestRecords: {} as never,
+      k9sSessions: {} as never,
+      testServicesCommands: unusedTestServicesCommands,
       nodeShell: {} as never,
       nodeInventory: {} as never,
       dashOpsConvergeHost: {} as never,
@@ -1251,7 +1306,12 @@ function controllerOfCommit(committed: Readonly<Record<string, string>>) {
     checkoutRegistry: { locate: () => ({ root: '/w/demo', type: 'system-state' }) } as never,
     checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
     nodeInventory: {} as never,
-    testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+    testVms: createTestVms({
+      processRunner,
+      fileSystem,
+      ambientEnvironment,
+      hostMemory: unusedHostMemory,
+    }),
   });
   return { controller, fileSystem, ran };
 }

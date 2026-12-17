@@ -32,6 +32,20 @@ export interface PuniGitMerge {
 
 export type PuniGitMergesResult = PuniOrFailure<{ readonly merges: readonly PuniGitMerge[] }>;
 
+/** One entry in Git history: a merge, a squash merge or a direct commit alike. */
+interface PuniGitHistoryCommit {
+  readonly hash: string;
+  /** Full hashes, the first parent first; none for a root commit. */
+  readonly parents: readonly string[];
+  readonly committedAt: Date;
+  /** Its whole message, subject and body, as `git log` prints `%B`. */
+  readonly message: string;
+}
+
+type PuniGitHistoryCommitsResult = PuniOrFailure<{
+  readonly commits: readonly PuniGitHistoryCommit[];
+}>;
+
 type PuniGitAncestry = 'all' | 'first-parent';
 
 export interface PuniGitAddedLine {
@@ -98,6 +112,28 @@ export interface PuniGit {
   listBranches(root: string, prefix: string, filter: 'all' | 'unmerged'): PuniGitBranches;
   listChangedFiles(root: string): PuniGitListing;
   listMerges(root: string, revisions: string, ancestry: PuniGitAncestry): PuniGitMergesResult;
+  /**
+   * Whether the checkout's history is cut, as a `--depth` clone or fetch leaves it: a walk over it
+   * stops at the cut, so it may miss commits and treat a commit's ancestors as absent.
+   */
+  isShallowRepository(root: string): PuniOrFailure<{ readonly isShallow: boolean }>;
+  /**
+   * Whether the checkout's Git configuration marks a promisor remote, as a `--filter` clone does: by
+   * `extensions.partialClone` set, a `remote.<name>.promisor` that is true, or a
+   * `remote.<name>.partialclonefilter` present alone. Git fetches a missing object from such a
+   * remote when a read needs it. Answered from the configuration alone: no object is read and no
+   * remote contacted.
+   */
+  isPartialClone(root: string): PuniOrFailure<{ readonly isPartial: boolean }>;
+  /**
+   * `revisions` newest first: 'first-parent' follows only first parents, 'all' every parent, as
+   * `git log` does with and without `--first-parent`.
+   */
+  listCommitHistory(
+    root: string,
+    revisions: string,
+    ancestry: PuniGitAncestry,
+  ): PuniGitHistoryCommitsResult;
   listCommits(root: string, base: string, head: string): PuniGitCommitsResult;
   listCommitPaths(root: string, fullHash: string): PuniGitCommitPaths;
   /** A commit holds itself and its ancestors. An unresolvable revision is a failure. */

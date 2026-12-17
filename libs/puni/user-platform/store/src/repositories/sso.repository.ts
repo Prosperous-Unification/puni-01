@@ -8,10 +8,12 @@ import type {
   PuniLinkIntentRepository,
   PuniScimLinkRepository,
   PuniSessionRepository,
+  PuniSessionStampRepository,
   PuniSignedInSessionRepository,
   PuniSsoConnectionRepository,
   PuniSsoConnectionSettings,
 } from '@puni-monorepo/user-platform-ports';
+import { recoverySignInMethod } from '@puni-monorepo/user-platform-domain';
 import { PuniStoredRowRefused } from '../failures';
 import { optionalText, storedTableOf } from './stored-table';
 
@@ -63,6 +65,8 @@ const sessionRow = type({
   createdAt: 'Date',
   expiresAt: 'Date',
   ssoConnection: optionalText,
+  signInMethod: optionalText,
+  reauthenticatedAt: type('Date | null').pipe((at) => at ?? undefined),
 });
 const intentRow = type({
   '+': 'delete',
@@ -148,6 +152,9 @@ export function createLinkedIdentityRepository({
   return {
     personOf: async ({ connection, subject }) =>
       (await accounts.find({ providerId: connection, accountId: subject }))?.userId,
+    peopleOfConnection: async (connection) => [
+      ...new Set((await accounts.list({ providerId: connection })).map(({ userId }) => userId)),
+    ],
     async unlinkConnection(connection) {
       const adapter = await getCurrentAdapter(authAdapter);
       const where = [{ field: 'providerId', value: connection }];
@@ -173,6 +180,7 @@ export function createIdpCertificateRepository({
       }
     },
     removeOfConnection: (connection) => certificates.remove({ connection }),
+    endingBy: (by) => certificates.listWhere([{ field: 'notAfter', operator: 'lte', value: by }]),
   };
 }
 
@@ -197,27 +205,32 @@ export function createScimLinkRepository({ authAdapter }: AuthStorage): PuniScim
 /** better-auth's sessions, with the time of the sign-in that made each. */
 export function createSessionRepository({
   authAdapter,
-}: AuthStorage): PuniSessionRepository & PuniSignedInSessionRepository {
+}: AuthStorage): PuniSessionRepository &
+  PuniSignedInSessionRepository &
+  PuniSessionStampRepository {
   const sessions = storedTableOf({ authAdapter, table: 'session', readRow: sessionRow });
   const signedInSessionOf = async (id: string) => {
     const row = await sessions.find({ id });
     if (row === undefined) return undefined;
     const { userId: person, createdAt: signedInAt, expiresAt, ssoConnection } = row;
-    return { id: row.id, person, signedInAt, expiresAt, ssoConnection };
+    const { reauthenticatedAt } = row;
+    const recovery = row.signInMethod === recoverySignInMethod && { isForRecovery: true };
+    const session = { id: row.id, person, signedInAt, expiresAt, ssoConnection, reauthenticatedAt };
+    return { ...session, ...recovery };
   };
   return {
     async byId(id) {
       const found = await signedInSessionOf(id);
-      return (
-        found && {
-          id,
-          person: found.person,
-          expiresAt: found.expiresAt,
-          ssoConnection: found.ssoConnection,
-        }
-      );
+      if (found === undefined) return undefined;
+      const { person, expiresAt, ssoConnection, reauthenticatedAt, isForRecovery } = found;
+      const recovery = isForRecovery === true && { isForRecovery };
+      return { id, person, expiresAt, ssoConnection, reauthenticatedAt, ...recovery };
     },
     signedInSessionOf,
+    async markReauthenticated({ id, at }) {
+      const changed = await sessions.replaceMatching({ id }, { reauthenticatedAt: at });
+      return changed === 1 ? 'marked' : 'ended';
+    },
   };
 }
 

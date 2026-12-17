@@ -93,7 +93,6 @@ export { scorerProblem } from './scorer';
 export { calibratePoints, planConfidence, rankedForOwner } from './weighing';
 export {
   affectedBy,
-  followChanges,
   editedRelations,
   type PuniReachedPoint,
   relationKindNames,
@@ -101,3 +100,9 @@ export {
   relationsOf,
 } from './relations';
 export { recordedPointScoreProblem } from './scoring';
+export {
+  ownerDecisionReason,
+  followedOwnerDecisions,
+  pointAfterRescoring,
+  routinePlanningResolution,
+} from './planning-decision';

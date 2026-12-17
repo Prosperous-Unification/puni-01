@@ -10,6 +10,7 @@ import {
 import type {
   PuniAgentRepository,
   PuniConsentedGrantRepository,
+  PuniEndedDelegationRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
@@ -62,6 +63,8 @@ const useRow = type({
 });
 const lastUseOf = ({ createdAt, lastUsedAt }: typeof useRow.infer) => lastUsedAt ?? createdAt;
 
+const consentRow = type({ '+': 'delete', id: 'string' });
+
 /** Lists every column, so that one a change of `PuniGrant` adds is not left out unnoticed. */
 function grantColumnsOf(grant: PuniGrant) {
   return {
@@ -88,7 +91,8 @@ function grantColumnsOf(grant: PuniGrant) {
 
 /**
  * Grants, by an organization too, with the conditional writes of their last use and lapse and of a
- * self grant's end, and the last use of a session's self grants in an organization.
+ * self grant's end, the last use of a session's self grants in an organization, and the active
+ * delegations past their end.
  */
 export function createGrantRepository({
   authAdapter,
@@ -97,10 +101,16 @@ export function createGrantRepository({
 }): PuniGrantRepository &
   PuniOrganizationGrantRepository &
   PuniGrantUseRepository &
+  PuniEndedDelegationRepository &
   PuniSelfGrantHistoryRepository &
   PuniSelfGrantEndRepository {
   const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
   const uses = storedTableOf({ authAdapter, table: 'grant', readRow: useRow });
+  // oauth-provider's consent row of a delegation lives as long as the delegation does.
+  const consents = storedTableOf({ authAdapter, table: 'oauthConsent', readRow: consentRow });
+  const removeConsentOf = async (reference: string | undefined) => {
+    if (reference !== undefined) await consents.remove({ referenceId: reference });
+  };
   const byId = (id: PuniGrantId): Promise<PuniGrant | undefined> => grants.find({ id });
   return {
     add(grant) {
@@ -133,7 +143,13 @@ export function createGrantRepository({
     activeSelfGrantOf: ({ session, organization }) =>
       grants.find({ kind: 'self', session, organization, state: 'active' }),
     activeChildrenOf: (parents) => grants.list({ parent: parents, state: 'active' }),
-    replace: (grant) => grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant)),
+    async replace(grant) {
+      const replaced = await grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant));
+      if (replaced === 'replaced' && grant.state === 'revoked') {
+        await removeConsentOf(grant.consentReference);
+      }
+      return replaced;
+    },
     async useOf(id) {
       const row = await uses.find({ id });
       return row && { madeAt: row.createdAt, lastUsedAt: lastUseOf(row) };
@@ -181,8 +197,16 @@ export function createGrantRepository({
         increment: { version: 1 },
         set: { state: 'revoked' },
       });
-      return lapsed === null ? 'live' : 'lapsed';
+      if (lapsed === null) return 'live';
+      await removeConsentOf((await byId(id))?.consentReference);
+      return 'lapsed';
     },
+    activeDelegationsEndedBy: (at) =>
+      grants.listWhere([
+        { field: 'kind', value: 'delegation' },
+        { field: 'state', value: 'active' },
+        { field: 'expiresAt', operator: 'lte', value: at },
+      ]),
     async endSelfGrant({ id, at }) {
       const adapter = await getCurrentAdapter(authAdapter);
       await adapter.incrementOne<unknown>({
@@ -266,5 +290,13 @@ export function createAgentRepository({
     },
     ownedBy: async ({ person, organization }) =>
       withKinds(await agents.list({ owner: person, organization })),
+    async implicitOf({ person, client, organization }) {
+      const row = await agents.find({
+        implicitPerson: person,
+        implicitClient: client,
+        organization,
+      });
+      return row === undefined ? undefined : (await withKinds([row]))[0];
+    },
   };
 }

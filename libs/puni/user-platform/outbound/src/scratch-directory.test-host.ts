@@ -1,13 +1,9 @@
-import { onTestFinished } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 
-/** An empty directory, removed when the running test ends. */
+/**
+ * An empty directory, removed when the running test ends: Bun runs a hook added inside a case when
+ * that case ends, wherever this file was first loaded.
+ */
 export function createScratchDirectory(prefix: string): string {
-  const directory = mkdtempSync(join(tmpdir(), prefix));
-  onTestFinished(() => {
-    rmSync(directory, { recursive: true });
-  });
-  return directory;
+  return removeScratchDirectoriesAfterEach().createDirectory(prefix);
 }

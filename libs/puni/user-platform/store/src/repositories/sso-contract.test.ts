@@ -228,6 +228,24 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     await rejects(ssoConnections.lock('connection-2'), /ssoProvider has no row of/u);
   });
 
+  test("find every connection's certificates that end by a time, and none that end after it", async () => {
+    const { idpCertificates } = await openStore(dialect);
+    await idpCertificates.replaceOfConnection('connection-1', [
+      { fingerprint: 'early', notAfter: at('06:00:00') },
+      { fingerprint: 'late', notAfter: at('08:00:00') },
+    ]);
+    await idpCertificates.replaceOfConnection('connection-2', [
+      { fingerprint: 'other', notAfter: at('07:00:00') },
+    ]);
+    const ending = await idpCertificates.endingBy(at('07:00:00'));
+    expect(
+      [...ending].sort((one, other) => one.fingerprint.localeCompare(other.fingerprint)),
+    ).toEqual([
+      { connection: 'connection-1', fingerprint: 'early', notAfter: at('06:00:00') },
+      { connection: 'connection-2', fingerprint: 'other', notAfter: at('07:00:00') },
+    ]);
+  });
+
   test('remove one connection or one intent, and no other', async () => {
     const { ssoConnections, linkIntents } = await openStore(dialect);
     await linkIntents.add(intent);
@@ -247,6 +265,18 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     expect(await linkedIdentities.personOf(linked)).toBe('ada');
     expect(await linkedIdentities.personOf({ ...linked, subject: 'other' })).toBeUndefined();
     expect(await linkedIdentities.personOf({ ...linked, connection: 'other' })).toBeUndefined();
+  });
+
+  test('find each person with an identity of a connection once, and nobody of another', async () => {
+    const { authAdapter, linkedIdentities } = await openStore(dialect);
+    const second = { providerId: 'connection-1', accountId: 'subject-2', userId: 'ada' };
+    await authAdapter.create({
+      model: 'account',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      data: { ...second, createdAt: at('05:00:00'), updatedAt: at('05:00:00') },
+    });
+    expect(await linkedIdentities.peopleOfConnection('connection-1')).toEqual(['ada']);
+    expect(await linkedIdentities.peopleOfConnection('connection-2')).toEqual([]);
   });
 
   test('find a session by its id, with the connection it was made through', async () => {

@@ -10,6 +10,7 @@ import {
 import type {
   PuniActivity,
   PuniActivityActor,
+  PuniFeedEvents,
   PuniGrantRepository,
   PuniInvitationRepository,
   PuniLockPort,
@@ -22,6 +23,7 @@ import type {
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import { type PuniActivityLogPorts, recordActivity } from './activity-log';
+import { queueOrganizationEvent } from './events';
 import { PuniConnectionsUnsettled, PuniGrantChanged, PuniOrganizationNotCreated } from './failures';
 import { admitBySelfGrant, type PuniLiveSelfGrantPorts } from './selection';
 
@@ -45,6 +47,11 @@ export interface PuniMembershipPorts extends PuniJoinPorts, PuniLiveSelfGrantPor
     PuniSsoConnectionRepository,
     'idsOfOrganization' | 'lock' | 'remove'
   >;
+  /** Why an owner may not stop being one: an organization that enforces SSO keeps one with a passkey. */
+  readonly ownerPasskeyLossRefusal: (asked: {
+    readonly organization: string;
+    readonly person: string;
+  }) => Promise<PuniNamedErrorBody | undefined>;
 }
 
 /** Who asks, in a session of theirs, whose self grant in the organization must be live. */
@@ -147,13 +154,15 @@ export function joinOrganization(
 
 /**
  * Makes an organization by `create`, the plugin's endpoint, which joins this transaction and makes
- * its creator the owner, and logs it there. A refusal of the plugin rolls back all it wrote; an
- * account whose email address is not verified is refused as `email-not-verified` before it.
+ * its creator the owner, and logs it there; the plugin writes that membership itself, so it is told
+ * of here. A refusal of the plugin rolls back all it wrote; an account whose email address is not
+ * verified is refused as `email-not-verified` before it.
  */
 export async function createOrganization<Refusal>(
   ports: PuniActivityLogPorts & {
     readonly transactionRunner: PuniTransactionRunner;
     readonly people: Pick<PuniPersonRepository, 'byId'>;
+    readonly feedEvents: PuniFeedEvents;
   },
   by: PuniSignedInActor,
   create: () => Promise<{ readonly organization: string } | { readonly refusal: Refusal }>,
@@ -180,6 +189,8 @@ export async function createOrganization<Refusal>(
           summary: 'created, with its creator as owner',
         },
       );
+      const payload = { person: by.person, role: 'owner' } as const;
+      await queueOrganizationEvent(ports, organization, { kind: 'membership-changed', payload });
       return created;
     });
   } catch (cause) {
@@ -241,7 +252,8 @@ async function withDescendants(
   return [...found.values()];
 }
 
-async function revokeGrants(ports: PuniRevocationPorts, roots: readonly PuniGrant[]) {
+/** Revokes each of `roots` and every active grant below them, each by a versioned replace. */
+export async function revokeGrants(ports: PuniRevocationPorts, roots: readonly PuniGrant[]) {
   for (const grant of await withDescendants(ports, roots)) {
     const revoked = { ...grant, state: 'revoked', version: grant.version + 1 } as const;
     if ((await ports.grants.replace(revoked)) === 'stale') {
@@ -328,16 +340,20 @@ async function changeHeld(
   const membershipOf = (person: string | undefined) =>
     members.find((membership) => membership.person === person);
   const member = membershipOf(memberOf(change));
+  const newRole = change.kind === 'change-role' ? change.role : undefined;
   const reason = membershipRefusalReason({
     change: change.kind,
     actorRole: membershipOf(by.person)?.role,
     memberRole: member?.role,
-    newRole: change.kind === 'change-role' ? change.role : undefined,
+    newRole,
     owners: members.filter(({ role }) => role === 'owner').length,
   });
-  return reason === undefined
-    ? applyChange(ports, change, { member, connections })
-    : refuse(reason);
+  if (reason !== undefined) return refuse(reason);
+  if (member?.role === 'owner' && newRole !== 'owner' && change.kind !== 'delete-organization') {
+    const lost = await ports.ownerPasskeyLossRefusal({ organization, person: member.person });
+    if (lost !== undefined) return { refusal: lost };
+  }
+  return applyChange(ports, change, { member, connections });
 }
 
 async function changeByMember(

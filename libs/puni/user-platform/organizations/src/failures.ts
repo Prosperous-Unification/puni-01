@@ -48,3 +48,27 @@ export const PuniSsoChangeRefused = defineException({
   message: ({ error }: { error: string }) =>
     `auth refused the change of an SSO connection as ${error}, so the SSO plugin writes nothing of it`,
 });
+
+export const PuniCertificateWarningsFailed = defineException({
+  tag: 'puni/user-platform-organizations/CertificateWarningsFailed',
+  message: ({ organizations }: { organizations: readonly string[] }) =>
+    `the daily job could not warn of the ending signing certificates of the organizations ${organizations.join(', ')}; the others were warned`,
+});
+
+export const PuniGraceRemindersFailed = defineException({
+  tag: 'puni/user-platform-organizations/GraceRemindersFailed',
+  message: ({ organizations }: { organizations: readonly string[] }) =>
+    `the daily job could not remind the unlinked members of the organizations ${organizations.join(', ')}; the others were reminded`,
+});
+
+export const PuniFeedEventUnreadable = defineException({
+  tag: 'puni/user-platform-organizations/FeedEventUnreadable',
+  message: ({ cursor, problem }: { cursor: number; problem: string }) =>
+    `the feed's event at cursor ${String(cursor)} is no feed record the gateway reads: ${problem}`,
+});
+
+export const PuniFeedTopicUnnamed = defineException({
+  tag: 'puni/user-platform-organizations/FeedTopicUnnamed',
+  message: ({ organization, problem }: { organization: string; problem: string }) =>
+    `the change of the organization ${organization} tells no topic of the feed: ${problem}`,
+});

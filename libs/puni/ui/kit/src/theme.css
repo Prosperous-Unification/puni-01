@@ -1,0 +1,71 @@
+/*
+ * The kit's theme: every value that carries the look, its colours, radius base, faces and density,
+ * stands here and nowhere else. The values are stand-ins, shadcn's neutral palette on device fonts,
+ * neutral until the owner has approved mockups, when a later plan sets them in this file alone.
+ *
+ * What holds for any theme: the role names below, each colour role declared once as
+ * light-dark(light, dark); each role and its foreground reach WCAG 2.2 AA contrast in both
+ * palettes; accent differs from muted in both. tokens.test.ts checks each of these.
+ */
+@theme {
+  /* Tailwind's own palettes are cleared: a utility of one, such as bg-red-500, yields no CSS. */
+  --color-*: initial;
+
+  /* The page and the surfaces on it, each with the text that sits on it. */
+  --color-background: light-dark(oklch(1 0 0), oklch(0.145 0 0));
+  --color-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
+  --color-card: light-dark(oklch(1 0 0), oklch(0.205 0 0));
+  --color-card-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
+  --color-popover: light-dark(oklch(1 0 0), oklch(0.205 0 0));
+  --color-popover-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
+
+  /* The main action, the actions beside it, quiet surfaces and what hover lights. */
+  --color-primary: light-dark(oklch(0.205 0 0), oklch(0.922 0 0));
+  --color-primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));
+  --color-secondary: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
+  --color-secondary-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
+  --color-muted: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
+  --color-muted-foreground: light-dark(oklch(0.52 0 0), oklch(0.708 0 0));
+  --color-accent: light-dark(oklch(0.94 0 0), oklch(0.32 0 0));
+  --color-accent-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
+
+  /* What a state says: an action that destroys, one that succeeded, one to take care with. */
+  --color-destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+  --color-destructive-foreground: light-dark(oklch(0.985 0 0), oklch(0.145 0 0));
+  --color-success: light-dark(oklch(0.527 0.154 150.069), oklch(0.723 0.219 149.579));
+  --color-success-foreground: light-dark(oklch(0.985 0 0), oklch(0.145 0 0));
+  --color-warning: light-dark(oklch(0.769 0.188 70.08), oklch(0.769 0.188 70.08));
+  --color-warning-foreground: light-dark(oklch(0.205 0 0), oklch(0.145 0 0));
+
+  /* Lines and the focus ring, on which no text sits. */
+  --color-border: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%));
+  --color-input: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%));
+  --color-ring: light-dark(oklch(0.708 0 0), oklch(0.556 0 0));
+
+  /* The radius base; every size derives from it, so that 0 makes every corner square. */
+  --radius: 0.625rem;
+  --radius-xs: calc(var(--radius) * 0.2);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* The faces: body text, headings and code, each a stack of fonts the device already has. */
+  --font-body:
+    ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+    'Noto Color Emoji';
+  --font-display:
+    ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+    'Noto Color Emoji';
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+  --default-font-family: var(--font-body);
+  --default-mono-font-family: var(--font-mono);
+
+  /* The density: the step every spacing, size and gap utility multiplies. */
+  --spacing: 0.25rem;
+}

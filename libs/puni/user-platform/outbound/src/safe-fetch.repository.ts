@@ -227,9 +227,25 @@ function refuseUnsafeTestHosts(testHosts: ReadonlyMap<string, string>): void {
   }
 }
 
+/**
+ * A copy of `options` with a checked copy of its test hosts, so that no later change of the caller's
+ * object or map reaches the fetch.
+ */
+function checkedOptionsOf({
+  dnsResolver,
+  testHosts,
+  transport,
+}: PuniSafeFetchOptions): PuniSafeFetchOptions {
+  const copied = { dnsResolver, ...(transport !== undefined && { transport }) };
+  if (testHosts === undefined) return copied;
+  const checkedHosts = new Map(testHosts);
+  refuseUnsafeTestHosts(checkedHosts);
+  return { ...copied, testHosts: checkedHosts };
+}
+
 export function createSafeFetch(options: PuniSafeFetchOptions): PuniOutboundFetch {
-  if (options.testHosts !== undefined) refuseUnsafeTestHosts(options.testHosts);
-  return { fetch: (url, init) => fetchSafely(options, url, init) };
+  const checked = checkedOptionsOf(options);
+  return { fetch: (url, init) => fetchSafely(checked, url, init) };
 }
 
 /**
@@ -239,10 +255,10 @@ export function createSafeFetch(options: PuniSafeFetchOptions): PuniOutboundFetc
  * of the host is not public or the answer is longer than 1 MiB.
  */
 export function installSafeFetch(options: PuniSafeFetchOptions): () => void {
-  if (options.testHosts !== undefined) refuseUnsafeTestHosts(options.testHosts);
+  const checked = checkedOptionsOf(options);
   const replaced = globalThis.fetch;
   globalThis.fetch = Object.assign(
-    (input: PuniFetchInput, init?: BunFetchRequestInit) => fetchSafely(options, input, init),
+    (input: PuniFetchInput, init?: BunFetchRequestInit) => fetchSafely(checked, input, init),
     {
       preconnect: () => {
         // A hint only, and one that would connect to an address nothing checked.

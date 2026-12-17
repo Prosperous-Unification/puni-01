@@ -91,33 +91,40 @@ function writeRepository(files: Readonly<Record<string, string>>): string {
   return directory;
 }
 
-/** Runs the repository's puni in `cwd`, free of what a surrounding Nx task or agent says. */
-async function runPuni(cwd: string, args: readonly string[], path = process.env['PATH'] ?? '') {
+/** Runs `command` in `cwd`, free of what a surrounding Nx task or agent says. */
+async function runFree(
+  cwd: string,
+  command: readonly string[],
+  env: Readonly<Record<string, string>> = {},
+) {
   const outer = Object.entries(process.env).filter(([name]) => !name.startsWith('NX_'));
-  const child = Bun.spawn(
-    [process.execPath, join(root, 'apps/puni/cli/src/entrypoint.ts'), 'dash', 'ui', ...args],
-    {
-      cwd,
-      env: {
-        ...Object.fromEntries(outer),
-        PATH: path,
-        NX_DAEMON: 'false',
-        NX_NO_CLOUD: 'true',
-        CLAUDECODE: '0',
-        AGENT: '0',
-        FORCE_COLOR: '0',
-      },
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'pipe',
+  const child = Bun.spawn([...command], {
+    cwd,
+    env: {
+      ...Object.fromEntries(outer),
+      NX_DAEMON: 'false',
+      NX_NO_CLOUD: 'true',
+      CLAUDECODE: '0',
+      AGENT: '0',
+      FORCE_COLOR: '0',
+      ...env,
     },
-  );
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
   const [stdout, stderr, code] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
     child.exited,
   ]);
   return { code, stdout, stderr };
+}
+
+/** Runs the repository's puni in `cwd`. */
+function runPuni(cwd: string, args: readonly string[], path = process.env['PATH'] ?? '') {
+  const entrypoint = join(root, 'apps/puni/cli/src/entrypoint.ts');
+  return runFree(cwd, [process.execPath, entrypoint, 'dash', 'ui', ...args], { PATH: path });
 }
 
 let sharedKit: string | undefined;
@@ -326,7 +333,11 @@ test('[p20] puni dash ui add is refused where there is no kit, or the kit holds 
 
 let sharedProjects: string | undefined;
 
-/** Two projects, one with browser tests; `listVisible` asks Git, so the workspace is a repository. */
+/**
+ * Two projects, one with browser tests; `listVisible` asks Git, so the workspace is a repository.
+ * The CLI is linked in where nx.json's commands name it, so a target's command runs there as Nx
+ * runs it, from the workspace's root.
+ */
 function openProjectsWorkspace(): string {
   if (sharedProjects !== undefined) return sharedProjects;
   const browserTest = (name: string, expected: number) =>
@@ -339,13 +350,54 @@ function openProjectsWorkspace(): string {
     'libs/plain/project.json': '{ "name": "plain" }',
     'libs/plain/src/plain.test.ts': browserTest('no browser case', 1),
   });
+  mkdirSync(join(directory, 'apps/puni'), { recursive: true });
+  symlinkSync(join(root, 'apps/puni/cli'), join(directory, 'apps/puni/cli'), 'dir');
   runGit(directory, ['init', '-q']);
   sharedProjects = directory;
   return directory;
 }
 
-test('[p20] puni dash ui test-browser runs every browser test of a project and fails with a failing one', async () => {
-  const ran = await runPuni(join(openProjectsWorkspace(), 'libs'), ['test-browser', 'shown']);
+function readJson(path: string): unknown {
+  return JSON.parse(readFileSync(join(root, path), 'utf8'));
+}
+
+function readObject(value: unknown, key: string): Readonly<Record<string, unknown>> {
+  const read =
+    typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : {};
+  return typeof read === 'object' && read !== null ? (read as Record<string, unknown>) : {};
+}
+
+/**
+ * What the kit's `test-browser` target runs for `project`, as Nx merges it: the kit's own options
+ * over nx.json's target default, the command's words with `{projectName}` filled in and `bun` this
+ * Bun, and its variables. It runs from the workspace's root, since neither names a directory.
+ */
+function readKitBrowserTarget(project: string) {
+  const targets = readObject(readJson(`${kit}/project.json`), 'targets');
+  if (!Object.hasOwn(targets, 'test-browser')) {
+    throw new Error(`${kit}/project.json declares no test-browser target`);
+  }
+  const own = readObject(targets, 'test-browser');
+  const fallback = readObject(readObject(readJson('nx.json'), 'targetDefaults'), 'test-browser');
+  const options = { ...readObject(fallback, 'options'), ...readObject(own, 'options') };
+  if (typeof options['command'] !== 'string' || options['cwd'] !== undefined) {
+    throw new Error(`the kit's test-browser target runs ${JSON.stringify(options)}`);
+  }
+  const [program, ...args] = options['command'].replaceAll('{projectName}', project).split(' ');
+  return {
+    command: [program === 'bun' ? process.execPath : String(program), ...args],
+    env: readObject(options, 'env') as Readonly<Record<string, string>>,
+  };
+}
+
+/** Runs the kit's `test-browser` command for `project` from the root of `workspace`. */
+function runKitBrowserCommand(workspace: string, project: string) {
+  const { command, env } = readKitBrowserTarget(project);
+  return runFree(workspace, command, env);
+}
+
+test("[p20] the kit's test-browser command runs every browser test of a project and fails with a failing one", async () => {
+  const ran = await runKitBrowserCommand(openProjectsWorkspace(), 'shown');
   const printed = `${ran.stdout}${ran.stderr}`;
   expect(printed).toContain('(pass) the passing case');
   expect(printed).toContain('(fail) the failing case');
@@ -353,17 +405,43 @@ test('[p20] puni dash ui test-browser runs every browser test of a project and f
   expect(ran.code).toBe(1);
 }, 60_000);
 
-test('[p20] puni dash ui test-browser fails naming an unknown project and one with no browser test', async () => {
-  const workspace = openProjectsWorkspace();
-  const [unknown, untested] = await Promise.all([
-    runPuni(workspace, ['test-browser', 'nope']),
-    runPuni(workspace, ['test-browser', 'plain']),
-  ]);
-  expect(unknown.stderr).toContain('no project named nope; the projects are plain, shown');
-  expect(unknown.code).toBe(1);
+test("[p20] the kit's test-browser command fails naming a project with no browser test", async () => {
+  const untested = await runKitBrowserCommand(openProjectsWorkspace(), 'plain');
   expect(untested.stderr).toContain('project plain has no browser test');
   expect(untested.stderr).toContain('libs/plain/src');
   expect(untested.code).toBe(1);
+}, 60_000);
+
+test('[p20] puni dash ui test-browser fails naming an unknown project', async () => {
+  const unknown = await runPuni(join(openProjectsWorkspace(), 'libs'), ['test-browser', 'nope']);
+  expect(unknown.stderr).toContain('no project named nope; the projects are plain, shown');
+  expect(unknown.code).toBe(1);
+}, 60_000);
+
+test("[p20] the kit's test-browser target names the missing Chromium and how to install it", async () => {
+  readKitBrowserTarget('puni-ui-kit');
+  const browsers = scratchDirectories.createDirectory('puni-ui-no-browsers-');
+  const ran = await runFree(
+    root,
+    [
+      process.execPath,
+      'x',
+      '--no-install',
+      'nx',
+      'run',
+      'puni-ui-kit:test-browser',
+      '--output-style=static',
+    ],
+    { PLAYWRIGHT_BROWSERS_PATH: browsers },
+  );
+  const printed = `${ran.stdout}${ran.stderr}`;
+  const playwright = String(readObject(readJson('package.json'), 'devDependencies')['playwright']);
+  expect(printed).toContain(`no Chromium for playwright ${playwright}`);
+  expect(printed).toContain(`its chromium-headless-shell is not at ${browsers}/`);
+  expect(printed).toContain(
+    'install it with bunx --no-install playwright install chromium-headless-shell',
+  );
+  expect(ran.code).not.toBe(0);
 }, 60_000);
 
 const designProgram = 'apps/puni/ui/design/src/main.ts';

@@ -1,0 +1,12 @@
+# The temporary remote Docker host of remote-fixture.test-host.ts: Docker-in-Docker with an SSH
+# server, built on this machine and never pushed. Its base is the one pin of the fixture. No key is
+# in a layer: the fixture copies the client's public key and the host key in before it starts, and
+# starts sshd beside the daemon. Docker answers on its Unix socket only; a remote reaches it by SSH.
+FROM public.ecr.aws/docker/library/docker:29.10.2-dind@sha256:ff6bd2b68a433ad63bb88db1db2087d0e6d1a5a913b3ca42dfe3cb3bd6475881
+RUN ["apk", "add", "--no-cache", "openssh-server"]
+# sshd's sessions look in /usr/bin, not /usr/local/bin, for the docker `docker system dial-stdio` runs.
+RUN ["ln", "-s", "/usr/local/bin/docker", "/usr/bin/docker"]
+RUN ["mkdir", "-m", "0700", "/root/.ssh"]
+COPY --chmod=0444 sshd.conf /etc/ssh/sshd_config.d/fixture.conf
+ENV DOCKER_TLS_CERTDIR=
+CMD ["dockerd", "--host=unix:///var/run/docker.sock"]

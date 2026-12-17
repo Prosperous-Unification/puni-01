@@ -1,3 +1,6 @@
+import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
+import { dispatchContextKey } from './plan-run';
+import type { PuniPlanningSettingsResolver } from '@puni-monorepo/shared-planning';
 import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
@@ -19,6 +22,8 @@ import {
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   blockTask,
+  type PuniGraphTask,
+  isProfileName,
   type PuniGraphWorkflow,
   type PuniTaskRounds,
   puniChannels,
@@ -50,15 +55,23 @@ export type PuniFinalReview =
     }
   | { readonly revision: string; readonly missing: string };
 
+type PuniBuildSettings = ReturnType<PuniPlanningSettingsResolver['resolveBuild']>;
+
 export interface PuniBuildSdk {
   readonly build: PuniBuildHost;
 }
 
-/** A completed plan can answer a new or resumed build once its original report is verified on the records remote. */
+/** A claim pins the settings used for leaf work and final review. A completed plan answers
+ * a new or resumed build once its original report is verified on the records remote. */
 export interface PuniBuildHost {
   readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniBuildPlanRecord>;
-  /** Answers why not when another run holds `digest`. */
-  claim(digest: string, journal: string, env: PuniServiceCallEnv): Promise<string | undefined>;
+  /** Returns the journaled settings, undefined when the journal has no settings pin, or the claim failure. */
+  claim(
+    digest: string,
+    journal: string,
+    env: PuniServiceCallEnv,
+    presetInputs?: Readonly<Record<string, string>>,
+  ): Promise<PuniBuildSettings | string | undefined>;
   moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
   /** Reuses a published build despite a stale checkout, or retries the saved completion commit. */
   publishSavedReport(
@@ -73,14 +86,23 @@ export interface PuniBuildHost {
     env: PuniServiceCallEnv,
     rounds: PuniTaskRounds,
   ): Promise<PuniLeafBuildPorts>;
-  review(plan: BuiltPlan, env: PuniServiceCallEnv): Promise<PuniFinalReview>;
+  review(
+    plan: BuiltPlan,
+    env: PuniServiceCallEnv,
+    settings?: PuniBuildSettings,
+  ): Promise<PuniFinalReview>;
   gate(env: PuniServiceCallEnv): Promise<PuniOrFailure<{ readonly revision: string }>>;
   complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
 }
 
 const BuildState = Annotation.Root({
   ...puniChannels,
-  plan: lastValueChannel<{ readonly path: string; readonly digest: string }>(),
+  plan: lastValueChannel<{
+    readonly path: string;
+    readonly digest: string;
+    readonly settings?: PuniBuildSettings;
+    readonly acceptedDigest?: string;
+  }>(),
   taken: lastValueChannel<readonly PuniTakenLeaf[]>(),
   reviewed: lastValueChannel<{ readonly record: string; readonly revision: string }>(),
   revision: lastValueChannel<string>(),
@@ -100,6 +122,22 @@ function atOnceOf(inputs: Readonly<Record<string, string>>): number {
     });
   }
   return atOnce;
+}
+
+export function buildOverrides(inputs: Readonly<Record<string, string>>) {
+  const set = inputs['settings-override'];
+  if (inputs['atOnce'] === undefined) return set;
+  const atOnce = Number(inputs['atOnce']);
+  const json = parseJson(set ?? '{}');
+  if ('problem' in json || !isRecord(json.value)) return set;
+  const parsed = json.value;
+  const leaves = Object.hasOwn(parsed, 'leaves') ? parsed['leaves'] : {};
+  if (!isRecord(leaves)) return set;
+  if ('runAtOnce' in leaves && leaves['runAtOnce'] !== atOnce)
+    throw new PuniPlanUnbuildable({
+      details: { reason: 'atOnce conflicts with leaves.runAtOnce' },
+    });
+  return JSON.stringify({ ...parsed, leaves: { ...leaves, runAtOnce: atOnce } });
 }
 
 function inputOf(inputs: Readonly<Record<string, string>>, name: string): string {
@@ -138,12 +176,65 @@ async function planOf(
 ): Promise<PuniBuildPlanRecord> {
   const plan = claimedPlan(state);
   const read = await puni.build.readPlan(plan.path, env);
-  if (buildDigest(read.document) !== plan.digest) {
+  const acceptedDigest =
+    read.document.schema === 'puni.plan/8' ? read.document.acceptedDigest : undefined;
+  if (
+    buildDigest(read.document) !== plan.digest ||
+    ((plan.settings !== undefined || plan.acceptedDigest !== undefined) &&
+      plan.acceptedDigest !== acceptedDigest) ||
+    (read.document.schema === 'puni.plan/8' && 'problem' in claimOf(read.document, read.status))
+  ) {
     throw new PuniPlanUnbuildable({
       details: { reason: `the plan at ${read.path} changed since the build claimed it` },
     });
   }
   return read;
+}
+
+/** Replace only the score mapping. The leaf worker and proving rounds keep their own profiles. */
+function withBuildScorer([id, action, options]: PuniGraphTask<Shape, Update>): PuniGraphTask<
+  Shape,
+  Update
+> {
+  return [
+    id,
+    (state, config) => {
+      const settings = state.plan?.settings;
+      if (settings === undefined) return action(state, config);
+      const name = settings.strictnessSettings.agentProfiles.score;
+      const context: unknown = config.configurable?.[dispatchContextKey];
+      if (!isRecord(context) || !isRecord(context['profiles']))
+        throw new PuniBuildStepFailed({
+          details: { reason: 'build needs its host profile registry' },
+        });
+      const { hints, profiles } = context['profiles'];
+      const choice = context['choice'];
+      const byHint = isRecord(choice) && isRecord(choice['byHint']) ? choice['byHint'] : {};
+      const profile =
+        byHint[name] ??
+        (isRecord(hints) ? hints[name] : undefined) ??
+        (isRecord(profiles) && Object.hasOwn(profiles, name) ? name : undefined);
+      if (!isProfileName(profile)) {
+        if (settings.provenance['agentProfiles.score'] !== 'default')
+          throw new PuniBuildStepFailed({
+            details: { reason: `unknown build scoring profile ${name}` },
+          });
+        return action(state, config);
+      }
+      if (!isRecord(choice)) return action(state, config);
+      return action(state, {
+        ...config,
+        configurable: {
+          ...config.configurable,
+          [dispatchContextKey]: {
+            ...context,
+            choice: { ...choice, byHint: { ...byHint, score: profile } },
+          },
+        },
+      });
+    },
+    options,
+  ];
 }
 
 export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
@@ -155,7 +246,16 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
     journal: {
       description: 'Where the build keeps what became of each leaf, outside the checkout.',
     },
-    atOnce: { description: 'How many leaves run at once (default: 4).', optional: true },
+    strictness: { description: 'Build scrutiny (light, standard or strict).', optional: true },
+    'settings-preset': {
+      description: 'A committed nav/settings/build/<name>.json preset, default or quick.',
+      optional: true,
+    },
+    'settings-override': {
+      description: 'A JSON object of build settings merged over the preset.',
+      optional: true,
+    },
+    atOnce: { description: 'Deprecated alias for leaves.runAtOnce.', optional: true },
   },
   build: (puni) =>
     new StateGraph(BuildState)
@@ -182,50 +282,68 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
                 },
               });
             }
-            const held = await puni.build.claim(digest, inputOf(puniInputs, 'journal'), env);
-            if (held !== undefined) throw new PuniPlanUnbuildable({ details: { reason: held } });
+            const usesPreset =
+              read.document.schema === 'puni.plan/8' ||
+              ['strictness', 'settings-preset', 'settings-override'].some(
+                (name) => puniInputs[name] !== undefined,
+              );
+            const held = await puni.build.claim(
+              digest,
+              inputOf(puniInputs, 'journal'),
+              env,
+              usesPreset ? puniInputs : undefined,
+            );
+            if (typeof held === 'string')
+              throw new PuniPlanUnbuildable({ details: { reason: held } });
             const path =
               claimed.claim === 'start'
                 ? await puni.build.moveTo(read.path, '030-in-progress', env)
                 : read.path;
-            return { plan: { path, digest } };
+            return {
+              plan: {
+                path,
+                digest,
+                ...(held && { settings: held }),
+                ...(read.document.schema === 'puni.plan/8' && {
+                  acceptedDigest: read.document.acceptedDigest,
+                }),
+              },
+            };
           },
         }),
       )
       .addNode(
-        ...createRoundsTask<Shape, Update>('leaves', {
-          run: async (state, env, rounds) => {
-            const { document } = await planOf(puni, state, env);
-            const atOnce = atOnceOf(state.puniInputs);
-            const journal = inputOf(state.puniInputs, 'journal');
-            const ports = await puni.build.leaves(
-              document,
-              claimedPlan(state).digest,
-              journal,
-              env,
-              rounds,
-            );
-            const { report, taken } = await buildLeaves(
-              document.plan,
-              { atOnce, login: atOnce },
-              ports,
-            );
-            const open = [
-              ...report.owner.map((number) => `${number} waits for the owner`),
-              ...report.pending.map((pull) => `${pull} waits for the owner to merge it`),
-              ...report.blocked.map(({ number }) => `${number} may have ended; look at it`),
-              ...report.waiting.map(waitingText),
-            ];
-            if (open.length > 0) blockTask(`not every leaf is delivered: ${open.join(', ')}`);
-            const leaves = leavesOf(document.plan.workItems);
-            return {
-              taken: leaves.flatMap(({ number }) => {
-                const one = taken.get(number);
-                return one === undefined ? [] : [one];
-              }),
-            };
-          },
-        }),
+        ...withBuildScorer(
+          createRoundsTask<Shape, Update>('leaves', {
+            run: async (state, env, rounds) => {
+              const { document } = await planOf(puni, state, env);
+              const { digest, settings } = claimedPlan(state);
+              const atOnce =
+                settings?.strictnessSettings.leaves.runAtOnce ?? atOnceOf(state.puniInputs);
+              const journal = inputOf(state.puniInputs, 'journal');
+              const ports = await puni.build.leaves(document, digest, journal, env, rounds);
+              const { report, taken } = await buildLeaves(
+                document.plan,
+                { atOnce, login: atOnce },
+                ports,
+              );
+              const open = [
+                ...report.owner.map((number) => `${number} waits for the owner`),
+                ...report.pending.map((pull) => `${pull} waits for the owner to merge it`),
+                ...report.blocked.map(({ number }) => `${number} may have ended; look at it`),
+                ...report.waiting.map(waitingText),
+              ];
+              if (open.length > 0) blockTask(`not every leaf is delivered: ${open.join(', ')}`);
+              const leaves = leavesOf(document.plan.workItems);
+              return {
+                taken: leaves.flatMap(({ number }) => {
+                  const one = taken.get(number);
+                  return one === undefined ? [] : [one];
+                }),
+              };
+            },
+          }),
+        ),
       )
       .addNode(
         ...createTask<Shape, Update>('review', {
@@ -234,7 +352,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
           visits: 100,
           run: async (state, env) => {
             const { document } = await planOf(puni, state, env);
-            const review = await puni.build.review(document, env);
+            const review = await puni.build.review(document, env, claimedPlan(state).settings);
             if ('missing' in review) blockTask(review.missing);
             if (review.problem !== undefined) {
               blockTask(`the final review ${review.record} does not pass: ${review.problem}`);

@@ -14,15 +14,20 @@ export interface PuniCheckedPorts {
   readonly clientAuthenticator: Asynchronous<ports.PuniClientAuthenticator>;
   readonly consentedGrants: Asynchronous<ports.PuniConsentedGrantRepository>;
   readonly consentChoices: Asynchronous<ports.PuniConsentChoiceRepository>;
+  readonly clientOrigins: Asynchronous<ports.PuniClientOriginRepository>;
+  readonly dcrSettings: Asynchronous<ports.PuniDcrSettingRepository>;
+  readonly endedDelegations: Asynchronous<ports.PuniEndedDelegationRepository>;
   readonly subjectTokens: Asynchronous<ports.PuniSubjectTokenVerifier>;
   readonly challengeVerifier: Asynchronous<ports.PuniChallengeVerifier>;
   readonly deviceCodeRedeemer: Asynchronous<ports.PuniDeviceCodeRedeemer>;
   readonly deviceExtensions: Asynchronous<ports.PuniDeviceExtensionRepository>;
+  readonly deviceRequestCodes: Asynchronous<ports.PuniDeviceRequestCodeRepository>;
   readonly dnsResolver: Asynchronous<ports.PuniDnsResolver>;
   readonly dpopProofs: Asynchronous<ports.PuniDpopProofRepository>;
   readonly domainClaims: Asynchronous<ports.PuniDomainClaimRepository>;
   readonly emailSender: Asynchronous<ports.PuniEmailSender>;
   readonly eventFeed: Asynchronous<ports.PuniEventFeed>;
+  readonly feedEvents: Asynchronous<ports.PuniFeedEvents>;
   readonly grants: Asynchronous<ports.PuniGrantRepository>;
   readonly grantFamilies: Asynchronous<ports.PuniGrantFamilyRepository>;
   readonly grantUses: Asynchronous<ports.PuniGrantUseRepository>;
@@ -48,12 +53,16 @@ export interface PuniCheckedPorts {
   readonly people: Asynchronous<ports.PuniPersonRepository>;
   readonly refreshTokens: Asynchronous<ports.PuniRefreshTokenRepository>;
   readonly rollouts: Asynchronous<ports.PuniRolloutRepository>;
+  readonly rolloutSettings: Asynchronous<ports.PuniRolloutSettingRepository>;
+  readonly linkPrompts: Asynchronous<ports.PuniLinkPromptRepository>;
+  readonly recoveries: Asynchronous<ports.PuniRecoveryRepository>;
   readonly samlRegistrar: Asynchronous<ports.PuniSamlRegistrar>;
   readonly scimConnections: Asynchronous<ports.PuniScimConnectionCatalog>;
   readonly scimLinks: Asynchronous<ports.PuniScimLinkRepository>;
   readonly secretStore: Asynchronous<ports.PuniSecretStore>;
   readonly sessions: Asynchronous<ports.PuniSessionRepository>;
   readonly signedInSessions: Asynchronous<ports.PuniSignedInSessionRepository>;
+  readonly sessionStamps: Asynchronous<ports.PuniSessionStampRepository>;
   readonly sessionPolicies: Asynchronous<ports.PuniSessionPolicyRepository>;
   readonly sessionPolicyChanges: Asynchronous<ports.PuniSessionPolicyChangeRepository>;
   readonly signInCounter: Asynchronous<ports.PuniSignInCounter>;
@@ -92,6 +101,7 @@ export interface PuniCheckedCalls {
     ports.PuniJoinPolicy | undefined
   >;
   readonly appendEvent: Call<ports.PuniEventFeed['append'], ports.PuniNewFeedEvent, number>;
+  readonly queueEvent: Call<ports.PuniFeedEvents['queue'], ports.PuniNewFeedEvent, void>;
   readonly readFeed: Call<
     ports.PuniEventFeed['allEvents'],
     Pick<ports.PuniFeedEvent, 'cursor'>,

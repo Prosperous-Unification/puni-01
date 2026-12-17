@@ -91,6 +91,10 @@ function openMemory(start: World, onStep: (step: string, world: World) => void =
           emailVerified: world.isVerified,
         }),
     },
+    ssoConnections: {
+      idsOfOrganization: (organization) => Promise.resolve([`sso-${organization}`]),
+    },
+    feedEvents: { queue: (event) => take(`queue ${event.kind} ${event.topic}`, () => undefined) },
     memberships: {
       ofPerson: (person) =>
         Promise.resolve(
@@ -217,6 +221,22 @@ describe('[p10] the cleanup of an account nobody has verified', () => {
       'remove passkeys',
       'remove accounts',
       'remove sessions',
+      'remove link intents',
+    ]);
+  });
+
+  test('tells each organization whose connection an account removed was of, after every lock and before the intents', async () => {
+    const accounts = {
+      'account-1': 'credential',
+      'account-2': 'sso-second',
+      'account-3': 'github',
+    };
+    const { ports, steps } = openMemory({ ...squatted(), accounts });
+    await clean(ports);
+    expect(steps.slice(0, locks.length)).toEqual(locks);
+    expect(steps.slice(-3)).toEqual([
+      'remove sessions',
+      'queue linked-state-changed org:second/members',
       'remove link intents',
     ]);
   });

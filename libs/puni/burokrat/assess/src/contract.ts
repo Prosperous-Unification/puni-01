@@ -135,7 +135,71 @@ export interface PuniOutcomeCharge extends PuniAcceptedOutcome {
   readonly rules: Readonly<Record<'pull-request-reference' | 'branch', number>>;
 }
 
-/** Money is in millionths of the card's currency, API-equivalent. */
+/** Which evidence linked a delivery to its run, in the order the rules are tried. */
+export type PuniDeliveryEvidence =
+  'report-lists-commit' | 'report-lists-brought-commit' | 'record-run-link';
+
+export type PuniDeliveryLink =
+  | {
+      readonly kind: 'linked';
+      readonly run: string;
+      readonly workflow: string;
+      readonly evidence: PuniDeliveryEvidence;
+      /** The records, by path in the records repository, that name the run. */
+      readonly records: readonly string[];
+    }
+  /** A merge of `puni/leaves/<key>/<number>` that no filed build report names. */
+  | {
+      readonly kind: 'unlinked';
+      readonly reason: 'leaf-without-report';
+      readonly leaf: { readonly key: string; readonly number: string };
+    }
+  | { readonly kind: 'unlinked'; readonly reason: 'ambiguous'; readonly runs: readonly string[] }
+  | { readonly kind: 'unlinked'; readonly reason: 'no-run-evidence' };
+
+/** A first-parent commit of a fetched `origin/main`: a merge, a squash merge or a direct commit alike. */
+export interface PuniDelivery {
+  /** `<owner>/<name>`. */
+  readonly repository: string;
+  readonly commit: string;
+  readonly parents: readonly string[];
+  readonly committedAt: string;
+  readonly subject: string;
+  readonly link: PuniDeliveryLink;
+}
+
+export interface PuniDeliveryCount {
+  readonly repository: string;
+  /** The full hash `refs/remotes/origin/main` named when read, once for the whole report. */
+  readonly tip: string;
+  readonly delivered: number;
+  readonly linked: number;
+  readonly unlinked: number;
+  /** Linked deliveries by the workflow of their run. */
+  readonly workflows: Readonly<Record<string, number>>;
+}
+
+/**
+ * Drawn from each repository's fetched `origin/main` and the records committed at the records tip
+ * alone, so any machine that fetched the same tips gives the same.
+ */
+export interface PuniDeliveries {
+  /** State first, then records. */
+  readonly counts: readonly PuniDeliveryCount[];
+  /** State first, then records, each oldest first. */
+  readonly rows: readonly PuniDelivery[];
+}
+
+/** A checkout whose fetched `origin/main` holds the changes delivered to its repository's `main`. */
+export interface PuniDeliveringRepository {
+  /** Which of the pair it is, named when its checkout is refused. */
+  readonly kind: 'state' | 'records';
+  readonly root: string;
+  /** `<owner>/<name>`. */
+  readonly repository: string;
+}
+
+/** Usage costs use millionths of the card's currency. Delivery counts use the fetched repository tips. */
 export interface PuniOutcomeBreakdown {
   readonly period: PuniUsagePeriod;
   /** `<owner>/<name>`. */
@@ -154,6 +218,7 @@ export interface PuniOutcomeBreakdown {
   readonly outcomes: readonly PuniOutcomeCharge[];
   readonly rows: number;
   readonly unreadableLines: readonly PuniHarnessLogLocation[];
+  readonly deliveries: PuniDeliveries;
 }
 
 export interface PuniHarnessLogsResource {
@@ -171,6 +236,19 @@ export interface PuniRateCardResource {
 
 export interface PuniAcceptedOutcomesResource {
   list(root: string, period: PuniUsagePeriod): readonly PuniAcceptedOutcome[];
+}
+
+export interface PuniDeliveriesResource {
+  /**
+   * Refuses a shallow or partial checkout before reading anything, then reads each fetched
+   * `origin/main` and the build reports filed in the records committed at the records tip. It
+   * never fetches; local commits, local `main` and uncommitted records change nothing.
+   */
+  list(
+    state: PuniDeliveringRepository,
+    records: PuniDeliveringRepository,
+    period: PuniUsagePeriod,
+  ): PuniDeliveries;
 }
 
 type PuniOutcomeCostAssessment =

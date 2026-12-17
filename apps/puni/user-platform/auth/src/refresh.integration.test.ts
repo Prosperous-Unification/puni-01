@@ -102,6 +102,15 @@ async function addChoiceCode(
     lifetimeSeconds,
   }: { readonly organization: string; readonly lifetimeSeconds: number },
 ) {
+  // A code's choice is redeemed only by a member of its organization.
+  const { organizations, memberships } = flow.store;
+  if ((await organizations.byId(organization)) === undefined) {
+    await organizations.add({ id: organization, name: organization, slug: organization });
+  }
+  const person = flow.ada.id;
+  if ((await memberships.byKey({ organization, person })) === undefined) {
+    await memberships.add({ organization, person, role: 'member' });
+  }
   const choice = `consent_${randomUUID()}`;
   await flow.adapter.create({
     model: 'consent_choice',
@@ -385,7 +394,6 @@ describeOnEachDialect('refresh families and lifetimes', (dialect) => {
     const { openExchangeFlow } = await import('./exchange.test-host');
     const flow = await openExchangeFlow(dialect);
     const client = await flow.registerClient();
-    await flow.linkResource(client);
     const parentKey = await flow.makeDeviceKey();
     const parent = await flow.issueParentToken(client, parentKey);
     const claims = decodeJwt(parent.token);

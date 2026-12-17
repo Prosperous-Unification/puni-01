@@ -85,11 +85,18 @@ function openMemory({
       },
     },
     transactionRunner: { run: (work) => work(undefined) },
+    feedEvents: {
+      queue: (event) => {
+        steps.push(`queue ${event.kind} ${event.topic}`);
+        return Promise.resolve();
+      },
+    },
     ssoConnections: {
       byId: (id) =>
         Promise.resolve(
           id === 'connection-1' ? { id, organization: 'first', ...pairing } : undefined,
         ),
+      idsOfOrganization: () => Promise.resolve([]),
     },
     rollouts: {
       stateOf: (organization) => Promise.resolve(organization === 'first' ? rollout : 'off'),

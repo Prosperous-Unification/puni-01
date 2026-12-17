@@ -4,8 +4,11 @@ export type { PuniClock } from './clock.port';
 export type {
   PuniDeviceCode,
   PuniDeviceCodeRedeemer,
+  PuniDeviceDecision,
   PuniDeviceExtension,
   PuniDeviceExtensionRepository,
+  PuniDeviceRequestCode,
+  PuniDeviceRequestCodeRepository,
   PuniDpopProofRepository,
   PuniDpopProofUse,
   PuniStoredDeviceCode,
@@ -23,11 +26,13 @@ export type { PuniEmailMessage, PuniEmailSender } from './email-sender.port';
 export type {
   PuniEventFeed,
   PuniFeedEvent,
+  PuniFeedEvents,
   PuniFeedRead,
   PuniNewFeedEvent,
 } from './event-feed.port';
 export type {
   PuniAgentRepository,
+  PuniEndedDelegationRepository,
   PuniGrantRepository,
   PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
@@ -38,17 +43,28 @@ export type { PuniIds } from './ids.port';
 export type {
   PuniLinkedMethod,
   PuniLinkedMethodRepository,
+  PuniLinkPrompt,
+  PuniLinkPromptRepository,
+  PuniRecovery,
+  PuniRecoveryRepository,
+  PuniRollout,
   PuniRolloutRepository,
+  PuniRolloutSettingRepository,
   PuniRolloutState,
 } from './linked-methods.port';
 export type {
   PuniAccessTokenClaims,
+  PuniActor,
   PuniAuthorizationCode,
   PuniAuthorizationCodeRepository,
   PuniClientAuthenticator,
+  PuniClientOrigin,
+  PuniClientOriginRepository,
   PuniConsentChoice,
   PuniConsentChoiceRepository,
   PuniConsentedGrantRepository,
+  PuniDcrSetting,
+  PuniDcrSettingRepository,
   PuniGrantFamilyRepository,
   PuniRefreshFamily,
   PuniRefreshTokenRepository,
@@ -60,6 +76,7 @@ export type { PuniDnsAnswer, PuniDnsResolver, PuniOutboundFetch } from './outbou
 export type {
   PuniActivity,
   PuniActivityActor,
+  PuniActivityFilter,
   PuniInvitation,
   PuniInvitationRepository,
   PuniMembership,
@@ -84,6 +101,7 @@ export type {
 export type {
   PuniSession,
   PuniSessionRepository,
+  PuniSessionStampRepository,
   PuniSignedInSession,
   PuniSignedInSessionRepository,
 } from './sessions.port';

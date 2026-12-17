@@ -63,7 +63,7 @@ export type PuniRegistrationAnswer =
   | { readonly refusal: PuniNamedErrorBody };
 
 /** How many connections one person may have registered, over all organizations. */
-export const connectionsPerPerson = 10;
+const connectionsPerPerson = 10;
 
 const tooMany: PuniRegistrationAnswer = {
   refusal: {

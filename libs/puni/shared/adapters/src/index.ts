@@ -1,7 +1,9 @@
 export { createBunGit } from './bun-git.repository';
+export { gitCallerConfigEnvUnset, gitRepositoryPointerEnvUnset } from './bun-git-run.repository';
 export { digestDestination } from './bun-git-publishing.repository';
 export { createTraceSender } from './trace-sender.repository';
 export { createBunProcessRunner } from './bun-process-runner.repository';
+export { createBunAttachedSessions } from './bun-attached-sessions.repository';
 export { createNodeFileSystem } from './node-file-system.repository';
 export { nodeHostModule } from './module';
 export { createSystemClock } from './system-clock.repository';
@@ -27,6 +29,7 @@ export { createAcpAgent } from './acp-agent.repository';
 export type { PuniAcpAgentSpec } from './acp-session.repository';
 export { type PuniCodexCliAgentSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 export {
+  createHeavyAdmission,
   createPerformanceLog,
   createProcessStopper,
   createRoundSlots,

@@ -1,9 +1,21 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import { latestRulesVersion } from '@puni-monorepo/burokrat-check';
 import { readDocType } from '@puni-monorepo/shared-checkout';
-import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
+import {
+  fixtureRemotes,
+  removeScratchDirectoriesAfterEach,
+  runGit,
+} from '@puni-monorepo/shared-testing';
 import { listCommands } from '@puni-monorepo/shared-command';
 import * as builtins from '@puni-monorepo/workflow-builtins';
 import { type PuniTestInProcessCli, openInProcessPuni } from './in-process.test-host';
@@ -33,6 +45,15 @@ beforeEach(() => {
   process.env['CODEX_HOME'] = codexHome;
 });
 
+/** The registered records repository, cloned beside the state one. */
+function cloneRecords(): string {
+  const records = join(dirname(root), 'demo-records');
+  mkdirSync(join(records, 'nav'), { recursive: true });
+  runGit(records, ['init', '-q']);
+  runGit(records, ['remote', 'add', 'origin', fixtureRemotes['system-records']]);
+  return records;
+}
+
 afterEach(() => {
   if (savedCodexHome === undefined) Reflect.deleteProperty(process.env, 'CODEX_HOME');
   else process.env['CODEX_HOME'] = savedCodexHome;
@@ -44,6 +65,7 @@ test('[p20] installs only the puni router in both project discovery directories,
   const portable = '.agents/skills';
   const claude = '.claude/skills';
   const path = 'puni/SKILL.md';
+  const unrouted = `records not routed: the system-records repository is not checked out at ${realpathSync(dirname(root))}/demo-records; clone ${fixtureRemotes['system-records']} there\n`;
   const text = readFileSync(join(root, portable, path), 'utf8');
   expect(text).toStartWith('---\nname: puni\n');
   expect(readDocType(text, latestRulesVersion)).toEqual({ kind: 'declared', type: 'product' });
@@ -57,14 +79,72 @@ test('[p20] installs only the puni router in both project discovery directories,
       'installed: .claude/settings.json',
       `installed: ${codexHome}/hooks.json`,
       `installed: ${codexHome}/config.toml`,
-      '',
+      unrouted,
     ].join('\n'),
   );
   expect(await puni.run(['burokrat', 'skills', 'install'], root)).toEqual({
     code: 0,
-    stdout: 'PUNI skills are current.\n',
+    stdout: `PUNI skills are current.\n${unrouted}`,
     stderr: '',
   });
+});
+
+test('[p20] routes a session in either repository to the one state skill, and none in a project nested in it', async () => {
+  const records = cloneRecords();
+  const installed = await puni.run(['burokrat', 'skills', 'install'], join(records, 'nav'));
+  expect([installed.code, installed.stderr]).toEqual([0, '']);
+  expect(installed.stdout).not.toContain('not routed');
+  const settings = '.claude/settings.json';
+  expect(readFileSync(join(records, settings), 'utf8')).toBe(
+    readFileSync(join(root, settings), 'utf8'),
+  );
+  expect(existsSync(join(records, '.claude/skills'))).toBe(false);
+  const status = Bun.spawnSync(['git', 'status', '--porcelain'], { cwd: records });
+  expect(status.stdout.toString()).toBe('');
+
+  const skill = join(realpathSync(root), '.agents/skills/puni/SKILL.md');
+  for (const cwd of [root, join(root, 'apps/one'), records, join(records, 'nav')]) {
+    const routed = await puni.run(['burokrat', 'skills', 'route'], cwd);
+    expect([cwd, routed.code, routed.stdout.includes(`- ${skill}\n`)]).toEqual([cwd, 0, true]);
+  }
+  for (const place of [join(root, 'vendor/tool'), join(records, 'dash/tool')]) {
+    mkdirSync(place, { recursive: true });
+    runGit(place, ['init', '-q']);
+    expect(await puni.run(['burokrat', 'skills', 'route'], place)).toEqual({
+      code: 0,
+      stdout: '',
+      stderr: '',
+    });
+  }
+  expect((await puni.run(['burokrat', 'skills', 'install'], root)).stdout).toBe(
+    'PUNI skills are current.\n',
+  );
+});
+
+test('[p20] upgrades the trust of an earlier Codex hook in a private config.toml that stays private', async () => {
+  const command = 'puni burokrat skills route';
+  const hooksFile = join(codexHome, 'hooks.json');
+  const config = join(codexHome, 'config.toml');
+  writeFileSync(
+    hooksFile,
+    JSON.stringify({
+      hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command, timeout: 30 }] }] },
+    }),
+  );
+  const identity = `{"event_name":"user_prompt_submit","hooks":[{"async":false,"command":"${command}","timeout":30,"type":"command"}]}`;
+  const earlier = `sha256:${new Bun.CryptoHasher('sha256').update(identity).digest('hex')}`;
+  const key = `${realpathSync(codexHome)}/hooks.json:user_prompt_submit:0:0`;
+  const text = `model = "m"\n\n[hooks.state."${key}"]\ntrusted_hash = "${earlier}"\n`;
+  writeFileSync(config, text, { mode: 0o600 });
+
+  const run = await puni.run(['burokrat', 'skills', 'install', '--platform', 'codex'], root);
+  expect([run.code, run.stderr]).toEqual([0, '']);
+  const upgraded = readFileSync(config, 'utf8');
+  expect(upgraded).not.toContain(earlier);
+  expect(upgraded.replace(/sha256:[0-9a-f]{64}/u, earlier)).toBe(text);
+  expect(statSync(config).mode & 0o777).toBe(0o600);
+  expect(readFileSync(hooksFile, 'utf8')).toContain(`${command} || exit 1`);
+  expect(readdirSync(codexHome).toSorted()).toEqual(['config.toml', 'hooks.json']);
 });
 
 test('[p20] selects a harness and refuses to replace an edited skill', async () => {

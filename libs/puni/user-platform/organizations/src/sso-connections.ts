@@ -24,6 +24,7 @@ import type {
   PuniSsoConnectionSettings,
 } from '@puni-monorepo/user-platform-ports';
 import { type PuniActivityLogPorts, recordActivity } from './activity-log';
+import { type PuniConnectionLinkPorts, queueLinkedStatesOfConnection } from './events';
 import { PuniSsoChangeRefused } from './failures';
 import { discoverOidcProvider } from './oidc-discovery';
 import {
@@ -36,13 +37,17 @@ import {
   registerSamlConnection,
 } from './sso-registration';
 
-export interface PuniSsoManagementPorts extends PuniSsoRegistrationPorts, PuniActivityLogPorts {
+export interface PuniSsoManagementPorts
+  extends PuniSsoRegistrationPorts, PuniActivityLogPorts, PuniConnectionLinkPorts {
   readonly rollouts: PuniRolloutRepository;
   readonly idpCertificates: Pick<
     PuniIdpCertificateRepository,
     'replaceOfConnection' | 'removeOfConnection'
   >;
-  readonly linkedIdentities: Pick<PuniLinkedIdentityRepository, 'unlinkConnection'>;
+  readonly linkedIdentities: Pick<
+    PuniLinkedIdentityRepository,
+    'peopleOfConnection' | 'unlinkConnection'
+  >;
   readonly domainClaims: Pick<
     PuniDomainClaimRepository,
     'byKey' | 'verifiedClaimOf' | 'nameDiscoveryConnection' | 'forgetDiscoveryConnection'
@@ -51,6 +56,11 @@ export interface PuniSsoManagementPorts extends PuniSsoRegistrationPorts, PuniAc
     PuniSsoConnectionRepository,
     'countOfPerson' | 'idsOfOrganization' | 'lock' | 'markDomainVerified' | 'remove' | 'settingsOf'
   >;
+  /** Why, under enforced SSO, the session may not change the connections; read under organization:<id>. */
+  readonly enforcedSettingsRefusal: (asked: {
+    readonly session: string | undefined;
+    readonly organization: string;
+  }) => Promise<PuniNamedErrorBody | undefined>;
 }
 
 type PuniRegistrars = {
@@ -115,11 +125,14 @@ async function isPermitted({ memberships }: PuniSsoManagementPorts, actor: PuniA
  * certificate's notAfter and the log row in their transaction. Only the request's values are
  * registered, so never overrideUserInfo, IdP-initiated sign-in or back-channel logout.
  */
-export function registerSsoConnection(
+export async function registerSsoConnection(
   ports: PuniSsoManagementPorts & PuniRegistrars,
   request: PuniSsoRegistration,
 ): Promise<PuniRegistrationAnswer> {
-  const { id, organization } = request;
+  const { id, organization, session } = request;
+  // A connection added adds a way in, and takes none away, so this is read before it alone.
+  const enforced = await ports.enforcedSettingsRefusal({ session, organization });
+  if (enforced !== undefined) return { refusal: enforced };
   const logRegistration = (protocol: string) =>
     recordActivity(ports, {
       organization,
@@ -212,6 +225,8 @@ async function refusalUnderLocks(
   await ports.locks.lock(`organization:${organization}`);
   for (const domain of [...new Set(domains)].sort()) await ports.locks.lock(`domain:${domain}`);
   if (!(await isPermitted(ports, actor))) return notPermitted;
+  const enforced = await ports.enforcedSettingsRefusal({ session: actor.session, organization });
+  if (enforced !== undefined) return { refusal: enforced };
   if (!isLeavingDomain) return undefined;
   const state = await ports.rollouts.stateOf(organization);
   const connections = (await ports.ssoConnections.idsOfOrganization(organization)).length;
@@ -279,6 +294,16 @@ function summaryOf(
   return `changed ${changed.join(', ')}`;
 }
 
+/** Unlinks every identity of the connection, and tells its organization of each member's. */
+async function unlinkMembers(
+  ports: PuniSsoManagementPorts,
+  { organization }: PuniActor,
+  connection: string,
+): Promise<number> {
+  await queueLinkedStatesOfConnection(ports, { organization, connection });
+  return ports.linkedIdentities.unlinkConnection(connection);
+}
+
 export async function updateSsoConnection(
   ports: PuniSsoManagementPorts & { readonly ssoConnectionChanger: PuniSsoConnectionChanger },
   { connection, signal, organization, person, session, ...update }: PuniSsoUpdate,
@@ -298,9 +323,7 @@ export async function updateSsoConnection(
       const domains = isMoving ? [found.domain, domain] : [];
       const refusal = await refusalUnderLocks(ports, actor, { domains, isLeavingDomain: isMoving });
       if (refusal !== undefined) return refusal;
-      const unlinked = isIdentityChanged
-        ? await ports.linkedIdentities.unlinkConnection(connection)
-        : 0;
+      const unlinked = isIdentityChanged ? await unlinkMembers(ports, actor, connection) : 0;
       if (certificates !== undefined) {
         await ports.idpCertificates.replaceOfConnection(connection, certificates);
       }
@@ -337,6 +360,8 @@ export async function deleteSsoConnection(
       const domains = [found.domain];
       const refusal = await refusalUnderLocks(ports, actor, { domains, isLeavingDomain: true });
       if (refusal !== undefined) return refusal;
+      // The plugin then deletes the identities linked through it.
+      await queueLinkedStatesOfConnection(ports, { organization, connection });
       await ports.idpCertificates.removeOfConnection(connection);
       await ports.domainClaims.forgetDiscoveryConnection(connection);
       await recordActivity(ports, {
@@ -368,6 +393,8 @@ export async function nameDiscoveryConnection(
     await ports.locks.lock(`organization:${organization}`);
     await ports.locks.lock(`domain:${domain}`);
     if (!(await isPermitted(ports, actor))) return notPermitted;
+    const enforced = await ports.enforcedSettingsRefusal({ session: actor.session, organization });
+    if (enforced !== undefined) return { refusal: enforced };
     if ((await ports.ssoConnections.settingsOf(connection))?.domain !== domain) return elsewhere;
     const claim = await ports.domainClaims.byKey({ organization, domain });
     if (claim?.state !== 'verified') {

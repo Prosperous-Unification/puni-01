@@ -36,6 +36,7 @@ const disabled = [
   'POST /sso/request-domain-verification',
   'POST /sso/verify-domain',
   'POST /passkey/verify-registration',
+  'POST /passkey/delete-passkey',
   'POST /oauth2/token',
   'POST /oauth2/introspect',
   'POST /oauth2/revoke',
@@ -45,6 +46,7 @@ const disabled = [
   'GET /token',
   'POST /device/token',
   'POST /device/approve',
+  'POST /device/deny',
 ] as const;
 
 /** A session that another organization's identity provider made changes nothing here. */
@@ -53,7 +55,6 @@ const accountChanges = [
   'POST /update-user',
   'POST /link-social',
   'GET /passkey/generate-register-options',
-  'POST /passkey/delete-passkey',
   'POST /passkey/update-passkey',
 ] as const;
 
@@ -148,19 +149,29 @@ const exemptions: Readonly<Record<string, string>> = {
   'GET /jwks': 'holds only public keys',
   'GET /device': 'shows a device request to the person who types its code',
   'POST /device/code': 'a device starts a request, which a person then decides on',
-  'POST /device/deny': 'refuses a device request, so it gives nothing',
   'POST /oauth/token': "a client redeems what was granted to it, by oauth-provider's client check",
   'POST /oauth/introspect':
     "a resource server's client, proved by private_key_jwt, asks about a token of its own audience",
+  'POST /oauth/revoke':
+    "a client hands back a refresh token of its own, by oauth-provider's client check; another's changes nothing",
+  'POST /events': "the gateway's client, proved by private_key_jwt, reads the event feed",
+  'POST /events/topic': "the gateway's client, proved by private_key_jwt, reads the event feed",
+  'POST /gateway/commands':
+    "the gateway's client, proved by private_key_jwt, forwards a command decided as the person its token names",
 };
 
 /** The routes auth serves itself, whose guards are their own. */
 const ownClasses = {
   accountChanges: [
     'POST /sso-connections/:connection/links',
+    'POST /organizations/:organization/link-prompt/links',
+    'POST /reauthentication',
     'POST /passkeys',
+    'DELETE /passkeys/:passkey',
     'DELETE /linked-methods/:method',
   ],
+  /** Asks the origin and the session; reads only what is its person's own. */
+  ownReads: ['GET /link-prompts', 'GET /consent-options', 'GET /delegations'],
   /** Asks the origin and the session; the organization it makes has no grant yet. */
   creations: ['POST /organizations'],
   /** Each asks the origin, the session, and the membership or live self grant of its person there. */
@@ -168,6 +179,7 @@ const ownClasses = {
     'POST /organizations/:organization/sso-connections',
     'PATCH /organizations/:organization/sso-connections/:connection',
     'DELETE /organizations/:organization/sso-connections/:connection',
+    'GET /organizations/:organization/sso-connections/:connection/certificates',
     'PUT /organizations/:organization/domains/:domain/discovery-connection',
     'PUT /organizations/:organization/sso-connections/:connection/scim-pairing',
     'POST /organizations/:organization/scim-connections',
@@ -180,14 +192,35 @@ const ownClasses = {
     'GET /organizations/:organization/join-requests',
     'GET /organizations/:organization/session-policy',
     'PUT /organizations/:organization/session-policy',
+    'GET /organizations/:organization/activity-log',
+    'GET /organizations/:organization/delegations',
+    'POST /organizations/:organization/delegations/:delegation/revocation',
     'POST /organizations/:organization/join-requests/:request/approval',
     'POST /organizations/:organization/join-requests/:request/refusal',
     'POST /organizations/:organization/selection',
     'POST /organizations/:organization/consent-choices',
+    'PUT /organizations/:organization/dcr-setting',
+    'GET /organizations/:organization/rollout',
+    'PUT /organizations/:organization/rollout',
+    'PUT /organizations/:organization/rollout/grace-date',
+    'POST /organizations/:organization/link-prompt/postponement',
+    'POST /organizations/:organization/enforcement',
+    'DELETE /organizations/:organization/enforcement',
+    // The owner's membership, and the mailed token, which names the session it was sent for.
+    'POST /organizations/:organization/recovery/confirmation',
     'PATCH /organizations/:organization/members/:person',
     'DELETE /organizations/:organization/members/:person',
     'POST /organizations/:organization/leave',
     'DELETE /organizations/:organization',
+  ],
+  /**
+   * Each asks the origin and the session; the user code names the request. An approval asks the
+   * membership in the organization its targets name, and re-authentication.
+   */
+  deviceRequests: [
+    'GET /device-requests/:userCode',
+    'POST /device-requests/:userCode/approval',
+    'POST /device-requests/:userCode/denial',
   ],
   /** Each asks the origin and the session; the invitation names the person it is for. */
   invitations: ['POST /organizations/:organization/invitations/:invitation/acceptance'],
@@ -201,6 +234,8 @@ const ownClasses = {
     // Sign-ins: each asks the origin and proves the account itself, by its password or provider.
     'POST /link-only-sign-ins/password',
     'POST /link-only-sign-ins/providers',
+    // An owner's passkey sign-in for a recovery, which asks the origin and the owner's membership.
+    'POST /organizations/:organization/recovery',
     // A provider's browser redirect, bound by the state and the cookie its start set.
     'GET /link-only-sign-ins/providers/:provider/callback',
     // Read nothing of anybody.
@@ -417,10 +452,18 @@ describe('[p10] the routes auth serves itself', () => {
     expect(findMisclassified(second, ownClasses)).toEqual([
       ['DELETE /health'],
       ['DELETE /ready'],
+      ['DELETE /organizations/:organization/sso-connections/:connection/certificates'],
       ['DELETE /link-only-sign-ins/providers/:provider/callback'],
+      ['DELETE /organizations/:organization/rollout'],
+      ['DELETE /link-prompts'],
       ['DELETE /organizations/:organization/join-requests'],
       ['DELETE /organizations/:organization/scim-connections'],
       ['DELETE /organizations/:organization/session-policy'],
+      ['DELETE /organizations/:organization/activity-log'],
+      ['DELETE /delegations'],
+      ['DELETE /organizations/:organization/delegations'],
+      ['DELETE /device-requests/:userCode'],
+      ['DELETE /consent-options'],
       ['DELETE /.well-known/oauth-authorization-server'],
     ]);
   });
@@ -429,8 +472,10 @@ describe('[p10] the routes auth serves itself', () => {
     const { http, openBrowser } = await openRoutes();
     const changing: readonly string[] = [
       ...ownClasses.accountChanges,
+      ...ownClasses.ownReads,
       ...ownClasses.creations,
       ...ownClasses.organizationScoped,
+      ...ownClasses.deviceRequests,
       ...ownClasses.invitations,
       ...ownClasses.joinRequests,
     ];
@@ -440,10 +485,24 @@ describe('[p10] the routes auth serves itself', () => {
     for (const route of changing) {
       const [method = '', path = ''] = route.split(' ');
       const address = `http://auth.example.test${path}`;
-      for (const headers of [{}, { origin: 'http://elsewhere.example' }]) {
+      const isRead = method === 'GET';
+      const foreignHeaders = [
+        {},
+        { origin: 'http://elsewhere.example' },
+        { 'sec-fetch-site': 'cross-site' },
+        ...(isRead ? [] : [{ 'sec-fetch-site': 'same-origin' }]),
+      ];
+      for (const headers of foreignHeaders) {
         const foreign = await http.handle(new Request(address, { method, headers }));
-        expect([route, foreign.status]).toEqual([route, 403]);
+        expect([route, headers, foreign.status]).toEqual([route, headers, 403]);
         expect(await foreign.json()).toMatchObject({ error: 'untrusted-origin' });
+      }
+      if (isRead) {
+        // A browser sends no Origin header on a read of its own origin, only Sec-Fetch-Site.
+        const headers = { 'sec-fetch-site': 'same-origin' };
+        const own = await http.handle(new Request(address, { method, headers }));
+        expect([route, own.status]).toEqual([route, 401]);
+        expect(await own.json()).toMatchObject({ error: 'session-required' });
       }
       const nobody = await openBrowser().ask(method, path, {});
       expect([route, nobody.status]).toEqual([route, 401]);
@@ -457,7 +516,12 @@ describe('[p10] the routes auth serves itself', () => {
     await stampSessions(routes);
     for (const route of ownClasses.accountChanges) {
       const [method = '', path = ''] = route.split(' ');
-      const body = { callbackUrl: '/linked', errorUrl: '/refused', response: {} };
+      const body = {
+        callbackUrl: '/linked',
+        errorUrl: '/refused',
+        response: {},
+        password: 'correct horse battery',
+      };
       const answer = await routes.ask(method, path, body);
       expect([route, answer.status]).toEqual([route, 403]);
       expect(await answer.json()).toMatchObject({ error: 'sso-session-confined' });

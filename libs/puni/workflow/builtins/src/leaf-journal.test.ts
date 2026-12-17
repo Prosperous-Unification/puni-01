@@ -1,3 +1,4 @@
+import { rejects } from 'node:assert/strict';
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,5 +31,33 @@ describe('[p10] the leaf journal of a build', () => {
       '010': { state: 'failed', failures: 3, reason: 'push: [redacted]' },
       '020': { state: 'done', failures: 0, delivery: 'pr [redacted]' },
     });
+  });
+});
+
+test('[p20] older starts and completed siblings survive reopening a journal with a proof receipt', async () => {
+  const path = join(scratchDirectories.createDirectory('puni-leaf-journal-'), 'leaves.json');
+  const done = { state: 'done' as const, delivery: 'merged', failures: 1 };
+  writeFileSync(path, JSON.stringify({ '010': { state: 'started', failures: 2 }, '020': done }));
+  const journal = createLeafJournal(files, path);
+  expect((await journal.read()).get('010')).toEqual({ state: 'started', failures: 2 });
+  const resumed = {
+    state: 'started' as const,
+    attempt: 3,
+    failures: 2,
+    holder: 'successor',
+    runId: 'run',
+    proof: 'proof',
+    earlier: githubToken,
+  };
+  await journal.write('010', resumed);
+  const worktree = { directory: '/worktree', base: 'base', receipt: 'original' };
+  await journal.bindWorktree('010', 3, worktree);
+  await rejects(
+    createLeafJournal(files, path).bindWorktree('010', 3, { ...worktree, receipt: 'replacement' }),
+    /does not match its worktree receipt/u,
+  );
+  expect(Object.fromEntries(await createLeafJournal(files, path).read())).toEqual({
+    '010': { ...resumed, worktree, earlier: '[redacted]' },
+    '020': done,
   });
 });

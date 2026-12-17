@@ -81,6 +81,11 @@ interface TestCookie {
 
 export interface PuniTestBrowser {
   readonly ask: (method: string, address: string, body?: Body) => Promise<Response>;
+  /**
+   * GETs `address` as Chromium does from a page of auth's own origin: with no Origin header and
+   * with `Sec-Fetch-Site: same-origin`.
+   */
+  readonly readAsPage: (address: string) => Promise<Response>;
   /** Sends `path` of better-auth. */
   readonly send: (method: string, path: string, body?: Body) => Promise<Response>;
   /**
@@ -190,6 +195,19 @@ export async function openTestAuth({
       keepCookies(response.headers);
       return response;
     };
+    const readAsPage: PuniTestBrowser['readAsPage'] = async (address) => {
+      const response = await composed.http.handle(
+        new Request(new URL(address, url).href, {
+          headers: {
+            'sec-fetch-site': 'same-origin',
+            'x-forwarded-for': clientAddress,
+            ...cookiesFor(url),
+          },
+        }),
+      );
+      keepCookies(response.headers);
+      return response;
+    };
     const post: PuniTestBrowser['post'] = async (address, fields, { from }) => {
       const headers = {
         origin: from,
@@ -206,6 +224,7 @@ export async function openTestAuth({
       ask(method, `/api/auth${path}`, body);
     return {
       ask,
+      readAsPage,
       send,
       post,
       keepCookies,
@@ -254,9 +273,14 @@ export async function openTestAuth({
   };
   /**
    * Writes a session of `person` as a fixture row and gives `browser` its cookie, for an account
-   * whose password signs nobody in because its address is not verified.
+   * whose password signs nobody in because its address is not verified. It counts as
+   * re-authenticated at `reauthenticatedAt`, where that is given, and else never.
    */
-  const addSessionIn = async (browser: PuniTestBrowser, person: string) => {
+  const addSessionIn = async (
+    browser: PuniTestBrowser,
+    person: string,
+    { reauthenticatedAt }: { readonly reauthenticatedAt?: Date } = {},
+  ) => {
     const { adapter, authCookies, secret } = await composed.auth.$context;
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
@@ -269,6 +293,7 @@ export async function openTestAuth({
         expiresAt: new Date(now.getTime() + 86_400_000),
         createdAt: now,
         updatedAt: now,
+        reauthenticatedAt: reauthenticatedAt ?? null,
       },
     });
     const signed = encodeURIComponent(`${token}.${await makeSignature(token, secret)}`);

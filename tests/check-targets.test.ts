@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { smokeTests } from '@puni-monorepo/burokrat-check';
+import { readPinnedService, serviceVariables } from '@puni-monorepo/shared-test-services';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -281,6 +282,172 @@ function runTimeBudget(part: string, elapsed: number) {
   };
 }
 
+describe('[p10] hosted checks partitions', () => {
+  const job = field(workflow, 'jobs', 'part');
+  const matrix = field(job, 'strategy', 'matrix', 'include');
+  const steps = field(job, 'steps');
+  if (!Array.isArray(matrix) || !Array.isArray(steps))
+    throw new Error('missing part matrix or steps');
+  const partitions = matrix.filter((entry: unknown) =>
+    String(field(entry, 'part')).startsWith('checks'),
+  );
+  const scripts = field(readJson('package.json'), 'scripts');
+  const inexpensive = ['gate:commits', 'bun:check', 'gate:format', 'gate:dead-code'];
+
+  function parts(command: string): string[] {
+    const script = /^bun run ([\w:-]+)$/u.exec(command)?.[1];
+    if (!script) throw new Error(`invalid matrix command ${command}`);
+    const body = field(scripts, script);
+    if (typeof body !== 'string') throw new Error(`missing package script ${script}`);
+    const driver = 'bun scripts/workspace.ts gate ';
+    return body.startsWith(driver)
+      ? body
+          .slice(driver.length)
+          .split(' ')
+          .flatMap((part) => parts(`bun run ${part}`))
+      : [script];
+  }
+
+  test('the hosted PR rows run each local obligation once and only checks owns the whole check', () => {
+    expect(workspaceArgs('gate:checks:affected').slice(3)).toEqual([
+      ...inexpensive,
+      'gate:projects',
+    ]);
+    expect(field(scripts, 'gate:projects')).toBe('nx affected -t puni-bur-check puni-bur-links');
+    const whole = [...inexpensive.slice(1), 'gate:repository'];
+    expect(workspaceArgs('gate:checks').slice(3)).toEqual(whole);
+    expect(field(scripts, 'gate:repository')).toBe(
+      'bun apps/puni/cli/src/entrypoint.ts burokrat check',
+    );
+    const reference = field(
+      matrix.find((entry: unknown) => field(entry, 'part') === 'test'),
+      'checks-reference',
+    );
+    expect(reference).toBe('bun run gate:checks:affected');
+    const affectedParts = partitions.flatMap((entry: unknown) =>
+      parts(String(field(entry, 'affected'))),
+    );
+    expect(affectedParts.sort()).toEqual(
+      [
+        ...inexpensive,
+        'gate:projects:rest',
+        'gate:projects:shared',
+        'gate:projects:user-platform',
+        'gate:projects:links',
+      ].sort(),
+    );
+    expect(field(scripts, 'gate:projects:links')).toBe('nx affected -t puni-bur-links');
+    for (const entry of partitions) {
+      const command = String(field(entry, 'whole'));
+      if (field(entry, 'part') === 'checks') {
+        expect(command).toBe('bun run gate:checks');
+        expect(parts(command)).toEqual(whole);
+      } else {
+        expect(parts(command)).toEqual(['gate:checks:covered']);
+        const child = Bun.spawnSync(command.split(' '), { cwd: root });
+        expect(child.exitCode).toBe(0);
+        expect(child.stdout.toString()).toContain('checks row runs the whole repository check');
+      }
+    }
+  });
+
+  test('every partition dispatches the verified PR range or its whole command under the same clock', () => {
+    const start = steps.findIndex(
+      (step: unknown) => field(step, 'run') === 'bun scripts/ci.ts start',
+    );
+    const part = steps.findIndex(
+      (step: unknown) => field(step, 'run') === 'bun scripts/ci.ts part',
+    );
+    const setup = steps.slice(0, start);
+    expect(
+      setup.some(
+        (step: unknown) =>
+          String(field(step, 'uses')).startsWith('actions/checkout@') &&
+          field(step, 'with', 'fetch-depth') === 0,
+      ),
+    ).toBe(true);
+    expect(
+      setup.some((step: unknown) => field(step, 'run') === 'bun install --frozen-lockfile'),
+    ).toBe(true);
+    expect(start).toBeGreaterThan(-1);
+    expect(part).toBe(start + 1);
+    expect(field(steps[part + 1], 'run')).toBe('bun scripts/ci.ts time-budget');
+    expect(field(steps[part], 'timeout-minutes')).toBe('${{ fromJSON(env.GATE_MINUTES) }}');
+    expect(field(steps[part], 'env')).toEqual({
+      NX_BASE: '${{ github.event.pull_request.base.sha }}',
+      GATE_WHOLE: '${{ matrix.whole }}',
+      GATE_AFFECTED: '${{ matrix.affected }}',
+      CHECKS_REFERENCE: '${{ matrix.checks-reference }}',
+    });
+    expect(field(job, 'env', 'GATE_PART')).toBe('${{ matrix.part }}');
+    expect(field(job, 'strategy', 'fail-fast')).toBe(false);
+    expect(field(job, 'strategy', 'matrix', 'exclude')).toBeUndefined();
+    const names = partitions.map((entry: unknown) => field(entry, 'part'));
+    expect(names.length).toBeGreaterThan(1);
+    expect(new Set(names).size).toBe(names.length);
+    expect(field(job, 'if')).toBe("github.event_name != 'push' || github.ref == 'refs/heads/main'");
+    expect(field(workflow, 'jobs', 'gate', 'continue-on-error')).toBeUndefined();
+    const gateSteps = field(workflow, 'jobs', 'gate', 'steps');
+    expect(
+      Array.isArray(gateSteps) &&
+        gateSteps.every(
+          (step: unknown) =>
+            field(step, 'continue-on-error') === undefined && field(step, 'if') === undefined,
+        ),
+    ).toBe(true);
+    expect(field(job, 'continue-on-error')).toBeUndefined();
+    expect(steps.filter((step: unknown) => field(step, 'continue-on-error') !== undefined)).toEqual(
+      [],
+    );
+    for (const step of steps.slice(start)) expect(field(step, 'if')).toBeUndefined();
+
+    const bin = scratchDirectories.createDirectory('puni-checks-dispatch-');
+    for (const tool of ['git', 'bun'])
+      writeBunStub(
+        join(bin, tool),
+        `console.log(${JSON.stringify(tool)} + ' ' + Bun.argv.slice(2).join(' '));`,
+      );
+    const scan = steps.filter(
+      (step: unknown) => field(step, 'run') === 'bun scripts/ci.ts merge-group',
+    );
+    expect(scan).toHaveLength(1);
+    expect(steps.indexOf(scan[0])).toBeLessThan(start);
+    expect(scan[0]).toMatchObject({
+      if: "github.event_name == 'merge_group' && matrix.part == 'checks'",
+      env: { MERGE_GROUP_BASE: '${{ github.event.merge_group.base_sha }}' },
+    });
+    const secrets = Bun.spawnSync(
+      [process.execPath, ...ciArgs('part', 'secrets in the merge group')],
+      { env: { PATH: bin, MERGE_GROUP_BASE: 'base' } },
+    );
+    expect(secrets.exitCode).toBe(0);
+    expect(secrets.stdout.toString().trim().split('\n')).toEqual([
+      'git cat-file -e base^{commit}',
+      'bun run puni burokrat check --commits base..HEAD',
+    ]);
+    for (const entry of partitions) {
+      expect(field(entry, 'budget')).toBe(72);
+      for (const event of ['pull_request', 'merge_group', 'push']) {
+        const affected = String(field(entry, 'affected'));
+        const whole = String(field(entry, 'whole'));
+        const child = Bun.spawnSync([process.execPath, ...ciArgs('part', '${{ matrix.part }}')], {
+          env: {
+            PATH: bin,
+            GITHUB_EVENT_NAME: event,
+            NX_BASE: 'base',
+            GATE_AFFECTED: affected,
+            GATE_WHOLE: whole,
+          },
+        });
+        expect(child.exitCode).toBe(0);
+        expect(child.stdout.toString().trim().split('\n')).toEqual(
+          event === 'pull_request' ? ['git cat-file -e base^{commit}', affected] : [whole],
+        );
+      }
+    }
+  });
+});
+
 describe('[p10] the CI workflow', () => {
   test('runs for pushes to main, pull requests and the merge queue', () => {
     const triggers = /^on:\n((?: {2}.*\n)+)/mu.exec(workflowText)?.[1] ?? '';
@@ -326,6 +493,7 @@ else console.log(await Bun.stdin.text());`,
       ['lint-burokrat', 90],
       ['lint-user-platform', 90],
       ['test', 72],
+      ['test-shared', 72],
       ['test-burokrat', 72],
       ['test-user-platform', 72],
       ['test-cli-1', 72],
@@ -363,7 +531,7 @@ else console.log(await Bun.stdin.text());`,
       ['skipped', 1],
     ] as const) {
       const child = Bun.spawnSync([process.execPath, ...ciArgs('gate', 'gate result')], {
-        env: { PARTS: ending, INTEGRATION_NEEDED: 'false', INTEGRATION: 'skipped' },
+        env: { PARTS: ending, INTEGRATION_NEEDED: 'true', INTEGRATION: 'success' },
         stderr: 'pipe',
       });
       expect([ending, child.exitCode]).toEqual([ending, exitCode]);
@@ -587,7 +755,11 @@ describe('[p20] the postgres part', () => {
 
   test('alone names a postgres:17-alpine image pinned by digest, which the service starts', () => {
     expect(named.map((entry: unknown) => field(entry, 'part'))).toEqual(['postgres']);
-    expect(field(named[0], 'postgres')).toMatch(/^postgres:17-alpine@sha256:[0-9a-f]{64}$/u);
+    const image = field(named[0], 'postgres');
+    expect(image).toMatch(
+      /^public\.ecr\.aws\/docker\/library\/postgres:17-alpine@sha256:[0-9a-f]{64}$/u,
+    );
+    expect(field(workflow, 'jobs', 'integration', 'services', 'postgres', 'image')).toBe(image);
     expect(field(workflow, 'jobs', 'part', 'services', 'postgres', 'image')).toBe(
       "${{ matrix.postgres || '' }}",
     );
@@ -646,11 +818,23 @@ describe('[p20] the postgres part', () => {
   });
 });
 
+/** The partitions' directories whose projects, when affected, make a pull request need the job. */
+const integrationProjects = [
+  'libs/puni/user-platform/*',
+  'apps/puni/user-platform/*',
+  'libs/puni/ui/*',
+  'apps/puni/ui/*',
+].join(',');
+
 /** Runs the CI step `step` of `job` with `bunx` and `git` stubs, one of which prints `projects`. */
 function runIntegrationStep(
   job: string,
   step: string,
-  { event = 'pull_request', projects = '[]' }: { event?: string; projects?: string } = {},
+  {
+    event = 'pull_request',
+    projects = '[]',
+    base = 'base',
+  }: { event?: string; projects?: string; base?: string } = {},
 ) {
   const bin = scratchDirectories.createDirectory('puni-ci-integration-');
   const calls = join(bin, 'calls');
@@ -660,11 +844,12 @@ function runIntegrationStep(
       join(bin, tool),
       `import { appendFileSync } from 'node:fs';
 appendFileSync(${JSON.stringify(calls)}, [${JSON.stringify(tool)}, ...Bun.argv.slice(2)].join(' ') + '\\n');
+if (Bun.argv[2] === 'cat-file' && Bun.argv[4] !== 'base^{commit}') process.exit(1);
 if (Bun.argv[4] === 'show') console.log(${JSON.stringify(projects)});`,
     );
   }
   const child = Bun.spawnSync([process.execPath, ...ciArgs(job, step)], {
-    env: { PATH: bin, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: output, NX_BASE: 'base' },
+    env: { PATH: bin, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: output, NX_BASE: base },
     stderr: 'pipe',
   });
   const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
@@ -676,91 +861,176 @@ if (Bun.argv[4] === 'show') console.log(${JSON.stringify(projects)});`,
   };
 }
 
-/**
- * The integration job is no part of the gate's matrix, whose two minutes hold neither Keycloak's
- * start nor a browser; the gate job waits for it, so main still requires one check.
- */
-describe('[p10] the integration job', () => {
-  const job = field(workflow, 'jobs', 'integration');
-  const service = (name: string, ...keys: readonly string[]) =>
-    field(job, 'services', name, ...keys);
+const integrationJob = field(workflow, 'jobs', 'integration');
+const expectedCoordinates = ['sqlite', 'postgres'].flatMap((dialect) =>
+  ['auth-1', 'auth-2', 'rest'].map((partition) => ({ dialect, partition })),
+);
 
-  test('the integration job runs both dialects on pinned services and the gate job waits for it', () => {
-    expect(field(job, 'strategy')).toEqual({
-      'fail-fast': false,
-      matrix: { dialect: ['sqlite', 'postgres'] },
-    });
-    expect(readStepScript('integration', 'integration tests')).toBe(
-      'bun run gate:integration ${{ matrix.dialect }}',
+/** Expand the workflow's matrix axes and remove rows matched by a partial exclusion. */
+function integrationCoordinates() {
+  const matrix = field(integrationJob, 'strategy', 'matrix') as Record<string, unknown>;
+  const { exclude = [], ...axes } = matrix;
+  let rows: Record<string, string>[] = [{}];
+  for (const [axis, values] of Object.entries(axes)) {
+    rows = rows.flatMap((row) => readStrings(values).map((value) => ({ ...row, [axis]: value })));
+  }
+  if (!Array.isArray(exclude)) throw new Error('expected a list of matrix exclusions');
+  return rows.filter(
+    (row) =>
+      !exclude.some((entry: Record<string, string>) =>
+        Object.entries(entry).every(([axis, value]) => row[axis] === value),
+      ),
+  );
+}
+
+/** Resolve the matrix equality guards and substitutions used by the integration steps. */
+function integrationCommands(row: Record<string, string>) {
+  const steps = field(integrationJob, 'steps');
+  if (!Array.isArray(steps)) throw new Error('expected integration steps');
+  return steps.flatMap((step: unknown) => {
+    expect(field(step, 'continue-on-error')).toBeUndefined();
+    const condition = field(step, 'if');
+    if (condition !== undefined) {
+      if (typeof condition !== 'string') throw new Error('expected a matrix condition');
+      const match = /^matrix\.(\w+) == '([^']+)'$/u.exec(condition);
+      if (!match?.[1]) throw new Error(`unexpected integration condition ${condition}`);
+      if (row[match[1]] !== match[2]) return [];
+    }
+    const run = field(step, 'run');
+    return typeof run === 'string'
+      ? [run.replaceAll(/\$\{\{ matrix\.(\w+) \}\}/gu, (_, axis: string) => row[axis] ?? '')]
+      : [];
+  });
+}
+
+describe('[p10] the integration job', () => {
+  test('The effective workflow runs six distinct required commands', () => {
+    expect(field(integrationJob, 'strategy', 'fail-fast')).toBe(false);
+    expect(field(integrationJob, 'continue-on-error')).toBeUndefined();
+    expect(field(integrationJob, 'timeout-minutes')).toBe(20);
+    const rows = integrationCoordinates();
+    for (const coordinate of expectedCoordinates) expect(rows).toContainEqual(coordinate);
+    expect(rows).toHaveLength(expectedCoordinates.length);
+    expect(field(integrationJob, 'name')).toBe(
+      'integration ${{ matrix.dialect }} ${{ matrix.partition }}',
     );
-    expect(field(job, 'timeout-minutes')).toBe(20);
-    const parts = field(workflow, 'jobs', 'part', 'strategy', 'matrix', 'include');
-    const pinned = (Array.isArray(parts) ? parts : []).flatMap(
-      (part: unknown) => field(part, 'postgres') ?? [],
+    for (const row of expectedCoordinates) {
+      const { dialect, partition } = row;
+      const commands = integrationCommands(row);
+      const partitionCommand = `bun scripts/ci.ts integration-partition ${dialect} ${partition}`;
+      expect(commands).toEqual([
+        'bun install --frozen-lockfile',
+        'bun scripts/ci.ts provision-admission',
+        'bun scripts/ci.ts check-integration-fixtures',
+        ...(partition === 'rest' ? ['bun scripts/ci.ts chromium'] : []),
+        partitionCommand,
+      ]);
+    }
+    const steps = field(integrationJob, 'steps');
+    expect(
+      (Array.isArray(steps) ? steps : [])
+        .filter((step: unknown) => field(step, 'if') !== undefined)
+        .map((step: unknown) => field(step, 'run')),
+    ).toEqual(['bun scripts/ci.ts chromium']);
+  });
+
+  test('Each partition receives its fixture and browser prerequisites', () => {
+    expect(field(integrationJob, 'runs-on')).toBe('ubuntu-latest');
+    expect(field(readJson('package.json'), 'devDependencies', 'playwright')).toMatch(
+      /^\d+\.\d+\.\d+$/u,
     );
-    expect([service('postgres', 'image')]).toEqual(pinned);
-    expect(service('keycloak', 'image')).toMatch(
-      /^quay\.io\/keycloak\/keycloak:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/u,
+    const files = { exists: existsSync, readText: (path: string) => readFileSync(path, 'utf8') };
+    const runId = crypto.randomUUID();
+    for (const service of ['postgres', 'keycloak'] as const) {
+      const pin = readPinnedService(files, root, service, runId);
+      expect(pin.image).toMatch(/@sha256:[a-f0-9]{64}$/u);
+      expect(pin.options[0]).toBe('--health-cmd');
+      expect(pin.url.hostname).toBe('127.0.0.1');
+      expect(field(integrationJob, 'services', service, 'ports')).toEqual([
+        `127.0.0.1:${pin.url.port}:${pin.containerPort}`,
+      ]);
+      if (service === 'postgres') {
+        expect(pin.options[1]).toContain('pg_isready --username postgres');
+        expect(pin.settings).toContain('POSTGRES_HOST_AUTH_METHOD=trust');
+        expect([pin.url.protocol, pin.url.username, pin.url.pathname, pin.containerPort]).toEqual([
+          'postgres:',
+          'postgres',
+          '/postgres',
+          '5432',
+        ]);
+      } else {
+        expect(pin.options[1]).toContain('/health/ready');
+        expect(pin.image).toMatch(/^quay\.io\/keycloak\/keycloak:\d+\.\d+\.\d+@sha256:/u);
+        expect(pin.command).toEqual(['start-dev']);
+        expect(pin.settings).toContain('KC_HEALTH_ENABLED=true');
+        expect(pin.settings).toContain(`KC_BOOTSTRAP_ADMIN_USERNAME=${pin.url.username}`);
+        expect(pin.settings).toContain(`KC_BOOTSTRAP_ADMIN_PASSWORD=${runId}`);
+        expect(pin.url.password).toBe(runId);
+        expect(pin.containerPort).toBe('8080');
+      }
+    }
+    const browserRows = integrationCoordinates().filter((row) =>
+      integrationCommands(row).includes('bun scripts/ci.ts chromium'),
+    );
+    expect(browserRows).toEqual(
+      expectedCoordinates.filter(({ partition }) => partition === 'rest'),
     );
     expect(runIntegrationStep('integration', 'install Chromium')).toMatchObject({
       exitCode: 0,
       ran: ['bunx --no-install playwright install --with-deps --only-shell chromium'],
     });
-    expect(field(readJson('package.json'), 'devDependencies', 'playwright')).toMatch(
-      /^\d+\.\d+\.\d+$/u,
-    );
+    for (const row of integrationCoordinates()) {
+      expect(integrationCommands(row).slice(0, 3)).toEqual([
+        'bun install --frozen-lockfile',
+        'bun scripts/ci.ts provision-admission',
+        'bun scripts/ci.ts check-integration-fixtures',
+      ]);
+    }
+    const args = ciArgs('integration', 'check fixture variables');
+    const variables = Object.values(serviceVariables);
+    const env = Object.fromEntries(variables.map((name) => [name, runId]));
+    expect(Bun.spawnSync([process.execPath, ...args], { env }).exitCode).toBe(0);
+    for (const missing of variables) {
+      const child = Bun.spawnSync([process.execPath, ...args], {
+        env: { ...env, [missing]: '', PATH: '' },
+      });
+      expect(child.exitCode).toBe(1);
+      expect(child.stderr.toString()).toBe(`error: set ${missing}\n`);
+      expect(child.stdout.toString()).toBe('');
+    }
+  });
 
-    expect(field(job, 'needs')).toBe('integration-needed');
-    expect(field(job, 'if')).toBe("needs.integration-needed.outputs.needed == 'true'");
+  test('Event decisions and aggregate results account for the full matrix', () => {
+    const eligible = "github.event_name != 'push' || github.ref == 'refs/heads/main'";
+    expect(field(workflow, 'jobs', 'integration-needed', 'if')).toBe(eligible);
+    expect(field(workflow, 'jobs', 'gate', 'if')).toBe(`always() && (${eligible})`);
     expect(field(workflow, 'jobs', 'gate', 'needs')).toEqual([
       'part',
       'integration-needed',
       'integration',
     ]);
+    expect(field(integrationJob, 'needs')).toBe('integration-needed');
+    expect(field(integrationJob, 'if')).toBe("needs.integration-needed.outputs.needed == 'true'");
     const steps = field(workflow, 'jobs', 'gate', 'steps');
     expect(field(Array.isArray(steps) ? steps.at(-1) : undefined, 'env')).toEqual({
       PARTS: '${{ needs.part.result }}',
       INTEGRATION_NEEDED: '${{ needs.integration-needed.outputs.needed }}',
       INTEGRATION: '${{ needs.integration.result }}',
     });
-    for (const [needed, ending, exitCode] of [
-      ['true', 'success', 0],
-      ['true', 'failure', 1],
-      ['true', 'cancelled', 1],
-      ['true', 'skipped', 1],
-      ['false', 'skipped', 0],
-      ['false', 'failure', 1],
-      ['', 'skipped', 1],
-    ] as const) {
-      const child = Bun.spawnSync([process.execPath, ...ciArgs('gate', 'gate result')], {
-        env: { PARTS: 'success', INTEGRATION_NEEDED: needed, INTEGRATION: ending },
-        stderr: 'pipe',
-      });
-      expect([needed, ending, child.exitCode]).toEqual([needed, ending, exitCode]);
-    }
-  });
-
-  test('names its services to the tests as the variables a test reads', () => {
-    expect(field(job, 'env')).toEqual({
-      PUNI_TEST_POSTGRES_URL: 'postgres://postgres@127.0.0.1:5432/postgres',
-      PUNI_TEST_KEYCLOAK_URL: 'http://admin:${{ github.run_id }}@127.0.0.1:8080',
-    });
-    expect(service('postgres', 'ports')).toEqual(['127.0.0.1:5432:5432']);
-    expect(service('keycloak', 'ports')).toEqual(['127.0.0.1:8080:8080']);
-    expect(service('keycloak', 'env')).toEqual({
-      KC_BOOTSTRAP_ADMIN_USERNAME: 'admin',
-      KC_BOOTSTRAP_ADMIN_PASSWORD: '${{ github.run_id }}',
-      KC_HEALTH_ENABLED: 'true',
-    });
-  });
-
-  test('is needed on main and in the merge queue, and on a pull request that affects the partition', () => {
     expect(field(workflow, 'jobs', 'integration-needed', 'if')).toBe(
       field(workflow, 'jobs', 'part', 'if'),
     );
     expect(field(workflow, 'jobs', 'integration-needed', 'outputs', 'needed')).toBe(
       '${{ steps.decide.outputs.needed }}',
     );
+    const decisionSteps = field(workflow, 'jobs', 'integration-needed', 'steps');
+    expect(
+      Array.isArray(decisionSteps) &&
+        decisionSteps.find((step: unknown) => field(step, 'id') === 'decide'),
+    ).toMatchObject({
+      env: { NX_BASE: '${{ github.event.pull_request.base.sha }}' },
+      run: 'bun scripts/ci.ts integration-needed',
+    });
     const decide = (event: string, projects: string) =>
       runIntegrationStep('integration-needed', 'decide', { event, projects });
     for (const event of ['push', 'merge_group']) {
@@ -771,12 +1041,43 @@ describe('[p10] the integration job', () => {
       stderr: '',
       ran: [
         'git cat-file -e base^{commit}',
-        'bunx --no-install nx show projects --affected --json --projects=libs/puni/user-platform/*,apps/puni/user-platform/*',
+        `bunx --no-install nx show projects --affected --json --projects=${integrationProjects}`,
       ],
       output: 'needed=true\n',
     });
     expect(decide('pull_request', '[]').output).toBe('needed=false\n');
     expect(decide('pull_request', '{}')).toMatchObject({ exitCode: 1, output: '' });
+
+    for (const base of ['', 'unavailable']) {
+      const decision = runIntegrationStep('integration-needed', 'decide', { base });
+      expect(decision.exitCode).toBe(1);
+      expect(decision.output).toBe('');
+      expect(decision.ran.some((call) => call.startsWith('bunx'))).toBe(false);
+    }
+    for (const needed of ['true', 'false', '']) {
+      for (const ending of ['success', 'skipped', 'failure', 'cancelled']) {
+        const child = Bun.spawnSync([process.execPath, ...ciArgs('gate', 'gate result')], {
+          env: { PARTS: 'success', INTEGRATION_NEEDED: needed, INTEGRATION: ending },
+        });
+        const passes =
+          (needed === 'true' && ending === 'success') ||
+          (needed === 'false' && ending === 'skipped');
+        expect([needed, ending, child.exitCode]).toEqual([needed, ending, passes ? 0 : 1]);
+      }
+    }
+    // A successful decision selects the entire matrix whose result the gate reads.
+    for (const [event, projects, expected] of [
+      ['pull_request', '["puni-ui-kit"]', expectedCoordinates],
+      ['pull_request', '[]', []],
+      ['merge_group', '[]', expectedCoordinates],
+      ['push', '[]', expectedCoordinates],
+    ] as const) {
+      const decision = decide(event, projects);
+      expect(decision.exitCode).toBe(0);
+      const selected = decision.output === 'needed=true\n' ? integrationCoordinates() : [];
+      expect(selected).toHaveLength(expected.length);
+      for (const coordinate of expected) expect(selected).toContainEqual(coordinate);
+    }
   });
 
   test('a change to the job or its script affects every project with a target it runs', () => {
@@ -789,8 +1090,59 @@ describe('[p10] the integration job', () => {
       '{workspaceRoot}/.github/workflows/ci.yml',
       '{workspaceRoot}/scripts/ci.ts',
       '{workspaceRoot}/scripts/workspace.ts',
+      '{workspaceRoot}/libs/puni/dash/ui/src/**/*',
     ]);
   });
+});
+
+test("[p20] the integration job runs the kit's browser tests in an installed Chromium, and the gate job needs it for a ui change", () => {
+  const kit = 'libs/puni/ui/kit/project.json';
+  expect([kit, field(readJson(kit), 'targets', 'test-browser')]).toEqual([kit, {}]);
+  expect(field(nx, 'targetDefaults', 'test-browser', 'options')).toEqual({
+    command: 'bun apps/puni/cli/src/entrypoint.ts dash ui test-browser {projectName}',
+    env: { CLAUDECODE: '0', AGENT: '0' },
+  });
+
+  const scripts = Object.entries(
+    (field(readJson('package.json'), 'scripts') ?? {}) as Readonly<Record<string, string>>,
+  );
+  expect(scripts.filter(([, script]) => script.includes('gate:integration'))).toEqual([
+    ['gate:integration', 'bun scripts/workspace.ts gate:integration'],
+  ]);
+  const bin = scratchDirectories.createDirectory('puni-integration-targets-');
+  const calls = join(bin, 'calls');
+  writeBunStub(
+    join(bin, 'bunx'),
+    `import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(calls)}, Bun.argv.slice(2).join(' ') + '\\n');`,
+  );
+  const gate = Bun.spawnSync([...workspaceArgs('gate:integration'), 'sqlite'], {
+    env: { PATH: `${bin}:/usr/bin:/bin` },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  expect(gate.exitCode).toBe(0);
+  expect(readFileSync(calls, 'utf8')).toContain('nx run-many -t test-integration test-browser ');
+
+  expect(field(workflow, 'jobs', 'gate', 'needs')).toContain('integration');
+  expect(
+    runIntegrationStep('integration-needed', 'decide', { projects: '["puni-ui-kit"]' }),
+  ).toEqual({
+    exitCode: 0,
+    stderr: '',
+    ran: [
+      'git cat-file -e base^{commit}',
+      `bunx --no-install nx show projects --affected --json --projects=${integrationProjects}`,
+    ],
+    output: 'needed=true\n',
+  });
+  const gateInputs = readStrings(field(nx, 'namedInputs', 'integrationGate'));
+  for (const path of [
+    'libs/puni/dash/ui/src/browser-tests.resource.ts',
+    'libs/puni/dash/ui/src/test-browser.command.ts',
+  ]) {
+    expect([path, matchesInput(gateInputs, path)]).toEqual([path, true]);
+  }
 });
 
 /**
@@ -1265,7 +1617,7 @@ describe('[p20] the fast lint step', () => {
       ['lint-user-platform', "'{apps,libs}/puni/user-platform/**'"],
       [
         'lint-rest',
-        ". --ignore-pattern 'libs/puni/{shared,burokrat}/**' --ignore-pattern '{apps,libs}/puni/user-platform/**'",
+        ". --ignore-pattern 'libs/puni/{shared,burokrat}/**' --ignore-pattern '{apps,libs}/puni/user-platform/**' --ignore-pattern '{apps,libs}/puni/ui/**'",
       ],
     ] as const) {
       expect(field(readJson('project.json'), 'targets', target)).toEqual({
@@ -1341,23 +1693,94 @@ describe('[p20] the parts of the command line tests', () => {
   });
 });
 
-/** The other projects' tests run in three parts, so that each CI job stays within its budget. */
+/** The projects Nx shows when given `option`, as `--exclude=...` or `--projects=...`. */
+function listShownProjects(option: string): string[] {
+  const child = Bun.spawnSync(['bunx', 'nx', 'show', 'projects', '--json', option], {
+    env: { ...process.env, NX_DAEMON: 'false' },
+  });
+  if (child.exitCode !== 0) {
+    throw new Error(
+      `nx show projects ${option} exited ${String(child.exitCode)}: ${child.stderr.toString()}`,
+    );
+  }
+  return readStrings(JSON.parse(child.stdout.toString()));
+}
+
+/** The `--projects` option of the script that lints and tests the UI projects in the gate part ui. */
+function uiProjectsOption(): string {
+  const script = String(field(readJson('package.json'), 'scripts', 'gate:ui:projects'));
+  const option = /^nx run-many -t lint test (--projects=\S+)$/u.exec(script)?.[1];
+  if (option === undefined) throw new Error(`gate:ui:projects runs ${script}`);
+  return option;
+}
+
+/**
+ * The UI projects' lint and tests are the gate part ui, beside tests/ui-workspace.test.ts, so the
+ * lint and test parts, near their budgets on a slow runner, leave them out. The fast lint step,
+ * `bun lint` over the whole repository, still reads them.
+ */
+test("[p20] the UI projects' lint and tests run in the gate part ui and in no other part", () => {
+  const scripts = field(readJson('package.json'), 'scripts');
+  expect(field(scripts, 'gate:ui')).toBe(
+    'bun scripts/workspace.ts gate gate:ui:projects gate:ui:workspace',
+  );
+  expect(field(scripts, 'gate:ui:projects')).toBe(
+    'nx run-many -t lint test --projects=tag:scope:ui',
+  );
+  expect(field(scripts, 'gate:ui:workspace')).toBe(
+    'bun test tests/ui-workspace.test.ts --timeout=20000',
+  );
+  expect(workspaceArgs('gate')).toContain('gate:ui');
+  expect(workspaceArgs('gate:affected')).toContain('gate:ui');
+  expect(workflowText).toContain(
+    '- part: ui\n            budget: 72\n            whole: bun run gate:ui\n            affected: bun run gate:ui\n',
+  );
+  expect(field(readJson('project.json'), 'targets', 'test', 'options', 'command')).toContain(
+    "--path-ignore-patterns='**/ui-workspace.test.ts'",
+  );
+
+  const ui = listShownProjects(uiProjectsOption());
+  expect(ui).toContain('puni-ui-kit');
+  const roots = ui.map((name) => {
+    const path = listProjectFiles().find((file) => field(readJson(file), 'name') === name);
+    return [name, dirname(path ?? '')] as const;
+  });
+  const ignored = /--ignore-pattern '\{apps,libs\}\/puni\/ui\/\*\*'/u;
+  expect(
+    String(field(readJson('project.json'), 'targets', 'lint-rest', 'options', 'command')),
+  ).toMatch(ignored);
+  expect(roots.filter(([, path]) => !/^(?:apps|libs)\/puni\/ui\//u.test(`${path}/`))).toEqual([]);
+  expect(field(scripts, 'gate:lint:fast')).toBe('bun scripts/workspace.ts lint-fast');
+
+  // A part and its affected form share an exclusion, so Nx is asked once for each.
+  const exclusions = new Map<string, string[]>();
+  for (const script of Object.keys(scripts ?? {}).filter((name) => name.startsWith('gate:test:'))) {
+    const exclude = /--exclude='([^']+)'/u.exec(String(field(scripts, script)))?.[1];
+    if (exclude !== undefined)
+      exclusions.set(exclude, [...(exclusions.get(exclude) ?? []), script]);
+  }
+  for (const [exclude, users] of exclusions) {
+    const tested = listShownProjects(`--exclude=${exclude}`).filter((name) => ui.includes(name));
+    for (const script of users) expect([script, tested]).toEqual([script, []]);
+  }
+}, 120_000);
+
+/** The other projects' tests run in four parts, so that each CI job stays within its budget. */
 describe('[p20] the parts that run the tests of all projects but the CLI', () => {
-  const parts = ['rest', 'burokrat', 'user-platform'];
+  const parts = ['rest', 'shared', 'burokrat', 'user-platform'];
   const scripts = field(readJson('package.json'), 'scripts');
 
   function listTested(part: string): string[] {
     const exclude = /--exclude='([^']+)'/u.exec(String(field(scripts, `gate:test:${part}`)))?.[1];
-    const child = Bun.spawnSync(
-      ['bunx', 'nx', 'show', 'projects', '--json', `--exclude=${String(exclude)}`],
-      { env: { ...process.env, NX_DAEMON: 'false' } },
-    );
-    return readStrings(JSON.parse(child.stdout.toString()));
+    return listShownProjects(`--exclude=${String(exclude)}`);
   }
 
   test('test each of them once', () => {
     const names = listProjectFiles().map((path) => String(field(readJson(path), 'name')));
-    expect(parts.flatMap(listTested).toSorted()).toEqual(
+    // The gate part ui tests the UI projects, beside the cases of tests/ui-workspace.test.ts.
+    const ui = listShownProjects(uiProjectsOption());
+    expect(ui).not.toEqual([]);
+    expect([...parts.flatMap(listTested), ...ui].toSorted()).toEqual(
       names.filter((name) => name !== 'puni-cli').toSorted(),
     );
   });

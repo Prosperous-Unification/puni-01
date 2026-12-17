@@ -1,6 +1,17 @@
-export { recordActivity } from './activity-log';
-export { checkVerifiedDomains } from './daily-job';
+export {
+  activityPageRows,
+  activityShownTo,
+  type PuniActivityReadingPorts,
+  recordActivity,
+} from './activity-log';
+export {
+  checkVerifiedDomains,
+  type PuniGraceReminderPorts,
+  pruneFeedEvents,
+  sendGraceReminders,
+} from './daily-job';
 export { claimDomain, type PuniDomainPorts, recheckDomain, verifyDomain } from './domains';
+export { feedHeadCursor, feedRecordsAfter, topicRecordsAfter } from './events';
 export {
   applyJoinPolicy,
   decideJoinRequest,
@@ -18,8 +29,15 @@ export {
   type PuniDirectoryPorts,
   type PuniMembershipChange,
   type PuniMembershipPorts,
+  revokeGrants,
 } from './membership';
-export { readCertificates } from './certificates';
+export {
+  connectionCertificatesShownTo,
+  type PuniCertificateStatusPorts,
+  type PuniCertificateWarningPorts,
+  readCertificates,
+  warnExpiringCertificates,
+} from './certificates';
 export {
   createScimConnection,
   decommissionScimConnection,
@@ -42,7 +60,6 @@ export {
   updateSsoConnection,
 } from './sso-connections';
 export {
-  connectionsPerPerson,
   type PuniOidcRegistration,
   type PuniSamlRegistration,
   type PuniSsoRegistrationPorts,

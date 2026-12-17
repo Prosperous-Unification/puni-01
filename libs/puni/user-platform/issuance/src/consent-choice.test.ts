@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { PuniTarget } from '@puni-monorepo/user-platform-domain';
-import type { PuniConsentChoice } from '@puni-monorepo/user-platform-ports';
+import type {
+  PuniClientOrigin,
+  PuniConsentChoice,
+  PuniDcrSetting,
+  PuniRolloutState,
+} from '@puni-monorepo/user-platform-ports';
 
 const now = new Date('2026-12-15T10:00:00Z');
 const later = new Date('2026-12-16T10:00:00Z');
@@ -13,12 +18,25 @@ const asked = {
   requestDigest: 'digest-left',
   requestedScopes: ['mcp:read', 'offline_access'],
   newAgentName: 'Left',
+  asThemself: false,
   targets: ['org:org-a/mcp:notes' as PuniTarget],
   lifetimeSeconds: 3600,
 };
 
 /** In-memory ports that record, in order, each lock taken and each read and write. */
-function openPorts({ isMember = true } = {}) {
+function openPorts({
+  isMember = true,
+  rollout = 'off',
+  ssoConnection,
+  origin = 'registration',
+  dcr = 'allowed',
+}: {
+  readonly isMember?: boolean;
+  readonly rollout?: PuniRolloutState;
+  readonly ssoConnection?: string;
+  readonly origin?: PuniClientOrigin;
+  readonly dcr?: PuniDcrSetting;
+} = {}) {
   const steps: string[] = [];
   const choices: PuniConsentChoice[] = [];
   let count = 0;
@@ -40,7 +58,7 @@ function openPorts({ isMember = true } = {}) {
     sessions: {
       byId: (id: string) => {
         steps.push('read session');
-        return Promise.resolve({ id, person: 'ada', expiresAt: later });
+        return Promise.resolve({ id, person: 'ada', expiresAt: later, ssoConnection });
       },
     },
     memberships: {
@@ -61,6 +79,29 @@ function openPorts({ isMember = true } = {}) {
         });
       },
     },
+    rollouts: {
+      stateOf: () => {
+        steps.push('read rollout');
+        return Promise.resolve(rollout);
+      },
+    },
+    ssoConnections: {
+      byId: (id: string) =>
+        Promise.resolve({ id, organization: id === 'sso-a' ? 'org-a' : 'org-b' }),
+    },
+    clientOrigins: {
+      originOf: () => {
+        steps.push('read client origin');
+        return Promise.resolve(origin);
+      },
+    },
+    dcrSettings: {
+      dcrSettingOf: () => {
+        steps.push('read DCR setting');
+        return Promise.resolve(dcr);
+      },
+    },
+    namedClients: new Set<string>(),
     consentChoices: {
       add: (choice: PuniConsentChoice) => {
         steps.push('write choice');
@@ -90,6 +131,27 @@ function openPorts({ isMember = true } = {}) {
 }
 
 describe('[p10] writing a consent choice', () => {
+  test.each([
+    [
+      'a client a metadata document describes',
+      { origin: 'metadata-document' as const, dcr: 'refused' as const },
+    ],
+    [
+      "a session of the organization's provider under enforcement",
+      { rollout: 'enforced' as const, ssoConnection: 'sso-a' },
+    ],
+  ])("writes 'as themself' for %s", async (_name, options) => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { writeConsentChoice } = await import('./index');
+    const { ports } = openPorts(options);
+    const written = await writeConsentChoice(ports, {
+      ...asked,
+      newAgentName: undefined,
+      asThemself: true,
+    });
+    expect(written).toMatchObject({ choice: { asThemself: true, newAgentName: undefined } });
+  });
+
   test("takes the organization's lock and then the session's before it reads anything", async () => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { writeConsentChoice } = await import('./index');
@@ -101,6 +163,9 @@ describe('[p10] writing a consent choice', () => {
       'lock session:session-1',
       'read session',
       'read membership',
+      'read rollout',
+      'read client origin',
+      'read DCR setting',
       'remove pending choice',
       'write choice',
     ]);
@@ -144,6 +209,24 @@ describe('[p10] writing a consent choice', () => {
       'invalid-request',
     ],
     ['a session of another person', {}, { person: 'eve' }, 'session-required'],
+    [
+      'a registered client where the organization refuses DCR',
+      { dcr: 'refused' as const },
+      {},
+      'dcr-refused',
+    ],
+    [
+      'a password session where the organization enforces SSO',
+      { rollout: 'enforced' as const },
+      {},
+      'sso-required',
+    ],
+    [
+      "a session of another organization's provider where it enforces SSO",
+      { rollout: 'enforced' as const, ssoConnection: 'sso-b' },
+      {},
+      'sso-required',
+    ],
   ])('refuses %s and writes nothing', async (_name, options, changes, error) => {
     // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
     const { writeConsentChoice } = await import('./index');
