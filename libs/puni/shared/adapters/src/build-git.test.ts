@@ -30,6 +30,7 @@ function git(directory: string, args: readonly string[]): string {
     stdout: 'pipe',
     stderr: 'pipe',
   });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
   return run.stdout.toString().trim();
 }
 
@@ -330,3 +331,165 @@ describe('createBuildGit', () => {
     expect(readFileSync(kept, 'utf8')).toBe('old');
   });
 });
+
+test('[p10] a pinned PR proves its historical head and base, then only the exact reachable merge earns credit', async () => {
+  const directory = checkout();
+  const original = join(scratch, 'remote.git');
+  const repository = 'example/project';
+  const pull = `https://github.com/${repository}/pull/447`;
+  const head = 'puni/leaves/digest/020';
+  git(directory, ['checkout', '-qb', head]);
+  writeFileSync(join(directory, 'change'), 'reviewed');
+  git(directory, ['add', 'change']);
+  git(directory, ['commit', '-qm', 'reviewed']);
+  const commit = git(directory, ['rev-parse', 'HEAD']);
+  git(directory, ['push', 'origin', head]);
+  git(directory, ['checkout', '-q', 'main']);
+  git(directory, ['merge', '--squash', head]);
+  git(directory, ['commit', '-qm', 'owner squash merge']);
+  const merged = git(directory, ['rev-parse', 'HEAD']);
+  expect(merged).not.toBe(commit);
+  git(directory, ['tag', '-a', 'release', '-m', 'points at the merge', merged]);
+  const tag = git(directory, ['rev-parse', 'release']);
+  git(directory, ['push', 'origin', 'main', `:${head}`]);
+  expect(git(original, ['rev-parse', 'refs/heads/main'])).toBe(merged);
+  expect(git(original, ['for-each-ref', '--format=%(refname)', `refs/heads/${head}`])).toBe('');
+  git(directory, ['commit', '--allow-empty', '-qm', 'outside original main']);
+  const otherTip = git(directory, ['rev-parse', 'HEAD']);
+  git(directory, ['push', 'origin', 'HEAD:other']);
+  git(scratch, ['clone', '--bare', directory, 'replacement']);
+  expect(git(join(scratch, 'replacement'), ['rev-parse', 'main'])).toBe(otherTip);
+  expect(git(original, ['rev-parse', 'other'])).toBe(otherTip);
+  const receipt = { destination: 'git@github.com:example/project.git', branch: 'main', commit };
+  git(directory, ['config', `url.${original}.insteadOf`, `https://github.com/${repository}.git`]);
+  git(directory, ['remote', 'set-url', 'origin', join(scratch, 'replacement')]);
+  git(original, ['symbolic-ref', 'HEAD', 'refs/heads/other']);
+  const page = {
+    totalCount: 8,
+    nodes: [],
+    pageInfo: { hasPreviousPage: false, hasNextPage: false, endCursor: null },
+  };
+  const pr = {
+    url: pull,
+    repository: { nameWithOwner: repository },
+    state: 'MERGED',
+    headRefName: head,
+    headRepository: { nameWithOwner: repository },
+    headRefOid: commit,
+    baseRefName: 'main',
+    mergeCommit: { oid: merged },
+    timelineItems: page,
+  };
+  const responseOf = (value: unknown) => ({ ['data']: { repository: { pullRequest: value } } });
+  const replies = join(scratch, 'replies');
+  const calls = join(scratch, 'calls');
+  writeFileSync(
+    join(scratch, 'gh'),
+    `#!${process.execPath}
+const args = Bun.argv.slice(2);
+if (args[0] !== 'api' || args[1] !== 'graphql' || !args.includes('github.com') ||
+    !args.includes('owner=example') || !args.includes('name=project') || !args.includes('number=447') ||
+    !args.some(s => s.includes('itemTypes:[BASE_REF_CHANGED_EVENT]'))) process.exit(1);
+const cursor = args.find(s => s.startsWith('after=')) ?? 'first';
+require('node:fs').appendFileSync(${JSON.stringify(calls)}, cursor+'\\n');
+const response = (await Bun.file(${JSON.stringify(replies)}).json())[cursor];
+console.log(JSON.stringify(response));
+if (response.errors) process.exit(1);`,
+    { mode: 0o755 },
+  );
+  const lookup = createBuildGit().verifiedPullRequestMerge;
+  const path = process.env['PATH'];
+  process.env['PATH'] = `${scratch}:${path ?? ''}`;
+  try {
+    const writePages = (first: unknown, next?: unknown) => {
+      writeFileSync(
+        replies,
+        JSON.stringify({ first: responseOf(first), 'after=next': responseOf(next) }),
+      );
+    };
+    for (const type of ['NOT_FOUND', 'FORBIDDEN']) {
+      writeFileSync(replies, JSON.stringify({ first: { errors: [{ type }] } }));
+      if (type === 'NOT_FOUND') expect(await lookup(directory, { pull, head })).toBeUndefined();
+      else await rejects(lookup(directory, { pull, head }), /gh api graphql failed/u);
+    }
+    writePages(pr);
+    expect(await lookup(directory, { pull, head })).toBe(merged);
+    expect(await lookup(directory, { pull, head, receipt })).toBe(merged);
+    for (const mismatch of [
+      { branch: 'other' },
+      { commit: 'd'.repeat(40) },
+      { destination: 'git@github.com:other/project.git' },
+    ])
+      expect(
+        await lookup(directory, { pull, head, receipt: { ...receipt, ...mismatch } }),
+      ).toBeUndefined();
+    for (const ref of [
+      pull + '?x=1',
+      pull + '#issue',
+      pull + '/other',
+      'PR #447',
+      pull.replace('https://', 'http://'),
+    ])
+      expect(await lookup(directory, { pull: ref, head })).toBeUndefined();
+    const continued = {
+      ...pr,
+      timelineItems: {
+        ...page,
+        pageInfo: { ...page.pageInfo, hasNextPage: true, endCursor: 'next' },
+      },
+    };
+    writePages(continued, pr);
+    writeFileSync(calls, '');
+    expect(await lookup(directory, { pull, head })).toBe(merged);
+    expect(readFileSync(calls, 'utf8')).toBe('first\nafter=next\n');
+    const restored = {
+      ...pr,
+      timelineItems: {
+        ...page,
+        totalCount: 2,
+        nodes: [{ __typename: 'BaseRefChangedEvent' }, { __typename: 'BaseRefChangedEvent' }],
+      },
+    };
+    writePages(continued, restored);
+    writeFileSync(calls, '');
+    expect(await lookup(directory, { pull, head, receipt })).toBeUndefined();
+    expect(readFileSync(calls, 'utf8')).toBe('first\nafter=next\n');
+    writePages(continued, pr);
+    writeFileSync(calls, '');
+    expect(await lookup(directory, { pull, head, receipt })).toBe(merged);
+    expect(readFileSync(calls, 'utf8')).toBe('first\nafter=next\n');
+    for (const second of [
+      continued,
+      { ...pr, baseRefName: 'other' },
+      { ...pr, timelineItems: null },
+      restored,
+    ]) {
+      writePages(continued, second);
+      expect(await lookup(directory, { pull, head })).toBeUndefined();
+    }
+    for (const override of [
+      { url: pull + '0' },
+      { state: 'OPEN' },
+      { state: 'CLOSED' },
+      { headRefName: 'other' },
+      { repository: { nameWithOwner: 'other/project' } },
+      { headRepository: null },
+      { headRepository: { nameWithOwner: 'fork/project' } },
+      { timelineItems: null },
+      { timelineItems: { ...page, nodes: [null] } },
+      { timelineItems: { ...page, pageInfo: { ...page.pageInfo, hasPreviousPage: true } } },
+      { timelineItems: { ...page, pageInfo: { ...page.pageInfo, hasNextPage: true } } },
+      { mergeCommit: { oid: 'f'.repeat(40) } },
+      { mergeCommit: { oid: tag } },
+    ]) {
+      writePages({ ...pr, ...override });
+      expect(await lookup(directory, { pull, head })).toBeUndefined();
+    }
+    writePages([pr, pr]);
+    expect(await lookup(directory, { pull, head })).toBeUndefined();
+    writePages({ ...pr, mergeCommit: { oid: otherTip } });
+    expect(await lookup(directory, { pull, head })).toBeUndefined();
+  } finally {
+    process.env['PATH'] = path;
+  }
+}, 30_000);
