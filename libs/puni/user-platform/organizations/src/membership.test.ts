@@ -39,12 +39,15 @@ function openPorts({
   connections = [],
   invitations = [],
   people = [],
+  keptOwners = [],
 }: {
   readonly members?: PuniMembership[];
   readonly grants?: PuniGrant[];
   readonly connections?: string[];
   readonly invitations?: PuniInvitation[];
   readonly people?: PuniPerson[];
+  /** The owners whom enforced SSO keeps, as the last with a passkey. */
+  readonly keptOwners?: readonly string[];
 } = {}) {
   const locks: string[] = [];
   const activity: PuniActivity[] = [];
@@ -201,6 +204,12 @@ function openPorts({
         return Promise.resolve();
       },
     },
+    ownerPasskeyLossRefusal: ({ person }) =>
+      Promise.resolve(
+        keptOwners.includes(person)
+          ? { error: 'last-owner-passkey', error_description: 'kept' }
+          : undefined,
+      ),
   };
   return {
     ports,
@@ -351,6 +360,34 @@ describe('[p10] the membership path', () => {
       ]);
       expect(opened.activity).toEqual([]);
     }
+  });
+
+  test('an owner whom enforced SSO keeps, as the last with a passkey, is neither removed, demoted nor let leave; a member who is no owner is not asked of', async () => {
+    const { changeMembership } = await loadPath();
+    const changes = [
+      { kind: 'leave', by: { person: 'bob', session: 'session-bob' } },
+      { kind: 'remove', person: 'bob', by: ada },
+      { kind: 'change-role', person: 'bob', role: 'admin', by: ada },
+    ] as const;
+    for (const keptOwners of [['bob'], []]) {
+      for (const change of changes) {
+        const opened = openPorts({ members: [...owners], keptOwners });
+        const answer = await changeMembership(opened.ports, { ...change, organization });
+        const shown = 'refusal' in answer ? answer.refusal.error : undefined;
+        const expected = keptOwners.length > 0 ? 'last-owner-passkey' : undefined;
+        expect([change.kind, shown]).toEqual([change.kind, expected]);
+        expect(opened.activity).toHaveLength(expected === undefined ? 1 : 0);
+      }
+    }
+    const cy: PuniMembership = { organization, person: 'cy', role: 'member' };
+    const opened = openPorts({ members: [...owners, cy], keptOwners: ['cy'] });
+    const removed = await changeMembership(opened.ports, {
+      kind: 'remove',
+      person: 'cy',
+      by: ada,
+      organization,
+    });
+    expect('refusal' in removed).toBe(false);
   });
 
   test('a member without a live self grant there changes nothing', async () => {
@@ -524,11 +561,26 @@ describe('[p10] the membership path', () => {
         }
       },
     };
-    const logging = { ...ports, transactionRunner };
+    const queued: unknown[] = [];
+    const feedEvents = {
+      queue: (event: unknown) => {
+        queued.push(event);
+        return Promise.resolve();
+      },
+    };
+    const logging = { ...ports, transactionRunner, feedEvents };
     const created = await createOrganization(logging, ada, () =>
       Promise.resolve({ organization: 'org-2' }),
     );
     expect(created).toEqual({ organization: 'org-2' });
+    // The plugin writes the owner's membership itself, past the repository that tells the others.
+    expect(queued).toEqual([
+      {
+        topic: 'org:org-2/members',
+        kind: 'membership-changed',
+        payload: { person: 'ada', role: 'owner' },
+      },
+    ]);
     expect(activity).toMatchObject([
       {
         organization: 'org-2',
@@ -557,7 +609,8 @@ describe('[p10] the membership path', () => {
     };
     const { ports, activity } = openPorts({ people: [unverified] });
     let created = 0;
-    const answer = await createOrganization(ports, ada, () => {
+    const feedEvents = { queue: () => Promise.reject(new Error('nothing is told')) };
+    const answer = await createOrganization({ ...ports, feedEvents }, ada, () => {
       created += 1;
       return Promise.resolve({ organization: 'org-2' });
     });

@@ -295,7 +295,7 @@ describe('[p10] [smoke] runLeaves', () => {
       (cause: unknown) => cause,
     );
     expect(crash instanceof Error && crash.message).toBe('the host went down');
-    expect(journal.entries.get('010')).toEqual({ state: 'started', failures: 0 });
+    expect(journal.entries.get('010')).toEqual({ state: 'started', failures: 0, attempt: 1 });
     const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       starts.push(number);
       return Promise.resolve({ delivered: `pr again of ${number}` });
@@ -568,5 +568,233 @@ describe('[p20] scheduleLeaves holds the paths of', () => {
       () => scheduleLeaves(plan, nothingYet, roomy),
       (caught) => caught instanceof PuniLeafScheduleRefused,
     );
+  });
+});
+
+test('[p20] an acknowledged interruption resumes the same attempt and a real failure spends one retry', async () => {
+  const plan = planOf(workItem('010', { days: 1 }), workItem('020', { days: 1 }));
+  const journal = memoryJournal(
+    new Map<string, PuniLeafJournalEntry>([
+      ['010', { state: 'failed', failures: 1, reason: 'first failure' }],
+      ['020', { state: 'done', failures: 0, delivery: 'sibling merge' }],
+    ]),
+  );
+  const controller = new AbortController();
+  const execution = {
+    runId: 'run',
+    holder: 'first',
+    checkpoint: 'checkpoint-2',
+    signal: controller.signal,
+    dispatch: () => Promise.resolve(),
+  };
+  const findDelivery = () => Promise.resolve(undefined);
+  await rejects(
+    runLeaves(plan, roomy, {
+      journal: { ...journal, execution },
+      findDelivery,
+      start: () => {
+        const stopped = new Error('workload stopped');
+        controller.abort(stopped);
+        return Promise.reject(stopped);
+      },
+    }),
+    { message: 'workload stopped' },
+  );
+  expect(journal.entries.get('010')).toMatchObject({
+    state: 'started',
+    attempt: 2,
+    failures: 1,
+    interruptions: [
+      {
+        runId: 'run',
+        holder: 'first',
+        checkpoint: 'checkpoint-2',
+        attempt: 2,
+        reason: 'workload stopped',
+      },
+    ],
+    holder: 'first',
+  });
+  const starts: unknown[] = [];
+  const report = await runLeaves(plan, roomy, {
+    journal: {
+      ...journal,
+      execution: { ...execution, holder: 'successor', signal: new AbortController().signal },
+    },
+    findDelivery,
+    start: ({ number }, attempt, earlier) => {
+      starts.push([number, attempt, earlier]);
+      return Promise.resolve(attempt === 2 ? { failure: 'tests failed' } : { delivered: 'merge' });
+    },
+  });
+  expect(starts).toEqual([
+    ['010', 2, 'first failure'],
+    ['010', 3, 'tests failed'],
+  ]);
+  expect(report.done.toSorted()).toEqual(['010', '020']);
+  expect(journal.entries.get('010')).toEqual({
+    state: 'done',
+    failures: 2,
+    delivery: 'merge',
+    interruptions: [
+      {
+        runId: 'run',
+        holder: 'first',
+        checkpoint: 'checkpoint-2',
+        attempt: 2,
+        reason: 'workload stopped',
+      },
+    ],
+  });
+});
+
+describe('[p10] terminal PR reconciliation', () => {
+  test('PR #447: a verified merge completes exhausted leaf 020 and releases 030 once', async () => {
+    const merge = 'aa4591830ea5e0943e4aee0f8a17519f03655280';
+    const journal = memoryJournal();
+    journal.entries.set('010', { state: 'done', failures: 0, delivery: 'foundation' });
+    journal.entries.set('020', { state: 'failed', failures: 3, reason: 'CI failed on PR #447' });
+    const lookups: string[] = [];
+    const starts: string[] = [];
+    const writes: string[] = [];
+    const resume = () =>
+      runLeaves(
+        planOf(
+          workItem('010', { days: 1 }),
+          workItem('020', { days: 1, dependsOn: ['010'] }),
+          workItem('030', { days: 1, dependsOn: ['020'] }),
+        ),
+        roomy,
+        {
+          journal: {
+            ...journal,
+            write(number, entry) {
+              writes.push(number);
+              return journal.write(number, entry);
+            },
+          },
+          findDelivery: ({ number }) => {
+            lookups.push(number);
+            return Promise.resolve(number === '020' ? merge : undefined);
+          },
+          start: ({ number }) => {
+            starts.push(number);
+            return Promise.resolve({ delivered: number });
+          },
+        },
+      );
+    const report = await resume();
+    expect(report.owner).toEqual([]);
+    expect(report.done).toEqual(['010', '020', '030']);
+    expect(journal.entries.get('020')).toEqual({ state: 'done', failures: 3, delivery: merge });
+    expect(await resume()).toEqual(report);
+    expect(writes).toEqual(['020', '030', '030']);
+    expect(lookups).toEqual(['020']);
+    expect(starts).toEqual(['030']);
+  });
+
+  const terminalFailure = {
+    state: 'failed',
+    failures: 3,
+    reason: 'saved cause',
+    stops: ['src/stopped'],
+    interruptions: [
+      {
+        runId: 'run',
+        holder: 'holder',
+        attempt: 3,
+        checkpoint: 'last',
+        reason: 'lost lease',
+        proof: 'receipt',
+      },
+    ],
+  } as const;
+
+  test.each([undefined, { owner: 'closed' }, { pending: 'open' }])(
+    'inconclusive delivery %p preserves the entire exhausted entry',
+    async (delivery) => {
+      const journal = memoryJournal();
+      journal.entries.set('020', terminalFailure);
+      const report = await runLeaves(
+        planOf(workItem('020', { days: 1 }), workItem('030', { days: 1, dependsOn: ['020'] })),
+        roomy,
+        {
+          journal: { ...journal, write: () => Promise.reject(new Error('unexpected write')) },
+          findDelivery: () => Promise.resolve(delivery),
+          start: () => Promise.reject(new Error('unexpected start')),
+        },
+      );
+      expect(report.waiting).toEqual([{ number: '030', reason: 'needs', leaves: ['020'] }]);
+      expect(journal.entries.get('020')).toEqual(terminalFailure);
+    },
+  );
+
+  test.each(['lookup', 'fence', 'write'])(
+    'a terminal %s error prevents dispatch',
+    async (failure) => {
+      const journal = memoryJournal();
+      journal.entries.set('020', terminalFailure);
+      const error = new Error(failure);
+      let fences = 0;
+      await rejects(
+        runLeaves(
+          planOf(workItem('020', { days: 1 }), workItem('030', { days: 1, dependsOn: ['020'] })),
+          roomy,
+          {
+            journal: {
+              ...journal,
+              execution: {
+                runId: 'run',
+                checkpoint: 'checkpoint',
+                holder: 'holder',
+                dispatch: () => {
+                  fences++;
+                  return failure === 'fence' && fences === 2
+                    ? Promise.reject(error)
+                    : Promise.resolve();
+                },
+              },
+              write: () =>
+                Promise.reject(failure === 'write' ? error : new Error('unexpected write')),
+            },
+            findDelivery: () =>
+              failure === 'lookup' ? Promise.reject(error) : Promise.resolve('merge'),
+            start: () => Promise.reject(new Error('unexpected start')),
+          },
+        ),
+        error,
+      );
+      expect(journal.entries.get('020')).toEqual(terminalFailure);
+    },
+  );
+
+  test('terminal handoffs stay failed and retryable PRs spend their next attempt', async () => {
+    const journal = memoryJournal();
+    journal.entries.set('010', terminalFailure);
+    journal.entries.set('020', terminalFailure);
+    journal.entries.set('030', { ...terminalFailure, failures: 2 });
+    const starts: string[] = [];
+    const report = await runLeaves(
+      planOf(
+        workItem('010', { days: 1, delivery: 'record' }),
+        workItem('020', { days: 1, delivery: 'operation' }),
+        workItem('030', { days: 1 }),
+      ),
+      roomy,
+      {
+        journal,
+        findDelivery: () => Promise.reject(new Error('unexpected delivery lookup')),
+        start: ({ number }, attempt, earlier) => {
+          starts.push(number);
+          expect(attempt).toBe(3);
+          expect(earlier).toBe(terminalFailure.reason);
+          return Promise.resolve({ delivered: 'merge' });
+        },
+      },
+    );
+    expect(report.owner).toEqual(['010', '020']);
+    expect(starts).toEqual(['030']);
+    expect(journal.entries.get('010')).toEqual(terminalFailure);
+    expect(journal.entries.get('020')).toEqual(terminalFailure);
   });
 });

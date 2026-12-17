@@ -45,16 +45,36 @@ const parent: PuniGrant = {
   state: 'active',
 };
 
+/** A live child of `of` that an earlier exchange made, as a fixture row. */
+const childOf = (of: PuniGrant, index: number, changes: Partial<PuniGrant> = {}): PuniGrant => ({
+  ...of,
+  id: `grant_child_${String(index)}`,
+  agent: `agent-child-${String(index)}`,
+  parent: of.id,
+  depth: of.depth + 1,
+  authorizedBy: 'exchange',
+  version: 1,
+  ...changes,
+});
+
+/** The root of `parent` when `parent` is a child of it, a level down. */
+const root: PuniGrant = { ...parent, id: 'grant_root', agent: 'agent-root', version: 1 };
+
 /** The token endpoint's context over in-memory ports, with the claims the subject token proves. */
 async function openExchange({
   stored = parent,
   claims: claimChanges = {},
+  others = [],
 }: {
   readonly stored?: PuniGrant;
   readonly claims?: Partial<PuniAccessTokenClaims>;
+  /** Grants beside the parent: its ancestors and children. */
+  readonly others?: readonly PuniGrant[];
 } = {}) {
   const [parentKey, childKey] = [await makeKey(), await makeKey()];
-  const grants: PuniGrant[] = [stored];
+  const grants: PuniGrant[] = [stored, ...others];
+  /** The locks taken and the grants read, in order. */
+  const steps: string[] = [];
   const agents: PuniAgent[] = [];
   const signed: PuniAccessTokenClaims[] = [];
   const claims: PuniAccessTokenClaims = {
@@ -85,12 +105,37 @@ async function openExchange({
         return String(count);
       },
     },
+    locks: {
+      lock: (key: string) => {
+        steps.push(`lock ${key}`);
+        return Promise.resolve();
+      },
+    },
     grants: {
       add: (grant: PuniGrant) => {
         grants.push(grant);
         return Promise.resolve();
       },
-      byId: (id: string) => Promise.resolve(grants.find((grant) => grant.id === id)),
+      byId: (id: string) => {
+        steps.push(`read ${id}`);
+        return Promise.resolve(grants.find((grant) => grant.id === id));
+      },
+      ancestorsOf: (id: string) => {
+        const ancestors: PuniGrant[] = [];
+        let above = grants.find((grant) => grant.id === id)?.parent;
+        for (let found = grants.find((grant) => grant.id === above); found !== undefined;) {
+          ancestors.push(found);
+          above = found.parent;
+          found = grants.find((grant) => grant.id === above);
+        }
+        return Promise.resolve(ancestors);
+      },
+      activeChildrenOf: (ids: readonly string[]) => {
+        steps.push(`count children of ${ids.join(' ')}`);
+        const isActiveChild = (grant: PuniGrant) =>
+          grant.parent !== undefined && ids.includes(grant.parent) && grant.state === 'active';
+        return Promise.resolve(grants.filter(isActiveChild));
+      },
     },
     agents: {
       add: (agent: PuniAgent) => {
@@ -130,13 +175,13 @@ async function openExchange({
       throw cause;
     }
   };
-  return { exchange, grants, agents, signed, childKey };
+  return { exchange, grants, agents, signed, steps, childKey };
 }
 
 describe('[p10] a token exchange', () => {
   test("makes a child of the parent's person, a level deeper, bound to the child's key", async () => {
     const { exchange, grants, agents, signed, childKey } = await openExchange();
-    expect(await exchange({ scope: 'mcp:read', lifetime_seconds: '86400' })).toMatchObject({
+    expect(await exchange({ scope: 'mcp:read' })).toMatchObject({
       token: { token_type: 'DPoP', scope: 'mcp:read' },
     });
     expect(agents).toMatchObject([{ name: 'Child', owner: 'ada', organization: 'org-a' }]);
@@ -147,7 +192,7 @@ describe('[p10] a token exchange', () => {
       agent: agents[0]?.id,
       targets: parent.targets,
       authorizedBy: 'exchange',
-      // It ends no later than its parent, whatever lifetime it asks.
+      // Asking no lifetime, it ends with its parent, before the 24 hours one gets by default.
       expiresAt: parentEnds,
     });
     expect(signed[0]?.cnf).toEqual({ jkt: childKey.thumbprint });
@@ -162,9 +207,55 @@ describe('[p10] a token exchange', () => {
     ['a parent changed since its token', { version: 3 }, {}, {}, 'invalid_grant'],
     ['a bearer subject token', {}, { cnf: undefined }, {}, 'invalid_grant'],
     ['a token of another client', {}, { client_id: 'client-2' }, {}, 'invalid_grant'],
+    ['a lifetime past the parent’s end', {}, {}, { lifetime_seconds: '7200' }, 'invalid_request'],
   ])('refuses %s and makes no child', async (_name, stored, claims, fields, error) => {
     const { exchange, grants } = await openExchange({ stored: { ...parent, ...stored }, claims });
     expect(await exchange(fields)).toMatchObject({ refusal: { error } });
     expect(grants).toHaveLength(1);
+  });
+
+  test('takes organization:<id> and then grant-tree:<id of the root grant> before it counts the live children and reads the parent', async () => {
+    const stored = { ...parent, parent: root.id, depth: 1 };
+    const { exchange, steps } = await openExchange({ stored, others: [root] });
+    expect(await exchange()).toMatchObject({ token: { token_type: 'DPoP' } });
+    const firstLock = steps.indexOf('lock organization:org-a');
+    // Before the lock, the parent is read only for its organization and root, which never change.
+    expect(steps.slice(firstLock, firstLock + 4)).toEqual([
+      'lock organization:org-a',
+      'lock grant-tree:grant_root',
+      'read grant_parent',
+      'count children of grant_parent',
+    ]);
+    expect(steps.slice(0, firstLock).filter((step) => step.startsWith('count'))).toEqual([]);
+  });
+
+  test("holds the parent's agent outermost in the child's act and the person innermost", async () => {
+    const stored = { ...parent, parent: root.id, depth: 1 };
+    const { exchange, signed } = await openExchange({ stored, others: [root] });
+    expect(await exchange()).toMatchObject({ token: { token_type: 'DPoP' } });
+    expect(signed[0]?.act).toEqual({
+      sub: 'agent-parent',
+      act: { sub: 'agent-root', act: { sub: 'ada' } },
+    });
+  });
+
+  test('refuses an eleventh live child, counting no revoked, ended or idle one', async () => {
+    const past = new Date(now.getTime() - 1000);
+    const live = Array.from({ length: 9 }, (_, index) => childOf(parent, index));
+    const gone = [
+      childOf(parent, 9, { state: 'revoked' }),
+      childOf(parent, 10, { expiresAt: past }),
+      childOf(parent, 11, { idleUntil: past }),
+    ];
+    const { exchange, grants } = await openExchange({ others: [...live, ...gone] });
+    expect(await exchange()).toMatchObject({ token: { token_type: 'DPoP' } });
+    expect(await exchange()).toMatchObject({
+      refusal: {
+        error: 'invalid_grant',
+        error_description:
+          'the parent delegation has 10 live children, the most it may: revoke one first',
+      },
+    });
+    expect(grants).toHaveLength(1 + live.length + gone.length + 1);
   });
 });

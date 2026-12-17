@@ -8,6 +8,7 @@ import { sha256 } from '@puni-monorepo/shared-workflow';
 
 /** SHA-256 of each earlier router shipped on the default branch, including its final newline. */
 const shippedRouterDigests = new Set([
+  '6a0f7798aecf200ca7eaa69a1e3420fc44b18475ef7d84d6be4ba8d835197dae',
   '2d262d9abc499d29e92c9f0bef4e1ca8686a7dc23b0fdc87a19502faab532537',
   'e2e9f629f5087e6350811fb07151e8949fd4b5dc333c359fc782648e7b18bc30',
   'd1e7c76aa205b2733d0f287b72e140417dae9620619251b1d152ba9d232e3c98',

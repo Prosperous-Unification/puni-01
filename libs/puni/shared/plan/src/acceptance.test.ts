@@ -350,3 +350,53 @@ describe('[p20] whose answer a point holds', () => {
     );
   });
 });
+
+test('[p10] task-specific merge permission binds the owner ticket and exact accepted plan', () => {
+  const historical = accepted();
+  const initial = {
+    ...historical,
+    schema: 'puni.plan/8',
+    agentAttempts: 3,
+    discoveryAttempts: 0,
+    stops: [],
+    acceptedDigest: acceptedForm2Digest(historical),
+  } as const;
+  expect(judgeForm2Acceptance(initial)).toBeUndefined();
+  const plan = { ...initial.plan, mayMerge: true };
+  expect(judgeForm2Acceptance({ ...initial, plan })).toMatch(/merge authority/u);
+  const mergeDecision = { by: 'puni', words: 'Merge this work.', round: 'S1' } as const;
+  const digest = acceptedForm2Digest({ ...initial, plan, mergeDecision });
+  const first = historical.rounds[0];
+  if (first === undefined) throw new Error('missing review stamp');
+  const approved = {
+    ...initial,
+    plan,
+    mergeDecision,
+    acceptedDigest: digest,
+    acceptance: { kind: 'owner', digest, by: owner },
+    reviews: [{ verdict: 'accept', digest, by: owner, at }],
+    rounds: [
+      { ...first, node: 'ask' },
+      { ...first, id: 'S2' },
+    ],
+  } as const;
+  expect(judgeForm2Acceptance(approved)).toBeUndefined();
+  expect(
+    judgeForm2Acceptance({
+      ...approved,
+      mergeDecision: { ...mergeDecision, words: 'Other words.' },
+    }),
+  ).toMatch(/digest/u);
+  expect(
+    judgeForm2Acceptance({
+      ...approved,
+      rounds: [
+        { ...first, node: 'follow' },
+        { ...first, id: 'S2' },
+      ],
+    }),
+  ).toMatch(/personal owner reply/u);
+  expect(judgeForm2Acceptance({ ...approved, plan: { ...plan, goal: 'Another task.' } })).toMatch(
+    /digest/u,
+  );
+});

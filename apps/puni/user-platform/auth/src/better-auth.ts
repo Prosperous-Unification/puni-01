@@ -26,6 +26,8 @@ import {
 } from './ended-sign-ins';
 import { PuniOAuthProviderUnmounted } from './failures';
 import { introspectionPluginOf, type PuniIntrospectionEndpoint } from './introspection-endpoint';
+import { eventFeedPluginOf, type PuniFeedRequests } from './transport/events';
+import { type PuniRevocationEndpoint, revocationPluginOf } from './revocation-endpoint';
 import {
   accountLinking,
   assertLinkingGuarded,
@@ -90,6 +92,9 @@ export const disabledPaths = [
   '/unlink-account',
   // The plugin has no hook on the passkey it writes, so auth's own route calls it under its guard.
   '/passkey/verify-registration',
+  // It writes past the running transaction, so auth deletes a passkey under the locks of the
+  // organizations its person owns, which must each keep an owner with one while they enforce SSO.
+  '/passkey/delete-passkey',
   // Memberships change together with the grants that rest on them, and with their log row.
   '/organization/create',
   '/organization/accept-invitation',
@@ -106,7 +111,8 @@ export const disabledPaths = [
   '/sign-in/sso',
   '/sso/request-domain-verification',
   '/sso/verify-domain',
-  // Auth's own endpoints issue, introspect and revoke tokens from grants, and approve devices.
+  // Auth's own endpoints issue, introspect and revoke tokens from grants, and approve and deny
+  // devices: the plugin's deny would overwrite an approval that won, since it writes unconditionally.
   '/oauth2/token',
   '/oauth2/introspect',
   '/oauth2/revoke',
@@ -114,6 +120,7 @@ export const disabledPaths = [
   '/oauth2/update-consent',
   '/device/token',
   '/device/approve',
+  '/device/deny',
   '/token',
   // oauth-provider answers these outside its endpoints, and they name the ones disabled above.
   '/.well-known/oauth-authorization-server',
@@ -124,6 +131,47 @@ export const authPath = '/api/auth';
 
 /** The catalogue's scopes and offline_access; openid, profile and email are refused at authorize. */
 export const issuedScopes = [...Object.keys(accessCatalogue.scopes), 'offline_access'];
+
+/** As oauth-provider tells a store whose migrations have not run yet, which it seeds later. */
+const missingTable =
+  /no such table|relation.*does not exist|table.*does(?: not|n'?t) exist|model.*(?:does not exist|was not found in the schema)/iu;
+
+function isMissingTable(cause: unknown): boolean {
+  for (let current = cause; current instanceof Error; current = current.cause) {
+    if (missingTable.test(current.message)) return true;
+  }
+  return false;
+}
+
+/**
+ * Makes the resource rows match `identifiers` as auth starts, after oauth-provider's seed: a row
+ * no longer configured is disabled, so authorize answers it invalid_target, and one configured
+ * again is enabled. A row is never deleted, which would take its clients' links with it. A store
+ * whose migrations have not run has no row to change, and oauth-provider seeds it on first use.
+ */
+const registeredResourcesPluginOf = (identifiers: readonly string[]) =>
+  ({
+    id: 'puni-registered-resources',
+    init: async ({ adapter }) => {
+      const configured = { field: 'identifier', value: [...identifiers] };
+      try {
+        if (identifiers.length > 0) {
+          await adapter.updateMany({
+            model: 'oauthResource',
+            where: [{ ...configured, operator: 'in' }],
+            update: { disabled: false },
+          });
+        }
+        await adapter.updateMany({
+          model: 'oauthResource',
+          where: identifiers.length > 0 ? [{ ...configured, operator: 'not_in' }] : [],
+          update: { disabled: true },
+        });
+      } catch (cause) {
+        if (!isMissingTable(cause)) throw cause;
+      }
+    },
+  }) satisfies BetterAuthPlugin;
 
 /** Those auth's own token endpoint redeems, so that oauth-provider registers no client for another. */
 const grantTypes = [
@@ -251,12 +299,14 @@ function isOAuthProvider<Plugin extends { readonly id: string }>(
 }
 
 /**
- * What delegation reads of auth's own: its token and introspection endpoints, device requests and
- * consent choices.
+ * What delegation and the gateway read of auth's own: its token, introspection and revocation
+ * endpoints, device requests, consent choices and the event feed.
  */
 export interface PuniDelegationHooks {
+  readonly eventFeed: PuniFeedRequests;
   readonly tokenEndpoint: PuniTokenEndpoint;
   readonly introspectionEndpoint: PuniIntrospectionEndpoint;
+  readonly revocationEndpoint: PuniRevocationEndpoint;
   readonly deviceExtensions: () => PuniDeviceExtensionRepository;
   readonly consentReferences: Parameters<typeof consentPostLoginOf>[0];
   /** Auth's safe fetch, which pins each address and checks each redirect. */
@@ -281,8 +331,10 @@ export function betterAuthOptionsOf(
   organizationScope: PuniOrganizationScope,
   accountMail: PuniAccountMail,
   {
+    eventFeed,
     tokenEndpoint,
     introspectionEndpoint,
+    revocationEndpoint,
     deviceExtensions,
     consentReferences,
     fetchClientMetadata,
@@ -297,6 +349,7 @@ export function betterAuthOptionsOf(
   const metadataDocuments = createCimdClientDiscovery({
     fetchClientMetadataResource: fetchClientMetadata,
   });
+  const resourceIdentifiers = Object.keys(resources);
   const mounted = plugins.map((plugin) => {
     if (plugin.id === 'sso') return ssoPluginOf(ssoResolver);
     if (plugin.id === 'scim') return scimPluginOf(plugin, scimResolver);
@@ -311,6 +364,13 @@ export function betterAuthOptionsOf(
           allowDynamicClientRegistration: true,
           allowUnauthenticatedClientRegistration: true,
           postLogin: consentPostLoginOf(consentReferences),
+          // Each resource auth is configured with is a row from start-up, which a client may ask
+          // for once it is linked to it; every new client is, whether it registered itself, a
+          // person registered it or its metadata document was read. Consent still decides each
+          // delegation, and a resource auth is not configured with stays refused.
+          resources: [...resourceIdentifiers],
+          clientRegistrationDefaultResources: resourceIdentifiers,
+          enforcePerClientResources: true,
           // Clients whose id is the address of their metadata document; it adds no route and no
           // table. The cimd plugin's init adds a new extension object each time an auth is built
           // from these options, which oauth-provider refuses as a duplicate; this one is built once.
@@ -350,6 +410,8 @@ export function betterAuthOptionsOf(
       abuseGuardsOf(abuseGuards),
       guardsOf(ssoResolver, linkingGuard, organizationScope),
       ...mounted,
+      // After oauth-provider, whose init seeds the resource rows.
+      registeredResourcesPluginOf(resourceIdentifiers),
       deviceRequestPluginOf(deviceExtensions),
       tokenEndpointPluginOf(tokenEndpoint, {
         oauthOptions: oauth.options,
@@ -358,6 +420,8 @@ export function betterAuthOptionsOf(
         resources,
       }),
       introspectionPluginOf(introspectionEndpoint, { oauthOptions: oauth.options }),
+      revocationPluginOf(revocationEndpoint, { oauthOptions: oauth.options }),
+      eventFeedPluginOf(eventFeed, { oauthOptions: oauth.options }),
     ],
   } satisfies BetterAuthOptions;
 }

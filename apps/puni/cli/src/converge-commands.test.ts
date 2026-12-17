@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   removeScratchDirectoriesAfterEach,
   runGit,
@@ -1125,10 +1125,12 @@ describe('[p20] puni dash ops node converge, over the real composition with a fa
     const lines = playLines();
     expect(lines).toHaveLength(4);
     for (const line of lines) {
-      // Of ~/.ssh only the configuration and known hosts, if there are any: no key file.
+      // Of ~/.ssh only the configuration, known hosts and public keys, if there are any: no key
+      // file. converge.test.ts in dash-ops fixes a home with a key pair and mounts only its .pub.
       const mounted = [...line.matchAll(/--volume (\S+):\/home\/controller\/\S+/gu)];
-      for (const [, from] of mounted) {
-        expect([`${homedir()}/.ssh/config`, `${homedir()}/.ssh/known_hosts`]).toContain(from ?? '');
+      for (const [, from = ''] of mounted) {
+        expect(dirname(from)).toBe(`${homedir()}/.ssh`);
+        expect(basename(from)).toMatch(/^(?:config|known_hosts|[^/]+\.pub)$/u);
       }
     }
     const withSocket = lines.filter((line) =>

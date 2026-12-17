@@ -27,6 +27,19 @@ export interface PuniScimUser {
   readonly emails: readonly string[];
 }
 
+/** For the domain of each address, the organization that holds it, verified now. */
+export async function domainHoldersOf(
+  { domainClaims }: Pick<PuniScimResolverPorts, 'domainClaims'>,
+  addresses: readonly string[],
+): Promise<(string | undefined)[]> {
+  const domainHolders: (string | undefined)[] = [];
+  for (const domain of new Set(addresses.map(emailDomainOf))) {
+    const claim = domain === undefined ? undefined : await domainClaims.verifiedClaimOf(domain);
+    domainHolders.push(claim?.organization);
+  }
+  return domainHolders;
+}
+
 /**
  * Whom a user that SCIM sends is. Every address it names must be at a verified domain of the
  * organization, and an account that is there already is linked only where its person is a member.
@@ -38,12 +51,11 @@ export async function resolveScimUser(
   { domainClaims, memberships, people }: PuniScimResolverPorts,
   { organization, userName, primaryEmail, emails }: PuniScimUser,
 ): Promise<PuniScimResolution> {
-  const domains = new Set([userName, primaryEmail, ...emails].map(emailDomainOf));
-  const domainHolders: (string | undefined)[] = [];
-  for (const domain of domains) {
-    const claim = domain === undefined ? undefined : await domainClaims.verifiedClaimOf(domain);
-    domainHolders.push(claim?.organization);
-  }
+  const domainHolders = await domainHoldersOf({ domainClaims }, [
+    userName,
+    primaryEmail,
+    ...emails,
+  ]);
   const owner = await people.byEmail(primaryEmail);
   const membership = owner && (await memberships.byKey({ organization, person: owner.id }));
   return decideScimUser({

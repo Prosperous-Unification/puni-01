@@ -2,6 +2,7 @@ import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import type { PuniUnplannedDecision } from '@puni-monorepo/shared-plan';
 import type { PuniProcessWorkspace } from '@puni-monorepo/shared-workflow';
 
+/** New deliveries use the configured branch. Exhausted leaves supply their original PR evidence to the verifier. */
 export interface PuniLeafBuildOptions {
   readonly root: string;
   readonly remote: string;
@@ -14,6 +15,18 @@ export interface PuniLeafBuildOptions {
     directory: string,
     branch: string,
   ) => Promise<{ readonly merged: string } | { readonly closed: string } | undefined>;
+  readonly verifiedPullRequestMerge: (
+    directory: string,
+    proof: {
+      readonly pull: string;
+      readonly head: string;
+      readonly receipt?: {
+        readonly branch: string;
+        readonly commit: string;
+        readonly destination: string;
+      };
+    },
+  ) => Promise<string | undefined>;
   readonly pullRequestChecks: (
     directory: string,
     branch: string,

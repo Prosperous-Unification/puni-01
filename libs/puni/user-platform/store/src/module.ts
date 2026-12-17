@@ -1,6 +1,8 @@
 import { DiBag } from 'di-bag';
 import type { PuniStoreConfig } from './contract';
 import { generateTables } from './generate-tables.repository';
+import { createEventFeed } from './event-feed.repository';
+import { createFeedEvents } from './repositories/feed-queue.repository';
 import { createLockRows } from './lock-rows.repository';
 import { migrateUserPlatformStore } from './migrate.repository';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
@@ -8,6 +10,7 @@ import { betterAuthDatabaseOf } from './repositories/better-auth-database.reposi
 import { createConsentChoiceRepository } from './repositories/consent-choices.repository';
 import {
   createDeviceExtensionRepository,
+  createDeviceRequestCodeRepository,
   createDpopProofRepository,
 } from './repositories/device.repository';
 import {
@@ -20,10 +23,11 @@ import {
   createConsentedGrantRepository,
   createGrantRepository,
 } from './repositories/grants.repository';
+import { createLinkedMethodRepository } from './repositories/linked-methods.repository';
 import {
-  createLinkedMethodRepository,
-  createRolloutRepository,
-} from './repositories/linked-methods.repository';
+  createClientOriginRepository,
+  createDcrSettingRepository,
+} from './repositories/oauth-clients.repository';
 import {
   createInvitationRepository,
   createMembershipRepository,
@@ -32,6 +36,12 @@ import {
 } from './repositories/people.repository';
 import { createRateCounter } from './repositories/rate-counter.repository';
 import { createRefreshTokenRepository } from './repositories/refresh-tokens.repository';
+import {
+  createLinkPromptRepository,
+  createRecoveryRepository,
+  createRolloutRepository,
+  createRolloutSettingRepository,
+} from './repositories/rollouts.repository';
 import { createSessionPolicyRepository } from './repositories/session-policies.repository';
 import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
@@ -127,12 +137,24 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createConsentChoiceRepository,
       lifetime: shared,
     }),
+    clientOrigins: DiBag.providerWithLifetime({
+      provider: createClientOriginRepository,
+      lifetime: shared,
+    }),
+    dcrSettings: DiBag.providerWithLifetime({
+      provider: createDcrSettingRepository,
+      lifetime: shared,
+    }),
     refreshTokens: DiBag.providerWithLifetime({
       provider: createRefreshTokenRepository,
       lifetime: shared,
     }),
     deviceExtensions: DiBag.providerWithLifetime({
       provider: createDeviceExtensionRepository,
+      lifetime: shared,
+    }),
+    deviceRequestCodes: DiBag.providerWithLifetime({
+      provider: createDeviceRequestCodeRepository,
       lifetime: shared,
     }),
     dpopProofs: DiBag.providerWithLifetime({
@@ -162,6 +184,18 @@ export const storeRepositoryModule = DiBag.createBuilder()
       lifetime: shared,
     }),
     rollouts: DiBag.providerWithLifetime({ provider: createRolloutRepository, lifetime: shared }),
+    rolloutSettings: DiBag.providerWithLifetime({
+      provider: createRolloutSettingRepository,
+      lifetime: shared,
+    }),
+    linkPrompts: DiBag.providerWithLifetime({
+      provider: createLinkPromptRepository,
+      lifetime: shared,
+    }),
+    recoveries: DiBag.providerWithLifetime({
+      provider: createRecoveryRepository,
+      lifetime: shared,
+    }),
     signInCounter: DiBag.providerWithLifetime({ provider: createSignInCounter, lifetime: shared }),
     rateCounter: DiBag.providerWithLifetime({ provider: createRateCounter, lifetime: shared }),
     waysIn: DiBag.providerWithLifetime({ provider: createWaysInRepository, lifetime: shared }),
@@ -169,6 +203,8 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createLinkedMethodRepository,
       lifetime: shared,
     }),
+    eventFeed: DiBag.providerWithLifetime({ provider: createEventFeed, lifetime: shared }),
+    feedEvents: DiBag.providerWithLifetime({ provider: createFeedEvents, lifetime: shared }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -184,8 +220,11 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'grants',
       'consentedGrants',
       'consentChoices',
+      'clientOrigins',
+      'dcrSettings',
       'refreshTokens',
       'deviceExtensions',
+      'deviceRequestCodes',
       'dpopProofs',
       'sessions',
       'sessionPolicies',
@@ -195,10 +234,15 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'linkIntents',
       'idpCertificates',
       'rollouts',
+      'rolloutSettings',
+      'linkPrompts',
+      'recoveries',
       'signInCounter',
       'rateCounter',
       'waysIn',
       'linkedMethods',
+      'eventFeed',
+      'feedEvents',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });

@@ -61,6 +61,7 @@ export function makeParentProof(key: PuniTestDeviceKey, subjectToken: string) {
  * Auth whose safe fetch reaches a client's metadata document over HTTPS on `agentHost`, a test host
  * of this machine, trusting the certificate made for it. Ada, signed in, approves device requests of
  * two clients: one that registered itself (DCR) and one whose id is its document's address (CIMD).
+ * Auth is configured with `resource`, and links each client to it as it registers or resolves it.
  */
 export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
   const { certificate, key } = await createCertificate(agentHost);
@@ -95,12 +96,9 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
   const flow = await openTokenFlow(dialect, { outbound });
   const { auth, http, store, ada, session } = flow;
   const { adapter } = await auth.$context;
-  const now = new Date();
-  await adapter.create({
-    model: 'oauthResource',
-    // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-    data: { identifier: resource, name: 'MCP', createdAt: now, updatedAt: now },
-  });
+  // A redemption judges the approval again: Ada's membership and her session there.
+  await store.organizations.add({ id: 'org-a', name: 'A', slug: 'a' });
+  await store.memberships.add({ organization: 'org-a', person: ada.id, role: 'member' });
 
   const postForm = (path: string, fields: Fields, headers: Fields = {}) =>
     http.handle(
@@ -133,15 +131,6 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
   const findClient = (client: string) =>
     flow.ask('GET', `/api/auth/oauth2/public-client?client_id=${encodeURIComponent(client)}`);
 
-  /** The resource server's registration is 060.8's; the client may ask for its tokens. */
-  const linkResource = async (client: string) => {
-    await adapter.create({
-      model: 'oauthClientResource',
-      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
-      data: { clientId: client, resourceId: resource, createdAt: new Date() },
-    });
-  };
-
   /** A token of a delegation of Ada's to a new agent of `client`, bound to `key` (040.2's flow). */
   const issueParentToken = async (client: string, parentKey: PuniTestDeviceKey) => {
     const agent = `agent_${randomUUID()}`;
@@ -162,7 +151,7 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
     });
     if (!asked.ok) throw new Error(`the device request was refused: ${await asked.text()}`);
     const { device_code: deviceCode } = (await asked.json()) as { readonly device_code: string };
-    // Approval is 060.4's route, so these are the rows it leaves.
+    // The rows auth's approval leaves, as the device-approval tests show.
     await adapter.update({
       model: 'deviceCode',
       where: [{ field: 'deviceCode', value: deviceCode }],
@@ -222,7 +211,6 @@ export async function openExchangeFlow(dialect: 'sqlite' | 'postgres') {
     cimdClient,
     registerClient,
     findClient,
-    linkResource,
     issueParentToken,
     exchange,
     readClients,

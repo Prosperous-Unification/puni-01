@@ -6,31 +6,41 @@ import {
   readTokenExchange,
 } from '@puni-monorepo/user-platform-contracts';
 import {
+  isIdleLapsed,
   isTargetWithin,
   type PuniGrant,
   type PuniTarget,
 } from '@puni-monorepo/user-platform-domain';
 import type {
   PuniAccessTokenClaims,
+  PuniActor,
   PuniAgentRepository,
   PuniDpopProofRepository,
   PuniDpopProofUse,
   PuniGrantRepository,
   PuniIds,
+  PuniLockPort,
   PuniSubjectTokenVerifier,
 } from '@puni-monorepo/user-platform-ports';
 import { spendDpopProof, verifyDpopProof } from './dpop';
 import type { PuniGrantContext } from './grant-context';
 import { mint } from './mint';
+import { lockTreeOf } from './refresh-families';
 import { refuse } from './refusal';
 
 /** RFC 8693 2.1. */
 export const tokenExchangeGrantType = 'urn:ietf:params:oauth:grant-type:token-exchange';
 
 const maxDepth = 3;
+const mostLiveChildren = 10;
 
 export interface PuniExchangeIssuancePorts {
-  readonly grants: Pick<PuniGrantRepository, 'add' | 'byId'>;
+  readonly locks: PuniLockPort;
+  /** `replace` only as `lockTreeOf` asks the ports of revoking a tree, which it shares. */
+  readonly grants: Pick<
+    PuniGrantRepository,
+    'add' | 'byId' | 'ancestorsOf' | 'activeChildrenOf' | 'replace'
+  >;
   readonly agents: Pick<PuniAgentRepository, 'add' | 'byId'>;
   readonly dpopProofs: PuniDpopProofRepository;
   readonly ids: PuniIds;
@@ -119,6 +129,42 @@ async function liveParentOf(
   return parent;
 }
 
+async function refuseAtChildCap(context: PuniExchangeContext, parent: PuniGrant): Promise<void> {
+  const now = context.clock.now();
+  const children = await context.grants.activeChildrenOf([parent.id]);
+  const live = children.filter((child) => child.expiresAt > now && !isIdleLapsed(child, now));
+  if (live.length >= mostLiveChildren) {
+    refuse(
+      'invalid_grant',
+      `the parent delegation has ${String(mostLiveChildren)} live children, the most it may: revoke one first`,
+    );
+  }
+}
+
+/** Where the request names a lifetime, one past its parent's end is refused; else the end is cut. */
+function childEndOf(
+  context: PuniExchangeContext,
+  parent: PuniGrant,
+  { request, lifetimeSeconds }: { request: PuniTokenRequest; lifetimeSeconds: number },
+) {
+  const ends = context.clock.now().getTime() + lifetimeSeconds * 1000;
+  if (request.lifetime_seconds !== undefined && ends > parent.expiresAt.getTime()) {
+    refuse('invalid_request', "the requested lifetime_seconds outlasts the parent delegation's");
+  }
+  return new Date(Math.min(ends, parent.expiresAt.getTime()));
+}
+
+async function actOf(context: PuniExchangeContext, parent: PuniGrant): Promise<PuniActor> {
+  const chain = [parent, ...(await context.grants.ancestorsOf(parent.id))];
+  return chain.toReversed().reduce<PuniActor>(
+    (inner, { id, agent }) => ({
+      sub: agent ?? refuse('invalid_grant', `the delegation ${id} of the chain names no agent`),
+      act: inner,
+    }),
+    { sub: parent.person },
+  );
+}
+
 function narrowedOf(
   parent: PuniGrant,
   request: PuniTokenRequest,
@@ -168,9 +214,12 @@ async function childAgentOf(
  * header by the child's. A bearer token is refused, and so is a token of another client.
  *
  * The child has its parent's person and organization, at most its scopes, targets and resource and
- * ends no later; the chain is at most three deep. The subject token is proved against auth's keys
- * before the transaction, since they are read through the outer adapter; the proofs are recorded,
- * the parent read and the child made in it.
+ * ends no later; the chain is at most three deep and a parent has at most ten live children. The
+ * child's `act` holds its parent's agent outermost and the person innermost. The subject token is
+ * proved against auth's keys before the transaction, since they are read through the outer adapter.
+ * In it, organization:<id> and grant-tree:<id of the root grant> are taken before the proofs are
+ * recorded, the live children counted and the parent read, so a revocation of the tree or a second
+ * exchange waits for the child or sees it.
  */
 export async function exchangeToken(
   context: PuniExchangeContext,
@@ -193,15 +242,20 @@ export async function exchangeToken(
   const parentUse = await proveParent(context, { subjectToken: asked.subjectToken, proof, key });
   const childUse = await proveChild(context);
   return context.transactionRunner.run(async () => {
+    const found = await context.grants.byId(claims.puni_grant);
+    if (found === undefined)
+      return refuse('invalid_grant', 'the subject token stands for no grant');
+    await lockTreeOf(context, found);
     for (const use of [parentUse, childUse]) {
       const spent = await spendDpopProof(context.dpopProofs, use);
       if (spent.value === undefined) refuse('invalid_dpop_proof', spent.problem);
     }
     const parent = await liveParentOf(context, claims);
+    await refuseAtChildCap(context, parent);
     const { scopes, targets } = narrowedOf(parent, request, asked);
+    const ends = childEndOf(context, parent, { request, lifetimeSeconds: asked.lifetimeSeconds });
+    const act = await actOf(context, parent);
     const agent = await childAgentOf(context, parent, asked);
-    const now = context.clock.now();
-    const ends = Math.min(now.getTime() + asked.lifetimeSeconds * 1000, parent.expiresAt.getTime());
     const child: PuniGrant = {
       id: `grant_${context.ids.unique()}`,
       kind: 'delegation',
@@ -218,12 +272,16 @@ export async function exchangeToken(
       authorizedBy: 'exchange',
       asThemself: false,
       version: 1,
-      expiresAt: new Date(ends),
-      idleUntil: new Date(ends),
+      expiresAt: ends,
+      idleUntil: ends,
       state: 'active',
     };
     await context.grants.add(child);
-    const minted = await mint(context, child, {
+    // mint names the person alone as the actor; the chain above the child is the exchange's to add.
+    const tokenSigner = {
+      sign: (signing: PuniAccessTokenClaims) => context.tokenSigner.sign({ ...signing, act }),
+    };
+    const minted = await mint({ ...context, tokenSigner }, child, {
       resource: child.audience,
       keyThumbprint: childUse.keyThumbprint,
     });

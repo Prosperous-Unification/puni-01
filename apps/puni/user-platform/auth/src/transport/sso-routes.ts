@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import {
+  type PuniCertificateStatusBody,
   type PuniNamedErrorBody,
   type PuniOidcConnectionRequest,
   type PuniOidcConnectionUpdate,
@@ -21,6 +22,7 @@ interface PuniConnectionKey {
 
 type PuniStarted = { readonly url: string; readonly cookies: readonly string[] };
 
+/** Each route's question: a change of a connection, its certificates' status, or the start of a sign-in. */
 export interface PuniSsoRequests {
   readonly readSession: (headers: Headers) => Promise<PuniSignedIn | undefined>;
   /** Of an origin or an address of auth's own apps, or a path of auth. */
@@ -35,6 +37,10 @@ export interface PuniSsoRequests {
     signedIn: PuniSignedIn,
     request: (PuniOidcConnectionUpdate | PuniSamlConnectionUpdate) & PuniConnectionKey,
   ) => Promise<PuniOrRefusal<{ readonly connection: PuniSsoConnectionBody }>>;
+  readonly connectionCertificates: (
+    signedIn: PuniSignedIn,
+    request: PuniConnectionKey,
+  ) => Promise<PuniOrRefusal<{ readonly certificates: PuniCertificateStatusBody }>>;
   readonly deleteConnection: (
     signedIn: PuniSignedIn,
     request: PuniConnectionKey,
@@ -78,12 +84,25 @@ async function untrustedAddressOf(sso: PuniSsoRequests, request: PuniSsoLinkRequ
   return undefined;
 }
 
+const connectionsRoute = '/organizations/:organization/sso-connections';
+const connectionRoute = `${connectionsRoute}/:connection`;
+const certificatesRoute = `${connectionRoute}/certificates`;
+const discoveryConnectionRoute =
+  '/organizations/:organization/domains/:domain/discovery-connection';
+
+/** The routes of an organization's SSO connections, which an owner's open recovery may ask. */
+export const ssoConnectionRoutes = [
+  connectionsRoute,
+  connectionRoute,
+  certificatesRoute,
+  discoveryConnectionRoute,
+];
+
 /** Auth's own routes of an organization's identity provider, and the start of an SSO sign-in. */
 export function createSsoRoutes(sso: PuniSsoRequests) {
-  const connections = '/organizations/:organization/sso-connections';
   return new Elysia()
     .post(
-      connections,
+      connectionsRoute,
       async ({ request, params: { organization } }) => {
         const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);
@@ -96,7 +115,7 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       { parse: 'none' },
     )
     .patch(
-      `${connections}/:connection`,
+      connectionRoute,
       async ({ request, params: { organization, connection } }) => {
         const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);
@@ -109,8 +128,18 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       },
       { parse: 'none' },
     )
+    .get(certificatesRoute, async ({ request, params }) => {
+      const reading = await readSignedIn(request, sso);
+      if ('refusal' in reading) return refuse(reading.refusal);
+      const { organization, connection } = params;
+      const answer = await sso.connectionCertificates(reading.signedIn, {
+        organization,
+        connection,
+      });
+      return 'refusal' in answer ? refuse(answer.refusal) : Response.json(answer.certificates);
+    })
     .delete(
-      `${connections}/:connection`,
+      connectionRoute,
       async ({ request, params: { organization, connection } }) => {
         const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);
@@ -121,7 +150,7 @@ export function createSsoRoutes(sso: PuniSsoRequests) {
       { parse: 'none' },
     )
     .put(
-      '/organizations/:organization/domains/:domain/discovery-connection',
+      discoveryConnectionRoute,
       async ({ request, params: { organization, domain } }) => {
         const reading = await readSignedIn(request, sso);
         if ('refusal' in reading) return refuse(reading.refusal);

@@ -1,11 +1,27 @@
+import { throws } from 'node:assert/strict';
+import { Command } from '@langchain/langgraph';
 import { describe, expect, test } from 'bun:test';
-import { type PuniPlanSettings, planSettings } from '@puni-monorepo/shared-planning';
+import {
+  type PuniPlanSettings,
+  planStrictnessDefaults,
+  planSettings,
+} from '@puni-monorepo/shared-planning';
 import { delegatedPoints, type PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import type { PuniPlanForm2Draft } from '@puni-monorepo/shared-records';
 import { describeGraphWorkflow } from '@puni-monorepo/shared-workflow';
+import { checkedPlanPoints, withAttemptBudget } from './plan-limits';
+import {
+  proofIdentity,
+  discoveryLimit,
+  pointsToScore,
+  scoreIdentitiesOf,
+  settledPlanPoints,
+  sizeNow,
+} from './plan-size';
 import { planWorkflow } from './plan';
 import {
   designDigest,
+  planRunDraftDigest,
   isBudgetSpent,
   isDelegated,
   isDesignOnly,
@@ -13,6 +29,7 @@ import {
   type PuniPlanRunState,
   type PuniPlanStageReason,
   stageRoutes,
+  planDispatchConfig,
 } from './plan-run';
 
 const settingsOf = (values: typeof planSettings.defaults) => ({
@@ -61,12 +78,25 @@ const begun: PuniPlanRunState = {
   carries: undefined,
   ideasDue: undefined,
   facts: [],
+  needsMergeDecision: undefined,
+  mergeDecision: undefined,
+  agentAttempts: undefined,
+  discoveryAttempts: undefined,
+  discovers: undefined,
+  budgetStop: undefined,
+  authorizedTask: undefined,
+  verifierFindings: undefined,
+  proofAnchors: undefined,
+  proofs: undefined,
+  scoreIdentities: undefined,
+  stops: [],
   asked: undefined,
   chosenSize: undefined,
   proposal: undefined,
   approvedDesign: undefined,
   flagged: undefined,
   stressed: undefined,
+  stressedSize: undefined,
   feedback: undefined,
   reviews: [],
   dropped: [],
@@ -309,7 +339,10 @@ describe('[p20] where a run of plan goes next', () => {
     const designOnly = draft([]);
     const state = { points: [kettle()], chosenSize: 'risky' as const, proposal: designOnly };
     expect(nextStage({ ...begun, ...state })).toBe('design-not-approved');
-    const approved = { ...state, approvedDesign: designDigest(designOnly) };
+    const approved = {
+      ...state,
+      approvedDesign: { digest: designDigest(designOnly), round: 'S1' },
+    };
     expect(nextStage({ ...begun, ...approved })).toBe('tasks-not-drafted');
   });
 
@@ -396,5 +429,250 @@ describe('[p20] a run made together, after its interview', () => {
       const settled = { ...after, points: delegatedPoints(after.points) };
       expect([impact, nextStage(settled)]).toEqual([impact, end]);
     }
+  });
+});
+
+describe('[p20] pinned planning decisions', () => {
+  const defaults = planStrictnessDefaults('standard');
+  const policy = { ...defaults, owner: { ...defaults.owner, decidePointsWhenAbsent: true } };
+  const settings = { ...settingsOf(planSettings.defaults), strictnessSettings: policy };
+  const routine = kettle({
+    impact: 40,
+    confidence: 70,
+    evidence: ['A quiet kettle.'],
+    recommended: 'k1',
+    resolution: undefined,
+  });
+  const run = { ...begun, points: [routine], settings };
+  test.each([
+    [
+      'irreversible',
+      { options: routine.options.map((option) => ({ ...option, reversible: false })) },
+    ],
+    ['reopened', { reopened: 'Its dependency changed.' }],
+    ['unsupported', { evidence: [] }],
+    ['missing recommendation', { recommended: undefined }],
+    ['unsatisfied dependency', { assumes: [{ point: 'f-2', option: 'tea' }] }],
+    ['risky', { impact: 90, confidence: 60 }],
+    ['at owner impact', { impact: 70 }],
+    ['below automatic confidence', { confidence: 69 }],
+  ] as const)('asks about a %s decision before drafting', (_, change) => {
+    const points = settledPlanPoints([{ ...routine, ...change }], run);
+    const state = { ...run, points };
+    expect(points[0]?.resolution).toBeUndefined();
+    expect(nextStage({ ...state, scoreIdentities: scoreIdentitiesOf(state) })).toBe(
+      'owner-has-points',
+    );
+  });
+
+  test('scores a verifier finding before applying the exclusive noting threshold', () => {
+    const fromVerifier = {
+      ...run,
+      verifierFindings: ['f-1'],
+      settings: {
+        ...settings,
+        strictnessSettings: {
+          ...policy,
+          verification: { ...policy.verification, onlyNoteNewFindingsBelowImpactPercent: 55 },
+        },
+      },
+    };
+    for (const [impact, outcome] of [
+      [54, 'noted'],
+      [55, 'chosen'],
+    ] as const) {
+      const points = [{ ...routine, impact }];
+      expect(settledPlanPoints(points, fromVerifier)[0]?.resolution?.outcome).toBe(outcome);
+    }
+    expect(settledPlanPoints([routine], run)[0]?.resolution?.by).toBe('delegate');
+  });
+
+  test('uses the mapped verification profile, falls back for shipped hints and reports an unknown explicit profile', () => {
+    const context = {
+      choice: { profile: 'writer', byHint: {} },
+      profiles: { hints: { 'verify-medium': 'checker' }, profiles: { checker: {} } },
+    };
+    const config = { configurable: { puni_rounds: context } };
+    expect(planDispatchConfig(run, 'verify', config)).toMatchObject({
+      configurable: { puni_rounds: { choice: { byHint: { score: 'checker' } } } },
+    });
+    expect(planDispatchConfig(run, 'score', config)).toBe(config);
+    throws(
+      () =>
+        planDispatchConfig(
+          { ...run, settings: { ...settings, provenance: { 'agentProfiles.score': 'override' } } },
+          'score',
+          config,
+        ),
+      /unknown planning profile score-medium/u,
+    );
+  });
+
+  test('a risky upgrade raises the verification cap without resetting spent discovery', () => {
+    const normal = { ...run, chosenSize: 'normal' as const, discoveryAttempts: 3 };
+    expect(discoveryLimit(normal)).toBe(3);
+    const risky = { ...normal, points: [{ ...routine, impact: 90, confidence: 60 }] };
+    expect(sizeNow(risky)).toBe('risky');
+    expect(discoveryLimit(risky) - risky.discoveryAttempts).toBe(3);
+  });
+
+  test('a new owner decision gets one draft after the automatic change passes are spent', () => {
+    const stamp = {
+      node: 'draft',
+      actor: by,
+      startedAt: '2031-01-01T00:00:00Z',
+      endedAt: '2031-01-01T00:00:00Z',
+      host: 'local',
+      puni: '1.0.0',
+      head: 'c'.repeat(40),
+      tree: 'd'.repeat(64),
+      made: { kind: 'handedOut' },
+      refusals: [],
+    } as const;
+    const point = kettle({
+      ...routine,
+      resolution: {
+        outcome: 'chosen',
+        option: 'k1',
+        by: 'owner',
+        effect: 'change',
+        reason: 'Use the quiet kettle.',
+        round: 'S2',
+      },
+    });
+    const state = {
+      ...run,
+      points: [point],
+      proposal: tasked,
+      passes: settings.values.stress.rounds,
+      rounds: [stamp, { ...stamp, node: 'review' }],
+    };
+    const scored = { ...state, scoreIdentities: scoreIdentitiesOf(state) };
+    expect(nextStage(scored)).toBe('changes-to-make');
+    expect(nextStage({ ...scored, rounds: [...scored.rounds, stamp] })).toBe('owner-accepts');
+  });
+
+  test('charges a timed-out try once and replays an existing receipt at the call limit', async () => {
+    const spent = policy.agentBudget.askOwnerAfterCalls;
+    if (typeof spent !== 'number') throw new Error('the standard call budget must be finite');
+    const state = { ...run, agentAttempts: spent - 1 };
+    const dispatched: string[] = [];
+    const [, dispatch] = withAttemptBudget([
+      'draft',
+      () => {
+        dispatched.push('draft');
+        return Promise.resolve(new Command({ goto: 'route', update: {} }));
+      },
+      {
+        metadata: {
+          puni: { kind: 'agent', performer: 'agent', instructions: '', replySchema: {} },
+        },
+      },
+    ]);
+    const configFor = (kind: 'timedOut' | 'replied') => ({
+      executionInfo: {
+        taskId: 'draft-attempt',
+        checkpointId: 'checkpoint',
+        checkpointNs: 'plan',
+        nodeAttempt: 1,
+      },
+      configurable: {
+        puni_rounds: {
+          now: () => '2031-01-01T00:00:00Z',
+          journal: {
+            tries: () => Promise.resolve([{ finished: true, entry: { outcome: { kind } } }]),
+          },
+        },
+      },
+    });
+    expect(await dispatch(state, configFor('timedOut'))).toMatchObject({
+      goto: ['budget'],
+      update: { agentAttempts: spent, budgetStop: { task: 'draft', reason: 'call limit' } },
+    });
+    expect(dispatched).toEqual([]);
+    expect(await dispatch(state, configFor('replied'))).toMatchObject({
+      goto: ['route'],
+      update: { agentAttempts: spent },
+    });
+    expect(dispatched).toEqual(['draft']);
+  });
+
+  test('delegates a routine point only once the required interview is approved', () => {
+    const interview = {
+      ...run,
+      settings: {
+        ...settings,
+        strictnessSettings: {
+          ...policy,
+          owner: { ...policy.owner, requireInterviewApproval: true },
+        },
+      },
+    };
+    expect(settledPlanPoints([routine], interview)[0]?.resolution).toBeUndefined();
+    const approval = { by, at: '2031-01-01T00:00:00Z', digest: 'e'.repeat(64) };
+    expect(settledPlanPoints([routine], { ...interview, approval })[0]?.resolution?.by).toBe(
+      'delegate',
+    );
+  });
+
+  test('reuses an anchored check across unrelated work and invalidates changed evidence', () => {
+    const point = kettle({
+      ...routine,
+      resolution: {
+        by: 'owner',
+        effect: 'change',
+        option: 'k1',
+        outcome: 'chosen',
+        reason: 'Quiet.',
+      },
+    });
+    const state = {
+      ...run,
+      points: [point],
+      proposal: tasked,
+      proofAnchors: { 'f-1': 'workItem:010' },
+    };
+    const proof = {
+      holds: true,
+      evidence: 'The work item specifies the kettle.',
+      draft: planRunDraftDigest(state),
+    };
+    const checked = {
+      ...state,
+      points: [{ ...point, verification: proof }],
+      scoreIdentities: scoreIdentitiesOf(state),
+      proofs: {
+        'f-1': {
+          identity: proofIdentity(state, point),
+          draft: proof.draft,
+          round: 'S3',
+          anchor: 'workItem:010',
+        },
+      },
+    };
+    const leaf = tasked.workItems[0];
+    if (leaf === undefined) throw new Error('missing work item');
+    const unrelated = {
+      ...checked,
+      proposal: { ...tasked, workItems: [leaf, { ...leaf, number: '020' }] },
+    };
+    expect(checkedPlanPoints(unrelated)[0]?.verification?.draft).toBe(
+      planRunDraftDigest(unrelated),
+    );
+    expect(pointsToScore(unrelated)).toEqual([]);
+    const relevant = {
+      ...unrelated,
+      proposal: { ...tasked, workItems: [{ ...leaf, notes: 'Changed.' }] },
+    };
+    expect(checkedPlanPoints(relevant)[0]?.verification).toBeUndefined();
+    const changed = {
+      ...checked,
+      points: [{ ...point, evidence: ['A different kettle.'], verification: proof }],
+    };
+    expect(checkedPlanPoints(changed)[0]?.verification).toBeUndefined();
+    expect(pointsToScore(changed)).toHaveLength(1);
+    expect(
+      checkedPlanPoints({ ...unrelated, chosenSize: 'risky' })[0]?.verification,
+    ).toBeUndefined();
   });
 });

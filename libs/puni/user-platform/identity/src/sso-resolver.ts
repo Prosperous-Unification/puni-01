@@ -25,7 +25,7 @@ import { hasIdentityOf, lockIntentFacts, type PuniIntentReadingPorts } from './l
 import { cleanNeverVerified, type PuniLinkingGuardPorts } from './linking-guard';
 
 export interface PuniSsoResolverPorts extends PuniIntentReadingPorts, PuniLinkingGuardPorts {
-  readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId'>;
+  readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId' | 'idsOfOrganization'>;
   readonly domainClaims: Pick<PuniDomainClaimRepository, 'verifiedClaimOf'>;
   readonly linkedIdentities: Pick<PuniLinkedIdentityRepository, 'personOf'>;
   readonly people: Pick<PuniPersonRepository, 'byEmail' | 'byId'>;

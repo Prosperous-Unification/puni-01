@@ -4,7 +4,8 @@ import type {
   PuniTokenResponseBody,
 } from '@puni-monorepo/user-platform-contracts';
 import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
-import type { PuniChosenCodePorts } from './consent-choice';
+import { completeConsent } from './consent';
+import type { PuniChosenCodePorts, PuniConsentGuardPorts } from './consent-choice';
 import {
   deviceCodeGrantType,
   type PuniDeviceIssuancePorts,
@@ -24,21 +25,20 @@ import type {
   PuniIssuancePorts,
   PuniTokenRequestPorts,
 } from './grant-context';
-import {
-  addCappedGrant,
-  type PuniRefreshFamilyPorts,
-  redeemAuthorizationCode,
-  rotateRefresh,
-} from './refresh-families';
+import { addCappedGrant, type PuniRefreshFamilyPorts, rotateRefresh } from './refresh-families';
 import { createGrantTypeRegistry } from './registry';
 
 export type PuniTokenAnswer =
   { readonly token: PuniTokenResponseBody } | { readonly refusal: PuniNamedErrorBody };
 
-/** With the locks and session policies that refresh families and lifetimes take. */
+/**
+ * With the locks and session policies that refresh families and lifetimes take, and the guards a
+ * consented code is judged by again when it is redeemed.
+ */
 export type PuniTokenEndpointPorts = PuniIssuancePorts &
   PuniDeviceIssuancePorts &
   PuniChosenCodePorts &
+  PuniConsentGuardPorts &
   PuniExchangeIssuancePorts &
   PuniRefreshFamilyPorts;
 export type PuniTokenEndpointRequestPorts = PuniTokenRequestPorts &
@@ -63,7 +63,7 @@ type PuniGrantRedemption =
  */
 export function createTokenEndpoint(ports: PuniTokenEndpointPorts) {
   const registry = createGrantTypeRegistry<PuniGrantRedemption>();
-  registry.register('authorization_code', redeemAuthorizationCode);
+  registry.register('authorization_code', completeConsent);
   registry.register('refresh_token', rotateRefresh);
   registry.register(deviceCodeGrantType, redeemDeviceGrant);
   registry.register(tokenExchangeGrantType, exchangeToken);

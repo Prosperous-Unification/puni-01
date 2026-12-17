@@ -1,5 +1,5 @@
 import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-service';
-import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import type { PuniRecordsCheckout } from '@puni-monorepo/shared-checkout';
 import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 
 export const skillsPlatforms = ['codex', 'claude', 'gemini', 'copilot', 'cursor'] as const;
@@ -16,13 +16,15 @@ export interface PuniSkillsInstalled {
   readonly updated: readonly string[];
   /** Paths to retired skills found during installation and left for the owner to inspect. */
   readonly legacy: readonly string[];
+  /** Why Claude Code's hook was not put in the records checkout, when it was asked for and was not. */
+  readonly unrouted?: string | undefined;
 }
 
 interface PuniSkillsRouteRequest {
   readonly kind: 'burokrat skills route';
 }
 
-/** No directive outside a PUNI checkout, or without the router in a repository that cannot install it. */
+/** No directive outside a Git checkout that PUNI governs or that carries its route hook. */
 export interface PuniSkillsRouted {
   readonly kind: 'routed';
   readonly directive: string | undefined;
@@ -39,13 +41,18 @@ export type PuniSkillsInstaller = (
 
 export type PuniSkillsDefect = Extract<PuniCallStop, { kind: 'defective' }>;
 
+interface PuniRoutedCheckouts {
+  readonly state: string;
+  readonly records: PuniRecordsCheckout | undefined;
+}
+
 export interface PuniRouteHooksResource {
   /**
-   * Claude Code: hook in committed `.claude/settings.json`; Codex trusts by path (per-worktree
-   * trust otherwise), so hook and trust go in the user's Codex home. Checks all, writes on `apply`.
+   * Claude Code: hook in each checkout's `.claude/settings.json` (committed in the state, excluded
+   * from Git in the records); Codex trusts by path, so hook and trust go in the user's Codex home.
    */
   plan(
-    root: string,
+    checkouts: PuniRoutedCheckouts,
     platform: PuniSkillsInstallRequest['platform'],
   ): PuniPlannedHooks | PuniSkillsDefect;
 }
@@ -57,10 +64,6 @@ interface PuniPlannedHooks {
 export interface PuniSkillFilesResource {
   /** Checks all selected destinations before installing or updating a shipped router. */
   install(root: string, platform: PuniSkillsInstallRequest['platform']): PuniSkillsInstallOutcome;
-}
-
-export interface PuniSkillsRequirements {
-  readonly checkoutRegistry: PuniRepositoryRegistryResource;
 }
 
 type PuniSkillsInstallInput = Omit<PuniSkillsInstallRequest, 'kind'>;

@@ -11,7 +11,9 @@ import {
   judgeProvingFinalReview,
 } from '@puni-monorepo/shared-plan';
 import {
+  finalReviewCitedAs,
   isBuildReport,
+  PuniFinalReviewAmbiguous,
   type PuniBuildReport,
   readFiledReview,
   judgePlanForm2,
@@ -88,14 +90,22 @@ export function buildReportPublication({
     const judged = judgePlanForm2(buildRecordDataOf(files, plan.path, 'plan'));
     if ('problem' in judged || judged.document.outcome !== 'accepted') return undefined;
     let invalidReview: string | undefined;
-    for (const { kind, path } of recordsCatalog.list(files)) {
+    const records = recordsCatalog.list(files);
+    for (const { kind, path } of records) {
       if (kind !== 'assessment') continue;
       const report = buildRecordDataOf(files, path, 'assessment');
       if (!isBuildReport(report) || report.plan.digest !== digest) continue;
       if (recordNameOf(report.plan.path) !== plan.name) continue;
-      const review = recordsCatalog.locate(files, report.review.record);
-      if (review?.kind !== 'assessment-review') continue;
       if (judgeBuildReport(judged.document, plan.path, report) !== undefined) continue;
+      let review: ReturnType<typeof finalReviewCitedAs>;
+      try {
+        review = finalReviewCitedAs(records, report.review.record);
+      } catch (cause) {
+        if (!(cause instanceof PuniFinalReviewAmbiguous)) throw cause;
+        invalidReview ??= `${path}: ${cause.message}`;
+        continue;
+      }
+      if (review === undefined) continue;
       const filedReview = readFiledReview(files.readText(review.path));
       const problem = reviewProblem(judged.document, report.gate.revision, filedReview);
       if (problem === undefined)
@@ -107,7 +117,10 @@ export function buildReportPublication({
     return undefined;
   };
   const reviewIsPublished = (root: string, review: string) =>
-    remoteRecords.read(root, (files) => files.describe(review) === 'file');
+    remoteRecords.read(
+      root,
+      (files) => finalReviewCitedAs(recordsCatalog.list(files), review) !== undefined,
+    );
   const publishedReport = (root: string, path: string, digest: string) =>
     remoteRecords.read(root, (files) => completedReport(files, path, digest, judgeFinalReview));
   const publishSavedReport = async (

@@ -149,6 +149,59 @@ describe('recordsCatalog.file', () => {
     }
   });
 
+  describe('[p20] a digest suffix', () => {
+    const plain = '/r/nav/plans/2031-04-05-run-k3s-first-steps';
+    const digest = '0123456789abcdef';
+
+    test('a taken name takes the first eight characters of the digest, then four more while that name is held', () => {
+      const { file } = open({ [`${plain}.md`]: 'kept' });
+      expect(file({ suffix: { digest } })).toBe(
+        'nav/plans/2031-04-05-run-k3s-first-steps-01234567.md',
+      );
+      expect(file({ suffix: { digest } })).toBe(
+        'nav/plans/2031-04-05-run-k3s-first-steps-0123456789ab.md',
+      );
+      expect(file({ suffix: { digest } })).toBe(
+        'nav/plans/2031-04-05-run-k3s-first-steps-0123456789abcdef.md',
+      );
+      const free = open();
+      expect(free.file({ suffix: { digest } })).toBe('nav/plans/2031-04-05-run-k3s-first-steps.md');
+    });
+
+    test('a digest suffix that is not hexadecimal fails naming the value', () => {
+      for (const given of ['not-a-digest', '0123456789ABCDEF', '0123456', '01234567 ']) {
+        const { host, file } = open();
+        throws(
+          () => file({ suffix: { digest: given } }),
+          (caught) =>
+            caught instanceof PuniRecordValueRefused &&
+            caught.message ===
+              `suffix digest is ${JSON.stringify(given)}; expected lowercase hexadecimal of at least eight characters`,
+        );
+        expect([...host.nodes.keys()]).toEqual([]);
+      }
+    });
+
+    test('a name held at the whole digest raises PuniRecordExists naming it', () => {
+      const whole = `${plain}-${digest}.md`;
+      const { host, file } = open({
+        [`${plain}.md`]: 'plain',
+        [`${plain}-01234567.md`]: 'eight',
+        [`${plain}-0123456789ab.md`]: 'twelve',
+        [whole]: 'whole',
+      });
+      throws(
+        () => file({ suffix: { digest } }),
+        (caught) =>
+          caught instanceof PuniRecordExists &&
+          caught.message.startsWith(
+            'nav/plans/2031-04-05-run-k3s-first-steps-0123456789abcdef.md already exists',
+          ),
+      );
+      expect(host.nodes.get(whole)).toBe('whole');
+    });
+  });
+
   test('[p10] [smoke] files the record dated today in UTC with the front matter the rules require, its document type first', () => {
     const { host, file } = open();
     expect(file()).toBe('nav/plans/2031-04-05-run-k3s-first-steps.md');

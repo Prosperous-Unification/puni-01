@@ -24,8 +24,9 @@ describe('[p20] the glossary of this repository', () => {
       build-report converge decision-record disposable-worktree disposition guard idea leaf
       node-inventory node-type partition plan point point-relation principle probe profile-hint
       puni-managed-from record record-name record-status repository-pair research review
-      review-template route-hook router rule rules-version run-sandbox stress-test supersession
-      task-attempt test-stamp test-vm verify-case wiki-map work-item workflow-task`.split(/\s+/u),
+      review-template route-hook router rule rules-version run-sandbox service-lease service-target
+      shared-test-service stress-test supersession task-attempt test-stamp test-vm verify-case
+      wiki-map work-item workflow-task`.split(/\s+/u),
     );
     expect(anchorsOf('general')).toEqual(['finding', 'gate', 'run', 'step', 'task', 'workflow']);
     expect(

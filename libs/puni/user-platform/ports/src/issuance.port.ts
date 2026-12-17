@@ -69,6 +69,26 @@ export interface PuniConsentChoiceRepository {
   markUsed(id: string): Promise<'used' | 'taken'>;
 }
 
+/** How a client came to auth: described by a metadata document at its id, or registered (RFC 7591). */
+export type PuniClientOrigin = 'metadata-document' | 'registration';
+
+export interface PuniClientOriginRepository {
+  /** Absent where no client has the id. */
+  originOf(client: string): Promise<PuniClientOrigin | undefined>;
+}
+
+/** Whether an organization's members may consent to clients that registered themselves. */
+export type PuniDcrSetting = 'allowed' | 'refused';
+
+export interface PuniDcrSettingRepository {
+  /** Absent where no organization has the id. */
+  dcrSettingOf(organization: string): Promise<PuniDcrSetting | undefined>;
+  saveDcrSetting(setting: {
+    readonly organization: string;
+    readonly dcr: PuniDcrSetting;
+  }): Promise<void>;
+}
+
 export interface PuniRefreshFamily {
   readonly id: string;
   readonly grant: PuniGrantId;
@@ -106,7 +126,16 @@ export interface PuniRefreshTokenState {
   readonly spentAt?: Date | undefined;
 }
 
-/** What an access token says; `sub` and `sub_profile` come from the grant row alone. */
+/** Advisory: an exchange's chain, its parent agent outermost and the person innermost. */
+export interface PuniActor {
+  readonly sub: string;
+  readonly act?: PuniActor | undefined;
+}
+
+/**
+ * What an access token says; `sub` and `sub_profile` come from the grant row alone, `act` from its
+ * chain.
+ */
 export interface PuniAccessTokenClaims {
   readonly iss: string;
   readonly sub: string;
@@ -121,8 +150,7 @@ export interface PuniAccessTokenClaims {
   readonly puni_fence: number;
   /** The bearer refresh family the token was issued with; a bound token is judged by its key. */
   readonly puni_family?: string | undefined;
-  /** Advisory: the person a delegation acts for. */
-  readonly act?: { readonly sub: string } | undefined;
+  readonly act?: PuniActor | undefined;
   readonly cnf?: { readonly jkt: string } | undefined;
 }
 

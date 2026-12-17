@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { isRecord, parseJson, repositoryTypes } from '@puni-monorepo/shared-checkout';
 import { describeCause, errnoOf, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
@@ -8,7 +9,7 @@ import type {
   PuniReviewRecordDraft,
   PuniReviewStartIntent,
 } from './contract';
-import { refuseReview, PuniReviewInputFailed } from './failures';
+import { refuseClaimOfUnfiledKind, refuseReview, PuniReviewInputFailed } from './failures';
 import { readReviewInput } from './review-input';
 
 const version = 1;
@@ -31,10 +32,19 @@ function readIntent(value: unknown): PuniReviewStartIntent | undefined {
   return { runId, root, ref, snapshotCommit };
 }
 
-function readDraft(value: unknown): PuniReviewRecordDraft | undefined {
+/** A draft as written, its kind any string, so a claim another CLI made reads as well formed. */
+type PuniWrittenDraft = Omit<PuniReviewRecordDraft, 'kind'> & { readonly kind: string };
+
+/** A claim as written, holding a draft of any kind. */
+type PuniWrittenClaim = Omit<PuniReviewFilingClaim, 'draft'> & { readonly draft: PuniWrittenDraft };
+
+const isFiledKind = (kind: string): kind is PuniReviewRecordDraft['kind'] =>
+  kind === 'finding' || kind === 'assessment-review';
+
+function readDraft(value: unknown): PuniWrittenDraft | undefined {
   if (!isRecord(value)) return undefined;
   const { kind, title, topics, summary, commit, rules, author, body, date, createdAt } = value;
-  if (kind !== 'finding' && kind !== 'assessment-review') return undefined;
+  if (typeof kind !== 'string') return undefined;
   if (typeof rules !== 'number' || !Number.isSafeInteger(rules)) return undefined;
   if (typeof title !== 'string' || typeof topics !== 'string') return undefined;
   if (typeof summary !== 'string' || typeof commit !== 'string') return undefined;
@@ -43,7 +53,7 @@ function readDraft(value: unknown): PuniReviewRecordDraft | undefined {
   return { kind, title, topics, summary, commit, rules, author, body, date, createdAt };
 }
 
-function readClaim(value: unknown): PuniReviewFilingClaim | undefined {
+function readClaim(value: unknown): PuniWrittenClaim | undefined {
   if (!isRecord(value) || !isRecord(value['records'])) return undefined;
   const { filing, findings } = value;
   const draft = readDraft(value['draft']);
@@ -133,6 +143,14 @@ export function createReviewJournal({
     return value;
   }
 
+  // The CLI commit a run saves in `cli-commit` beside its state, which holds the journal at `path`.
+  function savedCliCommit(path: string) {
+    const saved = join(dirname(path), 'cli-commit');
+    if (shape(saved) !== 'file') return { path: saved, commit: undefined };
+    const commit = readPath(saved, () => fileSystem.readText(saved)).trim();
+    return { path: saved, commit: commit === '' ? undefined : commit };
+  }
+
   return {
     readInput,
     create(path, input) {
@@ -167,7 +185,20 @@ export function createReviewJournal({
     removeStartIntent(path) {
       remove(intentPath(path));
     },
-    filingClaim: (path) => held(claimPath(path), readClaim),
+    filingClaim(path) {
+      const claim = held(claimPath(path), readClaim);
+      if (claim === undefined) return undefined;
+      const { kind, rules } = claim.draft;
+      if (!isFiledKind(kind)) {
+        refuseClaimOfUnfiledKind({
+          claim: claimPath(path),
+          kind,
+          rules,
+          cliCommit: savedCliCommit(path),
+        });
+      }
+      return { ...claim, draft: { ...claim.draft, kind } };
+    },
     writeFilingClaim(path, claim) {
       create(claimPath(path), claim);
     },

@@ -81,7 +81,9 @@ export function createMembershipRoutes(requests: PuniMembershipRequests) {
         const reading = await readSignedIn(request, requests);
         if ('refusal' in reading) return refuse(reading.refusal);
         const answer = await requests.selectOrganization(reading.signedIn, organization);
-        return 'refusal' in answer ? refuse(answer.refusal) : Response.json(answer.selection);
+        if ('refusal' in answer) return refuse(answer.refusal);
+        // It may carry a self token, which no cache keeps.
+        return Response.json(answer.selection, { headers: { 'cache-control': 'no-store' } });
       },
       { parse: 'none' },
     )

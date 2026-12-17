@@ -4,12 +4,13 @@
   "projectType": "library",
   "tags": ["scope:dash", "type:group"],
   "metadata": {
-    "readWhen": "changing how nodes are listed, reached over SSH, asked for k3s clusters, converged, verified or tested, or how VMs start",
+    "readWhen": "changing node listing, SSH, k3s, converge, verify or tests, or starting and stopping test VMs or shared test services",
     "readFirst": "src/node-shell.feature.ts"
   },
   "sourceRoot": "libs/puni/dash/ops/src",
   "targets": {
     "test": {},
+    "test-integration": {},
     "lint": {},
     "typecheck": {},
     "puni-bur-check": {}

@@ -134,6 +134,19 @@ describe('readInvocation', () => {
     ],
     ['d ops k3s get nodes', 'dash', { kind: 'dash ops k3s', args: ['get', 'nodes'] }],
     [
+      'd ops k9s m1plat1 --kubeconfig-only',
+      'dash',
+      {
+        kind: 'dash ops k9s',
+        node: 'm1plat1',
+        testVm: undefined,
+        port: undefined,
+        readOnly: false,
+        write: false,
+        kubeconfigOnly: true,
+      },
+    ],
+    [
       'n plan add --title T --topics a --summary S',
       'navigator',
       {
@@ -154,7 +167,7 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops', ['node', 'k3s', 'vm', 'certs']],
+    ['d ops', ['node', 'k3s', 'k9s', 'vm', 'services', 'certs']],
     ['d ops node', ['list', 'ssh', 'converge', 'verify']],
     ['d ops vm', ['up', 'down', 'test']],
     ['d ui', ['add', 'test-browser', 'design-system']],
@@ -182,7 +195,7 @@ describe('readInvocation', () => {
         'ui',
       ],
     ],
-    ['n', ['plan', 'research', 'idea', 'progress']],
+    ['n', ['plan', 'settings', 'research', 'idea', 'progress']],
   ])('[p30] %s --help lists %j', (line, names) => {
     expect(readListedNames(readPrinted([...line.split(' '), '--help']))).toEqual(names);
   });
@@ -299,6 +312,15 @@ describe('[p20] listCommands', () => {
         path: 'puni navigator plan impact',
         brief: 'Show what changing one decision of a filed plan reaches.',
       },
+      { path: 'puni navigator settings', brief: 'Inspect workflow settings.' },
+      {
+        path: 'puni navigator settings migrate',
+        brief: 'Preview or apply the live preset migration.',
+      },
+      {
+        path: 'puni navigator settings explain',
+        brief: 'Explain effective plan or build settings and compare levels.',
+      },
       { path: 'puni navigator research', brief: 'File research in the records repository.' },
       { path: 'puni navigator research add', brief: 'File research in the records repository.' },
       {
@@ -345,6 +367,10 @@ describe('[p20] listCommands', () => {
         brief: 'Run kubectl on the node that runs the k3s server.',
       },
       {
+        path: 'puni dash ops k9s',
+        brief: "Open k9s on this machine against a node's k3s cluster, through SSH.",
+      },
+      {
         path: 'puni dash ops vm',
         brief: 'Start and remove throwaway test VMs, and test node types on them.',
       },
@@ -356,6 +382,20 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni dash ops vm test',
         brief: 'Test node types on fresh test VMs, breaking each case, and stamp them.',
+      },
+      {
+        path: 'puni dash ops services',
+        brief: 'Start and remove the Postgres and Keycloak that tests share.',
+      },
+      {
+        path: 'puni dash ops services up',
+        brief:
+          "Start the shared test services from CI's pins, restart stopped ones in place, or keep the healthy ones.",
+      },
+      {
+        path: 'puni dash ops services down',
+        brief:
+          'Remove shared test services; live Postgres leases, or a stopped Postgres whose leases cannot be read, refuse it unless forced.',
       },
       {
         path: 'puni dash ops certs',

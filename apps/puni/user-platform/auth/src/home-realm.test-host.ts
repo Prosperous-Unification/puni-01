@@ -167,7 +167,9 @@ export async function openHomeRealmFlow(dialect: 'sqlite' | 'postgres', isNaming
       (await auth.store.memberships.byKey({ organization, person })) !== undefined,
     /** Removes `person` from `organization`, as an admin or SCIM would, as a fixture. */
     remove: (organization: string, person: string) =>
-      auth.transactionRunner.run(() => auth.store.memberships.remove({ organization, person })),
+      auth.transactionRunner.run(() =>
+        auth.membershipPorts.memberships.remove({ organization, person }),
+      ),
     /** A person signed up and verified at `domain` before its organization enforced SSO. */
     addPerson: (domain: string) =>
       auth.signUpVerified({ name: 'Ada', email: `person-${randomUUID()}@${domain}` }),

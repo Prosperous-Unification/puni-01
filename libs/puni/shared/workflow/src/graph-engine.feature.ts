@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 import { Command } from '@langchain/langgraph';
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { corj, describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import type {
   PuniGraphEngineRequirements,
@@ -19,19 +19,19 @@ import { judgeSubject } from './run-attempts';
 import { noProfiles, type PuniProfilesFile, readProfilesFile } from './agent-profiles';
 import { hostTelemetry } from './round-telemetry';
 import { refuseAnotherPerson } from './graph-attempts';
-import {
-  advanceStep,
-  attemptsAt,
-  configOf,
-  type PuniRunStepContext,
-  sessionAttributesOf,
-} from './graph-step';
-import { cancelSpans, sendSpans } from './run-spans';
+import { advanceStep, attemptsAt, configOf, type PuniRunStepContext } from './graph-step';
 import { isTicket, throwMalformedRunRecord, readRecord } from './graph-run-record';
-import { compiledGraphOf, holdingLease, type PuniRunStepLease } from './graph-lease';
+import {
+  compiledGraphOf,
+  dispatchingGraph,
+  finalizeStop,
+  finalizeAvailableStop,
+  holdingLease,
+  type PuniRunStepLease,
+} from './graph-lease';
 import { workflowRunReport } from './run-report';
 import { syncRun } from './wbs-sync';
-import { cancelledRecord, refuseEnded, stopRounds } from './run-cancel';
+import { refuseEnded } from './run-cancel';
 
 function workspaceOf(env: PuniServiceCallEnv): string {
   if (!isAbsolute(env.workspace.root)) {
@@ -45,7 +45,6 @@ export function createGraphWorkflowEngine(
   host: PuniGraphEngineRequirements,
 ): PuniGraphWorkflowEngine {
   const { runStores, clock, timers, ids, hostConfiguration, runSandboxes } = host;
-  const { processStopper, traceSender } = host;
   const now = () => clock.now().toISOString();
 
   /** A store that cannot open is a defect. */
@@ -79,9 +78,18 @@ export function createGraphWorkflowEngine(
 
   const leased = <Value>(
     store: PuniRunStore,
+    path: string,
     runId: string,
     work: (lease: PuniRunStepLease) => Promise<Value>,
-  ): Promise<Value> => holdingLease({ records: store.records, clock, timers, ids }, runId, work);
+  ): Promise<Value> =>
+    holdingLease({ records: store.records, clock, timers, ids }, runId, work, {
+      finalize: async (holder, request) => {
+        await finalizeStop(host, store, path, runId, holder, request, {});
+        return refuseWorkflow(
+          `the run kept in ${path} was cancelled at ${request.at}: ${request.reason}`,
+        );
+      },
+    });
 
   async function recordOf<Sdk>(
     store: PuniRunStore,
@@ -159,6 +167,14 @@ export function createGraphWorkflowEngine(
   }) {
     const stepped = await advanceStep(host, {
       ...step,
+      graph: dispatchingGraph(step.graph, lease),
+      options: {
+        ...step.options,
+        signal:
+          step.options.signal === undefined
+            ? lease.stop
+            : AbortSignal.any([step.options.signal, lease.stop]),
+      },
       holder: lease.holder,
       lost: lease.lost,
       profiles: await profilesFor(step.record),
@@ -213,7 +229,7 @@ export function createGraphWorkflowEngine(
         await profilesFor(record);
         await hostTelemetry(hostConfiguration);
         await store.records.create(record.runId, record);
-        return leased(store, record.runId, async (lease) => {
+        return leased(store, path, record.runId, async (lease) => {
           const graph = compiledGraphOf(workflow, sdk, store, lease.holder);
           const input = { puniInputs: inputs };
           return (
@@ -236,7 +252,7 @@ export function createGraphWorkflowEngine(
       const { description } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async (lease) => {
+        return leased(store, path, runId, async (lease) => {
           const read = await recordOf(store, path, runId, workflow, description);
           refuseEnded(read.record, path);
           const record = choosing(read.record, env, options);
@@ -263,7 +279,7 @@ export function createGraphWorkflowEngine(
       const { description } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async (lease) => {
+        return leased(store, path, runId, async (lease) => {
           const read = await recordOf(store, path, runId, workflow, description);
           refuseEnded(read.record, path);
           const { revision } = read;
@@ -330,20 +346,25 @@ export function createGraphWorkflowEngine(
         const runId = await runIdOf(store, path);
         const { record } = await recordOf(store, path, runId, workflow, description);
         const standing = await compiledGraphOf(workflow, sdk, store).getState(configOf(runId, env));
-        return workflowRunReport(
+        const request = await store.records.stopRequest(runId);
+        const pending = request !== undefined && record.ended === undefined;
+        const report = workflowRunReport(
           record,
           description,
           standing.next,
-          standing.createdAt,
+          pending ? undefined : standing.createdAt,
           standing.values,
         );
+        return pending
+          ? { ...report, stopRequested: { ...request, by: record.startedBy } }
+          : report;
       });
     },
     async syncToWbs(workflow, sdk, env, state, target) {
       const { description, steps } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async ({ holder, lost }) => {
+        return leased(store, path, runId, async ({ holder, lost }) => {
           const { record, revision } = await recordOf(store, path, runId, workflow, description);
           refuseEnded(record, path);
           const finishedTasks = Object.keys(steps).filter(
@@ -363,25 +384,15 @@ export function createGraphWorkflowEngine(
       const { description } = describe(workflow, sdk);
       await withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        await leased(store, runId, async ({ holder }) => {
-          const { record, revision } = await recordOf(store, path, runId, workflow, description);
+        const { record } = await recordOf(store, path, runId, workflow, description);
+        if (record.startedBy.kind !== env.actor.kind || record.startedBy.id !== env.actor.id)
+          refuseWorkflow('only the actor who started the run can cancel it');
+        if (record.ended !== undefined) {
+          if (record.ended.reason === corj.scrubText(reason)) return;
           refuseEnded(record, path);
-          const telemetry = await hostTelemetry(hostConfiguration);
-          await stopRounds(store.journal, processStopper, runId);
-          const cancelled = cancelledRecord(record, env.actor, now(), reason);
-          await store.records.replace(runId, cancelled, revision, holder);
-          const { sandbox } = record;
-          if (sandbox?.kind === 'worktree') {
-            await runSandboxes.close({ runId, root: sandbox.openedFrom ?? env.workspace.root });
-          }
-          const spans = cancelSpans(
-            record,
-            cancelled,
-            sessionAttributesOf(cancelled, env),
-            clock.now(),
-          );
-          await sendSpans(traceSender, telemetry, spans, options.observe);
-        });
+        }
+        await store.records.requestStop(runId, { at: now(), reason });
+        await finalizeAvailableStop(host, store, path, runId, options);
       });
     },
     async workflowOf(env, state) {

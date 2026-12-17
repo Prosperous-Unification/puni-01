@@ -8,7 +8,9 @@ import type {
   PuniFieldProps,
   PuniInputProps,
   PuniOneTimeCodeProps,
+  PuniSelectProps,
   PuniSeparatorProps,
+  PuniTextareaProps,
 } from './index';
 
 const kitNames = [
@@ -18,7 +20,9 @@ const kitNames = [
   'PuniField',
   'PuniInput',
   'PuniOneTimeCode',
+  'PuniSelect',
   'PuniSeparator',
+  'PuniTextarea',
 ];
 
 /** Props the kit's components take; typecheck refuses this list where the module's differ. */
@@ -31,7 +35,9 @@ const kitProps: {
   readonly PuniField: PuniFieldProps;
   readonly PuniInput: PuniInputProps;
   readonly PuniOneTimeCode: PuniOneTimeCodeProps;
+  readonly PuniSelect: PuniSelectProps;
   readonly PuniSeparator: PuniSeparatorProps;
+  readonly PuniTextarea: PuniTextareaProps;
 } = {
   PuniAlert: { variant: 'destructive', title: 'Refused' },
   PuniButton: { variant: 'outline', size: 'sm', children: 'Go' },
@@ -39,7 +45,9 @@ const kitProps: {
   PuniField: { label: 'Email', hint: 'Yours', children: (id: string) => id },
   PuniInput: { name: 'email', type: 'email' },
   PuniOneTimeCode: { value: '123', onChange: () => undefined, length: 6 },
+  PuniSelect: { name: 'role', options: [{ value: 'member', label: 'Member' }] },
   PuniSeparator: { orientation: 'vertical' },
+  PuniTextarea: { name: 'metadataXml', rows: 4 },
 };
 
 const sourceDirectory = join(import.meta.dir, '..');
@@ -80,7 +88,13 @@ describe('[p20] the fe-local kit module', () => {
     expect(markup['PuniField']).toMatch(/<label for="([^"]+)"[^>]*>Email<\/label>\1/u);
     expect(markup['PuniInput']).toMatch(/^<input class="[^"]*" type="email" name="email"\/>$/u);
     expect(markup['PuniOneTimeCode']).toContain('autoComplete="one-time-code"');
+    expect(markup['PuniSelect']).toMatch(
+      /^<select class="[^"]*" name="role"><option value="member">Member<\/option><\/select>$/u,
+    );
     expect(markup['PuniSeparator']).toContain('aria-orientation="vertical"');
+    expect(markup['PuniTextarea']).toMatch(
+      /^<textarea class="[^"]*font-mono" name="metadataXml" rows="4"><\/textarea>$/u,
+    );
   });
 
   test('holds every colour of the fe: no other source file names one', async () => {

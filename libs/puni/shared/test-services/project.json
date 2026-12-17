@@ -4,12 +4,13 @@
   "projectType": "library",
   "tags": ["scope:shared", "type:shared"],
   "metadata": {
-    "readWhen": "changing which services tests share, how their pins are read from CI, or when a container's owner is gone",
+    "readWhen": "changing the shared test services: pins, targets, containers, state and credentials, locks, gone owners, docker runner or Postgres leases",
     "readFirst": "src/index.ts"
   },
   "sourceRoot": "libs/puni/shared/test-services/src",
   "targets": {
     "test": {},
+    "test-integration": {},
     "lint": {},
     "typecheck": {},
     "puni-bur-check": {}

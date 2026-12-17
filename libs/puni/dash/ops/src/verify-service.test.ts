@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PuniConvergePlayReport } from '@puni-monorepo/shared-converge';
 import type { PuniOpsVerifyOutcome } from './contract';
 import { createOpsServices } from './ops-services.feature';
+import { unusedTestServicesCommands } from './services-docker.test-host';
 
 const machine = {
   ...{ address: '192.0.2.5', port: 22, user: 'ops' },
@@ -22,6 +23,8 @@ const preview: PuniConvergePlayReport = {
 async function verifyWith(probed: { varsSha256: string; machine: typeof machine }) {
   const services = createOpsServices({
     infraTestRecords: {} as never,
+    k9sSessions: {} as never,
+    testServicesCommands: unusedTestServicesCommands,
     nodeShell: {} as never,
     nodeInventory: {} as never,
     dashOpsConvergeHost: {

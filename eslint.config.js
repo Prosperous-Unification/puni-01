@@ -1138,35 +1138,52 @@ export const failureLibraryImportsRule = {
 };
 
 /**
+ * A rule that reports every import, export or `require` of a module whose specifier `refuses`,
+ * with `message`. A rule of its own for each, because a file has one list of refused imports and
+ * each later block replaces it, while these hold for every file outside libs/puni/ui/kit.
+ */
+function refuseSpecifiers(refuses, message) {
+  return {
+    meta: { type: 'problem', schema: [] },
+    create(context) {
+      const judge = (node) => {
+        const source = node.type === 'TSExternalModuleReference' ? node.expression : node.source;
+        if (source?.type !== 'Literal' || typeof source.value !== 'string') return;
+        if (refuses(source.value)) context.report({ node, message });
+      };
+      return {
+        ImportDeclaration: judge,
+        ExportNamedDeclaration: judge,
+        ExportAllDeclaration: judge,
+        ImportExpression: judge,
+        TSImportType: judge,
+        TSExternalModuleReference: judge,
+      };
+    },
+  };
+}
+
+/**
  * `@puni-monorepo/ui-kit/*` names the files inside libs/puni/ui/kit, which the shadcn CLI writes
- * into the components it adds there; every other file imports the kit by its own alias. A rule of
- * its own, because a file has one list of refused imports and each later block replaces it.
+ * into the components it adds there; every other file imports the kit by its own alias.
  *
  * @type {import('eslint').Rule.RuleModule}
  */
-export const kitInternalAliasRule = {
-  meta: { type: 'problem', schema: [] },
-  create(context) {
-    const judge = (node) => {
-      const source = node.type === 'TSExternalModuleReference' ? node.expression : node.source;
-      if (source?.type !== 'Literal' || typeof source.value !== 'string') return;
-      if (!source.value.startsWith('@puni-monorepo/ui-kit/')) return;
-      context.report({
-        node,
-        message:
-          'only libs/puni/ui/kit uses the alias of its own files; import @puni-monorepo/ui-kit',
-      });
-    };
-    return {
-      ImportDeclaration: judge,
-      ExportNamedDeclaration: judge,
-      ExportAllDeclaration: judge,
-      ImportExpression: judge,
-      TSImportType: judge,
-      TSExternalModuleReference: judge,
-    };
-  },
-};
+export const kitInternalAliasRule = refuseSpecifiers(
+  (specifier) => specifier.startsWith('@puni-monorepo/ui-kit/'),
+  'only libs/puni/ui/kit uses the alias of its own files; import @puni-monorepo/ui-kit',
+);
+
+/**
+ * lucide-react is imported only by the kit, whose icons.ts re-exports each icon it uses under the
+ * Puni prefix, so that the kit alone chooses the icons an app shows.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const kitIconsRule = refuseSpecifiers(
+  (specifier) => specifier === 'lucide-react' || specifier.startsWith('lucide-react/'),
+  "only libs/puni/ui/kit imports lucide-react; import the icon's Puni name from @puni-monorepo/ui-kit",
+);
 
 /** The numeric literals `node` returns as it is, or as a branch of `?:`, `&&` or `||`. */
 function returnedNumbers(node) {
@@ -1425,6 +1442,7 @@ const puniPlugin = {
     'caught-through-failures': caughtThroughFailuresRule,
     'failure-library-imports': failureLibraryImportsRule,
     'kit-internal-alias': kitInternalAliasRule,
+    'kit-icons': kitIconsRule,
     'exit-code-from-table': exitCodeFromTableRule,
     'scrubbed-writes': scrubbedWritesRule,
   },
@@ -1614,7 +1632,7 @@ export default tseslint.config(
     // No `files`: whatever ESLint reads is judged, a .js file too.
     ignores: [`${ui}/kit/**`],
     plugins: { puni: puniPlugin },
-    rules: { 'puni/kit-internal-alias': 'error' },
+    rules: { 'puni/kit-internal-alias': 'error', 'puni/kit-icons': 'error' },
   },
   {
     files: ['**/*.test.{ts,tsx}'],

@@ -8,6 +8,7 @@ import {
   countRequest,
   limitByEmail,
   limitByIp,
+  limitedRouteOf,
   linkOnlyConnectionOf,
   lookUpHomeRealm,
   type PuniHomeRealmPorts,
@@ -52,14 +53,22 @@ const ownSignInStarts: readonly string[] = ['/home-realm', '/link-only-sign-ins/
  */
 export function linkOnlyLimitsOf(rateLimitPorts: () => Parameters<typeof limitByEmail>[0]) {
   const route = '/sign-in/email';
+  const countOwnStart = (start: string, ip: string): Promise<PuniRateAnswer> | undefined =>
+    ownSignInStarts.includes(start)
+      ? countRequest(rateLimitPorts(), {
+          key: `${ip}|${start}`,
+          rule: routeLimits['/sign-in/*'].perIp,
+        })
+      : undefined;
   return {
-    countOwnStart: (start: string, ip: string): Promise<PuniRateAnswer> | undefined =>
-      ownSignInStarts.includes(start)
-        ? countRequest(rateLimitPorts(), {
-            key: `${ip}|${start}`,
-            rule: routeLimits['/sign-in/*'].perIp,
-          })
-        : undefined,
+    /** Counts a request of auth's own `route` by `ip`; where it is beyond a limit, the seconds to wait. */
+    countOwnRequest: async (ownRoute: string, ip: string): Promise<number | undefined> => {
+      const limited = limitedRouteOf(ownRoute);
+      const answer = limited
+        ? await limitByIp(rateLimitPorts(), { route: limited, ip })
+        : await countOwnStart(ownRoute, ip);
+      return answer?.outcome === 'limited' ? answer.retryAfterSeconds : undefined;
+    },
     limitPasswordSignIn: async ({ ip, email }: { readonly ip: string; readonly email: string }) => {
       const byIp = await limitByIp(rateLimitPorts(), { route, ip });
       return byIp.outcome === 'limited' ? byIp : limitByEmail(rateLimitPorts(), { route, email });

@@ -10,3 +10,8 @@ export interface PuniTomlParser {
 export interface PuniAmbientEnvironment {
   variables(): Readonly<Record<string, string>>;
 }
+
+/** puni's state directory on this host, where its host-wide locks and slots live. */
+export interface PuniHostState {
+  directory(): string;
+}

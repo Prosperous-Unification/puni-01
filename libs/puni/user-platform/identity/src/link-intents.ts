@@ -1,8 +1,13 @@
 import { causeList } from '@puni-monorepo/shared-failures';
-import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+import type {
+  PuniNamedErrorBody,
+  PuniReauthenticationRequiredBody,
+  PuniReauthenticationWay,
+} from '@puni-monorepo/user-platform-contracts';
 import {
   endedIntent,
   isIntentOfReturn,
+  isJustReauthenticated,
   type PuniIntentFacts,
   type PuniReturnFacts,
 } from '@puni-monorepo/user-platform-domain';
@@ -14,6 +19,7 @@ import type {
   PuniLockPort,
   PuniMembershipRepository,
   PuniPersonRepository,
+  PuniSession,
   PuniSessionRepository,
   PuniSignInCounter,
   PuniTransactionRunner,
@@ -79,14 +85,34 @@ export async function hasIdentityOf(
   return (await linkedMethods.ofPerson(person)).some(({ provider }) => provider === connection);
 }
 
-/** Whether `session` is the person's and lives, which its lock keeps true until the transaction ends. */
+/** `session` where it is the person's and lives, which its lock keeps true until the transaction ends. */
 async function lockLiveSession(
-  { clock, locks, sessions }: PuniIntentReadingPorts,
+  { clock, locks, sessions }: Pick<PuniIntentReadingPorts, 'clock' | 'locks' | 'sessions'>,
   { person, session }: { readonly person: string; readonly session: string },
-): Promise<boolean> {
+): Promise<PuniSession | undefined> {
   await locks.lock(`session:${session}`);
   const found = await sessions.byId(session);
-  return found?.person === person && found.expiresAt > clock.now();
+  return found?.person === person && found.expiresAt > clock.now() ? found : undefined;
+}
+
+/** A password proves the person again only where it still lets them in at all. */
+export async function reauthenticationWaysOf(
+  ports: Pick<PuniIntentReadingPorts, 'people' | 'domainClaims' | 'rollouts' | 'linkedMethods'>,
+  person: string,
+): Promise<readonly PuniReauthenticationWay[]> {
+  const email = (await ports.people.byId(person))?.email;
+  const isEnforced = email !== undefined && (await enforcingClaimOf(ports, email)) !== undefined;
+  const methods = await ports.linkedMethods.ofPerson(person);
+  const hasPassword = methods.some(({ provider }) => provider === 'credential');
+  return hasPassword && !isEnforced ? ['password', 'sign-in'] : ['sign-in'];
+}
+
+export function reauthenticationRequired(
+  ways: readonly PuniReauthenticationWay[],
+  reason = 'this needs a proof that it is still you from the last 10 minutes',
+): PuniReauthenticationRequiredBody {
+  const how = ways.includes('password') ? 'enter your password, or sign in again' : 'sign in again';
+  return { error: 'reauthentication-required', error_description: `${reason}: ${how}`, ways };
 }
 
 /**
@@ -94,9 +120,10 @@ async function lockLiveSession(
  * link is a way in, so it is an account change: a session that an identity provider made is refused
  * before anything else, unless the provider's organization holds the verified domain of the person's
  * address, and an intent is written only where the person's sign-ins did not end after the request
- * began. One without a session is made only by a request that has just proven the account, for a
- * person with no identity of the connection yet. A connection of an organization the person may not
- * link to is answered as one that does not exist.
+ * began. A session must have re-authenticated in the last 10 minutes, read under its lock. One
+ * without a session is made only by a request that has just proven the account, for a person with no
+ * identity of the connection yet. A connection of an organization the person may not link to is
+ * answered as one that does not exist.
  */
 export function createLinkIntent(
   ports: PuniLinkStartPorts,
@@ -119,8 +146,12 @@ export function createLinkIntent(
     if (ended !== undefined) return ended;
     if (session === undefined) {
       if (await hasIdentityOf(ports, { person, connection })) return identityLinkedAlready;
-    } else if (!(await lockLiveSession(ports, { person, session }))) {
-      return sessionEnded;
+    } else {
+      const live = await lockLiveSession(ports, { person, session });
+      if (live === undefined) return sessionEnded;
+      if (!isJustReauthenticated(live.reauthenticatedAt, clock.now())) {
+        return reauthenticationRequired(await reauthenticationWaysOf(ports, person));
+      }
     }
     const createdAt = clock.now();
     const expiresAt = new Date(createdAt.getTime() + intentLifetimeMs);
@@ -194,7 +225,8 @@ export async function lockIntentFacts(
   organization: string,
 ): Promise<PuniIntentFacts> {
   await ports.locks.lock(`person:${person}`);
-  const isLive = session !== undefined && (await lockLiveSession(ports, { person, session }));
+  const isLive =
+    session !== undefined && (await lockLiveSession(ports, { person, session })) !== undefined;
   // A removal at this moment ends as one just after the link, so no lock of the organization is taken.
   const membership = await ports.memberships.byKey({ organization, person });
   const isMember =

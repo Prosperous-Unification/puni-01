@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { PuniLinkedMethod, PuniRolloutState } from '@puni-monorepo/user-platform-ports';
-import type { PuniUnlinkPorts } from './linked-methods';
+import type { PuniSsoLinkPorts, PuniUnlinkPorts } from './linked-methods';
 
 interface World {
   email: string;
@@ -14,6 +14,8 @@ interface World {
   sessions: Record<string, { provider: string; subject: string; ssoConnection?: string }>;
   counter: number;
   signInsEnded: number;
+  /** The feed events queued, each as its kind, topic and person. */
+  events: string[];
 }
 
 const ada = (): World => ({
@@ -33,6 +35,7 @@ const ada = (): World => ({
   },
   counter: 6,
   signInsEnded: 0,
+  events: [],
 });
 
 /** Ports over memory, in which a run that rejects is undone; `onStep` may change the world first. */
@@ -121,6 +124,12 @@ function openMemory(start: World, onStep: (step: string, world: World) => void =
           }
         }),
       removeLinkIntentsOf: () => take('remove link intents', () => undefined),
+    },
+    feedEvents: {
+      queue: ({ topic, kind, payload }) =>
+        take(`queue ${kind} ${topic}`, () => {
+          world.events.push(`${kind} ${topic} ${JSON.stringify(payload)}`);
+        }),
     },
   };
   return { ports, steps, read: () => world };
@@ -279,5 +288,78 @@ describe('[p10] unlinking a sign-in method', () => {
     expect(await unlink(twice.ports, 'account-a')).toMatchObject({ endedSessions: [] });
     const lapsed = openMemory({ ...atEnforcingDomain(), rollouts: { enforcing: 'available' } });
     expect(await unlink(lapsed.ports, 'account-a')).toMatchObject({ endedSessions: [] });
+  });
+
+  test("tells each joined organization whose connection the method was of the member's linked state, after every lock", async () => {
+    const { ports, steps, read } = openMemory({
+      ...ada(),
+      organizations: ['second', 'first'],
+      connections: { 'sso-a': 'first', 'sso-c': 'third' },
+      rollouts: { first: 'available' },
+      methods: [...ada().methods, { id: 'account-a', provider: 'sso-a', subject: 'a-1' }],
+    });
+    expect(await unlink(ports, 'account-a')).toEqual({ endedSessions: [] });
+    expect(read().events).toEqual(['linked-state-changed org:first/members {"person":"ada"}']);
+    const queued = steps.indexOf('queue linked-state-changed org:first/members');
+    const lastLock = steps.findLastIndex((step) => step.startsWith('lock '));
+    expect([queued > lastLock, queued > steps.indexOf('raise the counter')]).toEqual([true, true]);
+  });
+
+  test('tells nobody of an unlink that is refused or of a method of no organization', async () => {
+    const enforced = openMemory({
+      ...ada(),
+      organizations: ['first'],
+      connections: { 'sso-a': 'first' },
+      rollouts: { first: 'enforced' },
+      methods: [...ada().methods, { id: 'account-a', provider: 'sso-a', subject: 'a-1' }],
+    });
+    expect(await unlink(enforced.ports, 'account-a')).toMatchObject({
+      refusal: { error: 'sso-identity-required' },
+    });
+    expect(enforced.read().events).toEqual([]);
+    const social = openMemory({ ...ada(), connections: { 'sso-a': 'first' } });
+    expect(await unlink(social.ports, 'account-2')).toMatchObject({
+      endedSessions: ['session-1', 'session-3'],
+    });
+    expect(social.read().events).toEqual([]);
+  });
+});
+
+describe("[p10] an SSO sign-in's first link", () => {
+  const linking = (methods: PuniLinkedMethod[], member = true) => {
+    const events: string[] = [];
+    const ports: PuniSsoLinkPorts = {
+      ssoConnections: {
+        byId: (id) => Promise.resolve(id === 'sso-a' ? { id, organization: 'first' } : undefined),
+      },
+      memberships: {
+        byKey: ({ organization, person }) =>
+          Promise.resolve(member ? { organization, person, role: 'member' as const } : undefined),
+      },
+      linkedMethods: { ofPerson: () => Promise.resolve(methods) },
+      feedEvents: {
+        queue: ({ topic, kind, payload }) => {
+          events.push(`${kind} ${topic} ${JSON.stringify(payload)}`);
+          return Promise.resolve();
+        },
+      },
+    };
+    return { ports, events };
+  };
+
+  test("tells the connection's organization of its member's linked state, and only the first time", async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { tellSsoLink } = await import('./index');
+    const asked = { person: 'ada', connection: 'sso-a' };
+    const first = linking([]);
+    await tellSsoLink(first.ports, asked);
+    expect(first.events).toEqual(['linked-state-changed org:first/members {"person":"ada"}']);
+    const again = linking([{ id: 'account-a', provider: 'sso-a', subject: 'a-1' }]);
+    await tellSsoLink(again.ports, asked);
+    const stranger = linking([], false);
+    await tellSsoLink(stranger.ports, asked);
+    const unknown = linking([]);
+    await tellSsoLink(unknown.ports, { person: 'ada', connection: 'sso-gone' });
+    expect([again.events, stranger.events, unknown.events]).toEqual([[], [], []]);
   });
 });

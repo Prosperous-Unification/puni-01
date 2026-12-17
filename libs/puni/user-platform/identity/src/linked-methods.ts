@@ -1,6 +1,7 @@
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import { emailDomainOf } from '@puni-monorepo/user-platform-domain';
 import type {
+  PuniFeedEvents,
   PuniLinkedMethod,
   PuniLinkedMethodRepository,
   PuniLockPort,
@@ -13,12 +14,37 @@ import type {
 } from '@puni-monorepo/user-platform-ports';
 import { endSignIns } from './ended-sign-ins';
 import { PuniUnlinkUndone } from './failures';
-import { inOrder, isWithin } from './linking-guard';
+import { inOrder, isWithin, queueLinkedState } from './linking-guard';
 import { accountChangeRefusal, type PuniAccountChangePorts } from './session-stamp';
+
+export interface PuniSsoLinkPorts {
+  readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId'>;
+  readonly memberships: Pick<PuniMembershipRepository, 'byKey'>;
+  readonly linkedMethods: Pick<PuniLinkedMethodRepository, 'ofPerson'>;
+  readonly feedEvents: PuniFeedEvents;
+}
+
+/**
+ * Where an SSO sign-in is about to link the person to an identity of `connection` for the first
+ * time, tells its organization, if they are a member; the account is written later in the same
+ * transaction, and the event after it.
+ */
+export async function tellSsoLink(
+  ports: PuniSsoLinkPorts,
+  { person, connection }: { readonly person: string; readonly connection: string },
+): Promise<void> {
+  const methods = await ports.linkedMethods.ofPerson(person);
+  if (methods.some(({ provider }) => provider === connection)) return;
+  const organization = (await ports.ssoConnections.byId(connection))?.organization;
+  if (organization === undefined) return;
+  if ((await ports.memberships.byKey({ organization, person })) === undefined) return;
+  await queueLinkedState(ports, { organization, person });
+}
 
 export interface PuniUnlinkPorts extends PuniAccountChangePorts {
   readonly transactionRunner: PuniTransactionRunner;
   readonly locks: PuniLockPort;
+  readonly feedEvents: PuniFeedEvents;
   readonly memberships: Pick<PuniMembershipRepository, 'ofPerson'>;
   readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId' | 'idsOfOrganization'>;
   readonly rollouts: PuniRolloutRepository;
@@ -121,13 +147,20 @@ async function unlinkOnce(
   if (signInNumber === undefined) {
     throw new PuniUnlinkUndone({ details: { because: 'person-missing' } });
   }
+  // Those whose connection it was, each held since the first lock.
+  for (const organization of held.joined) {
+    const connections = await ports.ssoConnections.idsOfOrganization(organization);
+    if (connections.includes(unlinked.provider))
+      await queueLinkedState(ports, { organization, person });
+  }
   return { endedSessions: sessions };
 }
 
 /**
  * Unlinks one of the person's sign-in methods but the last, ending the sessions it made and every
  * sign-in of theirs under way, which so writes no session after it. Two unlinks of one person wait
- * at the person, and count the methods only once they hold the sign-in counter too.
+ * at the person, and count the methods only once they hold the sign-in counter too. Each joined
+ * organization whose connection the method was is told of the member's linked state.
  */
 export async function unlinkMethod(
   ports: PuniUnlinkPorts,

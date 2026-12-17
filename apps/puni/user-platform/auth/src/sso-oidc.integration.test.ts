@@ -467,21 +467,17 @@ describeOnEachDialect('SSO through an OIDC provider an admin registered', (diale
 
   test('[p10] a person who registers more than ten at once, in two organizations, has ten', async () => {
     const { auth, provider, fixtures, admin, adminBrowser, ...flow } = await openFlow(dialect);
-    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
-    const { createBarrier } = await import('./linking-flow.test-host');
     const { automatic, inviteOnly } = fixtures;
     const membership = { organization: inviteOnly.organization.id, person: admin.id };
     await auth.join({ ...membership, role: 'admin' });
-    // The plugin has counted for every one before the first is written.
+    // better-auth counts each one only after those before it were written, so it would find ten.
     const { adapter } = await auth.auth.$context;
-    const create = adapter.create.bind(adapter);
-    const pass = createBarrier(12);
-    const spy = spyOn(adapter, 'create').mockImplementation((async (
-      row: Parameters<typeof create>[0],
-    ) => {
-      if (row.model === 'ssoProvider') await pass();
-      return create(row);
-    }) as never);
+    const countRows = adapter.count.bind(adapter);
+    let counted = 0;
+    const spy = spyOn(adapter, 'count').mockImplementation(async (query) => {
+      if (query.model === 'ssoProvider') await Bun.sleep(100 * counted++);
+      return countRows(query);
+    });
     // Two that counted at once would each see the other's row, and both be refused.
     const { ssoConnections } = auth;
     const countOfPerson = ssoConnections.countOfPerson.bind(ssoConnections);

@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-mcp",
+  "projectType": "application",
+  "tags": ["scope:user-platform", "layer:app"],
+  "metadata": {
+    "readWhen": "changing the MCP server that proves delegation: its tools and checks",
+    "readFirst": "src/composition.ts"
+  },
+  "sourceRoot": "apps/puni/user-platform/mcp/src",
+  "targets": {
+    "test": {},
+    "test-integration": {},
+    "lint": {},
+    "typecheck": {},
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/puni/user-platform/mcp"],
+      "options": {
+        "command": "bun build apps/puni/user-platform/mcp/src/main.ts --target bun --packages external --outfile dist/apps/puni/user-platform/mcp/mcp.js"
+      }
+    },
+    "puni-bur-check": {}
+  }
+}

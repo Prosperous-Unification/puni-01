@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import {
   cappedEndOf,
   idleEndOf,
@@ -266,6 +267,37 @@ describe('[p10] organization selection', () => {
     });
     expect(opened.rows).toHaveLength(1);
     expect((await admitBySelfGrant(opened.ports, key))?.id).toBe('grant_1');
+  });
+
+  test('moves a held self grant made for another audience to the one configured now, by a versioned replace under its locks', async () => {
+    const { selectOrganization } = await loadSelection();
+    const opened = openPorts();
+    await selectOrganization(opened.ports, asked);
+    const gateway = 'https://gw.example.test';
+    const stored = opened.ports.grants;
+    opened.ports = {
+      ...opened.ports,
+      selfGrantAudience: gateway,
+      grants: {
+        ...stored,
+        replace: (grant) => {
+          expect(opened.locks.slice(-2)).toEqual(['organization:org-1', 'session:session-1']);
+          return stored.replace(grant);
+        },
+      },
+    };
+    const moved = { grant: { id: 'grant_1', audience: gateway, version: 2 } };
+    expect(await selectOrganization(opened.ports, asked)).toMatchObject(moved);
+    expect(opened.rows.map(({ grant }) => [grant.audience, grant.version])).toEqual([[gateway, 2]]);
+    expect(await selectOrganization(opened.ports, asked)).toMatchObject(moved);
+    opened.ports = { ...opened.ports, selfGrantAudience: 'https://gw-2.example.test' };
+    opened.ports = {
+      ...opened.ports,
+      grants: { ...stored, replace: () => Promise.resolve('stale') },
+    };
+    await rejects(selectOrganization(opened.ports, asked), {
+      message: `the grant grant_1 was changed under its organization's lock, so the change asked under it is rolled back`,
+    });
   });
 
   test('moves the last use of the self grant it makes, answers or renews, under its locks', async () => {

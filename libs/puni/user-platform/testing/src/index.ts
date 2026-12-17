@@ -9,6 +9,7 @@ export { createTestDnsResolver } from '@puni-monorepo/user-platform-dns';
 export { openTestBrowser, openTestOrigin } from './browser';
 export { describeOnEachDialect, runOnEachDialect } from './dialects';
 export { addFlow1Fixtures } from './flow-1-fixtures';
+export { onboardOwner } from './journeys/onboarding';
 export { openTestKeycloak } from './keycloak';
 export { stubProviders } from './provider-stubs';
 export { readRawRows } from './raw-rows';

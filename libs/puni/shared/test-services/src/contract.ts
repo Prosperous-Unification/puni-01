@@ -1,1 +1,9 @@
-export type { PuniFileSystem } from '@puni-monorepo/shared-ports';
+export type {
+  PuniClock,
+  PuniFileSystem,
+  PuniHostConfiguration,
+  PuniIds,
+  PuniProcessRunner,
+  PuniServiceAnswer,
+  PuniTestServiceHost,
+} from '@puni-monorepo/shared-ports';

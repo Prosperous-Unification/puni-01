@@ -99,15 +99,21 @@ export async function openComposedStore(
     agents: container.resolve('agents'),
     grants: container.resolve('grants'),
     consentedGrants: container.resolve('consentedGrants'),
+    clientOrigins: container.resolve('clientOrigins'),
+    dcrSettings: container.resolve('dcrSettings'),
     refreshTokens: container.resolve('refreshTokens'),
     sessions: container.resolve('sessions'),
     ssoConnections: container.resolve('ssoConnections'),
     linkedIdentities: container.resolve('linkedIdentities'),
+    idpCertificates: container.resolve('idpCertificates'),
     scimLinks: container.resolve('scimLinks'),
     linkIntents: container.resolve('linkIntents'),
     signInCounter: container.resolve('signInCounter'),
     rateCounter: container.resolve('rateCounter'),
     waysIn: container.resolve('waysIn'),
+    rolloutSettings: container.resolve('rolloutSettings'),
+    eventFeed: container.resolve('eventFeed'),
+    feedEvents: container.resolve('feedEvents'),
     /** Has the pool open `count` connections; SQLite needs none. */
     openConnections: async (count: number): Promise<void> => {
       if (transactions.dialect === 'sqlite') return;

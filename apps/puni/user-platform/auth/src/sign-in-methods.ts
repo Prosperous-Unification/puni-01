@@ -1,6 +1,8 @@
 import { createAuthMiddleware } from 'better-auth/api';
 import { microsoft } from 'better-auth/social-providers';
+import { recoverySignInMethod } from '@puni-monorepo/user-platform-domain';
 import { isSocialProvider } from './linking';
+import { isSigningInForRecovery } from './sso-enforcement';
 import { requestAnswered } from './sso-round-trip';
 
 /** Of a social sign-in, whose account hooks run before its session; the SSO resolver notes its. */
@@ -21,15 +23,17 @@ const methodOf = (provider: string) => {
   return isSocialProvider(provider) ? 'social' : 'sso';
 };
 
-export function signInColumnsOf(
-  { userId }: { readonly userId: string },
+function methodColumnsOf(
+  userId: string,
   context: { readonly path?: string | undefined } | null,
-) {
+): { readonly signInMethod?: string } & Readonly<Record<string, string>> {
   if (context?.path === '/sign-in/email') {
     // better-auth names a password's account by its person.
     return { signInMethod: 'password', signInProviderId: 'credential', signInAccountId: userId };
   }
-  if (context?.path === '/passkey/verify-authentication') return { signInMethod: 'passkey' };
+  if (context?.path === '/passkey/verify-authentication') {
+    return { signInMethod: isSigningInForRecovery() ? recoverySignInMethod : 'passkey' };
+  }
   const noted = requestAnswered()?.signInAccount;
   if (noted === undefined) return {};
   return {
@@ -37,6 +41,20 @@ export function signInColumnsOf(
     signInProviderId: noted.providerId,
     signInAccountId: noted.accountId,
   };
+}
+
+/**
+ * How the session was made. One a sign-in made has just proved its person, so it counts as
+ * re-authenticated when made; one a passkey registration or a password change makes does not.
+ */
+export function signInColumnsOf(
+  { userId, createdAt }: { readonly userId: string; readonly createdAt: Date },
+  context: { readonly path?: string | undefined } | null,
+) {
+  const columns = methodColumnsOf(userId, context);
+  return columns.signInMethod === undefined
+    ? columns
+    : { ...columns, reauthenticatedAt: createdAt };
 }
 
 /**

@@ -35,6 +35,40 @@ export const PuniAcceptedOutcomesUnreadable = defineException({
     `the merges into main of ${root} cannot be listed: ${reason}`,
 });
 
+export const PuniDeliveriesUnreadable = defineException({
+  tag: 'puni/burokrat-assess/DeliveriesUnreadable',
+  message: ({ root, reason }: { root: string; reason: string }) =>
+    `the deliveries to main of ${root} cannot be read: ${reason}`,
+});
+
+export const PuniDeliveringCloneShallow = defineException({
+  tag: 'puni/burokrat-assess/DeliveringCloneShallow',
+  message: ({ kind, root }: { kind: string; root: string }) =>
+    `the ${kind} repository's checkout ${root} is a shallow clone, whose cut history can hide deliveries; give it complete history: clone it without --depth, or run git fetch --unshallow in it`,
+});
+
+export const PuniDeliveringClonePartial = defineException({
+  tag: 'puni/burokrat-assess/DeliveringClonePartial',
+  message: ({ kind, root }: { kind: string; root: string }) =>
+    `the ${kind} repository's checkout ${root} is a partial clone, from whose remote git would fetch any object a read misses; use an ordinary full clone made without --filter`,
+});
+
+export const PuniFetchedMainMissing = defineException({
+  tag: 'puni/burokrat-assess/FetchedMainMissing',
+  message: ({
+    kind,
+    root,
+    ref,
+    reason,
+  }: {
+    kind: string;
+    root: string;
+    ref: string;
+    reason: string;
+  }) =>
+    `the ${kind} repository's checkout ${root} has no fetched ${ref}: ${reason}; run git fetch in it`,
+});
+
 export const PuniBreakdownInconsistent = defineException({
   tag: 'puni/burokrat-assess/BreakdownInconsistent',
   message: ({ reason }: { reason: string }) => reason,

@@ -1,4 +1,8 @@
+import { worktreeReceipts } from './run-stores.repository';
+import { tmpdir } from 'node:os';
 import {
+  mkdtempSync,
+  rmSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -7,13 +11,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { settled } from '@puni-monorepo/shared-failures';
-import { runGitAwaited } from './bun-git-run.repository';
+import { type PuniFailure, settled } from '@puni-monorepo/shared-failures';
+import { runGitAwaited, gitTimeLimit } from './bun-git-run.repository';
 import { type PuniProcessExit, runAwaited } from './bun-process-runner.repository';
 import { hostStateDirectory } from './round-slots.repository';
 import { prepareDependencies } from './worktree-dependencies.repository';
 import type {
   PuniOpenedPullRequest,
+  PuniUnplannedDecision,
   PuniPushedRef,
   PuniRemoteTips,
   PuniRunSandbox,
@@ -41,8 +46,12 @@ const callTimeoutMs = 5 * 60 * 1000;
 const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' }, callTimeoutMs);
 
-async function gitText(directory: string, args: readonly string[]): Promise<string> {
-  const run = await git(directory, args);
+export async function gitText(
+  directory: string,
+  args: readonly string[],
+  timeoutMs = callTimeoutMs,
+): Promise<string> {
+  const run = await runGitAwaited(directory, args, { GIT_ASKPASS: 'true' }, timeoutMs);
   if (run.code !== 0) {
     throw new PuniToolFailed({
       details: {
@@ -157,6 +166,17 @@ export function createRunSandboxes(): PuniRunSandboxes {
         }
         await gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
       }
+    }
+    const actualBranch = await gitText(directory, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const repository = await gitText(directory, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+    ]);
+    if (actualBranch !== branch || realpathSync(repository) !== realpathSync(common.stdout)) {
+      throw new PuniWorktreeBroken({
+        details: { reason: `the worktree ${directory} no longer belongs to ${branch} in ${root}` },
+      });
     }
     await prepareDependencies(root, directory, process.env);
     const own = await gitText(directory, ['rev-parse', '--path-format=absolute', '--git-dir']);
@@ -322,4 +342,75 @@ export function createRunSandboxes(): PuniRunSandboxes {
     },
   };
   return sandboxes;
+}
+
+/** A durable reply can be used again only for the same clean worktree and head. */
+export async function performInRunSandbox({
+  sandboxes,
+  dispatch,
+  bindReceipt,
+  perform,
+  ...identity
+}: Omit<Parameters<typeof worktreeReceipts>[0], 'gitDirectory' | 'observed'> & {
+  readonly sandboxes: PuniRunSandboxes;
+  readonly dispatch: (apply?: () => void) => Promise<void>;
+  readonly bindReceipt: (receipt: string) => Promise<void> | undefined;
+  readonly perform: () => Promise<
+    { readonly points: readonly PuniUnplannedDecision[] } | PuniFailure
+  >;
+}) {
+  const { directory } = identity;
+  const receipts = worktreeReceipts({
+    ...identity,
+    gitDirectory: await gitText(directory, ['rev-parse', '--absolute-git-dir']),
+    observed: await sandboxes.remoteTips(directory),
+  });
+  await dispatch(receipts.begin);
+  await bindReceipt(receipts.id);
+  const previous = receipts.candidate;
+  if (previous !== undefined) {
+    const commit = await gitText(directory, ['rev-parse', 'HEAD']);
+    if (commit !== previous.commit || (await gitText(directory, ['status', '--porcelain'])) !== '')
+      throw new PuniWorktreeBroken({
+        details: { reason: `the work in ${directory} changed after its candidate receipt` },
+      });
+    return previous;
+  }
+  const reply = await perform();
+  await dispatch();
+  if ('failure' in reply) return reply;
+  const pushes = await sandboxes.pushesSince(directory, receipts.tips);
+  const candidate = {
+    commit: await gitText(directory, ['rev-parse', 'HEAD']),
+    points: reply.points.map((point) => ({ ...point, touches: [...point.touches] })),
+    pushes: pushes.map(({ remote: pushedTo, ref }) => `${pushedTo} ${ref}`),
+  };
+  if ((await gitText(directory, ['status', '--porcelain'])) !== '')
+    return { failure: `the agent left changes it did not commit in ${directory}` };
+  await dispatch(() => {
+    receipts.save(candidate);
+  });
+  return candidate;
+}
+
+export async function inCheckWorktree<Value>(
+  root: string,
+  inTurn: <T>(run: () => Promise<T>) => Promise<T>,
+  commit: string,
+  work: (directory: string) => Promise<Value>,
+): Promise<Value> {
+  const updateWorktree = (args: readonly string[]) =>
+    inTurn(() => gitText(root, ['worktree', ...args], gitTimeLimit));
+  const directory = join(mkdtempSync(join(tmpdir(), 'puni-leaf-check-')), 'checkout');
+  try {
+    await updateWorktree(['add', '--quiet', '--detach', directory, commit]);
+    try {
+      await prepareDependencies(root, directory, process.env);
+      return await work(directory);
+    } finally {
+      await updateWorktree(['remove', '--force', '--force', directory]);
+    }
+  } finally {
+    rmSync(join(directory, '..'), { recursive: true, force: true });
+  }
 }

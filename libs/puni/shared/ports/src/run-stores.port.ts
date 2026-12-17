@@ -10,7 +10,7 @@ export interface PuniStoredRunRecord {
   readonly revision: number;
 }
 
-/** Held by `holder` from `now` until `until`, in milliseconds since the epoch. */
+/** Held by `holder` through `until` inclusive, starting at `now`, in milliseconds since the epoch. */
 export interface PuniRunLeaseTerm {
   readonly holder: string;
   readonly now: number;
@@ -21,6 +21,25 @@ export interface PuniRunRecords {
   list(): Promise<readonly string[]>;
   create(runId: string, record: unknown): Promise<void>;
   read(runId: string): Promise<PuniStoredRunRecord | undefined>;
+  /** Call after matching the caller to the recorded starter. The first request survives every checkpoint replacement. */
+  requestStop(
+    runId: string,
+    request: { readonly at: string; readonly reason: string },
+  ): Promise<void>;
+  /** A waiter can observe a stop while it holds the lease. Supplying a displaced holder raises a lease error. */
+  stopRequest(
+    runId: string,
+    holder?: string,
+  ): Promise<{ readonly at: string; readonly reason: string } | undefined>;
+  /** Orders a synchronous write or dispatch against cancellation and handoff under the row lock.
+   * Returns the retained stop instead of invoking the callback when cancellation won. */
+  dispatch(
+    runId: string,
+    holder: string,
+    apply: () => void,
+  ): ReturnType<PuniRunRecords['stopRequest']>;
+  /** Atomically hands off an unstopped run. A pending stop stays with the current holder to finalize. */
+  releaseIfRunning(runId: string, holder: string): Promise<boolean>;
   replace(runId: string, record: unknown, revision: number, holder?: string): Promise<void>;
   lease(
     runId: string,
