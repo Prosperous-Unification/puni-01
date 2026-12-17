@@ -215,10 +215,10 @@ jobs:
           NX_BASE: ${{ github.event.pull_request.base.sha }}
         run: bun scripts/ci.ts integration-needed
 
-  # The integration and browser tests on each dialect, against real services. Keycloak's start and
-  # Chromium do not fit a gate part's two minutes, so this is a job of its own.
+  # Each auth shard gets its own database and Keycloak realms on each dialect. Rest runs the
+  # remaining integration targets and all browser targets on a runner with Docker and Chromium.
   integration:
-    name: integration ${{ matrix.dialect }}
+    name: integration ${{ matrix.dialect }} ${{ matrix.partition }}
     needs: integration-needed
     if: needs.integration-needed.outputs.needed == 'true'
     runs-on: ubuntu-latest
@@ -227,6 +227,7 @@ jobs:
       fail-fast: false
       matrix:
         dialect: [sqlite, postgres]
+        partition: [auth-1, auth-2, rest]
     # These images are the pins: a test that starts a service itself starts the one named here.
     services:
       postgres:
@@ -260,10 +261,13 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: provision the host admission store
         run: bun scripts/ci.ts provision-admission
+      - name: check fixture variables
+        run: bun scripts/ci.ts check-integration-fixtures
       - name: install Chromium
+        if: matrix.partition == 'rest'
         run: bun scripts/ci.ts chromium
       - name: integration tests
-        run: bun run gate:integration ${{ matrix.dialect }}
+        run: bun scripts/ci.ts integration-partition ${{ matrix.dialect }} ${{ matrix.partition }}
 
   # The check main requires: it passes only when every part passed, and the integration job too where
   # it is needed.
