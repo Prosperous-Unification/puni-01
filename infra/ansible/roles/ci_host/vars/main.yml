@@ -11,6 +11,9 @@ ci_host_disk_image: /var/lib/puni/ci-disk.img
 # A file the role writes on CI's disk once it is mounted. CI's storage class makes a claim only
 # where it finds it, so a claim never lies on the server's disk under a mount point left empty.
 ci_host_disk_marker: .puni-ci-disk
+# The unit that turns direct I/O on for the loop device of CI's disk, after its mount and at boot:
+# mount has no option for it.
+ci_host_disk_unit: puni-ci-disk-direct-io.service
 # Whether the inventory gives this server the label ci: a test VM's labels come from the test vars
 # of its type, a real node's from its line in the inventory, which converge hands as puni_placement.
 ci_host_labelled: >-

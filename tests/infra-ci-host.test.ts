@@ -19,7 +19,15 @@ const fieldOf = (value: unknown, key: string): unknown =>
 const readYaml = (path: string): unknown => parse(readFileSync(path, 'utf8'), { version: '1.1' });
 
 /** The keys of a task that are not its module. */
-const taskKeys = new Set(['name', 'when', 'register', 'vars', 'changed_when', 'loop']);
+const taskKeys = new Set([
+  'name',
+  'when',
+  'register',
+  'vars',
+  'changed_when',
+  'check_mode',
+  'loop',
+]);
 
 /** The tasks of `tasks`, those of each block and its rescue among them, each with its module's name. */
 function flatten(tasks: unknown): { readonly module: string; readonly task: Fields }[] {
@@ -87,17 +95,19 @@ test('[p20] the playbook of every type has ci_host, which acts only with the lab
   // Without the label every task takes away, and only what present.yml made, all of it.
   const disk = '{{ ci_host_disk_path }}';
   const image = '{{ ci_host_disk_image }}';
+  const unit = '/etc/systemd/system/{{ ci_host_disk_unit }}';
+  const startsAtBoot = '/etc/systemd/system/multi-user.target.wants/{{ ci_host_disk_unit }}';
   const absent = tasksOf('absent.yml');
   for (const { task, module } of absent) {
     const args = task[module];
     expect([module, isFields(args) ? args['state'] : undefined]).toEqual([module, 'absent']);
   }
   const removed = absent.flatMap(({ task, module }) => pathsOf(task, module));
-  expect([...new Set(removed)].sort()).toEqual([disk, image].sort());
+  expect([...new Set(removed)].sort()).toEqual([disk, image, unit, startsAtBoot].sort());
   const made = tasksOf('present.yml').flatMap(({ task, module }) => pathsOf(task, module));
   expect(made.length).toBeGreaterThan(0);
   for (const path of made) {
-    const within = path === disk || path === image || path.startsWith(`${disk}/`);
+    const within = [disk, image, unit].includes(path) || path.startsWith(`${disk}/`);
     expect([path, within]).toEqual([path, true]);
   }
 });

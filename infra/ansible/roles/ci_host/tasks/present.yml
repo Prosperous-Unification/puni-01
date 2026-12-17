@@ -117,6 +117,53 @@
         state: mounted
       register: ci_host_mounted
 
+    # Through the loop device's own cache, what a pod writes on CI's disk is cached again as the
+    # image's pages and counted against that pod's memory, so on a slow disk a pod that writes
+    # without end is killed for want of memory before the disk is full. Direct I/O writes the
+    # image without that cache.
+    - name: Write the unit that turns direct I/O on for CI's disk
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/{{ ci_host_disk_unit }}
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Direct I/O for CI's disk, written by puni
+          RequiresMountsFor={{ ci_host_disk_path }}
+          Before=k3s.service k3s-agent.service
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/bin/sh -c 'set -e; set -- $$(losetup -nO NAME -j "$$1"); test $$# = 1; losetup --direct-io=on "$$1"; test "$$(cat /sys/block/$${1#/dev/}/loop/dio)" = 1' dio {{ ci_host_disk_image }}
+
+          [Install]
+          WantedBy=multi-user.target
+      register: ci_host_unit
+
+    - name: Read whether the loop device of CI's disk has direct I/O on
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -c
+          - for dev in $(losetup -nO NAME -j "$1"); do cat "/sys/block/${dev#/dev/}/loop/dio"; done
+          - dio
+          - '{{ ci_host_disk_image }}'
+      register: ci_host_direct_io
+      changed_when: false
+      check_mode: false
+      when: not (ansible_check_mode and ci_host_mounted is changed)
+
+    # The unit runs once a boot, and a mount made anew, as after a break, has direct I/O off.
+    - name: Turn direct I/O on for CI's disk, now and at every boot
+      ansible.builtin.systemd:
+        name: '{{ ci_host_disk_unit }}'
+        enabled: true
+        daemon_reload: '{{ ci_host_unit is changed }}'
+        state: >-
+          {{ 'restarted' if ci_host_unit is changed or ci_host_direct_io.stdout_lines | default([]) != ['1']
+          else 'started' }}
+      when: not (ansible_check_mode and (ci_host_unit is changed or ci_host_mounted is changed))
+
     - name: Mark CI's disk as mounted, for CI's storage class
       ansible.builtin.copy:
         dest: '{{ ci_host_disk_path }}/{{ ci_host_disk_marker }}'

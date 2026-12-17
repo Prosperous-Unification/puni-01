@@ -353,6 +353,28 @@ cases:
         - "^disk {{ (ci_host_disk_gib | int * 1073741824) ~ ' full mounted' if ci_host_labelled | bool else 'none - unmounted' }}$"
     break: umount /var/lib/puni/ci-disk
 
+  # Without it a pod that writes without end on a slow disk is killed for want of memory, as the
+  # loop device caches the image's pages against it, before the disk is full.
+  - id: common.ci-host.disk-direct-io
+    leaf: 'delivery:040.8'
+    claim: CI's disk writes its image with direct I/O, and its unit turns that on at boot, exactly where the label ci is.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          dio=; for dev in $(losetup -nO NAME -j "$1"); do dio+=$(<"/sys/block/${dev#/dev/}/loop/dio"); done;
+          unit=$(systemctl is-enabled "$2" 2>/dev/null); echo "direct-io ${dio:-none} ${unit:-absent}"
+        - direct-io
+        - '{{ ci_host_disk_image }}'
+        - '{{ ci_host_disk_unit }}'
+    expect:
+      exit: 0
+      stdout:
+        - "^direct-io {{ '1 enabled' if ci_host_labelled | bool else 'none (absent|not-found)' }}$"
+    break: losetup --direct-io=off "$(losetup -nO NAME -j /var/lib/puni/ci-disk.img)"
+
 inventory:
   listening:
     # The collector's own ports, on loopback: OTLP, its health check and its metrics.
