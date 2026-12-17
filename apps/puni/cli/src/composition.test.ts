@@ -69,6 +69,7 @@ const exportedKeys = [
   'sourceReaders',
   'testRuns',
   'testServiceHost',
+  'testServicesNamespace',
   'timers',
   'tomlParser',
   'traceSender',

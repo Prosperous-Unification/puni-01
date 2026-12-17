@@ -29,6 +29,7 @@ import type {
   PuniCheckoutFilesResource,
   PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
+import type { PuniOpsServicesSignatures } from './test-services';
 
 export interface PuniOpsSshRequest {
   readonly kind: 'dash ops node ssh';
@@ -344,6 +345,9 @@ export interface PuniK9sSessionResource {
   deadlineAfter(ms: number): PuniK9sDeadline;
 }
 
+/** `puni dash ops services up` and `down`: see createTestServicesCommands. */
+export type PuniTestServicesCommands = PuniServiceTable<PuniOpsServicesSignatures>;
+
 /** `puni dash ops k9s`: see createK9sSessions. */
 export type PuniK9sSessions = PuniServiceTable<PuniOpsCommandSignatures>['dash ops k9s'];
 
@@ -468,8 +472,11 @@ type PuniOpsCertsCaInput = Omit<PuniOpsCertsCaRequest, 'kind'>;
 
 type PuniOpsCertsIssueInput = PuniCertificateSpec;
 
-/** Each `puni dash ops` command's request, the input its service takes and the output it answers. */
-export interface PuniOpsCommandSignatures {
+/**
+ * Each `puni dash ops` command's request, the input its service takes and the output it answers;
+ * those of `puni dash ops services` are PuniOpsServicesSignatures.
+ */
+export interface PuniOpsCommandSignatures extends PuniOpsServicesSignatures {
   readonly 'dash ops node list': {
     readonly request: PuniOpsNodeListRequest;
     readonly input: PuniOpsNodeListInput;

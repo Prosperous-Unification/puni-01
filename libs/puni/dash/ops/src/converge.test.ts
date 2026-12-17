@@ -11,6 +11,7 @@ import type {
 } from '@puni-monorepo/shared-converge';
 import { opsCommandBindings } from './group';
 import { createOpsServices } from './ops-services.feature';
+import { unusedTestServicesCommands } from './services-docker.test-host';
 import {
   changeIdOf,
   confirmRun,
@@ -1227,6 +1228,7 @@ describe('[p20] the test VMs', () => {
     const services = createOpsServices({
       infraTestRecords: {} as never,
       k9sSessions: {} as never,
+      testServicesCommands: unusedTestServicesCommands,
       nodeShell: {} as never,
       nodeInventory: {} as never,
       dashOpsConvergeHost: {} as never,
