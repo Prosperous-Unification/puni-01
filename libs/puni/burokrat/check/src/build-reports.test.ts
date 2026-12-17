@@ -6,7 +6,7 @@ import {
   runGit,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
@@ -104,6 +104,33 @@ function judge() {
     .judge(state, records)
     .filter(({ path }) => path === plan || path === report)
     .map(({ path, rule }) => ({ rule, path }));
+}
+
+/** Writes the plan record at `path` holding `held`, its front matter given `fields` besides the usual. */
+function writePlan(path: string, held: object, fields: Readonly<Record<string, string>>): void {
+  const front = { 'puni-doc-type': 'record', ...describeRecord(path, fields) };
+  writeRecord(records, path, front, completedPlanBody(held));
+}
+
+/** The plans the build-report rule finds, of those at `paths`. */
+function plansNeedingReports(...paths: readonly string[]): readonly string[] {
+  return host.container
+    .resolve('recordsCheck')
+    .judge(state, records)
+    .filter(({ rule, path }) => rule === 'records.build-report' && paths.includes(path))
+    .map(({ path }) => path);
+}
+
+/** A plan of other content than {@link accepted}, so it never shares its digest. */
+const successorPlan = { ...accepted, plan: { ...accepted.plan, goal: 'Ship it again.' } };
+
+/** Where {@link plan}'s successor is filed in `status`. */
+const successorAt = (status: string) => `nav/plans/${status}/2031-04-09-ship-it-again.md`;
+
+/** Files {@link plan} completed and superseded by the successor at `successor`, which names it back. */
+function supersede(successor: string, fields: Readonly<Record<string, string>> = {}): void {
+  writePlan(plan, accepted, { 'superseded-by': successor });
+  writePlan(successor, successorPlan, { supersedes: plan, ...fields });
 }
 
 describe('[p20] records.build-report', () => {
@@ -211,6 +238,75 @@ describe('[p20] records.build-report', () => {
     expect(others).toEqual([]);
     expect(breach?.message).toContain(`the final review ${review} is ambiguous`);
     expect(breach?.message).toContain(twin);
+  });
+
+  test('a completed plan needs a build report while its reciprocal successor is a draft or a dropped draft, and none once that successor is accepted', () => {
+    const successors = [
+      { path: successorAt('010-draft'), fields: {}, needsReport: [plan] },
+      {
+        path: successorAt('040-completed'),
+        fields: { 'prev-status': '010-draft' },
+        needsReport: [plan],
+      },
+      { path: successorAt('020-confirmed'), fields: {}, needsReport: [] },
+    ];
+    for (const { path, fields, needsReport } of successors) {
+      supersede(path, fields);
+      expect({ path, found: plansNeedingReports(plan) }).toEqual({ path, found: needsReport });
+      rmSync(join(records, path));
+    }
+  });
+
+  test('a superseded plan is not claimed by the report of another plan with identical content', () => {
+    const twin = 'nav/plans/040-completed/2031-04-07-ship-it-twin.md';
+    write(plan, accepted);
+    write(twin, accepted);
+    write(report, {
+      ...reportOf(['libs/a/a.test.ts']),
+      plan: { ...reportOf([]).plan, path: twin },
+    });
+    expect(plansNeedingReports(plan, twin)).toEqual([plan]);
+
+    supersede(successorAt('020-confirmed'));
+    expect(plansNeedingReports(plan, twin)).toEqual([]);
+  });
+
+  test('a superseded plan whose accepted successor lies further along the reciprocal chain, past a draft, needs no build report', () => {
+    const draft = successorAt('010-draft');
+    const confirmed = 'nav/plans/020-confirmed/2031-04-10-ship-it-at-last.md';
+    supersede(draft, { 'superseded-by': confirmed });
+    writePlan(
+      confirmed,
+      { ...successorPlan, plan: { ...accepted.plan, goal: 'Ship it at last.' } },
+      {
+        supersedes: draft,
+      },
+    );
+    expect(plansNeedingReports(plan)).toEqual([]);
+  });
+
+  test('a superseded plan needs a build report while the link to its accepted successor is one-sided', () => {
+    const successor = successorAt('020-confirmed');
+    writePlan(plan, accepted, { 'superseded-by': successor });
+    writePlan(successor, successorPlan, {});
+    expect(plansNeedingReports(plan)).toEqual([plan]);
+
+    writePlan(plan, accepted, {});
+    writePlan(successor, successorPlan, { supersedes: plan });
+    expect(plansNeedingReports(plan)).toEqual([plan]);
+  });
+
+  test('a superseded plan stays a finding while a damaged report claims it by file name or by digest', () => {
+    supersede(successorAt('020-confirmed'));
+    const good = reportOf(['libs/a/a.test.ts']);
+    write(report, { ...good, plan: { ...good.plan, digest: 'f'.repeat(64) } });
+    expect(plansNeedingReports(plan)).toEqual([plan]);
+
+    write(report, {
+      ...reportOf([]),
+      plan: { ...good.plan, path: 'nav/plans/2031-04-07-gone.md' },
+    });
+    expect(plansNeedingReports(plan)).toEqual([plan]);
   });
 
   test('a rules version before it does not judge it', () => {
