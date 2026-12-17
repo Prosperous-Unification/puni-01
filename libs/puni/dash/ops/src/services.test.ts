@@ -406,6 +406,31 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
   );
 
   test(
+    '[p20] down of a stopped Postgres refuses unless forced, as its leases cannot be read',
+    async () => {
+      const stopped = { ...runningService('postgres'), running: false };
+      const scratch = makeScratch({
+        containers: { 'puni-services-local-postgres': stopped },
+        leases: [liveLease],
+      });
+      for (const args of [['down', 'postgres'], ['down']]) {
+        const refused = await runPuni(scratch, args);
+        expect(refused.code).not.toBe(0);
+        expect(refused.stderr).toContain('puni-services-local-postgres is not running');
+        expect(refused.stderr).toContain('puni dash ops services up postgres --target local');
+        expect(refused.stderr).toContain('--force');
+        expect(callsOf(scratch, 'rm')).toEqual([]);
+      }
+      const forced = await runPuni(scratch, ['down', 'postgres', '--force']);
+      expect(forced.code).toBe(0);
+      expect(Object.keys(worldAt(scratch.world).containers)).toEqual([]);
+      const again = await runPuni(scratch, ['down', 'postgres']);
+      expect(again.code).toBe(0);
+    },
+    cliCaseMs * 2,
+  );
+
+  test(
     '[p20] the CLI offers no way to change the services namespace',
     async () => {
       const scratch = makeScratch({ containers: {}, leases: [] });

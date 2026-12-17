@@ -74,7 +74,7 @@ const servicesParser = map(
         brief: message`Start the shared test services from CI's pins, or keep the healthy ones.`,
       }),
       command('down', opsServicesDownParser, {
-        brief: message`Remove shared test services; live Postgres leases refuse it unless forced.`,
+        brief: message`Remove shared test services; live Postgres leases, or a stopped Postgres whose leases cannot be read, refuse it unless forced.`,
       }),
     ),
   ),

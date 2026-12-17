@@ -393,7 +393,8 @@ describe('[p20] listCommands', () => {
       },
       {
         path: 'puni dash ops services down',
-        brief: 'Remove shared test services; live Postgres leases refuse it unless forced.',
+        brief:
+          'Remove shared test services; live Postgres leases, or a stopped Postgres whose leases cannot be read, refuse it unless forced.',
       },
       {
         path: 'puni dash ops certs',

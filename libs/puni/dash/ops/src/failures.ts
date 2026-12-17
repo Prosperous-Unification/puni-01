@@ -303,6 +303,13 @@ export const PuniServiceLeasesLive = defineException({
     `${String(count)} ${count === 1 ? 'lease' : 'leases'} of Postgres on the service target ${target} ${count === 1 ? 'is' : 'are'} live, and removing Postgres removes their databases; wait for their holders to release them, or add --force to drop them: puni dash ops services down postgres --target ${target} --force`,
 });
 
+/** Postgres is there but not running, so its leases cannot be read before it is removed. */
+export const PuniServicePostgresStopped = defineException({
+  tag: 'puni/dash-ops/ServicePostgresStopped',
+  message: ({ container, target }: { container: string; target: string }) =>
+    `${container} is not running, so the leases it holds cannot be read, and removing it removes their databases; start it with puni dash ops services up postgres --target ${target} and run down again, or add --force to remove it with its leases: puni dash ops services down postgres --target ${target} --force`,
+});
+
 /** The session that holds lease takes off while Postgres is removed did not take the lease lock. */
 export const PuniLeaseLockUntaken = defineException({
   tag: 'puni/dash-ops/LeaseLockUntaken',

@@ -36,7 +36,7 @@ export const opsServicesDownParser = object({
   services: servicesArgument,
   target: targetOption,
   force: option('--force', {
-    description: message`Drop live Postgres leases instead of refusing for them.`,
+    description: message`Drop live Postgres leases, or remove a stopped Postgres with its leases, instead of refusing.`,
   }),
 });
 

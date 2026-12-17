@@ -44,6 +44,7 @@ import type { PuniHostMemoryResource } from './contract';
 import {
   PuniServiceDockerFailed,
   PuniServiceDrifted,
+  PuniServicePostgresStopped,
   PuniServicesMemoryShort,
   PuniServiceTargetLockHeld,
   PuniServiceTargetRemote,
@@ -390,10 +391,16 @@ export function createTestServices({
         const removed: string[] = [];
         let droppedLeases = 0;
         const server = leaseServerOf(namespace, target, reconciled.state);
+        const postgres = reconciled.containers.get('postgres');
         if (selected.includes('postgres') && server !== undefined) {
           const guarded = await removePostgresHoldingLeases(target, server, { force });
           removed.push(...guarded.removed);
           droppedLeases = guarded.droppedLeases;
+        } else if (selected.includes('postgres') && postgres !== undefined && !force) {
+          // Present but not running: no lease can be read, so only --force removes it.
+          throw new PuniServicePostgresStopped({
+            details: { container: postgres.name, target: target.name },
+          });
         }
         for (const service of selected) removed.push(...(await removeContainers(target, service)));
         const services = Object.fromEntries(
