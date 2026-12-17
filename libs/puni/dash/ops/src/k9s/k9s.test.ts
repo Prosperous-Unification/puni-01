@@ -367,7 +367,14 @@ function wordsOf(command: string): readonly string[] {
 }
 
 /** The fake `ssh` and `k9s` of the integration cases, first on PATH, and where they leave marks. */
-function scratchHost({ hang }: { readonly hang: 'query' | 'k9s' }) {
+function scratchHost({
+  hang,
+  masterLeavesHolder = false,
+}: {
+  readonly hang: 'query' | 'k9s';
+  /** The master start leaves a background process holding its output, as a jump host's proxy does. */
+  readonly masterLeavesHolder?: boolean;
+}) {
   const scratch = mkdtempSync(join(tmpdir(), 'puni-k9s-test-'));
   const bin = join(scratch, 'bin');
   const runtimeDirectory = join(scratch, 'runtime');
@@ -375,6 +382,7 @@ function scratchHost({ hang }: { readonly hang: 'query' | 'k9s' }) {
   mkdirSync(runtimeDirectory, { mode: 0o700 });
   const log = join(scratch, 'ssh.log');
   const ready = join(scratch, 'ready');
+  const holder = join(scratch, 'holder.pid');
   const kubeconfig = k3sYaml.replaceAll("'", '');
   writeFileSync(
     join(bin, 'ssh'),
@@ -384,7 +392,9 @@ function scratchHost({ hang }: { readonly hang: 'query' | 'k9s' }) {
       'socket=; previous=',
       'for word in "$@"; do [ "$previous" = -S ] && socket=$word; previous=$word; done',
       'case " $* " in',
-      `  *" -M "*) : > "$socket.up"; exit 0 ;;`,
+      masterLeavesHolder
+        ? `  *" -M "*) : > "$socket.up"; sleep 60 & echo $! > '${holder}'; exit 0 ;;`
+        : `  *" -M "*) : > "$socket.up"; exit 0 ;;`,
       `  *" -O exit "*) rm -f "$socket.up"; exit 0 ;;`,
       `  *" -O check "*) [ -e "$socket.up" ] && exit 0; echo "Control socket connect($socket): No such file or directory" >&2; exit 255 ;;`,
       hang === 'query'
@@ -401,15 +411,31 @@ function scratchHost({ hang }: { readonly hang: 'query' | 'k9s' }) {
   );
   chmodSync(join(bin, 'ssh'), 0o755);
   chmodSync(join(bin, 'k9s'), 0o755);
-  return { scratch, bin, runtimeDirectory, log, ready };
+  return { scratch, bin, runtimeDirectory, log, ready, holder };
+}
+
+/** Ends the background process a fake master start left, if it left one. */
+function stopHolder(holder: string): void {
+  if (!existsSync(holder)) return;
+  try {
+    process.kill(Number(readFileSync(holder, 'utf8').trim()), 'SIGKILL');
+  } catch {
+    // Already gone.
+  }
 }
 
 /**
  * Runs a session in a child Bun process on the real adapters, the fakes first on PATH, and sends
  * SIGTERM to that process alone once the step that hangs has started.
  */
-async function runSignalledSession({ hang }: { readonly hang: 'query' | 'k9s' }) {
-  const host = scratchHost({ hang });
+async function runSignalledSession({
+  hang,
+  masterLeavesHolder = false,
+}: {
+  readonly hang: 'query' | 'k9s';
+  readonly masterLeavesHolder?: boolean;
+}) {
+  const host = scratchHost({ hang, masterLeavesHolder });
   const adapters = resolve(import.meta.dir, '../../../../shared/adapters/src');
   const script = [
     `const { createK9sSessions } = await import(${JSON.stringify(join(import.meta.dir, 'k9s.feature.ts'))});`,
@@ -468,11 +494,59 @@ async function runSignalledSession({ hang }: { readonly hang: 'query' | 'k9s' })
       left: readdirSync(host.runtimeDirectory),
     };
   } finally {
+    stopHolder(host.holder);
     rmSync(host.scratch, { recursive: true, force: true });
   }
 }
 
-const master = (directory: string, destination: readonly string[], port = 20000) => [
+/**
+ * Runs `argv` through the session's runCaptured with an output file on the real adapters in a child Bun process, and
+ * returns its outcome, how long it took, and whether its output file is left.
+ */
+async function runCapturedToFileOnRealAdapters(argv: readonly string[], outputFile: string) {
+  const adapters = resolve(import.meta.dir, '../../../../shared/adapters/src');
+  const script = [
+    `const { createK9sSession } = await import(${JSON.stringify(join(import.meta.dir, 'k9s-session.resource.ts'))});`,
+    `const { createBunAttachedSessions } = await import(${JSON.stringify(join(adapters, 'bun-attached-sessions.repository.ts'))});`,
+    `const { createBunProcessRunner } = await import(${JSON.stringify(join(adapters, 'bun-process-runner.repository.ts'))});`,
+    `const { createSystemTimers } = await import(${JSON.stringify(join(adapters, 'system-timers.repository.ts'))});`,
+    `const { createNodeFileSystem } = await import(${JSON.stringify(join(adapters, 'node-file-system.repository.ts'))});`,
+    'const session = createK9sSession({',
+    '  attachedSessions: createBunAttachedSessions(),',
+    '  timers: createSystemTimers(),',
+    '  fileSystem: createNodeFileSystem(),',
+    '  ambientEnvironment: { variables: () => ({}) },',
+    '  processRunner: createBunProcessRunner(),',
+    '});',
+    'const began = performance.now();',
+    `const outcome = await session.runCaptured(${JSON.stringify(argv)}, { cwd: '/', signal: new AbortController().signal, outputFile: ${JSON.stringify(outputFile)} });`,
+    'process.stdout.write(JSON.stringify({ outcome, seconds: (performance.now() - began) / 1000 }));',
+  ].join('\n');
+  const child = Bun.spawn([process.execPath, '-e', script], {
+    cwd: resolve(import.meta.dir, '../../../../../..'),
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'inherit',
+  });
+  const [stdout] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  const { outcome, seconds } = JSON.parse(stdout) as {
+    readonly outcome: PuniProcessOutcome;
+    readonly seconds: number;
+  };
+  return { outcome, seconds, left: existsSync(outputFile) };
+}
+
+/** The master start as the session runs it: through a shell that `exec`s it with its output in a file. */
+const master = (
+  directory: string,
+  destination: readonly string[],
+  port = 20000,
+): readonly string[] => [
+  'sh',
+  '-c',
+  expect.any(String) as string,
+  'sh',
+  `${directory}/master.log`,
   'ssh',
   '-f',
   '-N',
@@ -1055,4 +1129,81 @@ describe('[p20] puni dash ops k9s', () => {
       ]);
     }
   });
+  test(
+    'k9s-session: master startup completes when ssh exits while the proxy still holds stderr',
+    async () => {
+      const scratch = mkdtempSync(join(tmpdir(), 'puni-k9s-detach-'));
+      const holder = join(scratch, 'holder.pid');
+      try {
+        const run = await runCapturedToFileOnRealAdapters(
+          ['sh', '-c', `sleep 60 & echo $! > '${holder}'; echo started >&2; exit 0`],
+          join(scratch, 'master.log'),
+        );
+        expect(run.outcome).toEqual({
+          kind: 'exited',
+          exitCode: 0,
+          stdout: '',
+          stderr: 'started\n',
+        });
+        // The holder sleeps for a minute: a return that waited for it would take that long.
+        expect(run.seconds).toBeLessThan(10);
+        expect(run.left).toBeFalse();
+      } finally {
+        stopHolder(holder);
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    },
+    processCaseLimit,
+  );
+
+  test(
+    'k9s-session: a launcher that exits non-zero returns its exit code and its diagnostics',
+    async () => {
+      const scratch = mkdtempSync(join(tmpdir(), 'puni-k9s-detach-'));
+      try {
+        const taken = 'bind [127.0.0.1]:20000: Address already in use';
+        const run = await runCapturedToFileOnRealAdapters(
+          ['sh', '-c', `echo '${taken}' >&2; exit 255`],
+          join(scratch, 'master.log'),
+        );
+        expect(run.outcome).toEqual({
+          kind: 'exited',
+          exitCode: 255,
+          stdout: '',
+          stderr: `${taken}\n`,
+        });
+        expect(run.left).toBeFalse();
+
+        const missing = join(scratch, 'gone', 'master.log');
+        const marker = join(scratch, 'ran');
+        const unwritable = await runCapturedToFileOnRealAdapters(
+          ['sh', '-c', `: > '${marker}'`],
+          missing,
+        );
+        expect(unwritable.outcome.kind === 'exited' && unwritable.outcome.exitCode).not.toBe(0);
+        expect(unwritable.outcome.kind === 'exited' && unwritable.outcome.stderr).toContain(
+          missing,
+        );
+        expect(existsSync(marker)).toBeFalse();
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    },
+    processCaseLimit,
+  );
+
+  test(
+    'k9s: k9s starts its sudo query while the SSH jump process still holds stderr',
+    async () => {
+      const real = await runSignalledSession({ hang: 'query', masterLeavesHolder: true });
+      expect({ code: real.code, stdout: real.stdout, left: real.left }).toEqual({
+        code: 0,
+        stdout: JSON.stringify({ kind: 'exited', exitCode: 143 }),
+        left: [],
+      });
+      expect(real.sshCalls.some((call) => call.includes('sudo'))).toBeTrue();
+      expect(real.sshCalls.some((call) => call.includes('-O exit'))).toBeTrue();
+    },
+    processCaseLimit,
+  );
 });

@@ -219,11 +219,11 @@ export function createK9sSessions({
     const socket = join(directory, 'control');
     const kubeconfig = join(directory, 'kubeconfig');
     const noted = guard.whenNoted.then(() => 'noted' as const);
-    const captured = async (argv: readonly string[]) => {
+    const captured = async (argv: readonly string[], outputFile?: string) => {
       if (guard.noted() !== undefined) return 'noted';
       const controller = new AbortController();
       const first = await Promise.race([
-        session.runCaptured(argv, { cwd, signal: controller.signal }),
+        session.runCaptured(argv, { cwd, signal: controller.signal, outputFile }),
         noted,
       ]);
       if (first === 'noted') controller.abort();
@@ -240,7 +240,8 @@ export function createK9sSessions({
 
     held.masterAttempted = true;
     const forward = { localPort: port, ...k3sApi };
-    const master = ran(await captured(controlMasterArguments(socket, destination, forward)));
+    const log = join(directory, 'master.log');
+    const master = ran(await captured(controlMasterArguments(socket, destination, forward), log));
     if (master === undefined) return undefined;
     if (master.exitCode !== 0) {
       failures.push(
