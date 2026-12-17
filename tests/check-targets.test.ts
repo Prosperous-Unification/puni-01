@@ -281,6 +281,172 @@ function runTimeBudget(part: string, elapsed: number) {
   };
 }
 
+describe('[p10] hosted checks partitions', () => {
+  const job = field(workflow, 'jobs', 'part');
+  const matrix = field(job, 'strategy', 'matrix', 'include');
+  const steps = field(job, 'steps');
+  if (!Array.isArray(matrix) || !Array.isArray(steps))
+    throw new Error('missing part matrix or steps');
+  const partitions = matrix.filter((entry: unknown) =>
+    String(field(entry, 'part')).startsWith('checks'),
+  );
+  const scripts = field(readJson('package.json'), 'scripts');
+  const inexpensive = ['gate:commits', 'bun:check', 'gate:format', 'gate:dead-code'];
+
+  function parts(command: string): string[] {
+    const script = /^bun run ([\w:-]+)$/u.exec(command)?.[1];
+    if (!script) throw new Error(`invalid matrix command ${command}`);
+    const body = field(scripts, script);
+    if (typeof body !== 'string') throw new Error(`missing package script ${script}`);
+    const driver = 'bun scripts/workspace.ts gate ';
+    return body.startsWith(driver)
+      ? body
+          .slice(driver.length)
+          .split(' ')
+          .flatMap((part) => parts(`bun run ${part}`))
+      : [script];
+  }
+
+  test('the hosted PR rows run each local obligation once and only checks owns the whole check', () => {
+    expect(workspaceArgs('gate:checks:affected').slice(3)).toEqual([
+      ...inexpensive,
+      'gate:projects',
+    ]);
+    expect(field(scripts, 'gate:projects')).toBe('nx affected -t puni-bur-check puni-bur-links');
+    const whole = [...inexpensive.slice(1), 'gate:repository'];
+    expect(workspaceArgs('gate:checks').slice(3)).toEqual(whole);
+    expect(field(scripts, 'gate:repository')).toBe(
+      'bun apps/puni/cli/src/entrypoint.ts burokrat check',
+    );
+    const reference = field(
+      matrix.find((entry: unknown) => field(entry, 'part') === 'test'),
+      'checks-reference',
+    );
+    expect(reference).toBe('bun run gate:checks:affected');
+    const affectedParts = partitions.flatMap((entry: unknown) =>
+      parts(String(field(entry, 'affected'))),
+    );
+    expect(affectedParts.sort()).toEqual(
+      [
+        ...inexpensive,
+        'gate:projects:rest',
+        'gate:projects:shared',
+        'gate:projects:user-platform',
+        'gate:projects:links',
+      ].sort(),
+    );
+    expect(field(scripts, 'gate:projects:links')).toBe('nx affected -t puni-bur-links');
+    for (const entry of partitions) {
+      const command = String(field(entry, 'whole'));
+      if (field(entry, 'part') === 'checks') {
+        expect(command).toBe('bun run gate:checks');
+        expect(parts(command)).toEqual(whole);
+      } else {
+        expect(parts(command)).toEqual(['gate:checks:covered']);
+        const child = Bun.spawnSync(command.split(' '), { cwd: root });
+        expect(child.exitCode).toBe(0);
+        expect(child.stdout.toString()).toContain('checks row runs the whole repository check');
+      }
+    }
+  });
+
+  test('every partition dispatches the verified PR range or its whole command under the same clock', () => {
+    const start = steps.findIndex(
+      (step: unknown) => field(step, 'run') === 'bun scripts/ci.ts start',
+    );
+    const part = steps.findIndex(
+      (step: unknown) => field(step, 'run') === 'bun scripts/ci.ts part',
+    );
+    const setup = steps.slice(0, start);
+    expect(
+      setup.some(
+        (step: unknown) =>
+          String(field(step, 'uses')).startsWith('actions/checkout@') &&
+          field(step, 'with', 'fetch-depth') === 0,
+      ),
+    ).toBe(true);
+    expect(
+      setup.some((step: unknown) => field(step, 'run') === 'bun install --frozen-lockfile'),
+    ).toBe(true);
+    expect(start).toBeGreaterThan(-1);
+    expect(part).toBe(start + 1);
+    expect(field(steps[part + 1], 'run')).toBe('bun scripts/ci.ts time-budget');
+    expect(field(steps[part], 'timeout-minutes')).toBe('${{ fromJSON(env.GATE_MINUTES) }}');
+    expect(field(steps[part], 'env')).toEqual({
+      NX_BASE: '${{ github.event.pull_request.base.sha }}',
+      GATE_WHOLE: '${{ matrix.whole }}',
+      GATE_AFFECTED: '${{ matrix.affected }}',
+      CHECKS_REFERENCE: '${{ matrix.checks-reference }}',
+    });
+    expect(field(job, 'env', 'GATE_PART')).toBe('${{ matrix.part }}');
+    expect(field(job, 'strategy', 'fail-fast')).toBe(false);
+    expect(field(job, 'strategy', 'matrix', 'exclude')).toBeUndefined();
+    const names = partitions.map((entry: unknown) => field(entry, 'part'));
+    expect(names.length).toBeGreaterThan(1);
+    expect(new Set(names).size).toBe(names.length);
+    expect(field(job, 'if')).toBe("github.event_name != 'push' || github.ref == 'refs/heads/main'");
+    expect(field(workflow, 'jobs', 'gate', 'continue-on-error')).toBeUndefined();
+    const gateSteps = field(workflow, 'jobs', 'gate', 'steps');
+    expect(
+      Array.isArray(gateSteps) &&
+        gateSteps.every(
+          (step: unknown) =>
+            field(step, 'continue-on-error') === undefined && field(step, 'if') === undefined,
+        ),
+    ).toBe(true);
+    expect(field(job, 'continue-on-error')).toBeUndefined();
+    expect(steps.filter((step: unknown) => field(step, 'continue-on-error') !== undefined)).toEqual(
+      [],
+    );
+    for (const step of steps.slice(start)) expect(field(step, 'if')).toBeUndefined();
+
+    const bin = scratchDirectories.createDirectory('puni-checks-dispatch-');
+    for (const tool of ['git', 'bun'])
+      writeBunStub(
+        join(bin, tool),
+        `console.log(${JSON.stringify(tool)} + ' ' + Bun.argv.slice(2).join(' '));`,
+      );
+    const scan = steps.filter(
+      (step: unknown) => field(step, 'run') === 'bun scripts/ci.ts merge-group',
+    );
+    expect(scan).toHaveLength(1);
+    expect(steps.indexOf(scan[0])).toBeLessThan(start);
+    expect(scan[0]).toMatchObject({
+      if: "github.event_name == 'merge_group' && matrix.part == 'checks'",
+      env: { MERGE_GROUP_BASE: '${{ github.event.merge_group.base_sha }}' },
+    });
+    const secrets = Bun.spawnSync(
+      [process.execPath, ...ciArgs('part', 'secrets in the merge group')],
+      { env: { PATH: bin, MERGE_GROUP_BASE: 'base' } },
+    );
+    expect(secrets.exitCode).toBe(0);
+    expect(secrets.stdout.toString().trim().split('\n')).toEqual([
+      'git cat-file -e base^{commit}',
+      'bun run puni burokrat check --commits base..HEAD',
+    ]);
+    for (const entry of partitions) {
+      expect(field(entry, 'budget')).toBe(72);
+      for (const event of ['pull_request', 'merge_group', 'push']) {
+        const affected = String(field(entry, 'affected'));
+        const whole = String(field(entry, 'whole'));
+        const child = Bun.spawnSync([process.execPath, ...ciArgs('part', '${{ matrix.part }}')], {
+          env: {
+            PATH: bin,
+            GITHUB_EVENT_NAME: event,
+            NX_BASE: 'base',
+            GATE_AFFECTED: affected,
+            GATE_WHOLE: whole,
+          },
+        });
+        expect(child.exitCode).toBe(0);
+        expect(child.stdout.toString().trim().split('\n')).toEqual(
+          event === 'pull_request' ? ['git cat-file -e base^{commit}', affected] : [whole],
+        );
+      }
+    }
+  });
+});
+
 describe('[p10] the CI workflow', () => {
   test('runs for pushes to main, pull requests and the merge queue', () => {
     const triggers = /^on:\n((?: {2}.*\n)+)/mu.exec(workflowText)?.[1] ?? '';
@@ -364,7 +530,7 @@ else console.log(await Bun.stdin.text());`,
       ['skipped', 1],
     ] as const) {
       const child = Bun.spawnSync([process.execPath, ...ciArgs('gate', 'gate result')], {
-        env: { PARTS: ending, INTEGRATION_NEEDED: 'false', INTEGRATION: 'skipped' },
+        env: { PARTS: ending, INTEGRATION_NEEDED: 'true', INTEGRATION: 'success' },
         stderr: 'pipe',
       });
       expect([ending, child.exitCode]).toEqual([ending, exitCode]);
@@ -588,7 +754,11 @@ describe('[p20] the postgres part', () => {
 
   test('alone names a postgres:17-alpine image pinned by digest, which the service starts', () => {
     expect(named.map((entry: unknown) => field(entry, 'part'))).toEqual(['postgres']);
-    expect(field(named[0], 'postgres')).toMatch(/^postgres:17-alpine@sha256:[0-9a-f]{64}$/u);
+    const image = field(named[0], 'postgres');
+    expect(image).toMatch(
+      /^public\.ecr\.aws\/docker\/library\/postgres:17-alpine@sha256:[0-9a-f]{64}$/u,
+    );
+    expect(field(workflow, 'jobs', 'integration', 'services', 'postgres', 'image')).toBe(image);
     expect(field(workflow, 'jobs', 'part', 'services', 'postgres', 'image')).toBe(
       "${{ matrix.postgres || '' }}",
     );

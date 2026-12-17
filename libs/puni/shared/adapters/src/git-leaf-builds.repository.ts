@@ -1,3 +1,4 @@
+import { verifiedPullRequestMerge, type PuniBuildHostOperations } from './build-git.repository';
 import {
   performInRunSandbox,
   inCheckWorktree,
@@ -27,8 +28,7 @@ import type {
   PuniUnplannedDecision,
 } from '@puni-monorepo/shared-ports';
 import { createGitTestRuns, isTestFile } from './git-test-runs.repository';
-import { checkedEnvironment } from './agent-processes.repository';
-import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
+import { commandTimeLimit, runGate } from './leaf-commands.repository';
 import { pollUntilAnswered } from './poll-until-answered.repository';
 import {
   gitRepositoryPointerEnvUnset,
@@ -51,7 +51,10 @@ export type PuniPullRequestEnd =
 export type PuniPullRequestChecks = PuniOrFailure<{ readonly passed: true }> | undefined;
 
 /** Leaf builds use the execution holder to fence work and bind each attempt to its retained worktree. Their test runner needs only the run operation. */
-export interface PuniGitLeafBuildOptions {
+export interface PuniGitLeafBuildOptions extends Pick<
+  PuniBuildHostOperations,
+  'pullRequestChecks' | 'mergePullRequest' | 'pullRequestEnd'
+> {
   readonly root: string;
   readonly remote: string;
   readonly branch: string;
@@ -69,18 +72,7 @@ export interface PuniGitLeafBuildOptions {
   /** Either way a leaf reaches the base branch only through a pull request. */
   readonly mayMerge: boolean;
   readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
-  /** Finds the merging commit even for a squashed pull request or a deleted branch. */
-  readonly pullRequestEnd: (directory: string, branch: string) => Promise<PuniPullRequestEnd>;
-  readonly pullRequestChecks: (
-    directory: string,
-    branch: string,
-    head: string,
-  ) => Promise<PuniPullRequestChecks>;
-  readonly mergePullRequest: (
-    directory: string,
-    branch: string,
-    head: string,
-  ) => Promise<{ readonly merged: string } | { readonly refused: string }>;
+  readonly verifiedPullRequestMerge?: typeof verifiedPullRequestMerge;
   /** In milliseconds; {@link checksTimeLimit} by default. */
   readonly checksTimeLimit?: number;
   readonly checksPollMs?: number;
@@ -92,8 +84,6 @@ export interface PuniGitLeafBuildOptions {
 }
 
 const checksTimeLimit = 3_600_000;
-
-const checksPollMs = 30_000;
 
 const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });
@@ -179,9 +169,6 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     );
     return delivery;
   };
-  const runChecked = (directory: string, command: readonly string[]) =>
-    runCommand(directory, command, checkedEnvironment(ambientEnvironment()), timeLimit);
-
   const attemptRun = (leaf: PuniGitLeaf, attempt: number) =>
     `${runId}-${leaf.number}-${String(attempt)}`;
   const { dispatch, start } = leafDispatch(options.execution);
@@ -270,7 +257,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     async gate(candidate: PuniLeafCandidate): Promise<string | undefined> {
       await dispatch();
       return inCheckWorktree(root, inTurn, candidate.commit, async (directory) => {
-        const run = await start(() => runChecked(directory, options.gateCommand));
+        const run = await start(() => runGate(directory, options.gateCommand, { timeLimit }));
         return run.passed ? undefined : run.output;
       });
     },
@@ -377,7 +364,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
           await dispatch();
           return options.pullRequestChecks(directory, head, commit);
         },
-        { limitMs: checksLimit, pollMs: options.checksPollMs ?? checksPollMs },
+        { limitMs: checksLimit, pollMs: options.checksPollMs ?? 30_000 },
       );
       if (checked === undefined) {
         return {
@@ -400,7 +387,17 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
 
   const deliveries = {
     deliver: deliverOnce,
-    async find(leaf: PuniGitLeaf, recovery?: { readonly legacyStart: boolean }) {
+    async find(
+      leaf: PuniGitLeaf,
+      recovery?: { readonly legacyStart: boolean } | { readonly exhaustedReason: string },
+    ) {
+      if (recovery !== undefined && 'exhaustedReason' in recovery) {
+        const { directory } = await start(deliverySandbox);
+        const receipts = await receiptsOf(directory, leafBranch(leaf));
+        const proof = receipts.originalPullRequest(recovery.exhaustedReason);
+        if (proof === undefined) return undefined;
+        return (options.verifiedPullRequestMerge ?? verifiedPullRequestMerge)(directory, proof);
+      }
       const tip = await fetchBase(root);
       const pattern = `^${mark(leaf).replace(/[.[\]*^$\\]/gu, '\\$&')}$`;
       const found = await gitText(root, ['log', '--format=%H', `--grep=${pattern}`, tip]);

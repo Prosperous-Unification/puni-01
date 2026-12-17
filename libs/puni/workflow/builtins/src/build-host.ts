@@ -1,13 +1,17 @@
-import { type PuniOrFailure, scrubbedFields } from '@puni-monorepo/shared-failures';
+import { scrubbedFields } from '@puni-monorepo/shared-failures';
+import { planningModule, buildStrictnessSchema } from '@puni-monorepo/shared-planning';
+import { getConfig } from '@langchain/langgraph';
+import { dispatchContextKey } from './plan-run';
+import { DiBag } from 'di-bag';
 import { join, resolve } from 'node:path';
 import {
-  type PuniCheckoutFiles,
+  type PuniRepositoryPairsRequirements,
   type PuniCheckoutFilesResource,
   recordPlaceOf,
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import {
-  finalReviewRun,
+  buildDigest,
   judgeProvingFinalReview,
   type PuniLeafChecks,
   type PuniLeafDeliveries,
@@ -15,20 +19,17 @@ import {
 } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
-  finalReviewKind,
-  readFiledReview,
-  PuniReviewRecordInvalid,
   judgePlanForm2,
-  type PuniPlanForm2,
   type PuniRecordsCatalog,
   type PuniRemoteRecords,
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
-import { isProfileHint } from '@puni-monorepo/shared-workflow';
+import { canonicalJson, sha256, isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
-import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
+import { buildOverrides, type PuniBuildHost, type PuniBuildPlanRecord } from './build';
 import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
+import { findVisits } from './point-tasks';
 import { readJson } from './build-files';
 import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
 import {
@@ -38,17 +39,22 @@ import {
 } from './build-report-publication';
 import { createLeafJournal, leafExecution, takenLeavesAt } from './leaf-journal';
 
-/** Leaf builds bind worktrees to journaled attempts for recovery. Completion uses the records remote as evidence even when a local publish attempt failed. */
+/**
+ * Leaf builds bind worktrees to journaled attempts. Recovery passes their recorded PR identity to Git
+ * even when the host resolves a new default branch. A fresh journal reads its build preset from
+ * the records commit at claim time. Completion checks publication on the records remote.
+ */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly recordsCatalog: PuniRecordsCatalog;
-  readonly recordsGit: PuniBuildRecordsGit;
+  readonly recordsGit: PuniBuildRecordsGit & PuniRepositoryPairsRequirements['git'];
   readonly remoteRecords: PuniRemoteRecords;
-  readonly judgeBuildable: (
-    document: Extract<PuniPlanForm2, { plan: unknown }>,
-  ) => readonly string[];
-  readonly git: {
+  readonly judgeBuildable: (document: PuniBuildPlanRecord['document']) => readonly string[];
+  readonly git: Pick<
+    PuniLeafBuildOptions,
+    'pullRequestEnd' | 'verifiedPullRequestMerge' | 'pullRequestChecks' | 'mergePullRequest'
+  > & {
     /** Reads the commit that added the completed plan, even after later edits or commits. */
     readRecordAddition<T>(
       root: string,
@@ -68,20 +74,6 @@ export interface PuniBuildHostRequirements {
       directory: string,
       pullRequest: { readonly base: string; readonly head: string; readonly title: string },
     ): Promise<string>;
-    pullRequestEnd(
-      directory: string,
-      head: string,
-    ): Promise<{ readonly merged: string } | { readonly closed: string } | undefined>;
-    pullRequestChecks(
-      directory: string,
-      head: string,
-      commit: string,
-    ): Promise<PuniOrFailure<{ readonly passed: true }> | undefined>;
-    mergePullRequest(
-      directory: string,
-      head: string,
-      commit: string,
-    ): Promise<{ readonly merged: string } | { readonly refused: string }>;
     readText(path: string): string | undefined;
     writeText(path: string, text: string): void;
   };
@@ -97,7 +89,29 @@ export interface PuniBuildHostRequirements {
 
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
 
-const claimFile = type({ digest: 'string' });
+const reviewDispatch = type({
+  configurable: {
+    [dispatchContextKey]: {
+      choice: { profile: 'string', byHint: { 'prove?': 'string' } },
+      profiles: { hints: { 'prove?': 'string' } },
+    },
+  },
+});
+const claimFile = type({
+  digest: 'string',
+  'settings?': {
+    source: 'string',
+    commit: 'string | null',
+    digest: 'string',
+    overrides: { '[string]': 'unknown' },
+    defaults: buildStrictnessSchema,
+    strictnessSettings: buildStrictnessSchema,
+    provenance: {
+      '[string]':
+        "'default' | 'preset' | 'override' | 'compatibility' | 'owner policy' | 'risk floor'",
+    },
+  },
+});
 
 export function gateCommand(base?: string): string[] {
   return [
@@ -123,19 +137,12 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
   const { publishedReport, publishSavedReport, reviewIsPublished, forwardRecords } =
     buildReportPublication(needs);
-  const readFile = <Schema extends type.Any>(
-    path: string,
-    schema: Schema,
-    fallback: Schema['infer'],
-  ): Schema['infer'] => readJson(git.readText(path), path, schema, fallback);
   const recordsOf = (env: PuniServiceCallEnv) => {
     const found = checkoutRegistry.locate(env.workspace.root);
     const records = checkoutRegistry.resolve(found, 'system-records');
-    const state = checkoutRegistry.resolve(found, 'system-state');
     return {
       root: records.root,
       files: checkoutFiles.open(records.root, records.type),
-      state: state.root,
       rules: found.registry.rulesVersion,
     };
   };
@@ -162,22 +169,50 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           details: { reason: `${file.path} holds no accepted plan` },
         });
       }
-      const read: PuniBuildPlanRecord = {
+      return Promise.resolve<PuniBuildPlanRecord>({
         path: file.path,
         status,
         document,
         unbuildable: needs.judgeBuildable(document),
-      };
-      return Promise.resolve(read);
+      });
     },
-    claim(digest, journal, env) {
+    async claim(digest, journal, env, inputs) {
       const path = join(journalOf(env, journal), 'claim.json');
-      const held = readFile(path, claimFile.or('undefined'), undefined)?.digest;
-      if (held !== undefined && held !== digest) {
-        return Promise.resolve(`the journal ${journal} holds the build of another plan, ${held}`);
+      const held = readJson(git.readText(path), path, claimFile.or('undefined'), undefined);
+      if (held !== undefined && held.digest !== digest)
+        return `the journal ${journal} holds the build of another plan, ${held.digest}`;
+      if (held !== undefined) return held.settings;
+      if (inputs === undefined) {
+        git.writeText(path, JSON.stringify(scrubbedFields({ digest })));
+        return undefined;
       }
-      git.writeText(path, JSON.stringify(scrubbedFields({ digest })));
-      return Promise.resolve(undefined);
+      const { root } = recordsOf(env);
+      const head = needs.recordsGit.readFullHead(root);
+      if ('failure' in head) throw new PuniPlanUnbuildable({ details: { reason: head.failure } });
+      const container = DiBag.createBuilder()
+        .withInstalledModules([planningModule])
+        .withServices({ git: () => needs.recordsGit })
+        .buildContainer();
+      try {
+        const level = buildStrictnessSchema.get('strictness').or('undefined')(inputs['strictness']);
+        if (level instanceof type.errors)
+          throw new PuniPlanUnbuildable({ details: { reason: 'strictness ' + level.summary } });
+        const settings = container.resolve('planningSettings').resolveBuild({
+          root,
+          commit: head.text,
+          settings: inputs['settings-preset'],
+          set: buildOverrides(inputs),
+          strictness: level,
+        });
+        if (settings.strictnessSettings.finalReview.maxDiscoveryRounds > findVisits)
+          throw new PuniPlanUnbuildable({
+            details: { reason: `finalReview.maxDiscoveryRounds exceeds ${String(findVisits)}` },
+          });
+        git.writeText(path, JSON.stringify(scrubbedFields({ digest, settings })));
+        return settings;
+      } finally {
+        await container.close();
+      }
     },
     async moveTo(path, status, env) {
       const { root, files } = recordsOf(env);
@@ -214,10 +249,12 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         branch,
         runId: `build-${key}`,
         key,
-        mayMerge: plan.plan.mayMerge,
+        mayMerge:
+          plan.schema === 'puni.plan/8' ? plan.mergeDecision?.by === 'puni' : plan.plan.mayMerge,
         openPullRequest: (at, head, title) =>
           git.openPullRequest(at, { base: branch, head, title }),
         pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
+        verifiedPullRequestMerge: (at, proof) => git.verifiedPullRequestMerge(at, proof),
         pullRequestChecks: (at, head, commit) => git.pullRequestChecks(at, head, commit),
         mergePullRequest: (at, head, commit) => git.mergePullRequest(at, head, commit),
         agent: async (leaf, attempt, workspace, earlier) => {
@@ -242,11 +279,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         },
         gateCommand: gateCommand(`origin/${branch}`),
       });
-      const scored = async (
-        leaf: { readonly number: string },
-        candidate: { readonly base: string; readonly commit: string },
-        review: 'first' | 'fresh',
-      ) => {
+      const scoreLeaf: PuniLeafChecks['score'] = async (leaf, candidate, review) => {
         const round = await rounds.perform({
           task: 'score-leaf',
           key: `${leaf.number}@${candidate.commit}${review === 'fresh' ? '/fresh' : ''}`,
@@ -278,69 +311,53 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         },
         checks: {
           ...builds.checks,
-          score: scored,
+          score: scoreLeaf,
         },
         deliveries: builds.deliveries,
         journal: leafJournal,
         taken: takenLeavesAt(git, takenFile, execution),
       };
     },
-    async review(plan, env) {
+    async review(plan, env, settings) {
       const template = plan.plan.finalReview;
       if (template === undefined)
         throw new PuniPlanUnbuildable({
           details: { reason: 'the plan names no template for its final review' },
         });
-      const revision = await git.fetchTip(
-        env.workspace.root,
-        await git.baseBranch(env.workspace.root),
-      );
+      const workspace = env.workspace.root;
+      const revision = await git.fetchTip(workspace, await git.baseBranch(workspace));
       const { root, files } = recordsOf(env);
-      const reviews = (checkout: PuniCheckoutFiles) => {
-        // A review record that does not read is the records.review rule's finding, not this one.
-        return (
-          recordsCatalog
-            .list(checkout)
-            .filter(({ kind }) => kind === finalReviewKind)
-            .flatMap(({ path }) => {
-              try {
-                return [{ path, read: readFiledReview(checkout.readText(path)) }];
-              } catch (cause) {
-                if (cause instanceof PuniReviewRecordInvalid) return [];
-                throw cause;
-              }
-            })
-            .filter(
-              ({ read }) =>
-                read.commit === revision &&
-                read.review.template?.id === template.id &&
-                read.review.template.version === template.version,
-            )
-            // Filing order: a rerun filed the same day takes a suffixed name, which may sort before the first.
-            .sort(
-              (a, b) =>
-                (a.read.createdAt ?? '').localeCompare(b.read.createdAt ?? '') ||
-                a.path.localeCompare(b.path),
-            )
-        );
-      };
-      const freshest = (filed: ReturnType<typeof reviews>) =>
-        filed.findLast(({ read }) => read.review.bugProofs !== undefined) ?? filed.at(-1);
-      const last =
-        needs.remoteRecords.read(root, (remote) => freshest(reviews(remote))) ??
-        freshest(reviews(files));
-      if (last === undefined) {
-        const by = `${template.id}@${template.version}`;
-        return {
+      const config = reviewDispatch(getConfig());
+      const context =
+        config instanceof type.errors ? undefined : config.configurable[dispatchContextKey];
+      const profiles =
+        context === undefined
+          ? undefined
+          : {
+              profile: context.choice.profile,
+              prove: context.choice.byHint.prove ?? context.profiles.hints.prove,
+            };
+      const identity = sha256(
+        canonicalJson([
+          plan.schema === 'puni.plan/8' ? plan.acceptedDigest : buildDigest(plan),
+          settings ?? null,
+          profiles ?? null,
+          template,
           revision,
-          missing: `no final review of ${revision} by ${by} is filed. ${finalReviewRun(plan, template, revision)}`,
-        };
-      }
-      return {
-        revision,
-        record: last.path,
-        problem: judgeProvingFinalReview(plan, revision, last.read),
+        ]),
+      );
+      const request = settings && {
+        identity,
+        profiles,
+        instruction: `Review what the build of ${plan.plan.record.title} delivered. Build request ${identity}.`,
+        maxRuns: settings.strictnessSettings.finalReview.maxDiscoveryRounds,
       };
+      return judgeProvingFinalReview(
+        plan,
+        revision,
+        { template, files, root, remoteRecords: needs.remoteRecords, recordsCatalog },
+        request,
+      );
     },
     async gate(env) {
       const root = env.workspace.root;

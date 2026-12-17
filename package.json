@@ -51,6 +51,13 @@
     "gate:repository": "bun apps/puni/cli/src/entrypoint.ts burokrat check",
     "gate:commits": "bun scripts/workspace.ts commits",
     "gate:projects": "nx affected -t puni-bur-check puni-bur-links",
+    "gate:checks:user-platform": "bun scripts/workspace.ts gate gate:commits bun:check gate:format gate:dead-code gate:projects:user-platform",
+    "gate:projects:rest": "nx affected -t puni-bur-check --exclude='puni-shared-*,puni-user-platform-*'",
+    "gate:projects:shared": "nx affected -t puni-bur-check --exclude='*,!puni-shared-*'",
+    "gate:projects:user-platform": "nx affected -t puni-bur-check --exclude='*,!puni-user-platform-*'",
+    "gate:projects:links": "nx affected -t puni-bur-links",
+    "gate:checks:shared": "bun scripts/workspace.ts gate gate:projects:shared gate:projects:links",
+    "gate:checks:covered": "echo 'The checks row runs the whole repository check.'",
     "gate:lint:eslint": "nx run workspace:lint-rest"
   },
   "dependencies": {

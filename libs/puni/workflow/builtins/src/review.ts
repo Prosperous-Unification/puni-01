@@ -1,11 +1,7 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import {
-  formatPoints,
-  formatProvenPoints,
-  type PuniWorkflowPointCriterion,
-} from '@puni-monorepo/shared-points';
-import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
-import { stressTemplateId } from '@puni-monorepo/shared-records';
+import { formatPoints, formatProvenPoints } from '@puni-monorepo/shared-points';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
+import { stressTemplateId, type PuniReviewTemplates } from '@puni-monorepo/shared-records';
 import {
   envOf,
   type PuniGraphTask,
@@ -46,7 +42,7 @@ import {
   publicationChannels,
   type PuniRecordPublicationSdk,
 } from './record-publication';
-import { lastValueChannel, requireKept } from './closing';
+import { type PuniWorkflowSdkCall, lastValueChannel, requireKept } from './closing';
 import {
   PuniWorkflowInputInvalid,
   PuniReviewRefused,
@@ -91,24 +87,19 @@ function readRuns(inputs: Readonly<Record<string, string>>): number | undefined 
   return boundedRuns(runs);
 }
 
-/** Test runs use the reviewed checkout, while record publication uses the records default branch. */
+/** A build review checks the revision and discovery limit returned by review start. Proof tests
+ * run in the reviewed checkout, and publication uses the records default branch. */
 export type PuniReviewSdk = PuniFindingsSdk &
   PuniStressSdk &
   PuniRecordPublicationSdk & {
     readonly testRuns: PuniTestRuns;
     readonly burokrat: {
-      readonly review: {
-        readonly next: (
-          call: PuniServiceCall<{ readonly state: string }>,
-        ) => Promise<{ readonly output: unknown }>;
-      };
+      readonly review: { readonly next: PuniWorkflowSdkCall<{ readonly state: string }, unknown> };
     };
     readonly reviewTemplates: {
       load(
-        root: string,
-        id: string,
-        version?: string,
-      ): { readonly criteria: readonly PuniWorkflowPointCriterion[] };
+        ...args: Parameters<PuniReviewTemplates['load']>
+      ): Pick<ReturnType<PuniReviewTemplates['load']>, 'criteria'>;
     };
   };
 
@@ -156,8 +147,17 @@ function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | 
   readCuts(inputs);
   readRuns(inputs);
   const given = (name: string) => (inputs[name] ?? '').trim() !== '';
-  if (given('runs') && given('request')) {
+  if (given('runs') && given('request'))
     return 'the input runs is in the request file, as maxRuns, not an input';
+  const identity = inputs['build-settings'];
+  if (identity !== undefined) {
+    if (!/^[a-f0-9]{64}$/u.test(identity)) return 'build-settings needs the pinned build digest';
+    if (!inputs['instruction']?.includes(identity))
+      return 'the instruction must identify the requested build settings';
+    if (!given('runs') || !given('template') || isStress(inputs))
+      return 'build-settings needs a code review template, revision and explicit runs';
+    if (['request', 'min-impact', 'min-confidence', 'resolve'].some(given))
+      return 'a build review requires all findings';
   }
   const { save = 'on' } = inputs;
   if (save !== 'on' && save !== 'off') {
@@ -176,9 +176,8 @@ function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | 
       return `the input ${missing} is missing, which template=${inputs['template'] ?? ''} needs`;
     }
   }
-  if (!isStress(inputs) && !given('journal')) {
+  if (!isStress(inputs) && !given('journal'))
     return 'the input journal is missing, which a code review needs';
-  }
   const missing = ['title', 'topics', 'summary'].find((name) => !given(name));
   return save === 'on' && missing !== undefined
     ? `the input ${missing} is missing, which save=on needs`
@@ -190,6 +189,10 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
   description:
     'Review a subject against a template or criteria with fresh agents, and publish the checked record or show the ranked points.',
   inputs: {
+    'build-settings': {
+      description: 'The request digest supplied by a build for its proving final review.',
+      optional: true,
+    },
     subject: {
       description:
         'What is reviewed: paths, commits, a record or a goal. For stress, use records: <path> to load a record body.',
@@ -267,6 +270,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
               return { subject, review: { criteria, maxRuns } };
             }
             const runs = readRuns(puniInputs);
+            const identity = puniInputs['build-settings'];
             const request =
               puniInputs['request'] === undefined
                 ? {
@@ -282,6 +286,18 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
               input: { ...request, state: puniInputs['journal'] ?? '' },
               env,
             });
+            if (
+              identity &&
+              (output.commit !== puniInputs['subject'] ||
+                output.snapshot !== undefined ||
+                output.maxRuns !== runs)
+            ) {
+              throw new PuniReviewRefused({
+                details: {
+                  reason: 'the review differs from the requested build revision or discovery limit',
+                },
+              });
+            }
             boundedRuns(output.maxRuns ?? 1);
             return { review: output };
           },

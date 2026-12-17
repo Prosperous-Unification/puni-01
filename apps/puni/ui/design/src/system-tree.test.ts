@@ -385,6 +385,12 @@ test('[p10] the README, the head lines and the probe load react19.js before supp
     ),
     refusal: /bundle\.js` refuses to run/u.test(readme),
     mounted: [...probe.matchAll(/component-from-global-scope="PuniUi\.PuniButton"/gu)].length,
+    panes: [
+      ...probe.matchAll(
+        /<div data-theme="(\w+)" style="[^"]*background: var\(--color-background\)/gu,
+      ),
+    ].map(([, theme]) => theme),
+    versionInLightPane: /<div data-theme="light"[^>]*>\n<p>React \{\{reactVersion\}\}/u.test(probe),
   }).toEqual({
     loads: [
       'ds/puniui/components/lib/react19.js',
@@ -398,6 +404,8 @@ test('[p10] the README, the head lines and the probe load react19.js before supp
     required: true,
     refusal: true,
     mounted: 2,
+    panes: ['light', 'dark'],
+    versionInLightPane: true,
   });
 }, 60_000);
 
@@ -502,7 +510,15 @@ function writeSource(leftOut: string): string {
     commit: '0'.repeat(40),
     reactVersion: '19.0.0',
     reactDomVersion: '19.0.0',
-    components: [{ name: 'PuniButton', examples: 'components/button.examples.tsx' }],
+    components: [
+      {
+        name: 'PuniButton',
+        examples: 'components/button.examples.tsx',
+        docText: 'Starts an action.',
+        props: 'export interface PuniButtonProps { disabled?: boolean }',
+        typeImports: [],
+      },
+    ],
     leftOut: ${leftOut},
     at: new Date(0).toISOString(),
   }`;

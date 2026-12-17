@@ -68,7 +68,7 @@ export interface PuniLeafJournal {
   readonly write: (number: string, entry: PuniLeafJournalEntry) => Promise<void>;
 }
 
-/** Before restarting a leaf, the runner supplies its saved entry to reconcile any existing delivery. */
+/** For exhausted PRs only an exact verified merge may be returned as a delivery. Reconciliation finishes before the first start. */
 export interface PuniLeafRunPorts {
   readonly start: (
     leaf: PuniPlannedLeaf,
@@ -79,6 +79,7 @@ export interface PuniLeafRunPorts {
     leaf: PuniPlannedLeaf,
     entry: PuniLeafJournalEntry,
   ) => Promise<string | { readonly owner: string } | { readonly pending: string } | undefined>;
+  readonly onReconciled?: (entries: ReadonlyMap<string, PuniLeafJournalEntry>) => void;
   readonly journal: PuniLeafJournal;
 }
 
@@ -99,7 +100,7 @@ type Settled =
 export async function runLeaves(
   plan: PuniSchedulablePlan,
   limits: PuniLeafLimits,
-  { start, findDelivery, journal }: PuniLeafRunPorts,
+  { start, findDelivery, onReconciled, journal }: PuniLeafRunPorts,
 ): Promise<PuniLeafRunReport> {
   const leaves = new Map(leavesOf(plan.workItems).map((leaf) => [leaf.number, leaf]));
   const entries = new Map(await journal.read());
@@ -124,6 +125,13 @@ export async function runLeaves(
   const unknownEnds = new Set<string>();
   for (const [number, entry] of entries) {
     const leaf = leaves.get(number);
+    if (entry.state === 'failed' && entry.failures >= triesPerLeaf && leaf?.delivery === 'pr') {
+      await journal.execution?.dispatch();
+      const delivery = await findDelivery(leaf, entry);
+      if (typeof delivery === 'string')
+        await record(number, { state: 'done', failures: entry.failures, delivery });
+      continue;
+    }
     if ((entry.state !== 'started' && entry.state !== 'pending') || leaf === undefined) continue;
     await journal.execution?.dispatch();
     const delivery = await findDelivery(leaf, entry);
@@ -139,6 +147,7 @@ export async function runLeaves(
       await record(number, { state: 'failed', failures: triesPerLeaf, reason: delivery.owner });
     } else if (entry.state === 'started' && leaf.delivery === 'operation') unknownEnds.add(number);
   }
+  onReconciled?.(entries);
   const pendingOf = () =>
     [...entries].flatMap(([number, entry]) => (entry.state === 'pending' ? [number] : []));
   const running = new Map<string, Promise<Settled>>();

@@ -25,3 +25,25 @@ export function readDeviceRequest(received: unknown): PuniValueOrProblem<PuniDev
   if (asked.value === undefined) return asked;
   return { value: { dpopJkt: request.dpop_jkt, ...asked.value, hostName: request.host_name } };
 }
+
+/** A device request as the person who typed its user code sees it before deciding on it. */
+export interface PuniDeviceRequestBody {
+  readonly userCode: string;
+  readonly status: 'pending' | 'approved' | 'denied';
+  readonly client?: string | undefined;
+  /** The one organization its targets name, where they name one. */
+  readonly organization?: string | undefined;
+  readonly scopes: readonly string[];
+  readonly targets: readonly string[];
+  readonly agent?: string | undefined;
+  /** Of `agent`, where it is the person's own. */
+  readonly agentName?: string | undefined;
+  readonly newAgentName?: string | undefined;
+  readonly lifetimeSeconds: number;
+  /** What the device says it is: nothing checks it, so a page shows it as claimed. */
+  readonly claimedHostName?: string | undefined;
+}
+
+export interface PuniDeviceDecisionBody {
+  readonly status: 'approved' | 'denied';
+}

@@ -73,4 +73,14 @@ describe('[p10] targets', () => {
     expect(commonTargets(right, left)).toHaveLength(common.length);
     expect(commonTargets(left, left)).toEqual(left);
   });
+
+  test('name their one organization, and none where they name none or two', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { organizationOfTargets } = await import('./index');
+    const one = await readTargets('org:A/mcp:demo', 'org:A/mcp:notes/tool:read', 'org:A');
+    expect(organizationOfTargets(one)).toBe('A');
+    expect(organizationOfTargets([])).toBeUndefined();
+    const two = await readTargets('org:A/mcp:demo', 'org:AB/mcp:demo');
+    expect(organizationOfTargets(two)).toBeUndefined();
+  });
 });

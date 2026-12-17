@@ -1,14 +1,9 @@
 import { scrubbedFields } from '@puni-monorepo/shared-failures';
+import { componentTreeFiles, type PuniCardComponent } from './component-cards';
 import { refuseOversizedFiles } from './file-caps';
 import { PuniUiDesignFileRefused } from './failures';
 import { systemReadme } from './readme';
 import type { PuniLeftOutToken } from './tokens-file';
-
-/** A component of the kit with a card: its export and its examples file's key in PuniUi.examples. */
-export interface PuniCardComponent {
-  readonly name: string;
-  readonly examples: string;
-}
 
 /** What the tree is built from beside the files main.ts builds. */
 export interface PuniSystemSource {
@@ -112,29 +107,10 @@ function systemIndex(source: PuniSystemSource): Readonly<Record<string, unknown>
 }
 
 /**
- * The card of `component`: its marker, one root element and one script mounting every example of
- * its examples file from window.<namespace>.examples as it is, with a space between two. The frame
- * preloads tokens.css, bundle.css, the libraries and bundle.js, so the card links none of them.
- */
-function card(namespace: string, component: PuniCardComponent): string {
-  return [
-    '<!-- @dsCard group="Components" height=120 -->',
-    '<div id="root"></div>',
-    '<script>',
-    `const examples = window.${namespace}.examples[${JSON.stringify(component.examples)}];`,
-    'const shown = Object.entries(examples).map(([name, example]) =>',
-    "  React.createElement(React.Fragment, { key: name }, example, ' '),",
-    ');',
-    "ReactDOM.createRoot(document.getElementById('root')).render(shown);",
-    '</script>',
-    '',
-  ].join('\n');
-}
-
-/**
- * The probe artboard for a trial canvas: the head lines, React's version and the commit of the
- * system's global, and each component mounted with x-import once as it is and once inside an
- * element with data-theme dark.
+ * The probe artboard for a trial canvas: the head lines, then a pane for each palette, data-theme
+ * light then dark, each painting its own background, so that its text reads on a device of either
+ * preference. The light pane prints React's version and the commit of the system's global; each
+ * pane mounts every component with x-import.
  */
 function probeArtboard(source: PuniSystemSource, lines: readonly string[]): string {
   const mounts = source.components.map(
@@ -151,11 +127,14 @@ function probeArtboard(source: PuniSystemSource, lines: readonly string[]): stri
     '</head>',
     '<body>',
     '<x-dc>',
-    `<p>React {{reactVersion}}, ${source.namespace} {{commit}}</p>`,
-    ...mounts,
-    '<div data-theme="dark">',
-    ...mounts,
-    '</div>',
+    ...(['light', 'dark'] as const).flatMap((theme) => [
+      `<div data-theme="${theme}" style="padding: 8px; background: var(--color-background);">`,
+      ...(theme === 'light'
+        ? [`<p>React {{reactVersion}}, ${source.namespace} {{commit}}</p>`]
+        : []),
+      ...mounts,
+      '</div>',
+    ]),
     '</x-dc>',
     '<script type="text/x-dc" data-dc-script>',
     'class Component extends DCLogic {',
@@ -200,7 +179,8 @@ function refusalOf(path: string): string | undefined {
 }
 
 /**
- * Every file of the tree by its path under --out, all under project/: the system's files, which an
+ * Every file of the tree by its path under --out, all under project/: the system's files, each
+ * component's card and README and components/index.d.ts among them (component-cards.ts), which an
  * install copies to ds/<installFolder>/ of a canvas, `built`, those main.ts builds, by path under
  * project/, and the two files of a trial canvas under project/canvas/, head.html with the head lines
  * and Probe.dc.html. Each is checked on the text returned, which is the text written, so nothing is
@@ -227,17 +207,14 @@ export function systemTreeFiles({
     ['tokens.json', `${JSON.stringify(scrubbedFields(tokensJson), null, 2)}\n`],
     ['tokens.css', tokensCss],
     [reactDomFile, `/* React DOM ${source.reactDomVersion} is installed by ${reactFile}. */\n`],
-    ...source.components.map((component): [string, string] => [
-      `components/${component.name}/preview.html`,
-      card(source.namespace, component),
-    ]),
+    ...componentTreeFiles({ namespace: source.namespace, components: source.components }),
   ]);
   const readme = systemReadme({
     title: source.title,
     namespace: source.namespace,
     folder,
     lines,
-    files: ['README.md', ...system.keys(), ...built.keys()].toSorted(),
+    files: [...new Set(['README.md', ...system.keys(), ...built.keys()])].toSorted(),
     canvasFiles,
     components: source.components.map(({ name }) => name),
     leftOut: source.leftOut,

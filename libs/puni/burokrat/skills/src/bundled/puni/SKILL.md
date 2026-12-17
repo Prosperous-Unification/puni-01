@@ -31,18 +31,15 @@ Use the live catalog for repository-defined workflows as well as these built-in 
 
 ### Building something
 
-A request to build, implement, add, make or ship something is a build, not a code edit. It runs
-away from keyboard (AFK) by default: one chain, start to finish, with no question to the user.
+For a request to build, implement, add, make or ship something, follow the plan and build
+chain. Continue until an owner checkpoint or a required platform approval needs a response.
 
-1. **Plan.** Without an accepted plan for it, run `plan` with
-   `settings-preset=nav/settings/plan/afk.json` and the request as the goal, saying in the goal
-   that its build may merge. The run decides the user's points for them and waives their
-   acceptance, unless a point it decided has impact `autonomy.accept.ownerAt` or more with
-   confidence below `autonomy.accept.agentFrom`, it left a point open for them (irreversible, or
-   with no recommendation), the plan is risky, or its budget is spent. Then the plan waits for the
-   user: stop the chain there and report those points with their impact and confidence. If the
-   filed plan says "Its owner merges", report the PRs for the user to merge. An accepted plan that
-   already covers the request is reused.
+1. **Plan.** Reuse an accepted plan that covers the request. Otherwise pass the owner's goal
+   and explicit settings to the plan workflow. Use the committed default policy for routine
+   work. For an AFK build with unversioned planning presets, select
+   `settings-preset=nav/settings/plan/afk.json`. Its `autonomy.accept.ownerAt` and
+   `autonomy.accept.agentFrom` govern final review, and `stress.ownerAt` reserves high-impact
+   points. Report an owner handoff with the points, evidence, impact and confidence the run supplies.
 2. **Build.** Run `build` on that plan, as described below.
 3. **Review.** The build runs the final review. If it ran none, run `review` on the merged result
    and fix what it finds in the same chain.
@@ -52,7 +49,7 @@ The build is done only when all of these hold:
 
 - Every delivery PR is merged into `main`, or the plan's target branch, with its checks passing.
   Work that exists only in a local checkout or worktree is not delivered: commit it, push it, open
-  the PR and merge it. An open PR, a pushed branch or a passing local gate is not done.
+  the PR and follow the accepted merge choice. An open PR, a pushed branch or a passing local gate is not done.
 - Each leaf's tests pass and the whole gate passes on the reviewed target revision. Verify that
   the build report and completed plan are committed on the records remote's default branch.
 - What the change ships runs in production where the repository has a route there: apply each
@@ -77,18 +74,43 @@ Follow its acceptance, filing, check and publication steps. Report the published
 records-relative path and stop there unless the user asks to build it.
 For collaborative planning, such as "let's plan for ...", use
 `settings-preset=nav/settings/plan/interactive.json` when the records repository holds that file,
-and use the workflow defaults otherwise. The
-user is asked only about points the run cannot settle: an agent settles a point whose recommended
-option is reversible, at impact below `stress.ownerAt` and confidence `stress.agentFrom` or more; a
-point below `stress.minImpact`, or below `stress.minConfidence` and `stress.ownerAt`, is only
-noted. Show each question with its impact, options and recommendation.
+and use the workflow defaults otherwise. Show each open question with its impact, options,
+evidence and recommendation.
 
 ### Settings
 
-The cut-offs live in the records repository's `nav/settings/plan/`: `afk.json`, which must be
-committed on its default branch since it hands the user's decisions away, and `interactive.json`.
-The user tunes them there. Without `afk.json` a build cannot run away from keyboard: report that,
-and plan with the user instead.
+When the owner uses a phrase to set strictness, pass the matching workflow input:
+
+| Owner's selector | Workflow input        |
+| ---------------- | --------------------- |
+| light strict     | `strictness=light`    |
+| standard strict  | `strictness=standard` |
+| strict           | `strictness=strict`   |
+
+Ignore quoted examples and incidental uses. If explicit selections conflict for one workflow,
+ask the owner to choose one. With no selector, omit the input so the committed policy applies.
+Use the same level for a plan and its build when the owner selects it for both.
+
+For “let me approve the final plan”, pass `settings-override={"owner":{"finalAcceptance":"required"}}`.
+For “ask me about substantive decisions too”, also set `points.settle` to `owner` and
+`owner.decidePointsWhenAbsent` to `false`. For personal interview approval, set
+`owner.requireInterviewApproval` to `true`. Use a compatible committed preset for the
+requested review. A runtime request can strengthen committed policy. Required platform approvals
+still apply at every level.
+
+Group answerable owner decisions in the first applicable planning ticket. Include the goal and
+scope for merge authority and the options, evidence and required-by stage for open choices.
+To authorize this plan's merge before acceptance, the owner can reply to its planning ticket
+with `merges` containing `by: "puni"` and their own `words`. Without that authorization the
+owner merges. Carry the recorded choice into the accepted draft digest. Ask again when the
+relevant scope or evidence changes. A risky design waits for the design digest, interview
+approval waits for the mockup or summary, and final acceptance waits for the verified draft.
+Build review and the gate wait for the exact revision. Discussion caps can end optional rounds
+while missing proof or a required decision still needs attention.
+
+Run `puni navigator settings explain plan` or supply `build` or the committed preset path.
+Use `--ref REV` to select the records commit, `--size risky` to inspect the risk floor and
+`--compare` to preview all three levels. Add `--json` for the member values and their sources.
 
 ### Routes
 

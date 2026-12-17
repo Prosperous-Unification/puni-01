@@ -42,6 +42,7 @@ import { authOf, authPath, betterAuthOptionsOf, issuedScopes, type PuniAuth } fr
 import { clientIpOf, judgedHeadersOf } from './caller-address';
 import { consentChoiceRequestsOf, consentPortsOf, delegationEndsOf } from './consent-choices';
 import { delegationRoutesOf } from './delegation-requests';
+import { deviceRoutesOf } from './device-approvals';
 import { domainRequestsOf } from './domain-requests';
 import { enforcedMembershipGuardsOf, enforcementRoutesOf } from './enforcement-requests';
 import { eventFeedOf, resolvingSsoLinks } from './event-feed';
@@ -322,6 +323,7 @@ export async function composeAuth(
       ...enforcedMembershipGuardsOf(linkingGuardPorts),
     };
     const domainPorts = { ...membershipPorts, dnsResolver: outbound.dnsResolver, logFailure };
+    const delegatingPorts = { ...membershipPorts, ...consentPorts() };
     const passkeyRequests = passkeyRequestsOf(auth, {
       ...linkingGuardPorts(),
       readSignInNumber: linkingGuard.readSignInNumber,
@@ -386,11 +388,8 @@ export async function composeAuth(
           .use(createSessionPolicyRoutes(sessionPolicyRequestsOf(auth, membershipPorts)))
           .use(activityLogRoutesOf(auth, membershipPorts))
           .use(delegationRoutesOf(auth, container))
-          .use(
-            createConsentRoutes(
-              consentChoiceRequestsOf(auth, { ...membershipPorts, ...consentPorts() }),
-            ),
-          )
+          .use(deviceRoutesOf(auth, delegatingPorts, container))
+          .use(createConsentRoutes(consentChoiceRequestsOf(auth, delegatingPorts)))
           .use(
             createMetadataRoutes(
               authorizationServerMetadataOf({

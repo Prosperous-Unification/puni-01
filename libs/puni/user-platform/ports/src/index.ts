@@ -4,8 +4,11 @@ export type { PuniClock } from './clock.port';
 export type {
   PuniDeviceCode,
   PuniDeviceCodeRedeemer,
+  PuniDeviceDecision,
   PuniDeviceExtension,
   PuniDeviceExtensionRepository,
+  PuniDeviceRequestCode,
+  PuniDeviceRequestCodeRepository,
   PuniDpopProofRepository,
   PuniDpopProofUse,
   PuniStoredDeviceCode,
@@ -51,6 +54,7 @@ export type {
 } from './linked-methods.port';
 export type {
   PuniAccessTokenClaims,
+  PuniActor,
   PuniAuthorizationCode,
   PuniAuthorizationCodeRepository,
   PuniClientAuthenticator,

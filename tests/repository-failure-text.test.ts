@@ -141,7 +141,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'writes consent choices, none of whose columns holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/device.repository.ts': {
-    none: 'writes device extensions and the uses of DPoP proofs, none of whose columns holds failure text',
+    none: 'writes device extensions, the decisions on device codes and the uses of DPoP proofs, none of whose columns holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/domains.repository.ts': {
     none: 'writes domain claims and join policies, none of whose columns holds failure text',

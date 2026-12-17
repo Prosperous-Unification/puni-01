@@ -24,6 +24,14 @@ export function isTargetOfOrganization(target: PuniTarget, organization: string)
   return target.split('/', 1)[0] === `org:${organization}`;
 }
 
+/** The one organization that every target is under; none where they name none or several. */
+export function organizationOfTargets(targets: readonly PuniTarget[]): string | undefined {
+  const [only, ...more] = new Set(
+    targets.map((target) => target.split('/', 1)[0]?.slice('org:'.length)),
+  );
+  return more.length === 0 ? only : undefined;
+}
+
 /** Compares whole parts, so `tool:read` does not cover `tool:read-all`. */
 export function isTargetWithin(target: PuniTarget, container: PuniTarget): boolean {
   return target === container || target.startsWith(`${container}/`);

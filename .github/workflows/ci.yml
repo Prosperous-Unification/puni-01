@@ -63,7 +63,15 @@ jobs:
           - part: checks
             budget: 72
             whole: bun run gate:checks
-            affected: bun run gate:checks:affected
+            affected: bun run gate:projects:rest
+          - part: checks-shared
+            budget: 72
+            whole: bun run gate:checks:covered
+            affected: bun run gate:checks:shared
+          - part: checks-user-platform
+            budget: 72
+            whole: bun run gate:checks:covered
+            affected: bun run gate:checks:user-platform
           - part: build
             budget: 72
             whole: bun run gate:build
@@ -88,6 +96,8 @@ jobs:
             budget: 72
             whole: bun run gate:test:rest
             affected: bun run gate:test:rest:affected
+            # workspace:test compares the hosted rows with the local gate on identical Git ranges.
+            checks-reference: bun run gate:checks:affected
           - part: test-shared
             budget: 72
             whole: bun run gate:test:shared
@@ -123,7 +133,7 @@ jobs:
             budget: 72
             whole: bun run gate:test:postgres
             affected: bun run gate:test:postgres
-            postgres: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+            postgres: public.ecr.aws/docker/library/postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
     # Only a part that names a postgres image starts the service: an empty image starts none.
     services:
       postgres:
@@ -166,6 +176,8 @@ jobs:
       - name: install bubblewrap for the confined-session tests
         if: matrix.part == 'test-shared'
         run: bun scripts/ci.ts bubblewrap
+      - name: provision the host admission store
+        run: bun scripts/ci.ts provision-admission
       - name: set up the gate part
         run: bun scripts/ci.ts start
       - name: ${{ matrix.part }}
@@ -173,6 +185,7 @@ jobs:
         env:
           NX_BASE: ${{ github.event.pull_request.base.sha }}
           GATE_WHOLE: ${{ matrix.whole }}
+          CHECKS_REFERENCE: ${{ matrix.checks-reference }}
           GATE_AFFECTED: ${{ matrix.affected }}
         run: bun scripts/ci.ts part
       # A part that nears its cap fails while it still finishes, so the gate is made faster before
@@ -217,7 +230,7 @@ jobs:
     # These images are the pins: a test that starts a service itself starts the one named here.
     services:
       postgres:
-        image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+        image: public.ecr.aws/docker/library/postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['127.0.0.1:5432:5432']
@@ -245,6 +258,8 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      - name: provision the host admission store
+        run: bun scripts/ci.ts provision-admission
       - name: install Chromium
         run: bun scripts/ci.ts chromium
       - name: integration tests

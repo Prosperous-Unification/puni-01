@@ -1,3 +1,4 @@
+import type { PuniSettingsExplanation, PuniSettingsExplanationOptions } from './settings-report';
 import type { PuniPlanningSize } from './plan-strictness';
 import type { PuniSettingsSnapshot } from './strictness-layers';
 import type {
@@ -58,4 +59,14 @@ export interface PuniPlanningSettingsResolver {
 
 export interface PuniPlanningRequirements {
   readonly git: PuniGit;
+}
+
+export type PuniSettingsAtRefInput = Omit<
+  PuniSettingsExplanationOptions,
+  'workflow' | 'root' | 'commit' | 'settings' | 'legacyPreset'
+> & { readonly target: string; readonly ref: string; readonly preset?: string | undefined };
+
+/** Reads explanations against a revision of the registered records checkout. */
+export interface PuniSettingsExplanationExports {
+  readonly settingsAtRef: (cwd: string, input: PuniSettingsAtRefInput) => PuniSettingsExplanation;
 }
