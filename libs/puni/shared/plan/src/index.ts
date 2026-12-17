@@ -6,7 +6,15 @@ export {
   type PuniLeafDeliveries,
   type PuniLeafWorkers,
 } from './build-leaves';
-export { buildDigest, claimOf, judgeBuildReport } from './build-report';
+export {
+  acceptedSuccessor,
+  buildDigest,
+  claimOf,
+  isBuiltPlan,
+  judgeBuildReport,
+  type PuniFiledPlan,
+  reportsClaimingPlan,
+} from './build-report';
 export {
   finalReviewBar,
   finalReviewRun,
