@@ -293,7 +293,6 @@ export async function originalMergeTarget(
       return undefined;
     originalBase = pr.baseRefName;
     merge = pr.mergeCommit.oid;
-    if (receipt !== undefined) break;
     const history = historyPage(isRecord(raw) ? raw['timelineItems'] : undefined);
     if (
       history instanceof type.errors ||

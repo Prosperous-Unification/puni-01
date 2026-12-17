@@ -442,18 +442,27 @@ if (response.errors) process.exit(1);`,
     writeFileSync(calls, '');
     expect(await lookup(directory, { pull, head })).toBe(merged);
     expect(readFileSync(calls, 'utf8')).toBe('first\nafter=next\n');
+    const restored = {
+      ...pr,
+      timelineItems: {
+        ...page,
+        totalCount: 2,
+        nodes: [{ __typename: 'BaseRefChangedEvent' }, { __typename: 'BaseRefChangedEvent' }],
+      },
+    };
+    writePages(continued, restored);
+    writeFileSync(calls, '');
+    expect(await lookup(directory, { pull, head, receipt })).toBeUndefined();
+    expect(readFileSync(calls, 'utf8')).toBe('first\nafter=next\n');
+    writePages(continued, pr);
+    writeFileSync(calls, '');
+    expect(await lookup(directory, { pull, head, receipt })).toBe(merged);
+    expect(readFileSync(calls, 'utf8')).toBe('first\nafter=next\n');
     for (const second of [
       continued,
       { ...pr, baseRefName: 'other' },
       { ...pr, timelineItems: null },
-      {
-        ...pr,
-        timelineItems: {
-          ...page,
-          totalCount: 2,
-          nodes: [{ __typename: 'BaseRefChangedEvent' }, { __typename: 'BaseRefChangedEvent' }],
-        },
-      },
+      restored,
     ]) {
       writePages(continued, second);
       expect(await lookup(directory, { pull, head })).toBeUndefined();
