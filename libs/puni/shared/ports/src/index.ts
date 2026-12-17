@@ -62,7 +62,7 @@ export type {
   PuniProcessOutcome,
   PuniProcessRunner,
 } from './process-runner.port';
-export type { PuniTestServiceHost } from './test-service-host.port';
+export type { PuniServiceAnswer, PuniTestServiceHost } from './test-service-host.port';
 export type {
   PuniAttachedSession,
   PuniAttachedSessions,

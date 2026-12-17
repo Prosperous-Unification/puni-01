@@ -167,7 +167,7 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops', ['node', 'k3s', 'k9s', 'vm', 'certs']],
+    ['d ops', ['node', 'k3s', 'k9s', 'vm', 'services', 'certs']],
     ['d ops node', ['list', 'ssh', 'converge', 'verify']],
     ['d ops vm', ['up', 'down', 'test']],
     ['d ui', ['add', 'test-browser', 'design-system']],
@@ -382,6 +382,20 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni dash ops vm test',
         brief: 'Test node types on fresh test VMs, breaking each case, and stamp them.',
+      },
+      {
+        path: 'puni dash ops services',
+        brief: 'Start and remove the Postgres and Keycloak that tests share.',
+      },
+      {
+        path: 'puni dash ops services up',
+        brief:
+          "Start the shared test services from CI's pins, restart stopped ones in place, or keep the healthy ones.",
+      },
+      {
+        path: 'puni dash ops services down',
+        brief:
+          'Remove shared test services; live Postgres leases, or a stopped Postgres whose leases cannot be read, refuse it unless forced.',
       },
       {
         path: 'puni dash ops certs',

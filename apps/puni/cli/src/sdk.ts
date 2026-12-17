@@ -66,6 +66,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
           test: bind('dash ops vm test'),
         },
         certs: { ca: bind('dash ops certs ca'), issue: bind('dash ops certs issue') },
+        services: { up: bind('dash ops services up'), down: bind('dash ops services down') },
       },
       run: { log: bind('dash run log') },
       resources: {

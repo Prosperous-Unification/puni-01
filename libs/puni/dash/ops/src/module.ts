@@ -10,6 +10,8 @@ import { createNodeInventory } from './node-inventory.resource';
 import { createNodeShell } from './node-shell.feature';
 import { createOpsServices } from './ops-services.feature';
 import { createRemoteShell } from './remote-shell.resource';
+import { createTestServicesCommands } from './test-services.feature';
+import { createTestServices } from './test-services.resource';
 import { createTestVms } from './test-vms.resource';
 
 export const dashOpsModule = DiBag.createBuilder()
@@ -18,6 +20,7 @@ export const dashOpsModule = DiBag.createBuilder()
     nodeInventory: createNodeInventory,
     remoteShell: createRemoteShell,
     testVms: createTestVms,
+    testServices: createTestServices,
     certificates: createCertificates,
     infraTestRecords: createInfraTestRecords,
     k9sSession: createK9sSession,
@@ -27,6 +30,7 @@ export const dashOpsModule = DiBag.createBuilder()
     nodeShell: createNodeShell,
     dashOpsConvergeHost: createConvergeHost,
     k9sSessions: createK9sSessions,
+    testServicesCommands: createTestServicesCommands,
   })
   .withServices({ dashOpsServices: createOpsServices })
   .buildModule({

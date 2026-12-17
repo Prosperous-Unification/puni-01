@@ -186,7 +186,7 @@ test("[p20] lease commands run psql in the server container with the target's DO
   const commandsOn = (container: string, dockerHost: string | null) =>
     [
       ['lock', 'create', 'comment', 'unlock'],
-      ['comment'],
+      ['lock', 'comment', 'unlock'],
       ['drop'],
       ['lock', 'list', 'unlock'],
     ].map((statements) => ({ head: ['exec', container, 'psql'], dockerHost, statements }));

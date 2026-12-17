@@ -4,5 +4,6 @@ export type {
   PuniHostConfiguration,
   PuniIds,
   PuniProcessRunner,
+  PuniServiceAnswer,
   PuniTestServiceHost,
 } from '@puni-monorepo/shared-ports';

@@ -58,3 +58,15 @@ export const PuniLeaseCommentUnreadable = defineException({
   message: ({ database, problems }: { database: string; problems: readonly string[] }) =>
     `the comment on the lease database ${database} does not name its holder and expiry: ${problems.join('; ')}`,
 });
+
+export const PuniServiceContainerUnreadable = defineException({
+  tag: 'puni/shared-test-services/ServiceContainerUnreadable',
+  message: ({ problems }: { problems: readonly string[] }) =>
+    `docker does not describe the shared services' containers as they are started: ${problems.join('; ')}`,
+});
+
+export const PuniLeaseServerDown = defineException({
+  tag: 'puni/shared-test-services/LeaseServerDown',
+  message: ({ target, container, step }: { target: string; container: string; step: string }) =>
+    `Postgres of the service target ${target} is down: its container ${container} is not running, so psql could not ${step}; start it with puni dash ops services up postgres --target ${target}`,
+});

@@ -1,11 +1,12 @@
 import { type } from 'arktype';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniClock, PuniFileSystem, PuniIds, PuniTestServiceHost } from './contract';
-import { dockerArgvOf, type PuniDockerRunner, runDocker } from './docker';
+import { dockerArgvOf, type PuniDockerAnswer, type PuniDockerRunner, runDocker } from './docker';
 import {
   PuniLeaseCommandFailed,
   PuniLeaseCommentUnreadable,
   PuniLeaseNameRefused,
+  PuniLeaseServerDown,
 } from './failures';
 import { isProcessOwnerGone } from './owner';
 import { type PuniServicesNamespace, serviceContainerOf } from './services';
@@ -87,10 +88,15 @@ const releaseLock = `DO $$BEGIN PERFORM pg_advisory_unlock(${String(leaseLockKey
 const dropStatement = (database: string): string =>
   `DROP DATABASE IF EXISTS ${requireLeaseDatabase(database)} WITH (FORCE)`;
 
-/** One psql session in `container`, stopping at its first error. */
-function psqlArgs(container: string, statements: readonly string[]): string[] {
+/** One psql session in `container`, stopping at its first error, named `application` when given. */
+function psqlArgs(
+  container: string,
+  statements: readonly string[],
+  application?: string,
+): string[] {
   return [
     'exec',
+    ...(application === undefined ? [] : ['--env', `PGAPPNAME=${application}`]),
     container,
     'psql',
     `--username=${superuser}`,
@@ -116,11 +122,32 @@ async function runPsql(
     psqlArgs(server.container, statements),
   );
   if (answer.exitCode !== 0) {
+    await refuseIfServerDown(processRunner, server, step);
     const reason =
       answer.stderr === '' ? `it exited with ${String(answer.exitCode)}` : answer.stderr;
     throw new PuniLeaseCommandFailed({ details: { step, container: server.container, reason } });
   }
   return answer.stdout;
+}
+
+/**
+ * Refuses naming Postgres as down when the container of `server` is not running, as after down
+ * removed it while `step` waited for {@link leaseLockKey}.
+ */
+async function refuseIfServerDown(
+  processRunner: PuniDockerRunner,
+  server: PuniLeaseServer,
+  step: string,
+): Promise<void> {
+  const running = await runDocker(processRunner, server.target, [
+    'inspect',
+    '--format',
+    '{{.State.Running}}',
+    server.container,
+  ]);
+  if (running.exitCode === 0 && running.stdout === 'true') return;
+  const details = { target: server.target.name, container: server.container, step };
+  throw new PuniLeaseServerDown({ details });
 }
 
 const commentOf = ({ owner, expires }: PuniLeaseHolding): string =>
@@ -159,7 +186,11 @@ export async function takeLease(
   return { database, ...holding, url: leaseUrlOf(server, database) };
 }
 
-/** Moves the expiry of `lease` ahead by rewriting its comment; a lease already dropped is an error. */
+/**
+ * Moves the expiry of `lease` ahead by rewriting its comment under {@link leaseLockKey}, so it
+ * waits out a down that counted the lease expired and then fails; a lease already dropped is an
+ * error.
+ */
 export async function renewLease(
   ports: { readonly processRunner: PuniDockerRunner; readonly clock: PuniClock },
   server: PuniLeaseServer,
@@ -168,7 +199,9 @@ export async function renewLease(
   const renewed = { ...lease, expires: expiryFrom(ports.clock) };
   const database = requireLeaseDatabase(lease.database);
   await runPsql(ports.processRunner, server, `renew the lease database ${database}`, [
+    takeLock,
     `COMMENT ON DATABASE ${database} IS ${sqlText(commentOf(renewed))}`,
+    releaseLock,
   ]);
   return renewed;
 }
@@ -192,8 +225,9 @@ export async function releaseLease(
   await dropLease(processRunner, server, lease.database);
 }
 
+/** Drops `lease` once this process has ended, however it ended, through the host's exit helper. */
 export function releaseLeaseWithThisProcess(
-  host: PuniTestServiceHost,
+  host: Pick<PuniTestServiceHost, 'releaseWithThisProcess'>,
   server: PuniLeaseServer,
   lease: PuniServiceLease,
 ): void {
@@ -208,12 +242,29 @@ export async function listLeases(
   processRunner: PuniDockerRunner,
   server: PuniLeaseServer,
 ): Promise<PuniListedLease[]> {
+  return listLeasesLocked(processRunner, server, 'taken for the listing');
+}
+
+/**
+ * The lease databases of `server`, listed while another session of this command holds
+ * {@link leaseLockKey} (see holdLeaseLock), so no creation is in progress and none starts.
+ */
+export async function listLeasesWhileLockHeld(
+  processRunner: PuniDockerRunner,
+  server: PuniLeaseServer,
+): Promise<PuniListedLease[]> {
+  return listLeasesLocked(processRunner, server, 'held by another session');
+}
+
+async function listLeasesLocked(
+  processRunner: PuniDockerRunner,
+  server: PuniLeaseServer,
+  lock: 'taken for the listing' | 'held by another session',
+): Promise<PuniListedLease[]> {
   const each = `json_build_object('database', datname, 'comment', shobj_description(oid, 'pg_database'))`;
-  const printed = await runPsql(processRunner, server, 'list the lease databases', [
-    takeLock,
-    `SELECT coalesce(json_agg(${each} ORDER BY datname), '[]') FROM pg_database WHERE datname ~ ${sqlText(leaseDatabasePattern.source)}`,
-    releaseLock,
-  ]);
+  const select = `SELECT coalesce(json_agg(${each} ORDER BY datname), '[]') FROM pg_database WHERE datname ~ ${sqlText(leaseDatabasePattern.source)}`;
+  const statements = lock === 'taken for the listing' ? [takeLock, select, releaseLock] : [select];
+  const printed = await runPsql(processRunner, server, 'list the lease databases', statements);
   let parsed: unknown;
   try {
     parsed = JSON.parse(printed);
@@ -277,4 +328,114 @@ export function leaseVerdictOf(
   const isReleased =
     holding.expires.getTime() <= now.getTime() || isProcessOwnerGone(holding.owner, files);
   return isReleased ? 'released' : 'held';
+}
+
+/** A new holder of {@link leaseLockKey} for holdLeaseLock, the application name of its session. */
+export const newLeaseLockHolder = (ids: PuniIds): string =>
+  `puni-lease-hold-${ids.unique().replaceAll('-', '')}`;
+
+/** How a hold's session names the process that keeps it, so it can be found once that is gone. */
+const holdOwnerPattern = /\/\* puni-lease-hold-owner: ([\w :[\]-]+) \*\//u;
+
+/**
+ * One psql session that takes {@link leaseLockKey} for `holder` and keeps it, with no time limit,
+ * until it is ended: by its container's removal, by endLeaseLockHold, or by the exit helper
+ * endLeaseLockHoldWithThisProcess registers. A lease take meanwhile waits. `owner` (as
+ * readProcessOwner names one) is written into the session's query, so endGoneLeaseLockHolds can
+ * end a hold whose process was killed before any of those ran. The answer is how it ended.
+ */
+export function holdLeaseLock(
+  processRunner: PuniDockerRunner,
+  server: PuniLeaseServer,
+  holder: string,
+  owner: string,
+): Promise<PuniDockerAnswer> {
+  const marked = `/* puni-lease-hold-owner: ${owner} */`;
+  if (holdOwnerPattern.exec(marked)?.[1] !== owner) {
+    throw new PuniLeaseCommandFailed({
+      details: {
+        step: 'hold the lease lock',
+        container: server.container,
+        reason: `the process owner ${owner} cannot be written into the hold's query`,
+      },
+    });
+  }
+  // One statement, so the marker is in the session's query while it waits for the lock too.
+  const statements = [
+    `DO $$BEGIN ${marked} PERFORM pg_advisory_lock(${String(leaseLockKey)}); LOOP PERFORM pg_sleep(3600); END LOOP; END$$`,
+  ];
+  return runDocker(processRunner, server.target, psqlArgs(server.container, statements, holder));
+}
+
+const listedHolds = type({ holder: 'string', query: 'string' }).array();
+
+/**
+ * Ends every hold of {@link leaseLockKey} whose owner `isGone` answers true for, as when the process
+ * that kept it was killed: its lock is released. Answers the holders it ended.
+ */
+export async function endGoneLeaseLockHolds(
+  processRunner: PuniDockerRunner,
+  server: PuniLeaseServer,
+  isGone: (owner: string) => boolean,
+): Promise<readonly string[]> {
+  const printed = await runPsql(processRunner, server, 'list the lease lock holds', [
+    `SELECT coalesce(json_agg(json_build_object('holder', application_name, 'query', query)), '[]') FROM pg_stat_activity WHERE application_name LIKE 'puni-lease-hold-%'`,
+  ]);
+  const step = 'list the lease lock holds';
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(printed);
+  } catch (cause) {
+    const reason = `it printed no JSON (${describeCause(cause)}): ${printed}`;
+    throw new PuniLeaseCommandFailed({
+      details: { step, container: server.container, reason },
+      cause,
+    });
+  }
+  const holds = listedHolds(parsed);
+  if (holds instanceof type.errors) {
+    const reason = `it printed no listing: ${holds.summary}`;
+    throw new PuniLeaseCommandFailed({ details: { step, container: server.container, reason } });
+  }
+  const gone = holds.flatMap(({ holder, query }) => {
+    const owner = holdOwnerPattern.exec(query)?.[1];
+    return owner !== undefined && isGone(owner) ? [holder] : [];
+  });
+  for (const holder of gone) await endLeaseLockHold(processRunner, server, holder);
+  return gone;
+}
+
+/** Whether the session holdLeaseLock started for `holder` has taken {@link leaseLockKey}. */
+export async function isLeaseLockHeldBy(
+  processRunner: PuniDockerRunner,
+  server: PuniLeaseServer,
+  holder: string,
+): Promise<boolean> {
+  // A bigint advisory key below 2^32 is recorded with classid 0, its value as objid, objsubid 1.
+  const printed = await runPsql(processRunner, server, 'ask who holds the lease lock', [
+    `SELECT count(*) > 0 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE l.locktype = 'advisory' AND l.granted AND l.classid = 0 AND l.objid = ${String(leaseLockKey)} AND l.objsubid = 1 AND a.application_name = ${sqlText(holder)}`,
+  ]);
+  return printed === 't';
+}
+
+const endHoldStatement = (holder: string): string =>
+  `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = ${sqlText(holder)}`;
+
+/** Ends the session holdLeaseLock started for `holder`, which releases the lock; none is the same. */
+export async function endLeaseLockHold(
+  processRunner: PuniDockerRunner,
+  server: PuniLeaseServer,
+  holder: string,
+): Promise<void> {
+  await runPsql(processRunner, server, 'end the lease lock hold', [endHoldStatement(holder)]);
+}
+
+/** Ends that session once this process has ended, however it ended, should it still run. */
+export function endLeaseLockHoldWithThisProcess(
+  host: Pick<PuniTestServiceHost, 'releaseWithThisProcess'>,
+  server: PuniLeaseServer,
+  holder: string,
+): void {
+  const args = psqlArgs(server.container, [endHoldStatement(holder)]);
+  host.releaseWithThisProcess(dockerArgvOf(server.target, args));
 }

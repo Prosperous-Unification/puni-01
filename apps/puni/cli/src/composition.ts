@@ -11,7 +11,7 @@ import { burokratReviewModule } from '@puni-monorepo/burokrat-review';
 import { burokratSkillsModule } from '@puni-monorepo/burokrat-skills';
 import { burokratWikiModule } from '@puni-monorepo/burokrat-wiki';
 import { dashCiModule } from '@puni-monorepo/dash-ci';
-import { dashOpsModule } from '@puni-monorepo/dash-ops';
+import { dashOpsModule, servicesNamespaceOfHost } from '@puni-monorepo/dash-ops';
 import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
 import { dashUiModule } from '@puni-monorepo/dash-ui';
@@ -234,6 +234,8 @@ export const puniGraph = DiBag.createBuilder()
       provider: (): PuniWorkflowCatalog => ({ list: () => Promise.resolve([]) }),
       lifetime: 'scoped:one-per-container',
     }),
+    // Fixed here, so no flag or variable of a services command moves the shared services.
+    testServicesNamespace: servicesNamespaceOfHost,
   })
   .withServices({
     puniServices: ({
