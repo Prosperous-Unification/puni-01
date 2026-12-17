@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { puniExitCodes } from '@puni-monorepo/shared-command';
 import { nodeHostModule } from '@puni-monorepo/shared-testing';
 import {
   readPinnedService,
@@ -24,6 +25,9 @@ import type { PuniFixtureContainer, PuniFixtureWorld } from './services-docker.t
 const checkoutRoot = new URL('../../../../../', import.meta.url).pathname;
 const entrypoint = join(checkoutRoot, 'apps/puni/cli/src/entrypoint.ts');
 const stubDocker = new URL('./services-docker.test-host.ts', import.meta.url).pathname;
+
+/** What a refusal the person can act on exits with, unlike a defect of the host. */
+const refusedExit = puniExitCodes.refused.code;
 
 // This file imports no value of the change, so on its base each case runs and fails on the CLI
 // it spawns instead of the file failing to load: it reads and writes the stub's world itself.
@@ -289,7 +293,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
         leases: [],
       });
       const ran = await runPuni(scratch, ['up', 'postgres']);
-      expect(ran.code).not.toBe(0);
+      expect(ran.code).toBe(refusedExit);
       expect(ran.stderr).toContain(drifted);
       expect(ran.stderr).toContain(pins.postgres);
       expect(ran.stderr).toContain(
@@ -331,7 +335,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
         leases: [liveLease],
       });
       const ran = await runPuni(scratch, ['up', 'postgres']);
-      expect(ran.code).not.toBe(0);
+      expect(ran.code).toBe(refusedExit);
       expect(ran.stderr).toContain(drifted);
       expect(callsOf(scratch, 'rm')).toEqual([]);
       expect(callsOf(scratch, 'run')).toEqual([]);
@@ -350,7 +354,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
         leases: [],
       });
       const ran = await runPuni(scratch, ['up', 'postgres']);
-      expect(ran.code).not.toBe(0);
+      expect(ran.code).toBe(refusedExit);
       expect(ran.stderr).toContain('puni-services-local-postgres reports no Docker health check');
       expect(ran.stderr).toContain('puni dash ops services down postgres --target local');
       expect(callsOf(scratch, 'rm')).toEqual([]);
@@ -373,7 +377,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
       };
       const scratch = makeScratch({ containers: bothRunning(), leases: [orphaned] });
       const refused = await runPuni(scratch, ['down', 'postgres']);
-      expect(refused.code).not.toBe(0);
+      expect(refused.code).toBe(refusedExit);
       expect(refused.stderr).toContain('1 lease of Postgres on the service target local is live');
       expect(callsOf(scratch, 'rm')).toEqual([]);
       expect(worldAt(scratch.world).leases).toEqual([orphaned]);
@@ -470,7 +474,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
       const scratch = makeScratch({ containers: bothRunning(), leases: [liveLease] });
       for (const args of [['down', 'postgres'], ['down']]) {
         const refused = await runPuni(scratch, args);
-        expect(refused.code).not.toBe(0);
+        expect(refused.code).toBe(refusedExit);
         expect(refused.stderr).toContain('1 lease of Postgres on the service target local is live');
         expect(refused.stderr).toContain('--force');
         expect(callsOf(scratch, 'rm')).toEqual([]);
@@ -496,7 +500,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
       });
       for (const args of [['down', 'postgres'], ['down']]) {
         const refused = await runPuni(scratch, args);
-        expect(refused.code).not.toBe(0);
+        expect(refused.code).toBe(refusedExit);
         expect(refused.stderr).toContain('puni-services-local-postgres is not running');
         expect(refused.stderr).toContain('puni dash ops services up postgres --target local');
         expect(refused.stderr).toContain('--force');
@@ -584,7 +588,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
       );
       for (const args of [['up'], ['down', '--target', 'm4']]) {
         const refused = await runPuni(scratch, args);
-        expect(refused.code).not.toBe(0);
+        expect(refused.code).toBe(refusedExit);
         expect(refused.stderr).toContain('the service target m4 is remote');
       }
       expect(dockerCalls(scratch)).toEqual([]);

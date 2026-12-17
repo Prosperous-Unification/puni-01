@@ -12,7 +12,9 @@ import type { PuniTestServicesResource } from './test-services';
 import {
   PuniHostMemoryLockHeld,
   PuniServiceDrifted,
+  PuniServiceHealthMissing,
   PuniServiceLeasesLive,
+  PuniServicePostgresStopped,
   PuniServicesMemoryShort,
   PuniServiceTargetLockHeld,
   PuniServiceTargetRemote,
@@ -20,8 +22,9 @@ import {
 } from './failures';
 
 /**
- * Refused: what the person can change (the target asked for, drift from the pin, free memory,
- * live leases, a lock another command holds). Any other failure is a defect of the host.
+ * Refused: what the person can change (the target asked for, drift from the pin, a container with
+ * no health check, free memory, live leases, a stopped Postgres, a lock another command holds).
+ * Any other failure is a defect of the host.
  */
 async function servicing<Output>(work: () => Promise<Output>): Promise<Output> {
   try {
@@ -33,8 +36,10 @@ async function servicing<Output>(work: () => Promise<Output>): Promise<Output> {
       caught instanceof PuniServiceTargetNameRefused ||
       caught instanceof PuniServiceTargetsRefused ||
       caught instanceof PuniServiceDrifted ||
+      caught instanceof PuniServiceHealthMissing ||
       caught instanceof PuniServicesMemoryShort ||
       caught instanceof PuniServiceLeasesLive ||
+      caught instanceof PuniServicePostgresStopped ||
       caught instanceof PuniServiceTargetLockHeld ||
       caught instanceof PuniHostMemoryLockHeld ||
       caught instanceof PuniLeaseServerDown
