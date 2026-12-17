@@ -75,9 +75,14 @@ export function setUpReach(
     ? [[vms, vms]]
     : ownerOnly
       ? [
-          ...['config', 'known_hosts']
-            .filter((name) => fileSystem.exists(join(ssh, name)))
-            .map((name) => [join(ssh, name), `/home/controller/.ssh/${name}`] as const),
+          // The public keys too: an alias with IdentitiesOnly, the jump host's included, offers
+          // an agent key only when its IdentityFile or that file's .pub is there.
+          ...[
+            ...['config', 'known_hosts'].filter((name) => fileSystem.exists(join(ssh, name))),
+            ...(fileSystem.exists(ssh) ? fileSystem.list(ssh) : [])
+              .filter((entry) => entry.kind === 'file' && entry.name.endsWith('.pub'))
+              .map((entry) => entry.name),
+          ].map((name) => [join(ssh, name), `/home/controller/.ssh/${name}`] as const),
           ...(socket === '' ? [] : [[socket, agentSocketInContainer] as const]),
         ]
       : [[ssh, '/home/controller/.ssh']];
