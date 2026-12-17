@@ -64,6 +64,7 @@ const exportedKeys = [
   'secretProviders',
   'serviceEnv',
   'serviceSecrets',
+  'settingsAtRef',
   'sourceReaders',
   'testRuns',
   'testServiceHost',

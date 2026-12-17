@@ -121,6 +121,19 @@ describe('[p20] skills install', () => {
     expect(repo.get(`sub/${router}`)).toBeUndefined();
   });
 
+  test('installs the same explicit strictness selectors and owner reply instructions for both hosts', async () => {
+    const repo = open();
+    expect((await repo.run()).code).toBe(0);
+    for (const path of [router, claudeRouter]) {
+      const installed = repo.get(path);
+      expect(installed).toBe(routerSkill);
+      for (const level of ['light', 'standard', 'strict'])
+        expect(installed).toContain(`strictness=${level}`);
+      expect(installed).toContain('finalAcceptance":"required"');
+      expect(installed).toContain('by: "puni"');
+    }
+  });
+
   test('identifies older skills and preserves local edits on repeated installation', async () => {
     const file = `${legacy}/SKILL.md`;
     const repo = open({ [`${root}/${file}`]: 'local edit' });
@@ -394,7 +407,7 @@ describe('[p20] the puni router on a request to build something', () => {
     expect(routerSkill).toContain('production image is built from `main`');
   });
 
-  test('builds away from keyboard by default and plans with the user only when asked', () => {
+  test('routes legacy AFK builds and collaborative plans to their committed presets', () => {
     expect(routerSkill).toContain('`settings-preset=nav/settings/plan/afk.json`');
     expect(routerSkill).toContain('`settings-preset=nav/settings/plan/interactive.json`');
     for (const bar of ['autonomy.accept.ownerAt', 'autonomy.accept.agentFrom', 'stress.ownerAt']) {

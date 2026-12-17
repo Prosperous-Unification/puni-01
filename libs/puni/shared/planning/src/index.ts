@@ -1,10 +1,11 @@
 export type {
+  PuniSettingsExplanationExports,
   PuniPlanningSettingsResolver,
   PuniResolvedPlanningSettings,
   PuniPlanningSettingsRequest,
 } from './contract';
 export { PuniPlanningSettingsRefused, PuniPlanningSettingsUnreadable } from './failures';
-export { planningModule } from './module';
+export { planningModule, settingsExplanationModule } from './module';
 export { type PuniPlanSettings, planSettings } from './plan-settings';
 export type { PuniPlanningSettingsDefinition, PuniAcceptanceSettings } from './settings-definition';
 export {
@@ -28,3 +29,9 @@ export {
 } from './strictness-settings';
 export { pinnedPlanSettings } from './pinned-plan-settings';
 export { isCommittedSettingsFile } from './settings-layer';
+export {
+  settingsDefinition,
+  strictnessLevels,
+  type PuniSettingsExplanation,
+} from './settings-report';
+export { settingsExplanationText } from './settings-text';
