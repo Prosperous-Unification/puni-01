@@ -68,3 +68,32 @@ describe('[p20] the final review of an active build', () => {
     expect(finalReview.judgeProvingFinalReview(plan, 'abcdef1', marked)).toBeUndefined();
   });
 });
+
+test('[p20] a pinned build requires its proving evidence and applies the impact bar at the boundary', () => {
+  const request = { identity: hash, maxRuns: 1, instruction: unmarked.review.instruction };
+  const filed = {
+    ...unmarked,
+    review: { ...unmarked.review, bugProofs: { proven: 0, refuted: 0, unproven: 0 } },
+  };
+  const judge = (record: PuniFiledReviewRecord) =>
+    finalReview.judgeProvingFinalReview(plan, 'abcdef1', record, request);
+  expect(judge(unmarked)).toContain('--profile-for prove=');
+  expect(judge(filed)).toBeUndefined();
+  for (const change of [{ subject: 'other' }, { instruction: 'another build' }, { maxRuns: 2 }]) {
+    expect(judge({ ...filed, review: { ...filed.review, ...change } })).toContain(
+      'pinned build request',
+    );
+  }
+  const finding = {
+    id: 'f-1',
+    title: 'Wrong result',
+    criteria: [],
+    evidence: [],
+    improvement: 'Correct the result.',
+    rationale: 'The output is wrong.',
+  };
+  const withImpact = (impact: number) =>
+    judge({ ...filed, review: { ...filed.review, findings: [{ ...finding, impact }] } });
+  expect(withImpact(69)).toBeUndefined();
+  expect(withImpact(70)).toContain('impact 70%');
+});

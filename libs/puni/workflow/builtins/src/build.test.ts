@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,9 +27,14 @@ import {
   createPerformingProviders,
   testEnv,
 } from '@puni-monorepo/shared-testing';
-import { workflowModule } from '@puni-monorepo/shared-workflow';
+import {
+  type PuniAgentAdapter,
+  type PuniProfileName,
+  workflowModule,
+} from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import { buildWorkflow, type PuniBuildSdk, type PuniFinalReview } from './build';
+import { reviewWorkflow, type PuniReviewSdk } from './review';
 import { createBuildHost, type PuniBuildHostRequirements } from './build-host';
 
 const track = closeAfterEach();
@@ -82,7 +88,7 @@ const work: Built['plan'] = {
 };
 
 /** A plan its owner accepted: its acceptance, last review and last stamp name its digest. */
-function acceptedPlan(): Built {
+function acceptedPlan(): Extract<Built, { outcome: 'accepted'; schema: 'puni.plan/7' }> {
   const digest = acceptedForm2Digest({
     plan: work,
     points: [],
@@ -228,8 +234,40 @@ function fakeSdk(
   return { puni, calls, completed: () => completed };
 }
 
+function scoringHost(scored: string[]) {
+  const login = { billing: 'subscription', method: 'test' } as const;
+  const adapter: PuniAgentAdapter = {
+    strategy: 'cli',
+    agent: 'scorer',
+    continuation: 'chosenId',
+    readSpec: () => ({ value: { strategy: 'cli', agent: 'scorer' } }),
+    readModel: () => ({ value: { model: 'test' } }),
+    readPermissions: (tools) => ({ value: tools }),
+    ambientNames: () => [],
+    observeLogin: () => Promise.resolve({ kind: 'observed', login }),
+    performRound: ({ task, profile }) => {
+      scored.push(`${task} ${profile.name}`);
+      return Promise.resolve({
+        kind: 'replied',
+        reply: { confidence: 90, reason: 'Reviewed.' },
+        receipt: { model: 'test', login },
+      });
+    },
+  };
+  const profile = { agent: { strategy: 'cli', agent: 'scorer' }, model: { model: 'test' } };
+  return {
+    configuration: {
+      profiles: {
+        profiles: { independent: profile, thorough: profile },
+        hints: { score: 'independent', 'score-high': 'thorough' },
+      },
+    },
+    agentAdapters: [{ strategy: 'cli', agent: 'scorer', load: () => Promise.resolve(adapter) }],
+  };
+}
+
 /** The engine, and a workspace a run starts in, its store beside it. */
-function openEngine() {
+function openEngine(scored?: string[]) {
   const root = mkdtempSync(join(tmpdir(), 'puni-build-'));
   roots.push(root);
   const shop = join(root, 'shop');
@@ -243,7 +281,7 @@ function openEngine() {
         runStores: createHostRunStores,
         timers: () => createManualTimers().timers,
         ids: () => createCountingIds(),
-        ...createPerformingProviders(),
+        ...createPerformingProviders(scored && scoringHost(scored)),
         checkoutRegistry: createAbsentCheckouts,
       })
       .buildContainer(),
@@ -252,10 +290,16 @@ function openEngine() {
 }
 
 /** Starts `build` over `puni` on the plan `nav/plans/p.md`, with `inputs` added. */
-function run(puni: PuniBuildSdk, inputs: Record<string, string> = {}) {
-  const { engine, shop } = openEngine();
+function run(puni: PuniBuildSdk, inputs: Record<string, string> = {}, scored?: string[]) {
+  const { engine, shop } = openEngine(scored);
   return engine.start(buildWorkflow, puni, {
     inputs: { plan: 'nav/plans/p.md', journal: '../journal', ...inputs },
+    ...(scored && {
+      profileChoice: {
+        profile: 'worker' as PuniProfileName,
+        byHint: { prove: 'confined' as PuniProfileName },
+      },
+    }),
     env: testEnv(shop),
     state: '../build.sqlite',
   });
@@ -439,21 +483,32 @@ describe('[p20] build', () => {
 });
 
 /** A final review of `abcdef1` by the plan's template that a review run filed: `proving` with the bug-proofs line, `legacy` as reviews were filed before. */
-function finalReviewText(kind: 'proving' | 'legacy', createdAt?: string): string {
+function finalReviewText(
+  kind: 'proving' | 'legacy',
+  createdAt?: string,
+  request?: { revision: string; identity: string; runs: number },
+): string {
+  const revision = request?.revision ?? 'abcdef1';
   const review = {
-    ...{ subject: 'abcdef1', instruction: 'Review it.', runs: [0], maxRuns: 1 },
+    subject: revision,
+    instruction:
+      request === undefined
+        ? 'Review it.'
+        : `Review what the build of Ship it delivered. Build request ${request.identity}.`,
+    runs: request === undefined ? [0] : [0, 0],
+    maxRuns: request?.runs ?? 1,
     criteria: [{ id: 'clear', goal: 'Clear code.' }],
     template: { id: 'code-quality', version: '1' },
     run: { id: 'run-1', workflow: 'review', definitionDigest: 'e'.repeat(64), startedAt: at },
-    stop: 'run-limit',
+    stop: request === undefined ? 'run-limit' : 'no-new-findings',
     findings: [],
   } as const;
   const body =
     kind === 'legacy'
       ? formatReviewBody(review)
-      : `${formatReviewBody(review, { points: [], mark: 'bug-proofs', commit: 'abcdef1' })}\n\n${formatRecordPoints([])}`;
+      : `${formatReviewBody(review, { points: [], mark: 'bug-proofs', commit: revision })}\n\n${formatRecordPoints([])}`;
   const created = createdAt === undefined ? '' : `created-at: ${createdAt}\n`;
-  return `---\ncommit: abcdef1\n${created}---\n\n${body}`;
+  return `---\ncommit: ${revision}\n${created}---\n\n${body}`;
 }
 
 /** What the build host's review answers when the base is at `abcdef1` and the records hold `filed`, by path. */
@@ -512,5 +567,259 @@ describe('[p20] the final review an active build selects', () => {
     expect(problem).toContain(
       'In a checkout at abcdef1, run puni workflow run review --state STATE --input template=code-quality@1',
     );
+  });
+});
+
+async function checkBuildReview(command: string) {
+  const inputs = Object.fromEntries(
+    Array.from(
+      command.matchAll(/--input ([\w-]+)=(?:"([^"]*)"|([^ ]+))/gu),
+      ([, name = '', quoted, word = '']) => [name, quoted ?? word] as const,
+    ),
+  );
+  const { engine, shop } = openEngine();
+  const env = testEnv(shop);
+  const state = '../review.sqlite';
+  const review = {
+    burokrat: {
+      review: {
+        start: ({
+          input,
+        }: {
+          input: { requested: { instruction: string; maxRuns: number; subject: string } };
+        }) => {
+          expect(input.requested.instruction).toContain(
+            inputs['build-settings'] ?? 'missing digest',
+          );
+          return Promise.resolve({
+            output: {
+              root: shop,
+              commit: input.requested.subject,
+              maxRuns: input.requested.maxRuns,
+              criteria: [{ id: 'correct', goal: 'Correct results.' }],
+            },
+          });
+        },
+        next: () => Promise.resolve({ output: {} }),
+      },
+    },
+    testRuns: {
+      openScratch: (source: unknown) =>
+        Promise.resolve({ source, directory: shop, tree: 'a'.repeat(40) }),
+      differences: () => Promise.resolve([]),
+      closeScratch: () => Promise.resolve(),
+    },
+  } as unknown as PuniReviewSdk;
+  expect(
+    await engine.start(reviewWorkflow, review, {
+      inputs: { ...inputs, 'min-impact': '100' },
+      env,
+      state: '../cutoff.sqlite',
+    }),
+  ).toMatchObject({
+    status: 'failed',
+    task: 'start',
+    reason: 'a build review requires all findings',
+  });
+  expect(await engine.start(reviewWorkflow, review, { inputs, env, state })).toMatchObject({
+    status: 'needs_agent',
+    tasks: [{ task: 'find-code' }],
+  });
+  const reply = {
+    run: 1,
+    candidates: [
+      {
+        kind: 'bug',
+        title: 'Incorrect result',
+        criteria: ['correct'],
+        evidence: ['libs/a.ts:1'],
+        options: ['a', 'b'].map((id) => ({
+          id,
+          text: id,
+          consequences: id,
+          effect: 'change',
+          reversible: true,
+        })),
+      },
+    ],
+  };
+  const answer = await engine.submit(reviewWorkflow, review, env, {
+    state,
+    task: 'find-code',
+    reply,
+  });
+  expect(answer).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'find-code' }] });
+  if (answer.status === 'needs_agent')
+    expect(answer.tasks[0]?.refusal).toContain('carries no proof');
+}
+
+describe('[p20] build settings', () => {
+  test('a digest-only journal keeps legacy behavior and a fresh claim checks the concurrency alias and strictness', async () => {
+    const saved = new Map<string, string>();
+    const host = createBuildHost({
+      checkoutRegistry: {
+        locate: () => ({ registry: { rulesVersion: 1 } }),
+        resolve: () => ({ root: '/records', type: 'system-records' }),
+      },
+      checkoutFiles: { open: () => ({}) },
+      recordsGit: { readFullHead: () => ({ text: 'a'.repeat(40) }) },
+      git: {
+        readText: (path: string) => saved.get(path),
+        writeText: (path: string, value: string) => saved.set(path, value),
+      },
+    } as unknown as PuniBuildHostRequirements);
+    const claim = (inputs: Record<string, string>) =>
+      host.claim('digest', 'journal', testEnv('/work'), inputs);
+    const path = '/work/journal/claim.json';
+    saved.set(path, '{"digest":"digest"}');
+    expect(await claim({})).toBeUndefined();
+    expect(saved.get(path)).toBe('{"digest":"digest"}');
+    saved.clear();
+    await rejects(claim({ strictness: 'severe' }), /strictness/u);
+    await rejects(
+      claim({ strictness: 'light', 'settings-override': '{"strictness":"strict"}' }),
+      /one strictness/u,
+    );
+    await rejects(
+      claim({ atOnce: '2', 'settings-override': '{"leaves":{"runAtOnce":3}}' }),
+      /atOnce conflicts/u,
+    );
+    await rejects(
+      claim({ 'settings-override': '{"finalReview":{"maxDiscoveryRounds":101}}' }),
+      /exceeds/u,
+    );
+    expect(saved.size).toBe(0);
+    expect(await claim({ atOnce: '2', strictness: 'light' })).toMatchObject({
+      strictnessSettings: {
+        strictness: 'light',
+        leaves: { runAtOnce: 2 },
+        finalReview: { maxDiscoveryRounds: 1 },
+      },
+    });
+  });
+
+  test('build strictness retains accepted merge authority', async () => {
+    const mergeDecision = { by: 'puni', words: 'Merge this plan.', round: 'S1' } as const;
+    const previous = acceptedPlan();
+    const digest = acceptedForm2Digest({ ...previous, mergeDecision });
+    const document = {
+      ...previous,
+      schema: 'puni.plan/8',
+      mergeDecision,
+      acceptedDigest: digest,
+      acceptance: { kind: 'owner', by: owner, digest },
+      reviews: [{ digest, verdict: 'accept', by: owner, at }],
+      agentAttempts: 0,
+      discoveryAttempts: 0,
+      stops: [],
+    } as const;
+    for (const strictness of ['standard', 'strict'] as const) {
+      const journal = new Map<string, string>();
+      const records: Record<string, string> = {};
+      const files = { readText: (path: string) => records[path] };
+      const scored: string[] = [];
+      const permissions: boolean[] = [];
+      const gates: string[] = [];
+      const preset = 'nav/settings/build/team.json';
+      let revision = 'abcdef1';
+      let commit = 'a'.repeat(40);
+      const reads: string[] = [];
+      const host = createBuildHost({
+        checkoutRegistry: {
+          locate: () => ({ registry: { rulesVersion: 1 } }),
+          resolve: () => ({ root: '/records', type: 'system-records' }),
+        },
+        checkoutFiles: { open: () => files },
+        recordsCatalog: {
+          list: () => Object.keys(records).map((path) => ({ kind: 'assessment-review', path })),
+        },
+        remoteRecords: {
+          read: (_root: string, see: (checkout: typeof files) => unknown) => see(files),
+        },
+        recordsGit: {
+          readFullHead: () => ({ text: commit }),
+          readCommittedText: (_root: string, at: string, path: string) => {
+            reads.push(at);
+            expect(path).toBe(preset);
+            return { text: '{"schemaVersion":2}' };
+          },
+        },
+        git: {
+          readText: (path: string) => journal.get(path),
+          writeText: (path: string, value: string) => journal.set(path, value),
+          baseBranch: () => Promise.resolve('main'),
+          fetchTip: () => Promise.resolve(revision),
+          runAt: (_root: string, tip: string) => {
+            gates.push(tip);
+            return Promise.resolve({ passed: true, output: '' });
+          },
+        },
+        leafBuilds: ({ mayMerge }: { mayMerge: boolean }) => {
+          permissions.push(mayMerge);
+          return {};
+        },
+      } as unknown as PuniBuildHostRequirements);
+      const { puni, completed } = fakeSdk({ document });
+      const sdk: PuniBuildSdk = {
+        build: {
+          ...puni.build,
+          claim: (...args) => host.claim(...args),
+          leaves: async (...args) => {
+            const actual = await host.leaves(...args);
+            const ports = await puni.build.leaves(...args);
+            return {
+              ...ports,
+              checks: {
+                ...ports.checks,
+                score: (...scoreArgs) => actual.checks.score(...scoreArgs),
+              },
+            };
+          },
+          review: (...args) => host.review(...args),
+          gate: (env) => {
+            revision = 'abcdef2';
+            return host.gate(env);
+          },
+        },
+      };
+      const inputs = {
+        journal: '/journal',
+        ...(strictness === 'strict' && { 'settings-preset': preset }),
+        ...(strictness === 'strict' && { strictness }),
+      };
+      const first = await run(sdk, inputs, scored);
+      expect(first).toMatchObject({ status: 'blocked', task: 'review' });
+      const fileRequestedReview = (answer: typeof first) => {
+        if (answer.status !== 'blocked') throw new Error(answer.status);
+        const identity = /--input build-settings=([a-f0-9]{64})/u.exec(answer.reason)?.[1];
+        expect(identity).toBeDefined();
+        const runs = strictness === 'standard' ? 3 : 5;
+        expect(answer.reason).toContain(`--input runs=${String(runs)}`);
+        expect(answer.reason).toContain('--profile worker --profile-for prove=confined');
+        records[revision] = finalReviewText('proving', undefined, {
+          identity: identity ?? '',
+          revision,
+          runs,
+        });
+      };
+      fileRequestedReview(first);
+      if (first.status === 'blocked') await checkBuildReview(first.reason);
+      expect(gates).toEqual([]);
+      commit = 'b'.repeat(40);
+      const moved = await run(sdk, inputs, scored);
+      expect(moved).toMatchObject({ status: 'blocked', task: 'review' });
+      fileRequestedReview(moved);
+      expect(gates).toEqual(['abcdef2']);
+      expect(await run(sdk, inputs, scored)).toMatchObject({ status: 'done' });
+      expect(completed()?.review.record).toBe('abcdef2');
+      expect(gates).toEqual(['abcdef2', 'abcdef2']);
+      expect(reads).toEqual(strictness === 'standard' ? [] : ['a'.repeat(40)]);
+      expect(permissions).toEqual([true, true, true]);
+      expect(scored).toEqual(
+        Array<string>(2).fill(
+          strictness === 'standard' ? 'score-leaf independent' : 'score-leaf thorough',
+        ),
+      );
+    }
   });
 });
