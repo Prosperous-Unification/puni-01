@@ -26,12 +26,10 @@ function shellWord(value: string) {
   return /^[a-zA-Z0-9_./@=-]+$/u.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'";
 }
 
-/** A pinned build asks for a proving code review on this commit. Its settings and accepted plan
- * identify the instruction and the journal. The discovery limit bounds finding rounds only.
- * The command carries the build's proving profile mapping when one is available. The scorer
- * selected for leaf work grants no proof or merge authority. A digest-only journal uses the
- * template's own discovery limit.
- * Proof replay and the fixed impact bar apply in both cases. */
+/** A pinned build includes its request identity in the instruction and journal name. The request
+ * fixes the discovery limit and carries the proving profile into the review. A digest-only journal
+ * uses the template's discovery limit. Both require checked proof and apply the same impact bar
+ * to the filed findings, independently of the owner's display settings. */
 export function finalReviewRun(
   document: PuniBuiltPlan,
   template: PuniFinalReviewTemplate,

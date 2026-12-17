@@ -806,11 +806,12 @@ describe('[p20] build settings', () => {
       if (first.status === 'blocked') await checkBuildReview(first.reason);
       expect(gates).toEqual([]);
       commit = 'b'.repeat(40);
-      const moved = await run(sdk, inputs, scored);
+      const resumedInputs = { ...inputs, strictness: 'light' };
+      const moved = await run(sdk, resumedInputs, scored);
       expect(moved).toMatchObject({ status: 'blocked', task: 'review' });
       fileRequestedReview(moved);
       expect(gates).toEqual(['abcdef2']);
-      expect(await run(sdk, inputs, scored)).toMatchObject({ status: 'done' });
+      expect(await run(sdk, resumedInputs, scored)).toMatchObject({ status: 'done' });
       expect(completed()?.review.record).toBe('abcdef2');
       expect(gates).toEqual(['abcdef2', 'abcdef2']);
       expect(reads).toEqual(strictness === 'standard' ? [] : ['a'.repeat(40)]);
