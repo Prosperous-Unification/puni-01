@@ -73,7 +73,7 @@ export interface PuniTestServicesRequirements {
 const kiBPerGiB = 1024 * 1024;
 
 /** The memory each shared service needs once it runs, in KiB: up refuses below their sum. */
-export const serviceMemoryNeedKiB: Readonly<Record<PuniTestService, number>> = {
+const serviceMemoryNeedKiB: Readonly<Record<PuniTestService, number>> = {
   postgres: 0.25 * kiBPerGiB,
   keycloak: 1.1 * kiBPerGiB,
 };

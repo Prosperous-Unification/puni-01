@@ -1,23 +1,23 @@
 import type { PuniTestService } from '@puni-monorepo/shared-test-services';
 
 /** The services named, every one when none is, on `target`, the default when absent. */
-export interface PuniOpsServicesUpRequest {
+interface PuniOpsServicesUpRequest {
   readonly kind: 'dash ops services up';
   readonly services: readonly PuniTestService[];
   readonly target?: string | undefined;
 }
 
 /** As up; `force` drops live Postgres leases instead of refusing for them. */
-export interface PuniOpsServicesDownRequest {
+interface PuniOpsServicesDownRequest {
   readonly kind: 'dash ops services down';
   readonly services: readonly PuniTestService[];
   readonly target?: string | undefined;
   readonly force: boolean;
 }
 
-export type PuniOpsServicesUpInput = Omit<PuniOpsServicesUpRequest, 'kind'>;
+type PuniOpsServicesUpInput = Omit<PuniOpsServicesUpRequest, 'kind'>;
 
-export type PuniOpsServicesDownInput = Omit<PuniOpsServicesDownRequest, 'kind'>;
+type PuniOpsServicesDownInput = Omit<PuniOpsServicesDownRequest, 'kind'>;
 
 /** Each service up was asked for: started now, or found healthy on its pin and kept. */
 export interface PuniOpsServicesUpOutcome {
