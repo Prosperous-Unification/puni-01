@@ -35,3 +35,4 @@ export {
   type PuniSettingsExplanation,
 } from './settings-report';
 export { settingsExplanationText } from './settings-text';
+export { createSettingsMigration, type PuniSettingsMigrationInput } from './settings-migration';

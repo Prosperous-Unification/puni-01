@@ -31,7 +31,10 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
       callService(host, (container) => container.resolve('puniServices')[path], call);
   return {
     navigator: {
-      settings: { explain: bind('navigator settings explain') },
+      settings: {
+        migrate: bind('navigator settings migrate'),
+        explain: bind('navigator settings explain'),
+      },
       planning: {
         pin: {
           plan: bind('navigator planning pin plan'),

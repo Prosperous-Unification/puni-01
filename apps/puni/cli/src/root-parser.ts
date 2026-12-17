@@ -89,11 +89,28 @@ const settingsExplainParser = object({
   ),
   json: option('--json'),
 });
+const settingsMigrationParser = object({
+  kind: constant('navigator settings migrate'),
+  isApplying: option('--apply', { description: message`Retain the checked candidate checkout.` }),
+  commit: optional(
+    option('--commit', string(), { description: message`Records HEAD from preview.` }),
+  ),
+  digest: optional(
+    option('--digest', string(), { description: message`Inventory digest from preview.` }),
+  ),
+});
+/** A preview request or an apply request bound to the preview commit and digest. */
+export type PuniMigrationRequest = InferValue<typeof settingsMigrationParser>;
 const settingsParser = map(
   optional(
-    command('explain', settingsExplainParser, {
-      brief: message`Explain effective plan or build settings and compare levels.`,
-    }),
+    or(
+      command('migrate', settingsMigrationParser, {
+        brief: message`Preview or apply the live preset migration.`,
+      }),
+      command('explain', settingsExplainParser, {
+        brief: message`Explain effective plan or build settings and compare levels.`,
+      }),
+    ),
   ),
   (parsed) => parsed ?? ({ kind: 'help', path: ['settings'] } satisfies PuniHelpRequest),
 );
