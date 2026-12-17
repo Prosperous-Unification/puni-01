@@ -1,4 +1,4 @@
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { causeList, describeCause } from '@puni-monorepo/shared-failures';
 import type {
   PuniClock,
   PuniFileSystem,
@@ -78,8 +78,9 @@ async function awaitLeaseLock(
  * Removes Postgres while one psql session holds the lease lock, with no time limit, from the
  * lease check until the container is gone (which ends that session), so a lease take meanwhile
  * waits and then fails naming Postgres as down; any step after the session ended is refused. A
- * hold left by a killed earlier removal, whose process is gone, is ended first. Live leases refuse it unless `force`, which drops every lease
- * database first. Answers the containers it removed and how many leases it dropped.
+ * hold left by a killed earlier removal, whose process is gone, is ended first. Live leases
+ * refuse it unless `force`, which drops every lease database first. Answers the containers it
+ * removed and how many leases it dropped.
  */
 export async function removePostgresUnderLeaseLock(
   host: PuniPostgresRemovalHost,
@@ -110,6 +111,7 @@ export async function removePostgresUnderLeaseLock(
     const reason = `its session ended before ${step}: ${ending ?? 'Postgres no longer lists it'}`;
     throw new PuniLeaseLockUntaken({ details: { container: server.container, reason } });
   };
+  let removal: Awaited<ReturnType<typeof removePostgresUnderLeaseLock>>;
   try {
     await awaitLeaseLock(host, server, holder, { ended: () => ending });
     const leases = await listLeasesWhileLockHeld(processRunner, server);
@@ -124,12 +126,21 @@ export async function removePostgresUnderLeaseLock(
       await dropLease(processRunner, server, database);
     }
     await requireHold('removing Postgres');
-    return { removed: await removeContainers(), droppedLeases: dropped.length };
+    removal = { removed: await removeContainers(), droppedLeases: dropped.length };
   } catch (caught) {
-    // A session not ended here is ended by the exit helper registered above, once this ends.
-    if (ending === undefined) await endLeaseLockHold(processRunner, server, holder);
-    throw caught;
-  } finally {
+    if (ending === undefined) {
+      try {
+        await endLeaseLockHold(processRunner, server, holder);
+      } catch (unended) {
+        // The session has no time limit, so waiting for one this could not end would never end:
+        // the exit helper registered above ends it once this process ends.
+        throw causeList([caught, unended]);
+      }
+    }
     await session;
+    throw caught;
   }
+  // Removing the container ends the session.
+  await session;
+  return removal;
 }

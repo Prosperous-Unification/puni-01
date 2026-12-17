@@ -106,6 +106,35 @@ test('[p20] a lock session that ends mid-removal stops it before Postgres is rem
   expect(isRemoved).toBe(false);
 }, 10_000);
 
+test('[p20] a failed removal whose hold cannot be ended fails naming both, not waiting', async () => {
+  const { holds, processRunner } = createLockingDocker();
+  const refusingTermination: PuniProcessRunner = {
+    ...processRunner,
+    runAwaited: (argv, options) =>
+      argv.join(' ').includes('pg_terminate_backend')
+        ? Promise.resolve({ kind: 'exited', exitCode: 1, stdout: '', stderr: 'psql: refused' })
+        : processRunner.runAwaited(argv, options),
+  };
+  await assert.rejects(
+    removePostgresUnderLeaseLock(removalHost(refusingTermination), {
+      target,
+      server,
+      force: true,
+      removeContainers: () => Promise.reject(new Error('docker rm failed')),
+    }),
+    (caught: unknown) => {
+      assert.ok(caught instanceof AggregateError);
+      const [removal, ending] = caught.errors as unknown[];
+      assert.match(String(removal), /docker rm failed/u);
+      assert.match(String(ending), /end the lease lock hold/u);
+      return true;
+    },
+  );
+  // The hold is left for the exit helper, which ends it once this process ends.
+  expect(holds.size).toBe(1);
+  holds.clear();
+}, 10_000);
+
 test('[p20] a hold whose process is gone is ended, and a live one is kept', async () => {
   const { holds, processRunner } = createLockingDocker();
   const live = `/* puni-lease-hold-owner: ${readProcessOwner(files)} */`;
