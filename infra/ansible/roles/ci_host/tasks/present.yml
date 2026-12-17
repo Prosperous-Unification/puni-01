@@ -121,6 +121,13 @@
     # image's pages and counted against that pod's memory, so on a slow disk a pod that writes
     # without end is killed for want of memory before the disk is full. Direct I/O writes the
     # image without that cache.
+    - name: Install what turns direct I/O on for CI's disk
+      ansible.builtin.copy:
+        src: ci-disk-direct-io.ts
+        dest: '{{ ci_host_disk_direct_io }}'
+        mode: '0755'
+      register: ci_host_direct_io_installed
+
     - name: Write the unit that turns direct I/O on for CI's disk
       ansible.builtin.copy:
         dest: /etc/systemd/system/{{ ci_host_disk_unit }}
@@ -134,33 +141,29 @@
           [Service]
           Type=oneshot
           RemainAfterExit=yes
-          ExecStart=/bin/sh -c 'set -e; set -- $$(losetup -nO NAME -j "$$1"); test $$# = 1; losetup --direct-io=on "$$1"; test "$$(cat /sys/block/$${1#/dev/}/loop/dio)" = 1' dio {{ ci_host_disk_image }}
+          ExecStart=/usr/local/bin/bun {{ ci_host_disk_direct_io }} on {{ ci_host_disk_image }}
 
           [Install]
           WantedBy=multi-user.target
       register: ci_host_unit
 
+    # A command, so a preview skips it.
     - name: Read whether the loop device of CI's disk has direct I/O on
       ansible.builtin.command:
-        argv:
-          - sh
-          - -c
-          - for dev in $(losetup -nO NAME -j "$1"); do cat "/sys/block/${dev#/dev/}/loop/dio"; done
-          - dio
-          - '{{ ci_host_disk_image }}'
+        argv: [/usr/local/bin/bun, '{{ ci_host_disk_direct_io }}', read, '{{ ci_host_disk_image }}']
       register: ci_host_direct_io
       changed_when: false
-      check_mode: false
-      when: not (ansible_check_mode and ci_host_mounted is changed)
 
-    # The unit runs once a boot, and a mount made anew, as after a break, has direct I/O off.
+    # The unit runs once a boot, and a mount made anew, as after a break, has direct I/O off. A
+    # preview does not read it; there the case common.ci-host.disk-direct-io says it is off.
     - name: Turn direct I/O on for CI's disk, now and at every boot
       ansible.builtin.systemd:
         name: '{{ ci_host_disk_unit }}'
         enabled: true
         daemon_reload: '{{ ci_host_unit is changed }}'
         state: >-
-          {{ 'restarted' if ci_host_unit is changed or ci_host_direct_io.stdout_lines | default([]) != ['1']
+          {{ 'restarted' if ci_host_unit is changed or ci_host_direct_io_installed is changed or
+          (ci_host_direct_io.stdout_lines is defined and ci_host_direct_io.stdout_lines != ['1'])
           else 'started' }}
       when: not (ansible_check_mode and (ci_host_unit is changed or ci_host_mounted is changed))
 

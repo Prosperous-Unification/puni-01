@@ -14,6 +14,8 @@ ci_host_disk_marker: .puni-ci-disk
 # The unit that turns direct I/O on for the loop device of CI's disk, after its mount and at boot:
 # mount has no option for it.
 ci_host_disk_unit: puni-ci-disk-direct-io.service
+# What the unit runs, from files/ci-disk-direct-io.ts.
+ci_host_disk_direct_io: /usr/local/lib/puni-ci-disk-direct-io.ts
 # Whether the inventory gives this server the label ci: a test VM's labels come from the test vars
 # of its type, a real node's from its line in the inventory, which converge hands as puni_placement.
 ci_host_labelled: >-

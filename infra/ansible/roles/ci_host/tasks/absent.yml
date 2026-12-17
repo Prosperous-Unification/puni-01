@@ -18,6 +18,11 @@
     path: /etc/systemd/system/multi-user.target.wants/{{ ci_host_disk_unit }}
     state: absent
 
+- name: Delete what it ran
+  ansible.builtin.file:
+    path: '{{ ci_host_disk_direct_io }}'
+    state: absent
+
 - name: Delete the mount point of CI's disk
   ansible.builtin.file:
     path: '{{ ci_host_disk_path }}'
