@@ -61,7 +61,8 @@ export interface PuniBuildSdk {
   readonly build: PuniBuildHost;
 }
 
-/** A claim pins the settings used for leaf work and final review. A completed plan answers
+/** A claim pins settings for leaf work and final review. A transfer names the expected owner.
+ * A completed plan answers
  * a new or resumed build once its original report is verified on the records remote. */
 export interface PuniBuildHost {
   readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniBuildPlanRecord>;
@@ -71,6 +72,7 @@ export interface PuniBuildHost {
     journal: string,
     env: PuniServiceCallEnv,
     presetInputs?: Readonly<Record<string, string>>,
+    transfer?: { readonly expectedOwner: string },
   ): Promise<PuniBuildSettings | string | undefined>;
   moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
   /** Reuses a published build despite a stale checkout, or retries the saved completion commit. */

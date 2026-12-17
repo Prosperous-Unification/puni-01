@@ -24,7 +24,17 @@ export type {
   PuniProcessStopper,
   PuniRoundSlots,
 } from './round-slots.port';
-export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './leaf-builds.port';
+export type {
+  PuniBuildJournalStores,
+  PuniLeafOrigin,
+  PuniBoundWorktree,
+  PuniLeafAttempt,
+  PuniLeafExecution,
+  PuniBindWorktree,
+  PuniLeafCandidate,
+  PuniTestRun,
+  PuniUnplannedDecision,
+} from './leaf-builds.port';
 export type {
   PuniAcceptedTestFile,
   PuniFailedTestCase,

@@ -1,3 +1,4 @@
+import type { PuniLeafAttempt, PuniLeafExecution } from './contract';
 import { describeCause, type PuniFailure } from '@puni-monorepo/shared-failures';
 import { PuniLeafScheduleRefused } from './failures';
 import { leavesOf } from '@puni-monorepo/shared-records';
@@ -26,23 +27,18 @@ interface PuniLeafInterruption {
   readonly proof?: string;
 }
 
-/** Keeps the logical attempt and its evidence across holder changes so an interruption preserves the retry budget. */
+/** A started entry keeps the attempt's origin and worktree receipt across holder changes
+ * so an interruption preserves both its evidence and its retry budget. */
 export type PuniLeafJournalEntry = { readonly interruptions?: readonly PuniLeafInterruption[] } & (
-  | {
+  | (PuniLeafAttempt & {
       readonly state: 'started';
       readonly failures: number;
-      readonly attempt?: number;
       readonly earlier?: string;
       readonly holder?: string;
       readonly runId?: string;
       readonly checkpoint?: string;
-      readonly worktree?: {
-        readonly directory: string;
-        readonly base: string;
-        readonly receipt: string;
-      };
       readonly proof?: string;
-    }
+    })
   | {
       readonly state: 'failed';
       readonly failures: number;
@@ -53,17 +49,9 @@ export type PuniLeafJournalEntry = { readonly interruptions?: readonly PuniLeafI
   | { readonly state: 'pending'; readonly failures: number; readonly delivery: string }
 );
 
-/** The execution holder fences writes to the journal that its successor will use to resume. */
+/** The current execution fences journal writes and identifies the checkpoint a successor resumes. */
 export interface PuniLeafJournal {
-  readonly execution?:
-    | {
-        readonly runId: string;
-        readonly checkpoint: string;
-        readonly holder: string;
-        readonly signal?: AbortSignal | undefined;
-        dispatch(apply?: () => void): Promise<void>;
-      }
-    | undefined;
+  readonly execution?: (PuniLeafExecution & { readonly checkpoint: string }) | undefined;
   readonly read: () => Promise<ReadonlyMap<string, PuniLeafJournalEntry>>;
   readonly write: (number: string, entry: PuniLeafJournalEntry) => Promise<void>;
 }
@@ -191,7 +179,16 @@ export async function runLeaves(
         ...(earlier === undefined ? {} : { earlier }),
         ...(execution === undefined
           ? {}
-          : { holder: execution.holder, runId: execution.runId, checkpoint: execution.checkpoint }),
+          : {
+              holder: execution.holder,
+              runId: execution.runId,
+              checkpoint: execution.checkpoint,
+              origin: previous?.origin ?? {
+                runId: previous?.runId ?? execution.runId,
+                leaf: number,
+                attempt: attemptNumber,
+              },
+            }),
       };
       if (!(await kept(number, started))) break;
       const dispatch = async () => {
