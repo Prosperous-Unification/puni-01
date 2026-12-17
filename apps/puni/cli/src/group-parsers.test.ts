@@ -217,6 +217,22 @@ describe('[p10] [smoke] burokratParser', () => {
 describe('[p20] navigatorParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
+    [
+      'settings explain plan --strictness strict',
+      {
+        kind: 'navigator settings explain',
+        preset: undefined,
+        target: 'plan',
+        ref: 'HEAD',
+        strictness: 'strict',
+        size: 'normal',
+        set: undefined,
+        compare: false,
+        scenario: 'example',
+        history: undefined,
+        json: false,
+      },
+    ],
     ['plan', { kind: 'help', path: ['plan'] }],
     [
       'plan impact --point f-3 nav/plans/x.md',

@@ -1,3 +1,7 @@
+import {
+  settingsExplanationText,
+  type PuniSettingsExplanation,
+} from '@puni-monorepo/shared-planning';
 import { hostname, userInfo } from 'node:os';
 import {
   type PuniCommandExitCode,
@@ -67,7 +71,12 @@ import {
   type PuniWorkflowGroupCommandSignatures,
 } from '@puni-monorepo/workflow-run';
 import { createPuniContainer, puniHostOf } from './composition';
-import { type PuniCommandAction, puniProgram, selectCommandAction } from './root-parser';
+import {
+  type PuniCommandAction,
+  type PuniSettingsRequest,
+  puniProgram,
+  selectCommandAction,
+} from './root-parser';
 import { PuniActorKindUnknown, PuniCommandCloseFailed } from './failures';
 import { causeList, describeCause } from '@puni-monorepo/shared-failures';
 
@@ -82,7 +91,39 @@ export const failureExitCodes: PuniFailureExitCodes = {
   [PuniWbsSyncFailed.tag]: 'remoteFailed',
 };
 
-export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
+interface PuniSettingsSignatures {
+  readonly 'navigator settings explain': {
+    request: PuniSettingsRequest;
+    input: Omit<PuniSettingsRequest, 'kind' | 'json'>;
+    output: PuniSettingsExplanation;
+  };
+}
+
+const settingsBindings: PuniCommandBindingTable<PuniSettingsSignatures> = {
+  'navigator settings explain': {
+    input: ({ target, ref, size, strictness, preset, set, compare, scenario, history }) => ({
+      target,
+      ref,
+      size,
+      strictness,
+      preset,
+      set,
+      compare,
+      scenario,
+      history,
+    }),
+    print(output, io, { json }) {
+      io.stdout(json ? JSON.stringify(output) + '\n' : settingsExplanationText(output));
+      return puniExitCodes.done.code;
+    },
+  },
+};
+
+/** Ties each CLI request to its service input and output so the Navigator settings renderer
+ * receives the same explanation for both text and JSON.
+ */
+export type PuniAllCommandSignatures = PuniSettingsSignatures &
+  PuniPlanCommandSignatures &
   PuniResearchCommandSignatures &
   PuniIdeaCommandSignatures &
   PuniOpsCommandSignatures &
@@ -103,6 +144,7 @@ export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
 type PuniCommandPath = keyof PuniAllCommandSignatures;
 
 export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatures> = {
+  ...settingsBindings,
   ...planCommandBindings,
   ...researchCommandBindings,
   ...ideaCommandBindings,

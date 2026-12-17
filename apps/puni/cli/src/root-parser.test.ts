@@ -195,7 +195,7 @@ describe('readInvocation', () => {
         'ui',
       ],
     ],
-    ['n', ['plan', 'research', 'idea', 'progress']],
+    ['n', ['plan', 'settings', 'research', 'idea', 'progress']],
   ])('[p30] %s --help lists %j', (line, names) => {
     expect(readListedNames(readPrinted([...line.split(' '), '--help']))).toEqual(names);
   });
@@ -311,6 +311,11 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni navigator plan impact',
         brief: 'Show what changing one decision of a filed plan reaches.',
+      },
+      { path: 'puni navigator settings', brief: 'Inspect workflow settings.' },
+      {
+        path: 'puni navigator settings explain',
+        brief: 'Explain effective plan or build settings and compare levels.',
       },
       { path: 'puni navigator research', brief: 'File research in the records repository.' },
       { path: 'puni navigator research add', brief: 'File research in the records repository.' },

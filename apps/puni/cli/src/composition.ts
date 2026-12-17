@@ -40,12 +40,18 @@ import {
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { judgeBuildable } from '@puni-monorepo/shared-plan';
-import { planningModule } from '@puni-monorepo/shared-planning';
+import {
+  planningModule,
+  settingsExplanationModule,
+  settingsDefinition,
+  type PuniSettingsExplanationExports,
+} from '@puni-monorepo/shared-planning';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   type PuniServiceCallEnv,
   envOutsideCall,
   serviceModule,
+  serviceOf,
 } from '@puni-monorepo/shared-service';
 import {
   buildWorkflow,
@@ -92,7 +98,8 @@ import { PuniShippedRegistryInvalid } from './failures';
 /** One ACP client serves every agent; the name says which agent a profile's command starts. */
 const acpAgents = ['claude', 'codex', 'gemini'];
 
-type PuniServiceTables = PuniPlanExports &
+type PuniServiceTables = PuniSettingsExplanationExports &
+  PuniPlanExports &
   PuniPlanningRunExports &
   PuniResearchExports &
   PuniIdeaExports &
@@ -141,6 +148,7 @@ export const puniGraph = DiBag.createBuilder()
     burokratAssessModule,
     burokratReviewModule,
     burokratSkillsModule,
+    settingsExplanationModule,
     workflowRunModule,
   ])
   .withServices({
@@ -187,6 +195,7 @@ export const puniGraph = DiBag.createBuilder()
   })
   .withServices({
     puniServices: ({
+      settingsAtRef,
       navigatorPlanningServices,
       navigatorPlanServices,
       navigatorPlanRunServices,
@@ -208,6 +217,7 @@ export const puniGraph = DiBag.createBuilder()
       burokratSkillsServices,
       workflowRunServices,
     }: PuniServiceTables): PuniServices => ({
+      'navigator settings explain': serviceOf('navigator settings explain', settingsAtRef),
       ...navigatorPlanningServices,
       ...navigatorPlanServices,
       ...navigatorPlanRunServices,
@@ -319,7 +329,15 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
     catalog = {
       list: (env) =>
         Promise.resolve().then(() => [
-          ...shipped,
+          ...shipped.map((workflow) => {
+            const { name } = workflow;
+            return name === 'plan' || name === 'build'
+              ? {
+                  ...workflow,
+                  describe: () => ({ ...workflow.describe(), settings: settingsDefinition(name) }),
+                }
+              : workflow;
+          }),
           ...container
             .resolve('workflowRepositoryWorkflows')
             .load(env)
