@@ -24,7 +24,7 @@ export interface PuniAuthLoginRequest extends PuniAuthLoginInput {
   readonly kind: 'dash auth login';
 }
 
-export interface PuniAuthLogin {
+interface PuniAuthLogin {
   readonly resource: string;
   readonly credentialPath: string;
   readonly expiresInSeconds: number;
@@ -41,7 +41,7 @@ export interface PuniAuthCallRequest extends PuniAuthCallInput {
   readonly kind: 'dash auth call';
 }
 
-export interface PuniAuthCall {
+interface PuniAuthCall {
   readonly resource: string;
   readonly texts: readonly string[];
 }

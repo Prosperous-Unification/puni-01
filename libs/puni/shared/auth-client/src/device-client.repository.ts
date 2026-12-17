@@ -111,7 +111,7 @@ async function endpointsOf(authUrl: string) {
  * scope, targets, lifetime and host name R19 asks for. The host name is the machine's where none
  * is given; auth shows it as claimed.
  */
-export async function requestDeviceCode(
+async function requestDeviceCode(
   request: PuniDeviceCodeRequest,
   key: PuniKeyHandle,
 ): Promise<PuniAuthAnswer<PuniDeviceCode>> {
