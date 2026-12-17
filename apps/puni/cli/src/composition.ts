@@ -2,25 +2,25 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PuniProcessRunner } from '@puni-monorepo/shared-ports';
-import { burokratAdrModule } from '@puni-monorepo/burokrat-adr';
-import { burokratAssessModule } from '@puni-monorepo/burokrat-assess';
-import { burokratCheckModule } from '@puni-monorepo/burokrat-check';
-import { burokratRecordModule } from '@puni-monorepo/burokrat-record';
-import { burokratRepoModule } from '@puni-monorepo/burokrat-repo';
-import { burokratReviewModule } from '@puni-monorepo/burokrat-review';
-import { burokratSkillsModule } from '@puni-monorepo/burokrat-skills';
-import { burokratWikiModule } from '@puni-monorepo/burokrat-wiki';
-import { dashCiModule } from '@puni-monorepo/dash-ci';
+import { burokratAdrModule, type PuniAdrExports } from '@puni-monorepo/burokrat-adr';
+import { burokratAssessModule, type PuniAssessExports } from '@puni-monorepo/burokrat-assess';
+import { burokratCheckModule, type PuniCheckExports } from '@puni-monorepo/burokrat-check';
+import { burokratRecordModule, type PuniRecordExports } from '@puni-monorepo/burokrat-record';
+import { burokratRepoModule, type PuniRepoExports } from '@puni-monorepo/burokrat-repo';
+import { burokratReviewModule, type PuniReviewExports } from '@puni-monorepo/burokrat-review';
+import { burokratSkillsModule, type PuniSkillsExports } from '@puni-monorepo/burokrat-skills';
+import { burokratWikiModule, type PuniWikiExports } from '@puni-monorepo/burokrat-wiki';
+import { dashCiModule, type PuniDashCiExports } from '@puni-monorepo/dash-ci';
 import { dashAuthModule, type PuniAuthPrompt } from '@puni-monorepo/dash-auth';
 import { authClientModule } from '@puni-monorepo/shared-auth-client';
 import { dashOpsModule, servicesNamespaceOfHost } from '@puni-monorepo/dash-ops';
-import { dashResourcesModule } from '@puni-monorepo/dash-resources';
-import { dashRunModule } from '@puni-monorepo/dash-run';
-import { dashUiModule } from '@puni-monorepo/dash-ui';
+import { dashResourcesModule, type PuniResourcesExports } from '@puni-monorepo/dash-resources';
+import { dashRunModule, type PuniDashRunExports } from '@puni-monorepo/dash-run';
+import { dashUiModule, type PuniUiExports } from '@puni-monorepo/dash-ui';
 import { navigatorPlanningModule } from '@puni-monorepo/navigator-planning';
-import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
+import { navigatorPlanModule, type PuniPlanExports } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
-import { navigatorIdeaModule } from '@puni-monorepo/navigator-idea';
+import { navigatorIdeaModule, type PuniIdeaExports } from '@puni-monorepo/navigator-idea';
 import {
   gitRepositoryPointerEnvUnset,
   createBuildGit,
@@ -82,27 +82,12 @@ import {
   type PuniWorkflowCatalog,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
-import { workflowRunModule } from '@puni-monorepo/workflow-run';
+import { workflowRunModule, type PuniWorkflowGroupExports } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
 import type { PuniPlanningRunExports } from '@puni-monorepo/navigator-planning';
-import type { PuniPlanExports } from '@puni-monorepo/navigator-plan';
 import type { PuniResearchExports } from '@puni-monorepo/navigator-research';
-import type { PuniIdeaExports } from '@puni-monorepo/navigator-idea';
 import type { PuniOpsExports } from '@puni-monorepo/dash-ops';
-import type { PuniDashCiExports } from '@puni-monorepo/dash-ci';
 import type { PuniDashAuthExports } from '@puni-monorepo/dash-auth';
-import type { PuniDashRunExports } from '@puni-monorepo/dash-run';
-import type { PuniResourcesExports } from '@puni-monorepo/dash-resources';
-import type { PuniUiExports } from '@puni-monorepo/dash-ui';
-import type { PuniCheckExports } from '@puni-monorepo/burokrat-check';
-import type { PuniWikiExports } from '@puni-monorepo/burokrat-wiki';
-import type { PuniRepoExports } from '@puni-monorepo/burokrat-repo';
-import type { PuniAdrExports } from '@puni-monorepo/burokrat-adr';
-import type { PuniRecordExports } from '@puni-monorepo/burokrat-record';
-import type { PuniAssessExports } from '@puni-monorepo/burokrat-assess';
-import type { PuniReviewExports } from '@puni-monorepo/burokrat-review';
-import type { PuniSkillsExports } from '@puni-monorepo/burokrat-skills';
-import type { PuniWorkflowGroupExports } from '@puni-monorepo/workflow-run';
 
 import { puniProgram } from './root-parser';
 import { createPuniSdk, type PuniSdk, type PuniServices } from './sdk';
