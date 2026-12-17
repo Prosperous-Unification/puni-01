@@ -348,12 +348,6 @@ export interface PuniK9sSessionResource {
 /** `puni dash ops services up` and `down`: see createTestServicesCommands. */
 export type PuniTestServicesCommands = PuniServiceTable<PuniOpsServicesSignatures>;
 
-/** Every `puni dash ops` command but `services up` and `down`: see createOpsServices. */
-export type PuniOpsServicesBesideTestServices = Omit<
-  PuniServiceTable<PuniOpsCommandSignatures>,
-  keyof PuniOpsServicesSignatures
->;
-
 /** `puni dash ops k9s`: see createK9sSessions. */
 export type PuniK9sSessions = PuniServiceTable<PuniOpsCommandSignatures>['dash ops k9s'];
 

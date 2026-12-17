@@ -9,6 +9,7 @@ import {
 } from './converge-play.resource';
 import { type PuniInfraTestStamp, quickBase, stampRefusal } from './infra-tests';
 import { createOpsServices } from './ops-services.feature';
+import { unusedTestServicesCommands } from './services-docker.test-host';
 
 const real: PuniConvergeNode = {
   name: 'm1plat1',
@@ -171,6 +172,7 @@ async function convergeWith(
   const services = createOpsServices({
     infraTestRecords: {} as never,
     k9sSessions: {} as never,
+    testServicesCommands: unusedTestServicesCommands,
     nodeShell: {} as never,
     nodeInventory: {} as never,
     dashOpsConvergeHost: {
@@ -327,6 +329,7 @@ describe('[p10] puni dash ops vm test, as a service', () => {
       } as never,
       nodeShell: {} as never,
       k9sSessions: {} as never,
+      testServicesCommands: unusedTestServicesCommands,
       nodeInventory: {} as never,
       dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
       convergeController: { pin: () => 'c1', treeOf: () => 'tree1' } as never,
@@ -370,6 +373,7 @@ describe('[p10] a quick puni dash ops vm test, as a service', () => {
       } as never,
       nodeShell: {} as never,
       k9sSessions: {} as never,
+      testServicesCommands: unusedTestServicesCommands,
       nodeInventory: {} as never,
       dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
       convergeController: {

@@ -7,6 +7,7 @@
  */
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { PuniFixtureDockerExit } from './failures';
+import type { PuniTestServicesCommands } from './contract';
 
 export interface PuniFixtureContainer {
   readonly image: string;
@@ -25,6 +26,18 @@ export interface PuniFixtureWorld {
   /** The application name of the psql session that holds the lease lock, if one does. */
   readonly hold?: string | undefined;
 }
+
+/** For a test of another command: any call of `puni dash ops services` is a fault of that test. */
+export const unusedTestServicesCommands: PuniTestServicesCommands = {
+  'dash ops services up': {
+    name: 'dash ops services up',
+    run: () => Promise.reject(new Error('this test runs no services command, so it runs no up')),
+  },
+  'dash ops services down': {
+    name: 'dash ops services down',
+    run: () => Promise.reject(new Error('this test runs no services command, so it runs no down')),
+  },
+};
 
 const serviceLabel = 'puni.services.service';
 

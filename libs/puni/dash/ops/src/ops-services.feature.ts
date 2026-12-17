@@ -7,11 +7,10 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import {
   defectCall,
-  defectToolUnstarted,
   type PuniServiceCallEnv,
+  type PuniServiceTable,
   refuseCall,
   serviceOf,
-  unlessStopped,
 } from '@puni-monorepo/shared-service';
 import {
   type PuniWorkflowAnswer,
@@ -20,7 +19,6 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
 import type { PuniCertificatesResource } from './certificates';
-import type { PuniAttachedProcessExited } from '@puni-monorepo/shared-command';
 import { type PuniConvergeHost, refusalToApply } from '@puni-monorepo/shared-converge';
 import type {
   PuniConvergeControllerResource,
@@ -36,9 +34,9 @@ import type {
   PuniOpsNodeListOutcome,
   PuniK9sSessions,
   PuniNodeShell,
-  PuniNodeShellOutcome,
   PuniTestVmsResource,
-  PuniOpsServicesBesideTestServices,
+  PuniOpsCommandSignatures,
+  PuniTestServicesCommands,
   PuniInfraTestRecordsResource,
 } from './contract';
 import { testNodeTypes } from './infra-test-types';
@@ -53,14 +51,9 @@ import {
   PuniNodeUnknown,
   opsDefects,
 } from './failures';
+import { answerShell } from './node-shell';
 import { nodeTypes, typeInName } from './nodes';
 import { describeCause } from '@puni-monorepo/shared-failures';
-
-function answerShell(outcome: PuniNodeShellOutcome): PuniAttachedProcessExited {
-  const ran = unlessStopped(outcome);
-  if (ran.kind === 'exited') return ran;
-  return defectToolUnstarted('ssh', ran.reason);
-}
 
 function runStatusOf(answer: PuniWorkflowAnswer): PuniConvergeRunStatus {
   switch (answer.status) {
@@ -132,8 +125,8 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
 
 /**
  * The service of every `puni dash ops` command. `puni dash ops k9s` is the entry createK9sSessions
- * makes, handed in as `k9sSessions`; the rest but `puni dash ops services`, which the module adds
- * from createTestServicesCommands, are made here.
+ * makes, handed in as `k9sSessions`; `puni dash ops services up` and `down` are those
+ * createTestServicesCommands makes, handed in as `testServicesCommands`; the rest are made here.
  */
 export function createOpsServices({
   nodeShell,
@@ -147,9 +140,11 @@ export function createOpsServices({
   checkoutFiles,
   infraTestRecords,
   k9sSessions,
+  testServicesCommands,
 }: {
   readonly infraTestRecords: PuniInfraTestRecordsResource;
   readonly k9sSessions: PuniK9sSessions;
+  readonly testServicesCommands: PuniTestServicesCommands;
   readonly nodeShell: PuniNodeShell;
   readonly nodeInventory: PuniNodeInventoryResource;
   readonly dashOpsConvergeHost: PuniConvergeHost;
@@ -159,7 +154,7 @@ export function createOpsServices({
   readonly workflowCatalog: PuniWorkflowCatalog;
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
-}): PuniOpsServicesBesideTestServices {
+}): PuniServiceTable<PuniOpsCommandSignatures> {
   const converge = async (
     input: PuniOpsConvergeInput,
     env: PuniServiceCallEnv,
@@ -358,6 +353,7 @@ export function createOpsServices({
       answerShell(nodeShell.runKubectl(root, input.args)),
     ),
     'dash ops k9s': k9sSessions,
+    ...testServicesCommands,
     'dash ops node converge': {
       name: 'dash ops node converge',
       run: async ({ input, env }) => ({ output: await converging(() => converge(input, env)) }),

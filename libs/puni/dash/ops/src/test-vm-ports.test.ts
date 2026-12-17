@@ -5,6 +5,7 @@ import { createMemoryHost } from '@puni-monorepo/shared-testing';
 import type { PuniProcessOutcome } from '@puni-monorepo/shared-ports';
 import { hostMemoryOn, meminfoOf, processTree } from './host-memory.test-host';
 import { createOpsServices } from './ops-services.feature';
+import { unusedTestServicesCommands } from './services-docker.test-host';
 import { createTestVms, forwardedPorts } from './test-vms.resource';
 import { caseFilePath, readCaseFile } from './verify-cases';
 
@@ -78,6 +79,7 @@ test('[p20] a type has a test VM of its own size, and a host with less memory is
     } as never,
     nodeShell: {} as never,
     k9sSessions: {} as never,
+    testServicesCommands: unusedTestServicesCommands,
     nodeInventory: {} as never,
     dashOpsConvergeHost: { collector: () => Promise.resolve('http://127.0.0.1:4318') } as never,
     convergeController: { pin: () => 'c1', treeOf: () => 'tree1' } as never,

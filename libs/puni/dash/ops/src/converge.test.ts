@@ -11,6 +11,7 @@ import type {
 } from '@puni-monorepo/shared-converge';
 import { opsCommandBindings } from './group';
 import { createOpsServices } from './ops-services.feature';
+import { unusedTestServicesCommands } from './services-docker.test-host';
 import {
   changeIdOf,
   confirmRun,
@@ -1227,6 +1228,7 @@ describe('[p20] the test VMs', () => {
     const services = createOpsServices({
       infraTestRecords: {} as never,
       k9sSessions: {} as never,
+      testServicesCommands: unusedTestServicesCommands,
       nodeShell: {} as never,
       nodeInventory: {} as never,
       dashOpsConvergeHost: {} as never,
@@ -1251,8 +1253,7 @@ describe('[p20] the test VMs', () => {
       checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
     });
     const run = await runTestCliCommand(
-      // The module adds the services commands, which this case of vm up never reaches.
-      { commands: opsCommandBindings, services: services as never },
+      { commands: opsCommandBindings, services },
       'dash ops vm up',
       { kind: 'dash ops vm up', name: 't2bast1', port: 2205 },
       '/repo',
