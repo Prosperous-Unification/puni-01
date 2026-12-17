@@ -276,6 +276,10 @@ async function dispatch() {
       if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
       break;
     }
+    case 'check-integration-fixtures':
+      required('PUNI_TEST_POSTGRES_URL');
+      required('PUNI_TEST_KEYCLOAK_URL');
+      break;
     case 'integration-partition':
       process.exitCode = runIntegrationPartition(Bun.argv.slice(3));
       break;
@@ -324,7 +328,7 @@ async function dispatch() {
       const integration = required('INTEGRATION');
       if (integration !== (needed === 'true' ? 'success' : 'skipped')) {
         throw new Error(
-          `the integration job ended ${integration}, needed: ${needed}; its dialect's job names the failure`,
+          `the integration job ended ${integration}, needed: ${needed}; its partition's job names the failure`,
         );
       }
       break;
