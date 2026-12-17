@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { burokratAdrModule } from '@puni-monorepo/burokrat-adr';
 import { burokratAssessModule } from '@puni-monorepo/burokrat-assess';
 import { burokratCheckModule } from '@puni-monorepo/burokrat-check';
@@ -18,6 +22,7 @@ import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
 import { navigatorIdeaModule } from '@puni-monorepo/navigator-idea';
 import {
+  gitRepositoryPointerEnvUnset,
   createBuildGit,
   createBunAttachedSessions,
   createGitLeafBuilds,
@@ -29,10 +34,10 @@ import {
 import { apiAgentNames, createApiChatAgent } from '@puni-monorepo/shared-adapters/api-agents';
 import {
   checkoutModule,
+  type PuniRepositoryPairsRequirements,
   type PuniProjectSource,
   type PuniSourceReader,
 } from '@puni-monorepo/shared-checkout';
-import { migrateSettingsService } from './settings-migration';
 import shippedAgents from './shipped/AGENTS.md' with { type: 'text' };
 import shippedRegistry from './shipped/puni.json' with { type: 'json' };
 import {
@@ -44,6 +49,8 @@ import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { judgeBuildable } from '@puni-monorepo/shared-plan';
 import {
+  createSettingsMigration,
+  type PuniPlanningSettingsResolver,
   planningModule,
   settingsExplanationModule,
   settingsDefinition,
@@ -55,6 +62,8 @@ import {
   envOutsideCall,
   serviceModule,
   serviceOf,
+  defectToolUnstarted,
+  refuseCall,
 } from '@puni-monorepo/shared-service';
 import {
   buildWorkflow,
@@ -103,7 +112,7 @@ import { PuniShippedRegistryInvalid } from './failures';
 const acpAgents = ['claude', 'codex', 'gemini'];
 
 type PuniServiceTables = {
-  migrateSettings: ReturnType<typeof migrateSettingsService>;
+  migrateSettings: ReturnType<typeof createSettingsMigration>;
 } & PuniSettingsExplanationExports &
   PuniPlanExports &
   PuniPlanningRunExports &
@@ -161,7 +170,36 @@ export const puniGraph = DiBag.createBuilder()
     workflowRunModule,
   ])
   .withServices({
-    migrateSettings: migrateSettingsService,
+    migrateSettings: ({
+      fileSystem,
+      git,
+      checkoutRegistry,
+      planningSettings,
+      processRunner,
+    }: PuniRepositoryPairsRequirements & {
+      planningSettings: PuniPlanningSettingsResolver;
+      processRunner: PuniProcessRunner;
+    }) =>
+      createSettingsMigration({
+        fileSystem,
+        git,
+        checkoutRegistry,
+        planningSettings,
+        createCandidateDirectory: () => mkdtempSync(join(tmpdir(), 'puni-settings-')),
+        removeCandidate(directory) {
+          rmSync(directory, { recursive: true, force: true });
+        },
+        runGitCommand(root, args, env) {
+          const child = processRunner.run(['git', ...args], {
+            cwd: root,
+            env: { ...gitRepositoryPointerEnvUnset, ...env },
+          });
+          if (child.kind === 'unstarted') return defectToolUnstarted('git', child.reason);
+          if (child.exitCode !== 0)
+            return refuseCall('Git migration failed: ' + child.stderr.trim());
+          return child.stdout.trim();
+        },
+      }),
     commandCatalog: (): PuniCommandCatalog => ({ list: () => listCommands(puniProgram) }),
     // On stderr, so that what the command prints on stdout stays its answer alone.
     authPrompt: (): PuniAuthPrompt => ({
