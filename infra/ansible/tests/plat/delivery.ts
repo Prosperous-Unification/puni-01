@@ -21,6 +21,7 @@ import {
   until,
 } from './cluster';
 import {
+  awaitStandInApplication,
   digestOf,
   proveDev0AsDelivery,
   refreshSet,
@@ -231,7 +232,7 @@ async function awaitStandIn(vm: string, environment: Environment): Promise<strin
   });
   if (!made) return `no ApplicationSet ${environment}`;
   await refreshSet(vm, environment);
-  return awaitApplication(vm, ofApp(environment), 600);
+  return awaitStandInApplication(vm, ofApp(environment), 600);
 }
 
 /** Writes the remote's two commits of the stand-in; the older and the newer. */
@@ -336,7 +337,10 @@ async function removeAndPutBack(
       await removeSet(vm, set);
       makeSet(vm, saved, 'not keeping');
       await refreshSet(vm, set);
-      const synced = await awaitApplication(vm, application, 600);
+      const synced =
+        set === 'platform'
+          ? await awaitApplication(vm, application, 600)
+          : await awaitStandInApplication(vm, application, 600);
       const found = jsonOf(vm, `application/${application}`);
       const marked = listOf(at(found, 'metadata', 'finalizers')).includes(finalizer);
       const claim = `with the setting off the set ${set} takes what runs over, to delete it with ${application}`;

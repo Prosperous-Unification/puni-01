@@ -1,3 +1,4 @@
+import { testVmRoot } from '../vm-root';
 import { at, commitOnRemote, gitOnRemote, jsonOnVm, kubectl, onRemote, until } from './cluster';
 
 /**
@@ -54,6 +55,123 @@ export async function refreshSet(vm: string, name: string): Promise<void> {
       'annotations',
     );
   await until(120, () => at(annotations(), refresh) === undefined);
+}
+
+/** The kind, namespace and name of a resource of an Application, as one key. */
+const keyOf = (resource: unknown) =>
+  ['kind', 'namespace', 'name'].map((field) => String(at(resource, field))).join('/');
+
+/**
+ * The health Argo CD gives each resource of the Application `name`, by keyOf, as its read-only
+ * viewer reads the Application's resource tree from Argo CD's API: Argo CD 3 keeps it there and
+ * no longer on the Application. A string says why it could not be read.
+ */
+function treeHealthOf(vm: string, name: string): ReadonlyMap<string, string> | string {
+  const script = [
+    'set -o pipefail',
+    'k() { /usr/local/bin/k3s kubectl --namespace "$1" "${@:2}"; }',
+    'url="https://$(k argocd get service argocd-server -o \'jsonpath={.spec.clusterIP}\')/api/v1"',
+    "viewer=$(k argocd get secret puni-argocd-viewer -o 'jsonpath={.data.password}' | base64 -d) || exit 3",
+    'login=$(printf \'{"username":"viewer","password":"%s"}\' "$viewer" | curl -sk --max-time 10 -H "Content-Type: application/json" --data @- "$url/session")',
+    'token=$(printf "%s" "$login" | sed -n \'s/.*"token":"\\([^"]*\\)".*/\\1/p\')',
+    '[ -n "$token" ] || exit 4',
+    'curl -skf --max-time 10 -H "Authorization: Bearer $token" "$url/applications/$1/resource-tree"',
+  ].join('\n');
+  const read = testVmRoot(vm, ['bash', '-c', script, 'tree', name]);
+  if (read.exitCode !== 0)
+    return `its resource tree could not be read (exit ${String(read.exitCode)})`;
+  const nodes = at(JSON.parse(read.stdout.toString()) as unknown, 'nodes');
+  const healths = (Array.isArray(nodes) ? (nodes as unknown[]) : []).map(
+    (node) => [keyOf(node), String(at(node, 'health', 'status'))] as const,
+  );
+  return new Map(healths);
+}
+
+/**
+ * Why the healths Argo CD gives the resources of a stand-in in namespace `own` do not let its
+ * Progressing pass, or '' where they do: its Deployment and its one Ingress, both stand-in, are
+ * there, the Ingress is Progressing and every other resource is Healthy. A resource missing from
+ * the tree, or graded anything else, keeps it from passing.
+ */
+export function ingressAloneWaits(
+  resources: readonly string[],
+  healths: ReadonlyMap<string, string>,
+  own: string,
+): string {
+  const ingress = `Ingress/${own}/stand-in`;
+  const ingresses = resources.filter((resource) => resource.startsWith('Ingress/'));
+  if (ingresses.join() !== ingress) return `its Ingresses are ${ingresses.join() || 'none'}`;
+  if (!resources.includes(`Deployment/${own}/stand-in`)) return 'it has no Deployment stand-in';
+  const graded = (resource: string) => healths.get(resource) ?? 'not in the tree';
+  const off = resources.filter(
+    (resource) => graded(resource) !== (resource === ingress ? 'Progressing' : 'Healthy'),
+  );
+  return off.map((resource) => `${resource} ${graded(resource)}`).join(', ');
+}
+
+/**
+ * Why the stand-in's Application `name` does not let Progressing pass, or '' where it may: its
+ * Ingress has no address and is alone short of Healthy, as ingressAloneWaits says. Argo CD grades
+ * an Ingress healthy only once it has an address, and on the platform server none comes, as k3s's
+ * load balancer is off there for Caddy (role k3s_server).
+ */
+function onlyIngressWaits(vm: string, found: unknown, name: string): string {
+  const own = String(at(found, 'spec', 'destination', 'namespace'));
+  const managed = at(found, 'status', 'resources');
+  const resources = (Array.isArray(managed) ? (managed as unknown[]) : []).map(keyOf);
+  const shape = ingressAloneWaits(resources, new Map(), own);
+  if (shape.startsWith('its Ingresses') || shape.startsWith('it has no')) return shape;
+  const live = jsonOnVm(vm, '--namespace', own, 'get', 'ingress', 'stand-in');
+  if (at(live, 'status', 'loadBalancer', 'ingress') !== undefined) {
+    return 'its Ingress has an address';
+  }
+  const healths = treeHealthOf(vm, name);
+  return typeof healths === 'string' ? healths : ingressAloneWaits(resources, healths, own);
+}
+
+/**
+ * What keeps the stand-in's Application `name` from passing, or '' where it is synced, its sync
+ * succeeded, its health is Healthy, or Progressing as onlyIngressWaits allows, and its app runs:
+ * its Deployment ready on its current generation and a pod of it answering /health. Any other
+ * health, Degraded, Missing, Suspended or Unknown among them, keeps it from passing.
+ */
+function standInHeldBack(vm: string, name: string): string {
+  const found = applicationOf(vm, name);
+  if (found === undefined) return `no Application ${name}`;
+  const status = (...keys: string[]) => String(at(found, 'status', ...keys));
+  const health = status('health', 'status');
+  const said = `${status('sync', 'status')} ${health}; operation ${status('operationState', 'phase')}`;
+  if (!said.startsWith('Synced ') || !said.endsWith('operation Succeeded')) return said;
+  if (health !== 'Healthy') {
+    const waits = health === 'Progressing' ? onlyIngressWaits(vm, found, name) : 'not Healthy';
+    if (waits !== '') return `${said}; ${waits}`;
+  }
+  const own = String(at(found, 'spec', 'destination', 'namespace'));
+  const deployment = jsonOnVm(vm, '--namespace', own, 'get', 'deployment', 'stand-in');
+  const count = (...keys: string[]) => Number(at(deployment, 'status', ...keys) ?? 0);
+  const ready =
+    count('replicas') > 0 &&
+    count('readyReplicas') === count('replicas') &&
+    count('updatedReplicas') === count('replicas') &&
+    at(deployment, 'status', 'observedGeneration') === at(deployment, 'metadata', 'generation');
+  if (!ready) return `${said}; its Deployment is not ready`;
+  const address = kubectl(
+    ...[vm, '--namespace', own, 'get', 'pods', '-l', 'app.kubernetes.io/name=stand-in'],
+    ...['--field-selector=status.phase=Running', '-o', 'jsonpath={.items[0].status.podIP}'],
+  );
+  const curl = ['curl', '-sf', '-m', '5', '-o', '/dev/null', `http://${address}:3000/health`];
+  return address !== '' && testVmRoot(vm, curl).exitCode === 0 ? '' : `${said}; it does not answer`;
+}
+
+/** Waits up to `seconds` for the stand-in's Application `name` to pass, as standInHeldBack says. */
+export async function awaitStandInApplication(
+  vm: string,
+  name: string,
+  seconds: number,
+): Promise<string> {
+  let last = '';
+  const passed = await until(seconds, () => (last = standInHeldBack(vm, name)) === '');
+  return passed ? '' : last;
 }
 
 /** What the dev0 overlay of `app` asks for beside its own: a claim, and a map in `elsewhere`. */
