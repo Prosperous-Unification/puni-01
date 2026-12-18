@@ -780,16 +780,26 @@ test('[p21] the command refuses every over-cap file and writes nothing', async (
   ).toEqual(refusals.map(({ file }) => ({ file, refused: true, named: true, wrote: [] })));
 }, 60_000);
 
-test('[p20] a rebuild into a tree built before leaves no retired component behind', () => {
-  const { argv, env, out } = prepareRun({});
-  const retired = join(out, 'project/components/PuniRetired/preview.html');
-  mkdirSync(dirname(retired), { recursive: true });
-  writeFileSync(retired, '<p>retired</p>');
-  writeFileSync(join(out, 'project/design-system.json'), '{}');
-  const ran = Bun.spawnSync([...argv], { cwd: root, env });
-  expect({
-    exitCode: ran.exitCode,
-    retired: existsSync(retired),
+test('[p20] a rebuild drops retired cards of its own tree and keeps every other file', () => {
+  const own = prepareRun({});
+  const foreign = prepareRun({});
+  const seed = (out: string, namespace: string) => {
+    for (const path of ['project/components/PuniRetired/preview.html', 'project/notes.md']) {
+      mkdirSync(dirname(join(out, path)), { recursive: true });
+      writeFileSync(join(out, path), 'kept?');
+    }
+    writeFileSync(join(out, 'project/design-system.json'), JSON.stringify({ namespace }));
+  };
+  seed(own.out, 'PuniUi');
+  seed(foreign.out, 'OtherKit');
+  const left = [own, foreign].map(({ argv, env, out }) => ({
+    exitCode: Bun.spawnSync([...argv], { cwd: root, env }).exitCode,
+    retired: existsSync(join(out, 'project/components/PuniRetired/preview.html')),
+    notes: existsSync(join(out, 'project/notes.md')),
     button: existsSync(join(out, 'project/components/PuniButton/preview.html')),
-  }).toEqual({ exitCode: 0, retired: false, button: true });
-}, 60_000);
+  }));
+  expect(left).toEqual([
+    { exitCode: 0, retired: false, notes: true, button: true },
+    { exitCode: 0, retired: true, notes: true, button: true },
+  ]);
+}, 120_000);

@@ -48,8 +48,10 @@ const namespaces: readonly (readonly [RegExp, (match: RegExpExecArray) => Placem
   [/^--font-weight-/u, () => ({ kind: 'family', family: 'weight', form: weight })],
   [/^--font-([a-z\d]+(?:-[a-z\d]+)*)$/u, ([, key = '']) => ({ kind: 'face', key })],
   [/^--text-shadow-/u, () => ({ kind: 'family', family: 'shadow', form: shadow })],
-  [/^--text-([a-z\d]+)--line-height$/u, ([, size = '']) => ({ kind: 'line-height', size })],
-  [/^--text-([a-z\d]+)$/u, ([, size = '']) => ({ kind: 'style', size })],
+  [
+    /^--text-([a-z\d]+(?:-[a-z\d]+)*)(--line-height)?$/u,
+    ([, size = '', height]) => ({ kind: height === undefined ? 'style' : 'line-height', size }),
+  ],
   [/^--spacing$/u, () => ({ kind: 'family', family: 'spacing', form: length })],
   [/^--radius(?:-|$)/u, () => ({ kind: 'family', family: 'radius', form: length })],
   [
