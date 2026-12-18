@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { scrubbedFields } from '@puni-monorepo/shared-failures';
@@ -138,6 +138,11 @@ async function writeDesignSystem(): Promise<void> {
     ]),
   });
 
+  // A tree built before, known by its index, is removed first, so a retired component's card
+  // does not survive beside the current ones.
+  if (existsSync(join(out, 'project/design-system.json'))) {
+    rmSync(join(out, 'project'), { recursive: true });
+  }
   for (const [path, text] of files) {
     const target = join(out, path);
     mkdirSync(dirname(target), { recursive: true });
