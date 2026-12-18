@@ -59,6 +59,20 @@ export const PuniUiDesignPropsImportUnresolved = defineException({
     `${component}Props in ${modulePath} names ${name} from ${specifier}, which components/index.d.ts cannot resolve apart from the kit; write the members out with literals, primitives and React's named types`,
 });
 
+export const PuniUiDesignPropsTypeLocal = defineException({
+  tag: 'puni/ui-design/PropsTypeLocal',
+  message: ({
+    component,
+    name,
+    modulePath,
+  }: {
+    component: string;
+    name: string;
+    modulePath: string;
+  }) =>
+    `${component}Props in ${modulePath} names ${name}, which that module declares and components/index.d.ts would leave undeclared; write the members out with literals, primitives and React's named types`,
+});
+
 export const PuniUiDesignTokenUnwritable = defineException({
   tag: 'puni/ui-design/TokenUnwritable',
   message: ({ token, reason }: { token: string; reason: string }) =>

@@ -36,6 +36,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'builds chat model clients; writes nothing',
   },
   'libs/puni/shared/adapters/src/build-git.repository.ts': { none: passesThrough },
+  'libs/puni/shared/adapters/src/build-journal-stores.repository.ts': {
+    none: 'uses a SQLite transaction to lock the journal and reads saved run records without writing failure text',
+  },
   'libs/puni/shared/adapters/src/bubblewrap.repository.ts': {
     none: 'builds the bwrap command that confines an agent; writes nothing',
   },

@@ -386,7 +386,7 @@ describe('[p20] listCommands', () => {
       },
       {
         path: 'puni dash ops services',
-        brief: 'Start and remove the Postgres and Keycloak that tests share.',
+        brief: 'Start, show, hand out and remove the Postgres and Keycloak that tests share.',
       },
       {
         path: 'puni dash ops services up',
@@ -397,6 +397,20 @@ describe('[p20] listCommands', () => {
         path: 'puni dash ops services down',
         brief:
           'Remove shared test services; live Postgres leases, or a stopped Postgres whose leases cannot be read, refuse it unless forced.',
+      },
+      {
+        path: 'puni dash ops services status',
+        brief:
+          "Show each shared service's health, port, pin, drift, memory, uptime and leases, and this host's test memory.",
+      },
+      {
+        path: 'puni dash ops services env',
+        brief: 'Print a shell line exporting the Keycloak URL; Postgres is handed out only by run.',
+      },
+      {
+        path: 'puni dash ops services run',
+        brief:
+          'Run a command with the shared services that are up, and a Postgres database of its own.',
       },
       {
         path: 'puni dash ops certs',

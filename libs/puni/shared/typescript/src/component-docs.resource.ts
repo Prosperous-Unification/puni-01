@@ -144,10 +144,13 @@ function readComponentTexts(module: PuniParsedModule): ReadonlyMap<string, strin
   return components;
 }
 
-/** Every part of an interface declared in parts; empty when no declaration is exported in place. */
-function propsTextOf({ compiler, file }: PuniParsedModule, propsName: string): string {
-  return file.statements
-    .filter((statement) => {
+/** Every part of the exported `propsName` declared in parts; none when none is exported in place. */
+function listPropsStatements(
+  { compiler, file }: PuniParsedModule,
+  propsName: string,
+): readonly (ts.InterfaceDeclaration | ts.TypeAliasDeclaration)[] {
+  return file.statements.filter(
+    (statement): statement is ts.InterfaceDeclaration | ts.TypeAliasDeclaration => {
       if (
         !compiler.isInterfaceDeclaration(statement) &&
         !compiler.isTypeAliasDeclaration(statement)
@@ -156,9 +159,41 @@ function propsTextOf({ compiler, file }: PuniParsedModule, propsName: string): s
       }
       const { exported, isDefault } = modifiersOf(compiler, statement);
       return statement.name.text === propsName && exported && !isDefault;
-    })
-    .map((statement) => statement.getText(file))
-    .join('\n');
+    },
+  );
+}
+
+/** The first name of `node`, such as React of `React.ReactNode`; undefined for no plain name. */
+function firstNameOf(compiler: PuniTypescriptModule, node: ts.Node): string | undefined {
+  let at = node;
+  while (compiler.isQualifiedName(at) || compiler.isPropertyAccessExpression(at)) {
+    at = compiler.isQualifiedName(at) ? at.left : at.expression;
+  }
+  return compiler.isIdentifier(at) ? at.text : undefined;
+}
+
+/** The names `statements` refer to as types, as PuniComponentDoc's propsTypeNames says. */
+function listTypeNames(
+  compiler: PuniTypescriptModule,
+  statements: readonly ts.Node[],
+): readonly string[] {
+  const referred = new Set<string>();
+  const parameters = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    const target = compiler.isTypeReferenceNode(node)
+      ? node.typeName
+      : compiler.isTypeQueryNode(node)
+        ? node.exprName
+        : compiler.isExpressionWithTypeArguments(node)
+          ? node.expression
+          : undefined;
+    const name = target === undefined ? undefined : firstNameOf(compiler, target);
+    if (name !== undefined) referred.add(name);
+    if (compiler.isTypeParameterDeclaration(node)) parameters.add(node.name.text);
+    compiler.forEachChild(node, visit);
+  };
+  for (const statement of statements) visit(statement);
+  return [...referred].filter((name) => !parameters.has(name));
 }
 
 /** Parser alone: no program, no type checking and no file but the module and its examples. */
@@ -183,18 +218,28 @@ export function createComponentDocs({
   return {
     componentsOf(modulePath) {
       const module = readModule(modulePath);
-      const documented = [...readComponentTexts(module)].map(([name, docText]) => {
+      const texts = readComponentTexts(module);
+      const propsNames = new Set([...texts.keys()].map((name) => `${name}Props`));
+      const declared = new Set(
+        listTopLevel(module.compiler, module.file)
+          .filter(({ isGlobal, name }) => !isGlobal && !propsNames.has(name))
+          .map(({ name }) => name),
+      );
+      const documented = [...texts].map(([name, docText]) => {
         if (docText === '') {
           throw new PuniComponentUndocumented({ details: { component: name, modulePath } });
         }
         const propsName = `${name}Props`;
-        const props = propsTextOf(module, propsName);
+        const statements = listPropsStatements(module, propsName);
+        const props = statements.map((statement) => statement.getText(module.file)).join('\n');
         if (props === '') {
           throw new PuniComponentPropsMissing({
             details: { component: name, propsName, modulePath },
           });
         }
-        return { name, docText, props };
+        const propsTypeNames = listTypeNames(module.compiler, statements);
+        const propsLocalTypeNames = propsTypeNames.filter((typeName) => declared.has(typeName));
+        return { name, docText, props, propsTypeNames, propsLocalTypeNames };
       });
       const [first] = documented;
       if (first === undefined) return [];

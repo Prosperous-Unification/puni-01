@@ -1,7 +1,11 @@
 import { Annotation, type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { isRecord, type PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
-import { acceptedForm2Digest, type PuniPlanDraftProblem } from '@puni-monorepo/shared-plan';
+import {
+  acceptedForm2Digest,
+  sourceDeliveryForm,
+  type PuniPlanDraftProblem,
+} from '@puni-monorepo/shared-plan';
 import type {
   PuniPlanningLook,
   PuniPlanningLookInput,
@@ -27,7 +31,6 @@ import {
   type PuniPlanningProofs,
   type PuniPlanningDocument,
   type PuniPlanForm2Draft,
-  type PuniRunFiling,
   type PuniRecordRef,
   type PuniRecordsRepository,
   type PuniRunLink,
@@ -46,7 +49,8 @@ import {
   type PuniReplyStamp,
 } from '@puni-monorepo/shared-workflow';
 import { closingChannels, type PuniClosingSdk, requireKept, lastValueChannel } from './closing';
-import { renderPlanForm2 } from './plan-form-2-body';
+import { filingOf } from './plan-form-2-body';
+export { filingOf } from './plan-form-2-body';
 import { type PuniPlanSize, valuesOf, sizeNow, policyOf } from './plan-size';
 export { isDesignOnly, nextStage, sizeNow, valuesOf, unusedSettingProblem } from './plan-size';
 import { refusePlan } from './failures';
@@ -175,7 +179,7 @@ export type PuniPlanRunTask = PuniGraphTask<
  * Its draft and verifier still spend the shared call budget.
  * Version 8 files the budget and approval evidence alongside the draft. Unversioned and
  * migration-compatible policies still file version 7 unless a personal merge decision needs
- * the new record. Without that decision the owner retains the merge.
+ * the decision evidence. Plans with a source grant or merge reservation file version 9.
  */
 export const planRunRevision = 16;
 
@@ -243,7 +247,7 @@ export const stageRoutes: Readonly<Record<PuniPlanStageReason, string>> = {
   'owner-accepts': 'review',
 };
 
-/** The ended form-2 document kept by this run. */
+/** The ended plan with the digest and delivery evidence required by its pinned policy. */
 export function documentOf(
   state: PuniPlanRunState,
   at: string,
@@ -271,13 +275,18 @@ export function documentOf(
     calibration: calibratePoints(points),
   } as const;
   const plan = requireKept(state.proposal, 'draft');
-  if (policyOf(state) === undefined && state.mergeDecision === undefined) {
+  const owner = ended.settings.strictnessSettings?.owner;
+  const usesDeliveryPolicy =
+    owner?.sourceMergeGrant !== undefined || owner?.mergeReservation !== undefined;
+  if (!usesDeliveryPolicy && policyOf(state) === undefined && state.mergeDecision === undefined) {
     const legacy = { ...ended, schema: 'puni.plan/7' } as const;
     return end.outcome === 'accepted' ? { ...legacy, ...end, plan } : { ...legacy, ...end };
   }
   const evidence = {
     ...ended,
-    schema: 'puni.plan/8',
+    ...(usesDeliveryPolicy
+      ? sourceDeliveryForm(requireKept(state.repositories, 'repositories').state)
+      : { schema: 'puni.plan/8' as const }),
     ...(state.approvedDesign ? { approvedDesign: state.approvedDesign } : {}),
     ...(state.approval === undefined ? {} : { approvedInterview: state.approval.digest }),
     ...(state.mergeDecision === undefined ? {} : { mergeDecision: state.mergeDecision }),
@@ -290,23 +299,6 @@ export function documentOf(
   return end.outcome === 'accepted'
     ? { ...evidence, ...end, acceptedDigest: acceptedForm2Digest(evidence) }
     : { ...evidence, ...end };
-}
-
-/** The record candidate for a workflow that reached an outcome. */
-export function filingOf(
-  state: PuniPlanRunState,
-  document: PuniPlanningDocument,
-  at: string,
-): PuniRunFiling {
-  const { title, topics, summary } = requireKept(state.proposal, 'draft').record;
-  return {
-    ...{ title, topics, summary, date: at.slice(0, 10), at },
-    commit: requireKept(state.commit, 'commit').slice(0, 40),
-    body: renderPlanForm2(document),
-    document,
-    predecessors: state.replaces ?? [],
-    ...(state.carries === undefined ? {} : { completes: [state.carries] }),
-  };
 }
 
 /** Checks the draft and its references before the workflow files its outcome. */

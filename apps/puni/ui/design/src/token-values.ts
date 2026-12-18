@@ -1,7 +1,42 @@
 import { PuniUiDesignTokenUnwritable } from './failures';
 
-/** A var() or Tailwind's --theme() whose arguments hold no bracket: the token it names, a fallback. */
-const reference = /(?<![\w-])(?:var|--theme)\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/u;
+/** The opening of a var() or Tailwind's --theme(). */
+const referenceStart = /(?<![\w-])(?:var|--theme)\(/u;
+
+/** A var() or --theme() of a value: where it starts and ends, the token it names, its fallback. */
+interface PuniReference {
+  readonly start: number;
+  readonly end: number;
+  readonly named: string;
+  readonly fallback: string | undefined;
+}
+
+/**
+ * The first var() or --theme() of `text`, its arguments read to the bracket that closes it, so
+ * that a fallback may hold calls of its own; undefined when it holds none.
+ *
+ * @throws PuniUiDesignTokenUnwritable naming `token` when the call is never closed or names no
+ *   custom property.
+ */
+function firstReference(text: string, token: string): PuniReference | undefined {
+  const found = referenceStart.exec(text);
+  if (found === null) return undefined;
+  const open = found.index + found[0].length;
+  let depth = 1;
+  let comma: number | undefined;
+  let index = open;
+  for (; index < text.length && depth > 0; index += 1) {
+    if (text[index] === '(') depth += 1;
+    else if (text[index] === ')') depth -= 1;
+    else if (text[index] === ',' && depth === 1) comma ??= index;
+  }
+  if (depth > 0) throw unwritable(token, `its ${found[0]} is never closed`);
+  const close = index - 1;
+  const named = text.slice(open, comma ?? close).trim();
+  if (!/^--[\w-]+$/u.test(named)) throw unwritable(token, `${found[0]} names ${named}`);
+  const fallback = comma === undefined ? undefined : text.slice(comma + 1, close).trim();
+  return { start: found.index, end: index, named, fallback };
+}
 
 /** A calc() whose arguments hold no bracket. */
 const innermostCalc = /(?<![\w-])calc\(([^()]*)\)/iu;
@@ -42,9 +77,18 @@ function multiplied(left: Quantity, operator: string, right: Quantity, token: st
   return { amount: left.amount * right.amount, unit: left.unit === '' ? right.unit : left.unit };
 }
 
-/** The sum or difference of two quantities of the same unit. */
-function added(left: Quantity, operator: string, right: Quantity, token: string): Quantity {
+/**
+ * The sum or difference of two quantities of the same unit; undefined for two different units,
+ * such as rem and vw, whose sum CSS computes only where it lays the page out.
+ */
+function added(
+  left: Quantity,
+  operator: string,
+  right: Quantity,
+  token: string,
+): Quantity | undefined {
   if (left.unit !== right.unit) {
+    if (left.unit !== '' && right.unit !== '') return undefined;
     throw unwritable(
       token,
       `calc() adds ${left.unit || 'a number'} to ${right.unit || 'a number'}`,
@@ -54,8 +98,11 @@ function added(left: Quantity, operator: string, right: Quantity, token: string)
   return { amount, unit: left.unit };
 }
 
-/** The literal a calc() body with no bracket in it comes to: products first, then sums. */
-function calculated(body: string, token: string): string {
+/**
+ * The literal a calc() body with no bracket in it comes to: products first, then sums; undefined
+ * when it adds two different units.
+ */
+function calculated(body: string, token: string): string | undefined {
   // Spaces around + and - are CSS's own rule; * and / may stand without them.
   const parts = body
     .replaceAll(/\s*([*/])\s*/gu, ' $1 ')
@@ -84,7 +131,9 @@ function calculated(body: string, token: string): string {
     if (typeof operator !== 'string' || right === undefined || typeof right === 'string') {
       throw unwritable(token, `calc(${body}) is not a sum of products`);
     }
-    total = added(total, operator, right, token);
+    const sum = added(total, operator, right, token);
+    if (sum === undefined) return undefined;
+    total = sum;
     rest = after;
   }
   return `${cssNumber(total.amount)}${total.unit}`;
@@ -93,11 +142,13 @@ function calculated(body: string, token: string): string {
 /**
  * The value of the token `name` with every var() and --theme() replaced by what the token it names
  * comes to, or by its fallback, and every calc() by the literal it computes to, so that Claude
- * Design, which drops a token holding calc() or var(), shows it. `values` are the theme's tokens as
- * readPuniTokens gives them; a colour, already plain there, is not resolved here.
+ * Design, which drops a token holding calc() or var(), shows it. A calc() that adds two different
+ * units, such as `calc(1rem + 2vw)`, comes to no literal and stays a calc(), the calc()s within it
+ * computed, which the caller leaves out of tokens.json as a value no family reads. `values` are the
+ * theme's tokens as readPuniTokens gives them; a colour, already plain there, is not resolved here.
  *
  * @throws PuniUiDesignTokenUnwritable naming the token when it names one that no declaration holds
- *   and gives no fallback, names itself, or holds a calc() that does not come to one literal.
+ *   and gives no fallback, names itself, or holds a calc() that is not CSS's arithmetic.
  */
 export function resolvedValue(
   name: string,
@@ -108,17 +159,22 @@ export function resolvedValue(
     throw unwritable(name, `it names itself: ${[...trail, name].join(' names ')}`);
   let text = values.get(name);
   if (text === undefined) throw unwritable(name, 'no declaration holds it');
-  for (let found = reference.exec(text); found !== null; found = reference.exec(text)) {
-    const [call, named = '', fallback] = found;
+  for (
+    let found = firstReference(text, name);
+    found !== undefined;
+    found = firstReference(text, name)
+  ) {
+    const { start, end, named, fallback } = found;
     let replacement: string;
     if (values.has(named)) replacement = resolvedValue(named, values, [...trail, name]);
-    else if (fallback !== undefined) replacement = fallback.trim();
+    else if (fallback !== undefined) replacement = fallback;
     else throw unwritable(name, `it names ${named}, which no declaration holds`);
-    text = `${text.slice(0, found.index)}${replacement}${text.slice(found.index + call.length)}`;
+    text = `${text.slice(0, start)}${replacement}${text.slice(end)}`;
   }
   for (let found = innermostCalc.exec(text); found !== null; found = innermostCalc.exec(text)) {
     const [call, body = ''] = found;
     const literal = calculated(body, name);
+    if (literal === undefined) return text;
     text = `${text.slice(0, found.index)}${literal}${text.slice(found.index + call.length)}`;
   }
   return text;

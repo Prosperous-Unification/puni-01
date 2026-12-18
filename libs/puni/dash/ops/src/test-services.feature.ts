@@ -14,7 +14,9 @@ import {
   PuniServiceDrifted,
   PuniServiceHealthMissing,
   PuniServiceLeasesLive,
+  PuniServiceNotAnswering,
   PuniServicePostgresStopped,
+  PuniServicesRunCommandMissing,
   PuniServicesMemoryShort,
   PuniServiceTargetLockHeld,
   PuniServiceTargetRemote,
@@ -23,7 +25,8 @@ import {
 
 /**
  * Refused: what the person can change (the target asked for, drift from the pin, a container with
- * no health check, free memory, live leases, a stopped Postgres, a lock another command holds).
+ * no health check, free memory, live leases, a stopped Postgres, a lock another command holds, a
+ * service up by its state that does not answer, a run with no command).
  * Any other failure is a defect of the host.
  */
 async function servicing<Output>(work: () => Promise<Output>): Promise<Output> {
@@ -40,6 +43,8 @@ async function servicing<Output>(work: () => Promise<Output>): Promise<Output> {
       caught instanceof PuniServicesMemoryShort ||
       caught instanceof PuniServiceLeasesLive ||
       caught instanceof PuniServicePostgresStopped ||
+      caught instanceof PuniServiceNotAnswering ||
+      caught instanceof PuniServicesRunCommandMissing ||
       caught instanceof PuniServiceTargetLockHeld ||
       caught instanceof PuniHostMemoryLockHeld ||
       caught instanceof PuniLeaseServerDown
@@ -50,7 +55,7 @@ async function servicing<Output>(work: () => Promise<Output>): Promise<Output> {
   }
 }
 
-/** `puni dash ops services up` and `down`, through the services resource `testServices`. */
+/** Every `puni dash ops services` command, through the services resource `testServices`. */
 export function createTestServicesCommands({
   testServices,
 }: {
@@ -67,6 +72,24 @@ export function createTestServicesCommands({
       name: 'dash ops services down',
       run: async ({ input }) => ({
         output: await servicing(() => testServices.down(input)),
+      }),
+    },
+    'dash ops services status': {
+      name: 'dash ops services status',
+      run: async ({ input, env }) => ({
+        output: await servicing(() => testServices.status(env.workspace.root, input)),
+      }),
+    },
+    'dash ops services env': {
+      name: 'dash ops services env',
+      run: async ({ input, env }) => ({
+        output: await servicing(() => testServices.env(env.workspace.root, input)),
+      }),
+    },
+    'dash ops services run': {
+      name: 'dash ops services run',
+      run: async ({ input, env }) => ({
+        output: await servicing(() => testServices.run(env.workspace.root, input)),
       }),
     },
   };

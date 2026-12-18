@@ -55,15 +55,23 @@ const refuse = (reason: string): never => {
   throw new PuniLeafScheduleRefused({ details: { reason } });
 };
 
-/** @throws PuniLeafScheduleRefused for an absolute path, one that leaves the repository, or a glob. */
-export function normalPath(path: string): string {
-  if (posix.isAbsolute(path)) return refuse(`the path ${path} is absolute, not in the repository`);
-  if (/[*?[\]]/u.test(path)) return refuse(`the path ${path} is a glob, not a path`);
+/** The normalized touch for both merge authority and scheduling, or why it cannot bound work. */
+export function repositoryPathOf(path: string): { path: string } | { problem: string } {
+  if (posix.isAbsolute(path))
+    return { problem: `the path ${path} is absolute, not in the repository` };
+  if (/[*?[\]]/u.test(path)) return { problem: `the path ${path} is a glob, not a path` };
   const normal = posix.normalize(path).replace(/\/+$/u, '');
-  if (normal === '..' || normal.startsWith('../')) {
-    return refuse(`the path ${path} leaves the repository`);
-  }
-  return normal === '' ? '.' : normal;
+  if (normal === '..' || normal.startsWith('../'))
+    return { problem: `the path ${path} leaves the repository` };
+  return { path: normal === '' ? '.' : normal };
+}
+
+/** Normalizes a scheduled touch with the same path rules used to assess merge authority.
+ * @throws PuniLeafScheduleRefused for an absolute path, one that leaves the repository, or a glob.
+ */
+export function normalPath(path: string): string {
+  const normalized = repositoryPathOf(path);
+  return 'problem' in normalized ? refuse(normalized.problem) : normalized.path;
 }
 
 export function isWithin(path: string, outer: string): boolean {

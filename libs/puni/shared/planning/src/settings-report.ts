@@ -132,6 +132,18 @@ type PlanPolicy = NonNullable<
   ReturnType<PuniPlanningSettingsResolver['resolve']>['strictnessSettings']
 >;
 
+const mergeWithoutGrant =
+  'No standing grant applies. The owner merges unless their instruction grants merge for this goal and scope.';
+
+function mergeCheckpoint(owner: PlanPolicy['owner']) {
+  if (owner.mergeReservation === 'owner')
+    return 'Merge is reserved for the owner. Leave the checked pull request pending.';
+  const grant = owner.sourceMergeGrant;
+  return grant
+    ? `The owner decision at ${grant.ownerDecisionRef} permits routine source delivery to ${grant.repository} on ${grant.target} when the work is within the accepted scope and passes independent verification.`
+    : mergeWithoutGrant;
+}
+
 function exampleWorkload(
   settings: PlanPolicy,
   size: Size,
@@ -247,6 +259,7 @@ function explanation(
         resolved.values.acceptance === 'owner'
           ? 'Owner accepts the final draft.'
           : 'Committed legacy waiver conditions apply.',
+        mergeWithoutGrant,
         platform,
       ],
       requiredWork: 'Legacy routing has no shared attempt cap.',
@@ -311,7 +324,8 @@ function explanation(
     example: exampleWorkload(settings, size, scenario),
     checkpoints: [
       'Risky, irreversible, reopened and unsupported choices need owner evidence before acceptance.',
-      'Group open choices with the evidence available before implementation. Merge authority needs the owner’s words for this goal and scope. The owner merges by default.',
+      'Group open choices with the evidence available before implementation.',
+      mergeCheckpoint(owner),
       ...(size === 'risky' && !(settings.migrationCompatibility && owner.decidePointsWhenAbsent)
         ? ['Risky design approval waits for the design digest before task drafting.']
         : []),

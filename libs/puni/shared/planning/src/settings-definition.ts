@@ -36,6 +36,11 @@ export function handedAway({ acceptance, autonomy }: PuniAcceptanceSettings): re
  * preset activates its finite dispatch limits. An earlier committed budget stop still applies.
  * A versioned pin keeps the preset text and digest so startup can check the effective values
  * and their sources even after the records branch moves.
+ * Only the committed version-2 plan/default.json may set owner.sourceMergeGrant. Its repository,
+ * target and scope identify eligible routine source delivery and ownerDecisionRef cites the
+ * instruction in the pinned records tree as a Markdown path with a section anchor.
+ * Setting owner.mergeReservation to `"owner"` withholds the grant from the effective settings
+ * and reserves the checked PR for the owner. Final draft acceptance remains a separate decision.
  * Without nav/settings/plan/default.json the shipped policy requires owner acceptance.
  */
 export interface PuniPlanningSettingsDefinition<Values extends PuniAcceptanceSettings> {

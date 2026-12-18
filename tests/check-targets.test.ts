@@ -492,7 +492,7 @@ else console.log(await Bun.stdin.text());`,
       ['lint-shared', 90],
       ['lint-burokrat', 90],
       ['lint-user-platform', 90],
-      ['test', 72],
+      ['test', 105],
       ['test-shared', 72],
       ['test-burokrat', 72],
       ['test-user-platform', 72],
@@ -1795,7 +1795,7 @@ describe('[p20] the parts that run the tests of all projects but the CLI', () =>
       expect(workspaceArgs('gate:affected')).toContain(`${script}:affected`);
       const job = part === 'rest' ? 'test' : `test-${part}`;
       expect(workflowText).toContain(
-        `- part: ${job}\n            budget: 72\n            whole: bun run ${script}\n            affected: bun run ${script}:affected\n`,
+        `- part: ${job}\n            budget: ${String(part === 'rest' ? 105 : 72)}\n            whole: bun run ${script}\n            affected: bun run ${script}:affected\n`,
       );
     }
   });
