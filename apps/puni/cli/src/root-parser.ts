@@ -111,11 +111,37 @@ export type PuniMigrationRequest = InferValue<typeof settingsMigrationParser>;
 const settingsParser = map(
   optional(
     or(
-      command('migrate', settingsMigrationParser, {
+      describedCommand('migrate', settingsMigrationParser, {
         brief: message`Preview or apply the live preset migration.`,
+        description: message`Projects the settings presets the records repository holds at HEAD into their current form in a temporary checkout, checks that each keeps its routing, and prints a JSON report with the records commit and a digest. With --apply and that commit and digest it keeps the checked checkout, whose HEAD is the candidate commit, for publication. A changed preset or records commit refuses the apply; make a new preview.`,
+        examples: [
+          {
+            line: 'puni navigator settings migrate',
+            says: 'Previews the migration and prints its commit, digest and changes.',
+          },
+          {
+            line: 'puni navigator settings migrate --apply --commit 0123abcd --digest 4567ef89',
+            says: 'Applies the preview of that commit and digest and keeps the candidate checkout.',
+          },
+        ],
       }),
-      command('explain', settingsExplainParser, {
+      describedCommand('explain', settingsExplainParser, {
         brief: message`Explain effective plan or build settings and compare levels.`,
+        description: message`Resolves the settings a plan or build would run with, from the records repository at --ref, for a plan size, preset, strictness level and override. Each setting is printed with its value, unit, default, source, effect and cost. It changes nothing; use it before choosing a preset or level.`,
+        examples: [
+          {
+            line: 'puni navigator settings explain plan --size risky --strictness light',
+            says: 'Shows the settings of a risky plan at the light level.',
+          },
+          {
+            line: 'puni navigator settings explain build --compare',
+            says: 'Compares the light, standard and strict build settings.',
+          },
+          {
+            line: 'puni navigator settings explain nav/settings/plan/example.json --json',
+            says: 'Prints, as JSON, the settings a committed plan preset gives.',
+          },
+        ],
       }),
     ),
   ),
@@ -138,8 +164,9 @@ export const navigatorParser = map(
       command('idea', ideaParser, {
         brief: message`File ideas kept for later in the records repository.`,
       }),
-      command('progress', navigatorProgressParser, {
+      describedCommand('progress', navigatorProgressParser, {
         brief: message`Admit progress receipts and turn them into WBS commands.`,
+        description: message`This group holds no commands yet, so it only prints this page.`,
       }),
     ),
   ),
@@ -183,14 +210,40 @@ export const dashParser = map(
 export const burokratParser = map(
   optional(
     or(
-      command('check', checkParser, {
+      describedCommand('check', checkParser, {
         brief: message`Judge the repository against its rules.`,
+        description: message`Runs the repository rules over the checkout holding puni.json, or the repository --repo names, and prints each finding with the rule it breaks, then ok or fail. With --staged it judges only the staged files; with --commits each commit of a range. It exits 1 on any finding and says when a newer rules version is out.`,
+        examples: [
+          { line: 'puni burokrat check', says: 'Judges the whole repository.' },
+          {
+            line: 'puni burokrat check --staged',
+            says: 'Judges the staged files before a commit.',
+          },
+          {
+            line: 'puni burokrat check --commits origin/main..HEAD',
+            says: 'Judges each commit of the branch before a push.',
+          },
+        ],
       }),
-      command('principles', principlesParser, {
+      describedCommand('principles', principlesParser, {
         brief: message`List each rule of AGENTS.md with the repository rules that back it.`,
+        description: message`Prints each rule of AGENTS.md by id and title, the repository rules that back it, and the lint rules that back it. Use it to see which check guards a rule, or that none does.`,
+        examples: [
+          {
+            line: 'puni burokrat principles',
+            says: 'Lists the rules and the checks behind each.',
+          },
+        ],
       }),
-      command('priorities', prioritiesParser, {
+      describedCommand('priorities', prioritiesParser, {
         brief: message`List the test priorities, how to run each, and the smoke tests.`,
+        description: message`Prints how a test is tagged with its priority level, what each level covers with examples, the bun test line that runs it, and how the smoke tests are run and chosen. Use it to tag a new test or to run only the tests that matter most.`,
+        examples: [
+          {
+            line: 'puni burokrat priorities',
+            says: 'Lists the levels p10 to p30 and the smoke tests.',
+          },
+        ],
       }),
       command('wiki', wikiParser, {
         brief: message`Print the wiki map, and the terms of the glossary.`,
@@ -202,7 +255,10 @@ export const burokratParser = map(
       command('record', recordParser, {
         brief: message`List what the records repository holds.`,
       }),
-      command('change', changeParser, { brief: message`Archive finished changes.` }),
+      describedCommand('change', changeParser, {
+        brief: message`Archive finished changes.`,
+        description: message`This group holds no commands yet, so it only prints this page.`,
+      }),
       command('skills', skillsParser, { brief: message`Manage PUNI's repository skills.` }),
       command('review', reviewParser, {
         brief: message`Review evidence against criteria and file the scored findings.`,
