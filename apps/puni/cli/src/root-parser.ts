@@ -38,11 +38,7 @@ import { planParser } from '@puni-monorepo/navigator-plan';
 import { navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
 import { ideaParser } from '@puni-monorepo/navigator-idea';
-import {
-  exitCodesHelp,
-  type PuniCliProgram,
-  type PuniHelpRequest,
-} from '@puni-monorepo/shared-command';
+import { type PuniCliProgram, type PuniHelpRequest } from '@puni-monorepo/shared-command';
 import { workflowParser } from '@puni-monorepo/workflow-run';
 import cliPackage from '../package.json' with { type: 'json' };
 
@@ -235,7 +231,8 @@ export const puniProgram: PuniCliProgram<PuniParsedCommandLine> = {
   parser: puniParser,
   name: 'puni',
   version: cliPackage.version,
-  footer: exitCodesHelp(),
+  description: 'the PUNI platform: plan the work, do it, judge it, run it as workflows.',
+  rootCommandNoun: 'role',
 };
 
 type GroupRequest<Name extends PuniRoleName> = Extract<
