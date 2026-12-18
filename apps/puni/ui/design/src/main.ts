@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { scrubbedFields } from '@puni-monorepo/shared-failures';
+import { isSyntaxError, scrubbedFields } from '@puni-monorepo/shared-failures';
 import * as kit from '@puni-monorepo/ui-kit';
 import reactDomPackage from 'react-dom/package.json' with { type: 'json' };
 import reactPackage from 'react/package.json' with { type: 'json' };
@@ -149,22 +149,47 @@ async function writeDesignSystem(): Promise<void> {
 }
 
 /**
+ * What the JSON file at `path` holds; undefined when there is no such file or it holds no JSON,
+ * which marks a tree this command did not write.
+ */
+function readJson(path: string): unknown {
+  if (!existsSync(path)) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    return parsed;
+  } catch (cause) {
+    if (isSyntaxError(cause)) return undefined;
+    throw cause;
+  }
+}
+
+/** The components tokens.json's meta lists in the tree under `out`; none when it lists none. */
+function readBuiltComponents(out: string): readonly string[] {
+  const tokens = readJson(join(out, 'project/tokens.json'));
+  if (typeof tokens !== 'object' || tokens === null || !('meta' in tokens)) return [];
+  const { meta } = tokens;
+  if (typeof meta !== 'object' || meta === null || !('components' in meta)) return [];
+  const { components } = meta;
+  return Array.isArray(components)
+    ? components.filter((name): name is string => typeof name === 'string')
+    : [];
+}
+
+/**
  * Removes the card and README of each component a tree built before by this command holds and the
  * kit no longer exports, so a retired card does not survive beside the current ones. Only a tree
- * whose index names the PuniUi namespace is touched, and only those two files of a retired
- * component's folder: whatever else stands in --out is left as it is.
+ * whose index, read as JSON, names the PuniUi namespace is touched, and in it only the folders of
+ * components its tokens.json lists, which this command wrote, and only those two files of each:
+ * whatever else stands in --out is left as it is.
  */
 function removeRetiredCards({ out, current }: { out: string; current: readonly string[] }): void {
-  const index = join(out, 'project/design-system.json');
-  if (!existsSync(index)) return;
-  const parsed: unknown = JSON.parse(readFileSync(index, 'utf8'));
-  if (typeof parsed !== 'object' || parsed === null || !('namespace' in parsed)) return;
-  if (parsed.namespace !== 'PuniUi') return;
-  const folder = join(out, 'project/components');
-  if (!existsSync(folder)) return;
-  for (const entry of readdirSync(folder, { withFileTypes: true })) {
-    if (!entry.isDirectory() || current.includes(entry.name)) continue;
-    const retired = join(folder, entry.name);
+  const index = readJson(join(out, 'project/design-system.json'));
+  if (typeof index !== 'object' || index === null || !('namespace' in index)) return;
+  if (index.namespace !== 'PuniUi') return;
+  for (const name of readBuiltComponents(out)) {
+    if (current.includes(name) || !/^[\w$]+$/u.test(name)) continue;
+    const retired = join(out, 'project/components', name);
+    if (!existsSync(retired)) continue;
     for (const file of ['preview.html', 'README.md']) rmSync(join(retired, file), { force: true });
     if (readdirSync(retired).length === 0) rmSync(retired, { recursive: true });
   }

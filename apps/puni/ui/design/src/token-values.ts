@@ -77,9 +77,18 @@ function multiplied(left: Quantity, operator: string, right: Quantity, token: st
   return { amount: left.amount * right.amount, unit: left.unit === '' ? right.unit : left.unit };
 }
 
-/** The sum or difference of two quantities of the same unit. */
-function added(left: Quantity, operator: string, right: Quantity, token: string): Quantity {
+/**
+ * The sum or difference of two quantities of the same unit; undefined for two different units,
+ * such as rem and vw, whose sum CSS computes only where it lays the page out.
+ */
+function added(
+  left: Quantity,
+  operator: string,
+  right: Quantity,
+  token: string,
+): Quantity | undefined {
   if (left.unit !== right.unit) {
+    if (left.unit !== '' && right.unit !== '') return undefined;
     throw unwritable(
       token,
       `calc() adds ${left.unit || 'a number'} to ${right.unit || 'a number'}`,
@@ -89,8 +98,11 @@ function added(left: Quantity, operator: string, right: Quantity, token: string)
   return { amount, unit: left.unit };
 }
 
-/** The literal a calc() body with no bracket in it comes to: products first, then sums. */
-function calculated(body: string, token: string): string {
+/**
+ * The literal a calc() body with no bracket in it comes to: products first, then sums; undefined
+ * when it adds two different units.
+ */
+function calculated(body: string, token: string): string | undefined {
   // Spaces around + and - are CSS's own rule; * and / may stand without them.
   const parts = body
     .replaceAll(/\s*([*/])\s*/gu, ' $1 ')
@@ -119,7 +131,9 @@ function calculated(body: string, token: string): string {
     if (typeof operator !== 'string' || right === undefined || typeof right === 'string') {
       throw unwritable(token, `calc(${body}) is not a sum of products`);
     }
-    total = added(total, operator, right, token);
+    const sum = added(total, operator, right, token);
+    if (sum === undefined) return undefined;
+    total = sum;
     rest = after;
   }
   return `${cssNumber(total.amount)}${total.unit}`;
@@ -128,11 +142,13 @@ function calculated(body: string, token: string): string {
 /**
  * The value of the token `name` with every var() and --theme() replaced by what the token it names
  * comes to, or by its fallback, and every calc() by the literal it computes to, so that Claude
- * Design, which drops a token holding calc() or var(), shows it. `values` are the theme's tokens as
- * readPuniTokens gives them; a colour, already plain there, is not resolved here.
+ * Design, which drops a token holding calc() or var(), shows it. A calc() that adds two different
+ * units, such as `calc(1rem + 2vw)`, comes to no literal and stays a calc(), the calc()s within it
+ * computed, which the caller leaves out of tokens.json as a value no family reads. `values` are the
+ * theme's tokens as readPuniTokens gives them; a colour, already plain there, is not resolved here.
  *
  * @throws PuniUiDesignTokenUnwritable naming the token when it names one that no declaration holds
- *   and gives no fallback, names itself, or holds a calc() that does not come to one literal.
+ *   and gives no fallback, names itself, or holds a calc() that is not CSS's arithmetic.
  */
 export function resolvedValue(
   name: string,
@@ -158,6 +174,7 @@ export function resolvedValue(
   for (let found = innermostCalc.exec(text); found !== null; found = innermostCalc.exec(text)) {
     const [call, body = ''] = found;
     const literal = calculated(body, name);
+    if (literal === undefined) return text;
     text = `${text.slice(0, found.index)}${literal}${text.slice(found.index + call.length)}`;
   }
   return text;

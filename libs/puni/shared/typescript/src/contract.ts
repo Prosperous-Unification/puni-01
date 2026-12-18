@@ -31,6 +31,11 @@ interface PuniComponentDoc {
    * among them.
    */
   readonly propsTypeNames: readonly string[];
+  /**
+   * Those of `propsTypeNames` the module declares itself, which `props` alone cannot resolve; the
+   * Props declarations of the module's components are not among them.
+   */
+  readonly propsLocalTypeNames: readonly string[];
   readonly examplesPath: string;
   /** In source order; the components of one module share them. */
   readonly exampleNames: readonly string[];

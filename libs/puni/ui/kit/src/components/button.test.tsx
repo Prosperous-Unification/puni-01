@@ -54,6 +54,17 @@ test('[p20] a disabled slotted submit button keeps its native disabled attribute
   }).toEqual({ disabled: true, ariaDisabled: false });
 });
 
+test('[p20] a disabled slotted submit button stays disabled over its own disabled false', () => {
+  const markup = renderToStaticMarkup(
+    <PuniButton asChild disabled>
+      <button type="submit" disabled={false}>
+        Send
+      </button>
+    </PuniButton>,
+  );
+  expect(/ disabled=""/u.test(markup)).toBe(true);
+});
+
 test('[p20] a disabled native button keeps its disabled attribute', () => {
   const markup = renderToStaticMarkup(<PuniButton disabled>Saving</PuniButton>);
   expect(/ disabled=""/u.test(markup)).toBe(true);
