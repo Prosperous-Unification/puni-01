@@ -19,7 +19,10 @@ const pinned = type({
   values: 'unknown',
 });
 
-/** At startup, check the entire versioned pin against its recorded inputs, without consulting a moving branch. */
+/** Reconstruct the entire versioned pin from its recorded inputs. A historical preset without
+ * owner.sourceMergeGrant retains its original values, defaults and provenance. Reconstruction
+ * reads the grant from the pinned default preset and omits it when the owner reserves merge.
+ */
 export function pinnedPlanSettings(stored: unknown) {
   const read = pinned(stored);
   if (read instanceof type.errors) return { problem: read.summary };

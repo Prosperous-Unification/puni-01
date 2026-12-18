@@ -41,6 +41,35 @@ const reviewBars = {
   ),
 };
 const owner = {
+  'sourceMergeGrant?': {
+    repository: type("'Prosperous-Unification/puni-01'").configure(
+      settingMetadata(
+        'repository',
+        'Identifies the source repository covered by the standing grant',
+      ),
+    ),
+    target: type("'main'").configure(
+      settingMetadata('branch', 'Limits protected source delivery to this target'),
+    ),
+    scope: type("'routine-source-delivery'").configure(
+      settingMetadata(
+        'delivery scope',
+        'Covers independently verified routine source changes within the accepted scope',
+      ),
+    ),
+    ownerDecisionRef: type(/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.md#[a-zA-Z0-9_-]+$/u).configure(
+      settingMetadata(
+        'records reference',
+        'Identifies the owner instruction by records-relative Markdown path and anchor',
+      ),
+    ),
+  },
+  'mergeReservation?': type("'owner'").configure(
+    settingMetadata(
+      'merge reservation',
+      'Reserves the merge for the owner even when the preset carries a standing grant',
+    ),
+  ),
   finalAcceptance: type("'required' | 'conditional-waiver'").configure(
     settingMetadata('acceptance policy', 'Required adds a final owner stop'),
   ),
