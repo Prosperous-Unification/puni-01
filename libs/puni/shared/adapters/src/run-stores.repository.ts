@@ -7,10 +7,13 @@ import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { Pool } from 'pg';
 import { describeCause, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type {
+  PuniBuildJournalStores,
+  PuniLeafExecution,
   PuniRemoteTips,
   PuniRunStoreLocation,
   PuniRunStores,
 } from '@puni-monorepo/shared-ports';
+import { buildJournals } from './build-journal-stores.repository';
 import { PuniBunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
 import { PuniWorktreeBroken, PuniRunStoreUnopened, PuniRunStoreLocationInvalid } from './failures';
 import { PuniBunSqliteRoundJournal, PuniPostgresRoundJournal } from './round-journal.repository';
@@ -25,8 +28,12 @@ function nameOf(location: PuniRunStoreLocation): string {
   return url.toString();
 }
 
-export function createRunStores(): PuniRunStores {
+/** Builds in separate run stores share a journal lock and can read the predecessor's SQLite snapshot. */
+export function createRunStores(): PuniRunStores & {
+  readonly buildJournals: PuniBuildJournalStores;
+} {
   return {
+    buildJournals,
     async open(location) {
       try {
         if (location.kind === 'sqlite') {
@@ -377,18 +384,7 @@ export function pushReceipts(
   };
 }
 
-export type PuniBindWorktree = (
-  number: string,
-  attempt: number,
-  worktree: { readonly directory: string; readonly base: string; readonly receipt: string },
-) => Promise<void>;
-
-export interface PuniLeafExecution {
-  readonly runId: string;
-  readonly holder: string;
-  readonly signal?: AbortSignal | undefined;
-  dispatch(apply?: () => void): Promise<void>;
-}
+export type { PuniBindWorktree, PuniLeafExecution } from '@puni-monorepo/shared-ports';
 
 /** The storage lock covers starting an action. Its asynchronous work then runs outside the lock. */
 export function leafDispatch(execution?: PuniLeafExecution) {

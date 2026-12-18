@@ -779,3 +779,71 @@ test('[p21] the command refuses every over-cap file and writes nothing', async (
     }),
   ).toEqual(refusals.map(({ file }) => ({ file, refused: true, named: true, wrote: [] })));
 }, 60_000);
+
+/**
+ * The command run once over each scratch --out, all together, after `seed` writes each one's files
+ * by path under it; for each, how it exited and which of `asked`, paths under --out, stand after it.
+ */
+async function rebuildOver(
+  seeds: readonly Readonly<Record<string, string>>[],
+  asked: readonly string[],
+): Promise<readonly { exitCode: number; standing: readonly string[] }[]> {
+  return Promise.all(
+    seeds.map(async (seed) => {
+      const { argv, env, out } = prepareRun({});
+      for (const [path, text] of Object.entries(seed)) {
+        mkdirSync(dirname(join(out, path)), { recursive: true });
+        writeFileSync(join(out, path), text);
+      }
+      const child = Bun.spawn([...argv], { cwd: root, env, stdout: 'ignore', stderr: 'ignore' });
+      const exitCode = await child.exited;
+      return { exitCode, standing: asked.filter((path) => existsSync(join(out, path))) };
+    }),
+  );
+}
+
+/** The index and tokens.json of a tree in `namespace` whose tokens.json lists PuniRetired. */
+function earlierTree(namespace: string): Readonly<Record<string, string>> {
+  return {
+    'project/design-system.json': JSON.stringify({ namespace }),
+    'project/tokens.json': JSON.stringify({ meta: { components: ['PuniRetired'] } }),
+  };
+}
+
+const retiredCard = 'project/components/PuniRetired/preview.html';
+const builtCard = 'project/components/PuniButton/preview.html';
+
+test('[p20] a rebuild drops retired cards of its own tree and keeps every other file', async () => {
+  const seed = { [retiredCard]: 'kept?', 'project/notes.md': 'kept?' };
+  const left = await rebuildOver(
+    [
+      { ...seed, ...earlierTree('PuniUi') },
+      { ...seed, ...earlierTree('OtherKit') },
+    ],
+    [retiredCard, 'project/notes.md', builtCard],
+  );
+  expect(left).toEqual([
+    { exitCode: 0, standing: ['project/notes.md', builtCard] },
+    { exitCode: 0, standing: [retiredCard, 'project/notes.md', builtCard] },
+  ]);
+}, 120_000);
+
+test('[p20] a rebuild keeps a README under components/ of a folder no earlier build wrote', async () => {
+  const notes = 'project/components/Guides/README.md';
+  const [left] = await rebuildOver(
+    [{ ...earlierTree('PuniUi'), [notes]: '# Our guides', [retiredCard]: 'kept?' }],
+    [notes, retiredCard, builtCard],
+  );
+  expect(left).toEqual({ exitCode: 0, standing: [notes, builtCard] });
+}, 120_000);
+
+test('[p20] a rebuild over an index that is not JSON builds and leaves that tree alone', async () => {
+  const [left] = await rebuildOver(
+    [{ ...earlierTree('PuniUi'), 'project/design-system.json': '{ not json', [retiredCard]: '' }],
+    [retiredCard, builtCard, 'project/design-system.json'],
+  );
+  expect(left).toEqual({
+    exitCode: 0,
+    standing: [retiredCard, builtCard, 'project/design-system.json'],
+  });
+}, 120_000);

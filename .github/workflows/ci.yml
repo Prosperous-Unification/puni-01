@@ -93,7 +93,7 @@ jobs:
             whole: bun run gate:lint:user-platform
             affected: bun run gate:lint:user-platform
           - part: test
-            budget: 72
+            budget: 105
             whole: bun run gate:test:rest
             affected: bun run gate:test:rest:affected
             # workspace:test compares the hosted rows with the local gate on identical Git ranges.

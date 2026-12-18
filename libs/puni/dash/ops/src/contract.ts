@@ -338,10 +338,20 @@ export interface PuniK9sSessionResource {
   removePrivateFile(path: string): void;
   /** With everything below it; no error when already absent. */
   removeDirectory(path: string): void;
-  /** Runs `argv` to its end with its output captured; `signal` stops it. */
+  /**
+   * Runs `argv` to its end with its output captured; `signal` stops it. With `outputFile`, `argv` is
+   * a launcher that backgrounds itself (`ssh -f`) and is awaited only to its own exit: its output
+   * goes to that file, a new one in a private directory, and is read into `stderr` and removed once
+   * it exits. A descendant that keeps the launcher's output open (an SSH jump host's proxy) then
+   * holds only that file, so it cannot delay the return.
+   */
   runCaptured(
     argv: readonly string[],
-    options: { readonly cwd: string; readonly signal: AbortSignal },
+    options: {
+      readonly cwd: string;
+      readonly signal: AbortSignal;
+      readonly outputFile?: string | undefined;
+    },
   ): Promise<PuniK9sStepOutcome>;
   startAttached(argv: readonly string[], options: { readonly cwd: string }): PuniK9sChild;
   writeStdout(text: string): void;
@@ -350,7 +360,7 @@ export interface PuniK9sSessionResource {
   deadlineAfter(ms: number): PuniK9sDeadline;
 }
 
-/** `puni dash ops services up` and `down`: see createTestServicesCommands. */
+/** Every `puni dash ops services` command: see createTestServicesCommands. */
 export type PuniTestServicesCommands = PuniServiceTable<PuniOpsServicesSignatures>;
 
 /** `puni dash ops k9s`: see createK9sSessions. */

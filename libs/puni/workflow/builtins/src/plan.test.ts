@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { ideaRulesVersion, type PuniRegisteredRepository } from '@puni-monorepo/shared-checkout';
 import { acceptedForm2Digest, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
 import {
@@ -11,8 +11,15 @@ import {
   planSettings,
 } from '@puni-monorepo/shared-planning';
 import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
-import { judgePlanForm2, type PuniRunFiling } from '@puni-monorepo/shared-records';
 import {
+  judgePlanForm2,
+  type PuniPlanForm2,
+  type PuniRunFiling,
+} from '@puni-monorepo/shared-records';
+import {
+  fixtureGitEnv,
+  runGit,
+  writeRepositoryFile,
   closeAfterEach,
   createHostFileSystem,
   createHostRunStores,
@@ -49,7 +56,7 @@ const repository = (name: string) => ({
   branch: 'main',
 });
 const repositories = {
-  state: repository('state'),
+  state: { ...repository('state'), url: 'https://github.com/Prosperous-Unification/puni-01' },
   records: { ...repository('records'), destination: 'nav' },
 };
 
@@ -1122,7 +1129,11 @@ describe('[p10] pinned plan workflow', () => {
       }),
       'draft',
     );
-    handedOut(await strict.reply('draft', drafted), 'stress');
+    const concrete = handedOut(await strict.reply('draft', drafted), 'ask');
+    expect(concrete['mergeAuthority']).toMatchObject({
+      work: [{ delivery: 'pr', touches: ['src/tea.ts'] }],
+    });
+    handedOut(await strict.reply('ask', { merges, decisions: [] }), 'stress');
     const review = handedOut(await strict.reply('stress', { run: 1, candidates: [] }), 'review');
     expect(review).toMatchObject({
       limits: { lastReview: true },
@@ -1455,5 +1466,425 @@ describe('[p10] pinned plan workflow', () => {
     if (risky === undefined) throw new Error('missing risky plan');
     expect(risky).toMatchObject({ plan: { mayMerge: false } });
     expect(judgeForm2Acceptance(risky)).toBeUndefined();
+  }, 20000);
+});
+
+// The adapter runs in its own Bun process so its Git protocol allowlist, forge and worktrees
+// are private to this case. The transport wrapper sends only the accepted URL to the bare origin.
+function checkLocalDelivery(
+  filed: Extract<PuniPlanForm2, { schema: 'puni.plan/9'; outcome: 'accepted' }>,
+  cases: readonly string[],
+) {
+  const scratch = mkdtempSync(join(tmpdir(), 'puni-delivery-'));
+  roots.push(scratch);
+  const root = join(scratch, 'checkout');
+  const origin = join(scratch, 'origin.git');
+  const bin = join(scratch, 'bin');
+  const url = 'https://github.com/' + filed.deliveryTarget.repository;
+  const pull = url + '/pull/1';
+  const leaf = filed.plan.workItems[0];
+  if (!leaf) throw new Error('missing filed leaf');
+  mkdirSync(bin);
+  runGit(scratch, ['init', '--bare', '-b', 'main', origin]);
+  runGit(scratch, ['init', '-b', 'main', root]);
+  runGit(root, ['config', 'user.name', 'fixture']);
+  runGit(root, ['config', 'user.email', 'fixture@example.invalid']);
+  runGit(root, ['commit', '--allow-empty', '-m', 'base']);
+  const seed = Bun.spawnSync(['git', '-C', root, 'push', origin, 'main'], {
+    env: { ...process.env, ...fixtureGitEnv, GIT_ALLOW_PROTOCOL: 'file' },
+  });
+  if (seed.exitCode !== 0) throw new Error(seed.stderr.toString());
+  runGit(root, ['remote', 'add', 'origin', url]);
+  writeRepositoryFile(root, 'src/tea.ts', 'export {};\n');
+  runGit(root, ['add', '.']);
+  runGit(root, ['commit', '-m', 'candidate']);
+  writeRepositoryFile(root, 'unexpected.ts', 'export {};\n');
+  runGit(root, ['add', 'unexpected.ts']);
+  runGit(root, ['commit', '-m', 'unexpected change']);
+  const git = Bun.which('git');
+  if (!git) throw new Error('missing git');
+  const script = (name: string, body: string) => {
+    writeFileSync(join(bin, name), '#!/usr/bin/env bun\n' + body, { mode: 0o755 });
+  };
+  script(
+    'git',
+    `
+    const args = process.argv.slice(2);
+    const transport = args.some(arg => ['fetch', 'push', 'ls-remote'].includes(arg));
+    const config = transport ? ['-c', 'url.' + process.env.ORIGIN + '.insteadOf=' + process.env.SOURCE_URL] : [];
+    process.exit(Bun.spawnSync([${JSON.stringify(git)}, ...config, ...args], {
+      stdin: 'inherit', stdout: 'inherit', stderr: 'inherit'
+    }).exitCode);
+  `,
+  );
+  script(
+    'gh',
+    `
+    import { appendFileSync } from 'node:fs';
+    const [group, action, head, ...args] = process.argv.slice(2);
+    if (group !== 'pr') throw Error('expected gh pr');
+    const git = (...args) => Bun.spawnSync([${JSON.stringify(git)}, '-C', process.env.ORIGIN, ...args]).stdout.toString().trim();
+    const oid = git('rev-parse', '--verify', 'refs/heads/' + head);
+    if (!oid) throw Error('PR head has not been pushed');
+    appendFileSync(process.env.CALLS, JSON.stringify([action, head, oid, ...args]) + '\\n');
+    const mode = process.env.CASE;
+    if (action === 'checks' && args.includes('--required')) {
+      console.log(JSON.stringify([{ name: 'gate', bucket: mode === 'red' ? 'fail' : 'pass' }]));
+    } else if (action === 'view' && args.includes('.commits[-1].oid')) {
+      console.log(oid);
+    } else if (action === 'view' && args.includes('--json')) {
+      const pr = { url: process.env.SOURCE_URL + '/pull/1', state: 'OPEN', baseRefName: mode === 'target' ? 'other' : 'main',
+        headRefName: head, headRefOid: mode === 'head' ? '0'.repeat(40) : oid, isCrossRepository: false };
+      console.log(JSON.stringify(Object.fromEntries(args[args.indexOf('--json') + 1].split(',').map(k => [k, pr[k]]))));
+    } else throw Error('unexpected forge call');
+  `,
+  );
+  for (const scenario of cases) {
+    if (scenario === 'remote')
+      runGit(root, ['remote', 'set-url', '--push', 'origin', url + '-other']);
+    if (scenario === 'branch') {
+      runGit(origin, ['branch', 'other', 'main']);
+      runGit(origin, ['symbolic-ref', 'HEAD', 'refs/heads/other']);
+    }
+    const calls = join(scratch, scenario + '.jsonl');
+    writeFileSync(calls, '');
+    const answer = Bun.spawnSync(
+      [
+        process.execPath,
+        '-e',
+        `
+      import { createGitLeafBuilds, createBunGit, createBunProcessRunner, createBuildGit, createRunSandboxes } from './libs/puni/shared/adapters/src/index';
+      import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons';
+      import { createBuildHost } from './libs/puni/workflow/builtins/src/build-host';
+      import { appendFileSync } from 'node:fs';
+      const { root, filed, leaf, scenario, calls, pull } = JSON.parse(process.env.FIXTURE);
+      const rev = ref => Bun.spawnSync(['git', '-C', root, 'rev-parse', ref]).stdout.toString().trim();
+      const host = createBuildHost({
+        recordsGit: createBunGit({ processRunner: createBunProcessRunner() }),
+        git: {
+          ...createBuildGit(),
+          openPullRequest: async () => pull,
+          mergePullRequest: async (_at, head, commit) => {
+            appendFileSync(calls, JSON.stringify(['merge', head, commit]) + '\\n');
+            return { merged: commit };
+          },
+        },
+        leafBuilds: options => createGitLeafBuilds({ ...options, sandboxes: createRunSandboxes(), checksTimeLimit: 2000, checksPollMs: 10 }),
+      });
+      const config = {
+        configurable: { puniExecution: { holder: 'fixture', dispatch: async apply => apply?.() } },
+        executionInfo: { checkpointId: 'delivery' },
+      };
+      const env = { workspace: { root }, run: { runId: scenario } };
+      const build = await AsyncLocalStorageProviderSingleton.runWithConfig(config, () =>
+        host.leaves(filed, scenario, 'journal', env, {}));
+      const commit = rev(scenario === 'unexpected' ? 'HEAD' : 'HEAD^');
+      const paths = scenario === 'unexpected' ? [...leaf.touches, 'unexpected.ts']
+        : scenario === 'misreported' ? [] : leaf.touches;
+      try {
+        console.log(JSON.stringify(await build.deliveries.deliver(leaf, {
+          base: rev('HEAD~2'), commit, paths, commits: [commit], docsNone: [], points: [], pushes: []
+        }, async () => undefined)));
+      } catch (error) { console.log(JSON.stringify({ refused: error.message })); }
+    `,
+      ],
+      {
+        cwd: resolve(import.meta.dir, '../../../../..'),
+        env: {
+          ...process.env,
+          ...fixtureGitEnv,
+          PATH: bin + ':' + (process.env['PATH'] ?? ''),
+          GIT_ALLOW_PROTOCOL: 'file',
+          PUNI_STATE_HOME: scratch,
+          ORIGIN: origin,
+          SOURCE_URL: url,
+          CASE: scenario,
+          CALLS: calls,
+          FIXTURE: JSON.stringify({ root, filed, leaf, scenario, calls, pull }),
+        },
+      },
+    );
+    if (answer.exitCode !== 0) throw new Error(answer.stderr.toString());
+    const outcome = JSON.parse(answer.stdout.toString()) as Record<string, unknown>;
+    const head = 'puni/leaves/' + scenario + '/' + leaf.number;
+    const ref = Bun.spawnSync(
+      [git, '-C', origin, 'for-each-ref', '--format=%(objectname)', 'refs/heads/' + head],
+      {
+        env: { ...process.env, ...fixtureGitEnv },
+      },
+    );
+    expect(ref.exitCode).toBe(0);
+    const oid = ref.stdout.toString().trim();
+    const events = readFileSync(calls, 'utf8')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as string[]);
+    if (scenario === 'remote' || scenario === 'branch') {
+      expect(outcome['refused']).toContain('accepted source target');
+      expect(oid).toBe('');
+      expect(events).toEqual([]);
+      if (scenario === 'remote') runGit(root, ['config', '--unset', 'remote.origin.pushurl']);
+      if (scenario === 'branch') runGit(origin, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+      continue;
+    }
+    if (['unexpected', 'misreported'].includes(scenario)) {
+      expect(outcome).toMatchObject({
+        failure: 'the delivery exceeds the checked candidate or accepted leaf paths',
+      });
+      expect(oid).toBe('');
+      expect(events).toEqual([]);
+      continue;
+    }
+    expect(oid).toMatch(/^[0-9a-f]{40}$/u);
+    const actions = ['view', 'checks', ...(scenario === 'red' ? [] : ['view'])];
+    if (scenario === 'green' && filed.plan.mayMerge) actions.push('merge');
+    expect(events.map((event) => event.slice(0, 3))).toEqual(
+      actions.map((action) => [action, head, oid]),
+    );
+    if (scenario === 'red') expect(outcome['failure']).toContain('CI failed');
+    else if (scenario !== 'green') expect(outcome['refused']).toContain('checked head');
+    else expect(outcome).toEqual(filed.plan.mayMerge ? { delivered: oid } : { pending: pull });
+  }
+}
+
+describe('[p10] source delivery reservations', () => {
+  const sourceMergeGrant = {
+    repository: 'Prosperous-Unification/puni-01',
+    target: 'main',
+    scope: 'routine-source-delivery',
+    ownerDecisionRef: 'nav/decisions/source.md#instruction',
+  };
+  const preset = {
+    schemaVersion: 2,
+    owner: {
+      sourceMergeGrant,
+      decidePointsWhenAbsent: true,
+      finalAcceptance: 'conditional-waiver',
+      reviewDelegatedDecisionWhen: { impactAtLeastPercent: 70, confidenceBelowPercent: 70 },
+    },
+  };
+  const exploration = {
+    ...explored,
+    points: [{ ...decision('Which kettle', ['k1', 'k2']), evidence: explored.facts }],
+  };
+  const scores = {
+    scores: [
+      {
+        ...scored.scores[0],
+        impact: 40,
+        weights: [
+          { option: 'k1', weight: 90 },
+          { option: 'k2', weight: 10 },
+        ],
+      },
+    ],
+  };
+  const runWith = (owner: object = {}, inputs: Record<string, string> = {}, settings = {}) =>
+    begun(
+      planWorkflow,
+      undefined,
+      exploration,
+      [],
+      {
+        ...inputs,
+        ...(Object.keys(owner).length > 0 && { 'settings-override': JSON.stringify({ owner }) }),
+      },
+      { ...preset, ...settings },
+    );
+
+  test('Review only, merge only and both holds', async () => {
+    const { mayMerge: proposedMerge, ...sourceDraft } = drafted.draft;
+    for (const holds of [
+      { finalAcceptance: 'required' },
+      {},
+      { mergeReservation: 'owner' },
+      { finalAcceptance: 'required', mergeReservation: 'owner' },
+    ]) {
+      const run = await runWith(holds);
+      handedOut(await run.reply('score', scores), 'draft');
+      const draft = holds.finalAcceptance
+        ? { ...sourceDraft, mayMerge: proposedMerge }
+        : sourceDraft;
+      if (Object.keys(holds).length === 0)
+        handedOut(await run.reply('draft', { draft: { ...draft, goal: 'Make tea.' } }), 'draft');
+      const next = await run.reply('draft', { draft });
+      if (holds.finalAcceptance) {
+        let review = handedOut(next, 'review');
+        if (holds.mergeReservation) {
+          handedOut(
+            await run.reply('review', {
+              verdict: 'revise',
+              digest: review['digest'],
+              notes: 'Clarify the title.',
+            }),
+            'draft',
+          );
+          const record = { ...draft.record, title: 'Office tea' };
+          review = handedOut(await run.reply('draft', { draft: { ...draft, record } }), 'review');
+        }
+        expect(review['draft']).toMatchObject({ mayMerge: !holds.mergeReservation });
+        const replay = await run.engine.next(planWorkflow, run.puni, run.env, run.state);
+        expect(handedOut(replay, 'review')).toEqual(review);
+        const accept = { verdict: 'accept', digest: review['digest'] };
+        await rejects(
+          run.engine.submit(
+            planWorkflow,
+            run.puni,
+            { ...run.env, actor: { kind: 'agent', id: 'assistant' } },
+            { state: run.state, task: 'review', reply: accept },
+          ),
+          /person's to answer/u,
+        );
+        expect(run.filed).toHaveLength(0);
+        expect(await run.reply('review', accept)).toMatchObject({ status: 'done' });
+      } else expect(next).toMatchObject({ status: 'done' });
+      const filed = fileOf(run.filed).document;
+      if (!filed) throw new Error('missing accepted plan');
+      expect(filed).toMatchObject({
+        schema: 'puni.plan/9',
+        outcome: 'accepted',
+        acceptance: { kind: holds.finalAcceptance ? 'owner' : 'waived' },
+        plan: { mayMerge: !holds.mergeReservation },
+      });
+      expect(filed).not.toHaveProperty('mergeDecision');
+      expect(judgeForm2Acceptance(filed)).toBeUndefined();
+      if (filed.schema !== 'puni.plan/9' || filed.outcome !== 'accepted')
+        throw new Error('missing accepted source endpoint');
+      const cases = holds.finalAcceptance
+        ? holds.mergeReservation
+          ? ['red', 'head', 'target', 'green']
+          : ['remote', 'branch', 'unexpected', 'misreported', 'green']
+        : ['green'];
+      checkLocalDelivery(filed, cases);
+    }
+  }, 90_000);
+
+  test('Changed scope and independent approval stops', async () => {
+    const legacyExpansion = async () => {
+      const run = await begun(planWorkflow, undefined, exploration);
+      handedOut(await run.reply('score', scores), 'draft');
+      const review = handedOut(await run.reply('draft', drafted), 'review');
+      const merges = { by: 'puni', words: 'Merge the tea source.' };
+      handedOut(
+        await run.reply('review', {
+          verdict: 'revise',
+          digest: review['digest'],
+          notes: 'Add cups.',
+          merges,
+        }),
+        'draft',
+      );
+      const scope = { ...drafted.draft.scope, includes: ['Tea and cups.'] };
+      const ask = handedOut(
+        await run.reply('draft', { draft: { ...drafted.draft, scope } }),
+        'ask',
+      );
+      expect(ask['mergeAuthority']).toMatchObject({ scope, default: 'person' });
+      const changed = handedOut(
+        await run.reply('ask', {
+          decisions: [],
+          merges: { ...merges, words: 'Merge the tea and cup source.' },
+        }),
+        'review',
+      );
+      expect(changed['draft']).toMatchObject({ scope, mayMerge: true });
+    };
+    await legacyExpansion();
+    const run = await runWith({ finalAcceptance: 'required' });
+    handedOut(await run.reply('score', scores), 'draft');
+    const original = handedOut(await run.reply('draft', drafted), 'review');
+    expect(original['draft']).toMatchObject({ mayMerge: true });
+    handedOut(
+      await run.reply('review', {
+        verdict: 'revise',
+        digest: original['digest'],
+        notes: 'Include cups.',
+      }),
+      'draft',
+    );
+    const expanded = {
+      ...drafted.draft,
+      workItems: drafted.draft.workItems.map((leaf) => ({
+        ...leaf,
+        touches: [...leaf.touches, 'src/cup.ts'],
+      })),
+    };
+    const permission = handedOut(await run.reply('draft', { draft: expanded }), 'ask');
+    expect(permission['mergeAuthority']).toMatchObject({
+      scope: expanded.scope,
+      work: [{ delivery: 'pr', touches: expanded.workItems[0]?.touches }],
+    });
+    handedOut(await run.reply('ask', { decisions: [] }), 'ask');
+    const merges = { by: 'puni', words: 'Merge the tea and cup changes.' };
+    const review = handedOut(await run.reply('ask', { decisions: [], merges }), 'review');
+    expect(review['digest']).not.toEqual(original['digest']);
+    expect(
+      await run.reply('review', { verdict: 'accept', digest: review['digest'] }),
+    ).toMatchObject({ status: 'done' });
+    const accepted = fileOf(run.filed).document;
+    if (!accepted) throw new Error('missing expanded plan');
+    expect(accepted).toMatchObject({ mergeDecision: merges, plan: { mayMerge: true } });
+    expect(judgeForm2Acceptance(accepted)).toBeUndefined();
+  }, 20000);
+
+  test('Existing approval, interview and budget stops', async () => {
+    const risky = await runWith({}, { size: 'risky' });
+    const riskQuestions = handedOut(
+      await risky.reply('score', { scores: [{ ...scores.scores[0], impact: 90 }] }),
+      'ask',
+    );
+    expect(riskQuestions['needsYou']).toMatchObject([{ id: 'f-1' }]);
+    handedOut(
+      await risky.reply('ask', {
+        merges: { by: 'puni', words: 'Merge the approved tea work.' },
+        decisions: [
+          { point: 'f-1', outcome: 'chosen', option: 'k1', said: 'words', reason: 'Quiet.' },
+        ],
+      }),
+      'draft',
+    );
+    const design = {
+      ...drafted.draft.design,
+      requirements: [{ id: 'quiet', text: 'Quiet.', scenarios: ['Brew.'] }],
+      components: [{ id: 'kettle', purpose: 'Brew.', paths: ['src/tea.ts'] }],
+    };
+    const approval = handedOut(
+      await risky.reply('draft', { draft: { ...drafted.draft, design, workItems: [] } }),
+      'design',
+    );
+    expect(risky.filed).toHaveLength(0);
+    handedOut(
+      await risky.reply('design', { verdict: 'approve', digest: approval['digest'] }),
+      'draft',
+    );
+    const firstLeaves = handedOut(
+      await risky.reply('draft', { draft: { ...drafted.draft, design } }),
+      'ask',
+    );
+    expect(firstLeaves['mergeAuthority']).toMatchObject({
+      default: 'person',
+      work: [{ delivery: 'pr', touches: ['src/tea.ts'] }],
+    });
+
+    const interview = await runWith({ requireInterviewApproval: true });
+    handedOut(await interview.reply('score', scores), 'follow');
+    const followed = await interview.reply('follow', understood());
+    handedOut(followed, 'ask');
+    handedOut(await interview.reply('ask', { decisions: [] }), 'follow');
+    const summary = handedOut(await interview.reply('follow', understood()), 'feel');
+    handedOut(
+      await interview.reply('feel', {
+        verdict: 'good',
+        said: 'reading',
+        digest: summary['digest'],
+      }),
+      'feel',
+    );
+    expect(interview.filed).toHaveLength(0);
+    const bounded = await runWith({}, {}, { agentBudget: { askOwnerAfterCalls: 2 } });
+    const budget = handedOut(await bounded.reply('score', scores), 'budget');
+    expect(budget).toMatchObject({ stop: { task: 'draft', reason: 'call limit' } });
+    expect(bounded.filed).toHaveLength(0);
   }, 20000);
 });

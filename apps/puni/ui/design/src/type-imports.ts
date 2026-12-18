@@ -1,4 +1,4 @@
-import { PuniUiDesignPropsImportUnresolved } from './failures';
+import { PuniUiDesignPropsImportUnresolved, PuniUiDesignPropsTypeLocal } from './failures';
 
 /** One name an import statement binds: as a namespace, as the default, or as a named import. */
 interface PuniImportBinding {
@@ -60,30 +60,34 @@ function typeImportOf({ kind, local, imported, specifier }: PuniImportBinding): 
 }
 
 /**
- * The type imports `props`, a Props declaration of the module whose text is `moduleText`, needs to
- * stand alone in components/index.d.ts: one statement for each name the module imports and the
- * declaration uses, such as `import type * as React from 'react';` for one that names
- * `React.ReactNode`. A name used only inside a string literal is no use.
+ * The type imports a Props declaration of the module whose text is `moduleText` needs to stand
+ * alone in components/index.d.ts: one statement for each name the module imports and
+ * `propsTypeNames`, the names the declaration refers to as types, hold, such as
+ * `import type * as React from 'react';` for one that names `React.ReactNode`.
  *
  * @throws PuniUiDesignPropsImportUnresolved naming a name the declaration takes from a module of
  *   the kit, a relative specifier, which index.d.ts, standing apart from the kit, cannot resolve.
+ * @throws PuniUiDesignPropsTypeLocal naming the first of `propsLocalTypeNames`, the names the
+ *   module declares itself, which index.d.ts holds no declaration of.
  */
 export function readTypeImports({
   component,
   modulePath,
   moduleText,
-  props,
+  propsTypeNames,
+  propsLocalTypeNames,
 }: {
   readonly component: string;
   readonly modulePath: string;
   readonly moduleText: string;
-  readonly props: string;
+  readonly propsTypeNames: readonly string[];
+  readonly propsLocalTypeNames: readonly string[];
 }): readonly string[] {
-  const named = new Set(
-    withoutComments(props)
-      .replaceAll(/'[^']*'|"[^"]*"|`[^`]*`/gu, '')
-      .match(/(?<![\w$.])[A-Za-z_$][\w$]*/gu) ?? [],
-  );
+  const [local] = propsLocalTypeNames;
+  if (local !== undefined) {
+    throw new PuniUiDesignPropsTypeLocal({ details: { component, name: local, modulePath } });
+  }
+  const named = new Set(propsTypeNames);
   const needed = listImportBindings(moduleText).filter(({ local }) => named.has(local));
   for (const { local, specifier } of needed) {
     if (specifier.startsWith('.')) {
