@@ -1,9 +1,10 @@
+import { puniDesignRules } from '@puni-monorepo/ui-kit';
 import { cardPath, componentReadmePath, propsFile } from './component-cards';
 import type { PuniLeftOutToken } from './tokens-file';
 
 /**
  * project/README.md, which every reader of the system and every canvas install starts from: what
- * the kit is, then "Consuming this system" with the global, every file to copy, the folder an
+ * the kit is, the design rules every screen drawn with it keeps, then "Consuming this system" with the global, every file to copy, the folder an
  * install makes, the head lines in order and why the React 19 file stands before support.js, the
  * files of a trial canvas under project/canvas/, where each component's README and the props of
  * every component are, how the palette is chosen, and the tokens tokens.json leaves out with their
@@ -41,6 +42,12 @@ export function systemReadme({
     `Its components are ${components.map((name) => `\`${name}\``).join(', ')}.`,
     'Its look, the colours, corners and faces of the theme and the classes of each component, is a stand-in: neutral until the owner has approved one, when a later build of puni-01 replaces it here.',
     'This system is synced from code: change it in puni-01 and build it again with `puni dash ui design-system`, never on this page.',
+    '',
+    '## Design rules',
+    '',
+    'Every screen drawn with this system keeps these rules, whatever its look:',
+    '',
+    ...puniDesignRules.map(({ rule, why }) => `- ${rule} ${why}`),
     '',
     '## Consuming this system',
     '',
