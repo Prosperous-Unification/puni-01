@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import {
   type PuniRepositoryPairsRequirements,
   type PuniCheckoutFilesResource,
+  isRecord,
   recordPlaceOf,
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
@@ -30,24 +31,21 @@ import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies
 import type { PuniLeafBuildOptions } from './leaf-build-options';
 import { createJournalClaim } from './build-files';
 import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
-import {
-  buildRecordDataOf,
-  buildReportPublication,
-  type PuniBuildRecordsGit,
-} from './build-report-publication';
+import * as publication from './build-report-publication';
 import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from './leaf-journal';
 
 /**
  * Leaf builds bind worktrees to journaled attempts. Recovery passes their recorded PR identity to Git
  * even when the host resolves a new default branch. A fresh journal reads its build preset from
  * the records commit at claim time. First acquisition and same-owner replay share a journal lock.
+ * Version 9 passes the accepted endpoint through to the delivery worktree.
  * Only an explicit transfer can admit a different store after terminal and receipt verification. Completion checks publication on the records remote.
  */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly recordsCatalog: PuniRecordsCatalog;
-  readonly recordsGit: PuniBuildRecordsGit & PuniRepositoryPairsRequirements['git'];
+  readonly recordsGit: publication.PuniBuildRecordsGit & PuniRepositoryPairsRequirements['git'];
   readonly remoteRecords: PuniRemoteRecords;
   readonly judgeBuildable: (document: PuniBuildPlanRecord['document']) => readonly string[];
   readonly git: Pick<
@@ -71,14 +69,16 @@ export interface PuniBuildHostRequirements {
     ): Promise<{ readonly passed: boolean; readonly output: string }>;
     openPullRequest(
       directory: string,
-      pullRequest: { readonly base: string; readonly head: string; readonly title: string },
+      pullRequest: Readonly<{ base: string; head: string; title: string }>,
     ): Promise<string>;
     readText(path: string): string | undefined;
     writeText(path: string, text: string): void;
   };
   readonly leafBuilds: (
     options: PuniLeafBuildOptions &
-      Pick<ReturnType<typeof createLeafJournal>, 'execution' | 'bindWorktree'>,
+      Pick<ReturnType<typeof createLeafJournal>, 'execution' | 'bindWorktree'> & {
+        readonly acceptedSource?: ReturnType<typeof acceptedSourceOf>;
+      },
   ) => {
     readonly work: Pick<PuniLeafWorkers, 'perform' | 'release'>;
     readonly checks: Omit<PuniLeafChecks, 'score'>;
@@ -116,12 +116,55 @@ if (install.exitCode !== 0) {
   ];
 }
 
-/** Verifies committed source grants when reading plans, resolves leaf merge permission, and checks
+const refuseDelivery = (reason: string): never => {
+  throw new PuniPlanUnbuildable({ details: { reason } });
+};
+
+/** Both Git and the forge must identify the source endpoint accepted at intake. */
+function acceptedSourceOf(
+  git: Pick<PuniRepositoryPairsRequirements['git'], 'readRemoteDestinations'>,
+  target: { repository: string; branch: string },
+) {
+  const { repository } = target;
+  const urls = [
+    `https://github.com/${repository}`,
+    `git@github.com:${repository}`,
+    `ssh://git@github.com/${repository}`,
+  ];
+  const destinations = new Set(urls.flatMap((url) => [sha256(url), sha256(url + '.git')]));
+  return {
+    checkRemote(directory: string, remote: string, branch: string) {
+      const origins = git.readRemoteDestinations(directory, remote);
+      if ('failure' in origins) return refuseDelivery(origins.failure);
+      const matches = (urls: readonly string[]) =>
+        urls.length === 1 && destinations.has(urls[0] ?? '');
+      if (branch !== target.branch || !matches(origins.fetch) || !matches(origins.push))
+        refuseDelivery('the delivery remote or branch differs from the accepted source target');
+    },
+    checkPullRequest(pull: string, head: string, commit: string, observed: string) {
+      const url = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/[1-9]\d*$/u;
+      const pr: unknown = JSON.parse(observed);
+      if (
+        url.exec(pull)?.[1] !== target.repository ||
+        !isRecord(pr) ||
+        pr['url'] !== pull ||
+        pr['state'] !== 'OPEN' ||
+        pr['baseRefName'] !== target.branch ||
+        pr['headRefOid'] !== commit ||
+        pr['headRefName'] !== head ||
+        pr['isCrossRepository'] !== false
+      )
+        refuseDelivery('the PR differs from the accepted target or checked head');
+    },
+  };
+}
+
+/** Verifies committed source grants when reading plans, binds delivery to the accepted repository, branch and PR leaf paths, and checks
  * the completed plan and its assessment together on the records default branch. */
 export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
   const { publishedReport, publishSavedReport, reviewIsPublished, forwardRecords } =
-    buildReportPublication(needs);
+    publication.buildReportPublication(needs);
   const recordsOf = (env: PuniServiceCallEnv) => {
     const found = checkoutRegistry.locate(env.workspace.root);
     const records = checkoutRegistry.resolve(found, 'system-records');
@@ -131,8 +174,6 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       rules: found.registry.rulesVersion,
     };
   };
-  const journalOf = (env: PuniServiceCallEnv, journal: string) =>
-    resolve(env.workspace.root, journal);
 
   return {
     readPlan(path, env) {
@@ -143,7 +184,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const status = recordPlaceOf(file.path)?.status;
       if (status === undefined)
         throw new PuniPlanUnbuildable({ details: { reason: `${file.path} has no status` } });
-      const judged = judgePlanForm2(buildRecordDataOf(files, file.path, 'plan'));
+      const judged = judgePlanForm2(publication.buildRecordDataOf(files, file.path, 'plan'));
       if ('problem' in judged)
         throw new PuniPlanUnbuildable({
           details: { reason: `${file.path} holds no plan of form 2: ${judged.problem}` },
@@ -159,7 +200,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           const read = needs.recordsGit.readCommittedText(root, commit, path);
           return 'text' in read ? read.text : undefined;
         });
-        if (problem !== undefined) throw new PuniPlanUnbuildable({ details: { reason: problem } });
+        if (problem !== undefined) return refuseDelivery(problem);
       }
       return Promise.resolve<PuniBuildPlanRecord>({
         path: file.path,
@@ -194,25 +235,26 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         : undefined;
     },
     async leaves(plan, digest, journal, env, rounds) {
-      const directory = journalOf(env, journal);
       const root = env.workspace.root;
+      const directory = resolve(root, journal);
       const branch = await git.baseBranch(root);
       const key = digest.slice(0, 12);
       const execution = leafExecution(env.run?.runId);
       const leafJournal = createLeafJournal(git, join(directory, 'leaves.json'), execution);
       const authority = mergeAuthorityOf(plan);
-      if ('problem' in authority)
-        throw new PuniPlanUnbuildable({ details: { reason: authority.problem } });
+      if ('problem' in authority) return refuseDelivery(authority.problem);
       const builds = needs.leafBuilds({
         execution,
-        bindWorktree: (number, attempt, worktree) =>
-          leafJournal.bindWorktree(number, attempt, worktree),
+        bindWorktree: leafJournal.bindWorktree,
         root,
         remote: 'origin',
         branch,
         runId: `build-${key}`,
         key,
         mayMerge: authority.mayMerge,
+        ...(plan.schema === 'puni.plan/9' && {
+          acceptedSource: acceptedSourceOf(needs.recordsGit, plan.deliveryTarget),
+        }),
         openPullRequest: (at, head, title) =>
           git.openPullRequest(at, { base: branch, head, title }),
         pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),

@@ -1,30 +1,9 @@
 import { END, START, StateGraph } from '@langchain/langgraph';
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { waivedAcceptanceOf } from '@puni-monorepo/shared-drafting';
+import { digestOfDraft, waivedAcceptanceOf } from '@puni-monorepo/shared-drafting';
 import { riskReasonOf } from '@puni-monorepo/shared-plan';
-import {
-  pointsWith,
-  pointAfterRescoring,
-  changesToMake,
-  delegatedPoints,
-  withStatuses,
-  judgeCandidates,
-  nextPointId,
-  planCriteria,
-  pointCandidateSchema,
-  rankedPoints,
-  relatedCandidate,
-  relationProblems,
-  scoredPoints,
-  scoreReplySchema,
-  scorerProblem,
-  takeClaims,
-} from '@puni-monorepo/shared-points';
-import {
-  type PuniPlanForm2Draft,
-  draftOfReply,
-  planForm2DraftReplySchema,
-} from '@puni-monorepo/shared-records';
+import * as pointRules from '@puni-monorepo/shared-points';
+import * as records from '@puni-monorepo/shared-records';
 import {
   createAgentTask,
   type PuniGraphWorkflow,
@@ -42,8 +21,6 @@ import {
   planRunDraftDigest,
   filingOf,
   idsOf,
-  isDesignOnly,
-  nextStage,
   type PuniPlanSdk,
   PuniPlanRunStateAnnotation,
   pointCodes,
@@ -51,30 +28,14 @@ import {
   planRunRevision,
   stageRoutes,
   type PuniPlanRunState,
-  sizeNow,
   judgeAtRunPin,
   type PuniPlanRunTask,
   type PuniPlanRunUpdate,
-  valuesOf,
 } from './plan-run';
-import {
-  checkedPlanPoints,
-  checkSteps,
-  budgetTask,
-  withAttemptBudget,
-  droppedPoints,
-} from './plan-limits';
+import * as limits from './plan-limits';
 import { contextTask } from './plan-context';
 import { unraisedIdeasNote } from './plan-ideas';
-import {
-  needsNewMergeDecision,
-  subjectOf,
-  pointsToScore,
-  scoreIdentitiesOf,
-  policyOf,
-  settledPlanPoints,
-  planSizes,
-} from './plan-size';
+import * as sizing from './plan-size';
 import { createFollowTask } from './plan-together';
 import { performPoints } from './point-tasks';
 import { refusedReply } from './reply-round';
@@ -85,12 +46,12 @@ export type { PuniPlanSdk } from './plan-run';
 const exploreReply = type({
   '+': 'reject',
   facts: type('string > 0').array(),
-  points: relatedCandidate.array(),
+  points: pointRules.relatedCandidate.array(),
 });
 const draftReply = type({
   '+': 'reject',
-  draft: planForm2DraftReplySchema,
-  'choices?': pointCandidateSchema.array(),
+  draft: records.planForm2DraftReplySchema.partial('mayMerge'),
+  'choices?': pointRules.pointCandidateSchema.array(),
   'applied?': type({ '+': 'reject', point: 'string > 0', at: 'string > 0' }).array(),
   'cannot?': type({ '+': 'reject', point: 'string > 0', why: 'string > 0' }).array(),
 });
@@ -101,21 +62,19 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
       instructions: stepText(exploreStep, ['readOnly', 'filePaths', 'privateReply']),
       input: (state) => ({
         goal: state.puniInputs['goal'],
-        criteria: planCriteria,
-        firstId: nextPointId(state.points),
+        criteria: pointRules.planCriteria,
+        firstId: pointRules.nextPointId(state.points),
         ...(state.carries === undefined ? {} : { idea: state.carries.path }),
-        ...(state.dueIdeas === undefined || state.dueIdeas.length === 0
-          ? {}
-          : { dueIdeas: state.dueIdeas }),
+        ...(state.dueIdeas?.length && { dueIdeas: state.dueIdeas }),
         ...(state.chosenSize === undefined ? {} : { size: state.chosenSize }),
       }),
       reply: {
         schema: exploreReply,
         judge: judgeAtRunPin(puni, 'explore', ({ facts, points }, state, { made }) => {
-          const judged = judgeCandidates(points, idsOf(planCriteria));
+          const judged = pointRules.judgeCandidates(points, idsOf(pointRules.planCriteria));
           if (judged.problem !== undefined) return refusedReply('candidates', judged.problem);
-          const added = pointsWith(state.points, points);
-          const unrelated = relationProblems(added);
+          const added = pointRules.pointsWith(state.points, points);
+          const unrelated = pointRules.relationProblems(added);
           if (unrelated.length > 0) return refusedReply('relations', unrelated.join('; '));
           const note = unraisedIdeasNote(state.dueIdeas ?? [], added);
           return acceptReply({
@@ -128,51 +87,56 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
       },
       then: 'route',
     }),
-    createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof scoreReplySchema>('score', {
-      ...performPoints.score,
-      input: (state) => ({
-        subject: subjectOf(state),
-        criteria: criteriaOf(state),
-        points: pointsToScore(state),
-      }),
-      reply: {
-        schema: scoreReplySchema,
-        judge: judgeAtRunPin(puni, 'score', ({ scores }, state, { made }) => {
-          const scorer = scorerProblem(state.authors, made);
-          if (scorer !== undefined) return refusedReply('scorer', scorer);
-          const scored = scoredPoints(pointsToScore(state), scores);
-          if (scored.problem !== undefined) return refusedReply('scores', scored.problem);
-          const { kept, dropped } = droppedPoints(scored.value, state);
-          const byId = new Map(kept.map((point) => [point.id, point]));
-          const gone = new Set(dropped.map(({ id }) => id));
-          const identities = policyOf(state) === undefined ? undefined : scoreIdentitiesOf(state);
-          const points = state.points.filter(({ id }) => !gone.has(id));
-          const fresh = points.map((prior) => {
-            const point = byId.get(prior.id);
-            if (!point || !identities) return point ?? prior;
-            return pointAfterRescoring(point, prior, {
-              previous: state.scoreIdentities?.[point.id],
-              current: identities[point.id],
-            });
-          });
-          return acceptReply({
-            ...(identities !== undefined && sizeNow({ ...state, points: fresh }) === 'risky'
-              ? { chosenSize: 'risky' }
-              : {}),
-            scoreIdentities: identities,
-            points: settledPlanPoints(fresh, state),
-            dropped: dropped.map(({ title }) => title),
-          });
+    createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof pointRules.scoreReplySchema>(
+      'score',
+      {
+        ...performPoints.score,
+        input: (state) => ({
+          subject: sizing.subjectOf(state),
+          criteria: criteriaOf(state),
+          points: sizing.pointsToScore(state),
         }),
+        reply: {
+          schema: pointRules.scoreReplySchema,
+          judge: judgeAtRunPin(puni, 'score', ({ scores }, state, { made }) => {
+            const scorer = pointRules.scorerProblem(state.authors, made);
+            if (scorer !== undefined) return refusedReply('scorer', scorer);
+            const scored = pointRules.scoredPoints(sizing.pointsToScore(state), scores);
+            if (scored.problem !== undefined) return refusedReply('scores', scored.problem);
+            const { kept, dropped } = limits.droppedPoints(scored.value, state);
+            const byId = new Map(kept.map((point) => [point.id, point]));
+            const gone = new Set(dropped.map(({ id }) => id));
+            const identities =
+              sizing.policyOf(state) === undefined ? undefined : sizing.scoreIdentitiesOf(state);
+            const points = state.points.filter(({ id }) => !gone.has(id));
+            const fresh = points.map((prior) => {
+              const point = byId.get(prior.id);
+              if (!point || !identities) return point ?? prior;
+              return pointRules.pointAfterRescoring(point, prior, {
+                previous: state.scoreIdentities?.[point.id],
+                current: identities[point.id],
+              });
+            });
+            return acceptReply({
+              ...(identities !== undefined &&
+              sizing.sizeNow({ ...state, points: fresh }) === 'risky'
+                ? { chosenSize: 'risky' }
+                : {}),
+              scoreIdentities: identities,
+              points: sizing.settledPlanPoints(fresh, state),
+              dropped: dropped.map(({ title }) => title),
+            });
+          }),
+        },
+        then: 'route',
       },
-      then: 'route',
-    }),
+    ),
   ];
 }
 
-function shapeProblem(state: PuniPlanRunState, { design, workItems }: PuniPlanForm2Draft) {
-  const size = sizeNow(state);
-  const isDesignOnlyNow = isDesignOnly(state);
+function shapeProblem(state: PuniPlanRunState, { design, workItems }: records.PuniPlanForm2Draft) {
+  const size = sizing.sizeNow(state);
+  const isDesignOnlyNow = sizing.isDesignOnly(state);
   if (isDesignOnlyNow && workItems.length > 0) {
     return refusedReply(
       'design-first',
@@ -186,9 +150,36 @@ function shapeProblem(state: PuniPlanRunState, { design, workItems }: PuniPlanFo
     );
   }
   const isThin = design.requirements.length === 0 || design.components.length === 0;
-  return planSizes[size].draftsFullDesign && isThin
+  return sizing.planSizes[size].draftsFullDesign && isThin
     ? refusedReply('design', `a ${size} plan needs a design with a requirement and a component`)
     : undefined;
+}
+
+/** Reassesses the pinned target and concrete delivery bounds before carrying authority to a revision. */
+function needsNewMergeDecision(
+  state: PuniPlanRunState,
+  draft: records.PuniPlanForm2Draft,
+): boolean {
+  const { proposal: previous, mergeDecision } = state;
+  const owner = state.settings?.strictnessSettings?.owner;
+  if (owner?.mergeReservation || mergeDecision?.by === 'person') return false;
+  if (!owner?.sourceMergeGrant && mergeDecision?.by !== 'puni') return false;
+  if (!previous) {
+    return (
+      mergeDecision?.by === 'puni' &&
+      (draft.workItems.length > 0 || draft.goal !== state.puniInputs['goal'])
+    );
+  }
+  // Both drafts use the repository and branch pinned at intake. The resolver checks that target.
+  const scopeDigest = (plan: records.PuniPlanForm2Draft) => {
+    const paths = records
+      .leavesOf(plan.workItems)
+      .flatMap(({ delivery, touches }) =>
+        (touches.length ? touches : ['']).map((path) => JSON.stringify([delivery, path])),
+      );
+    return digestOfDraft([plan.goal, plan.scope, [...new Set(paths)].sort()]);
+  };
+  return scopeDigest(previous) !== scopeDigest(draft);
 }
 
 function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
@@ -196,46 +187,53 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
     profileHint: 'propose',
     instructions: stepText(
       draftStep +
-        '\nFor an applied change confined to one work item, give its location as workItem:<number>. mayMerge follows the owner decision in mergeAuthority.',
+        '\nPreserve the supplied goal verbatim. For an applied change confined to one work item, give its location as workItem:<number>. Omit mayMerge. The workflow derives it from mergeAuthority and the concrete delivery bounds.',
       ['readOnly', 'privateReply'],
     ),
     input: (state) => ({
       goal: state.puniInputs['goal'],
       facts: state.facts ?? [],
-      size: sizeNow(state),
-      designOnly: isDesignOnly(state),
-      leaf: valuesOf(state).leaf,
-      points: rankedPoints(state.points),
+      size: sizing.sizeNow(state),
+      designOnly: sizing.isDesignOnly(state),
+      leaf: sizing.valuesOf(state).leaf,
+      points: pointRules.rankedPoints(state.points),
       replaces: state.replaces ?? [],
       ...(state.proposal === undefined ? {} : { draft: state.proposal }),
       ...(state.feedback === undefined ? {} : { feedback: state.feedback }),
-      mergeAuthority: state.mergeDecision ?? { by: 'person' },
-      changes: changesToMake(state.points, planRunDraftDigest(state)),
+      mergeAuthority: sizing.planningMergeAuthority(state),
+      changes: pointRules.changesToMake(state.points, planRunDraftDigest(state)),
     }),
     reply: {
       schema: draftReply,
       judge: judgeAtRunPin(puni, 'draft', async (reply, state, { env, made }) => {
         const { choices = [] } = reply;
-        const taken = draftOfReply(reply.draft);
+        const taken = records.draftOfReply({ ...reply.draft, mayMerge: false });
         if ('problem' in taken) return refusedReply('draft', taken.problem);
+        if (
+          !state.proposal &&
+          state.settings?.strictnessSettings?.owner.sourceMergeGrant &&
+          taken.draft.goal !== state.puniInputs['goal']
+        )
+          return refusedReply('goal', 'preserve the supplied goal verbatim in the first draft');
         const needsMergeDecision = needsNewMergeDecision(state, taken.draft);
         const draft = {
           ...taken.draft,
-          mayMerge: !needsMergeDecision && state.mergeDecision?.by === 'puni',
+          mayMerge:
+            !needsMergeDecision && sizing.planningMergeAuthority(state, taken.draft).by === 'puni',
         };
         const shape = shapeProblem(state, draft);
         if (shape !== undefined) return shape;
-        const judged = judgeCandidates(choices, idsOf(planCriteria));
+        const judged = pointRules.judgeCandidates(choices, idsOf(pointRules.planCriteria));
         if (judged.problem !== undefined) return refusedReply('choices', judged.problem);
-        const claimed = takeClaims(reply, state, planRunDraftDigest(state));
+        const claimed = pointRules.takeClaims(reply, state, planRunDraftDigest(state));
         if ('code' in claimed) return refusedReply(claimed.code, claimed.reason);
-        const points = pointsWith(claimed.update.points ?? state.points, choices);
+        const points = pointRules.pointsWith(claimed.update.points ?? state.points, choices);
         if (draft.workItems.length > 0) {
           const { output } = await puni.navigator.plan.judge({
             input: {
               plan: draft,
               points,
-              maxDays: valuesOf(state).leaf.maxDays,
+              maxDays: sizing.valuesOf(state).leaf.maxDays,
               replaces: state.replaces ?? [],
             },
             env,
@@ -247,7 +245,12 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
           ...state.proofAnchors,
           ...Object.fromEntries((reply.applied ?? []).map(({ point, at }) => [point, at])),
         };
-        const checked = checkedPlanPoints({ ...state, points, proposal: draft, proofAnchors });
+        const checked = limits.checkedPlanPoints({
+          ...state,
+          points,
+          proposal: draft,
+          proofAnchors,
+        });
         return acceptReply({
           ...claimed.update,
           ...(needsMergeDecision
@@ -265,7 +268,9 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
       targets: ['verify', 'route'],
       route: (update, state) => {
         const next = { ...state, ...update };
-        return changesToMake(next.points, planRunDraftDigest(next)).length > 0 ? 'verify' : 'route';
+        return pointRules.changesToMake(next.points, planRunDraftDigest(next)).length > 0
+          ? 'verify'
+          : 'route';
       },
     },
   });
@@ -274,13 +279,25 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
 const routeTask = createTask<PuniPlanRunState, PuniPlanRunUpdate>('route', {
   // Every stage of the plan returns here; its review limits end the run long before this.
   visits: 1000,
-  run: (state) => Promise.resolve({ points: checkedPlanPoints(state) }),
+  run: (state) => {
+    const proposal = state.proposal;
+    const mayMerge = sizing.planningMergeAuthority(state).by === 'puni';
+    const update =
+      proposal && proposal.mayMerge !== mayMerge ? { proposal: { ...proposal, mayMerge } } : {};
+    return Promise.resolve({
+      ...update,
+      points: limits.checkedPlanPoints({ ...state, ...update }),
+    });
+  },
 });
 
 const delegateTask = createTask<PuniPlanRunState, PuniPlanRunUpdate>('delegate', {
   run: (state) =>
     Promise.resolve({
-      points: withStatuses(delegatedPoints(state.points), planRunDraftDigest(state)),
+      points: pointRules.withStatuses(
+        pointRules.delegatedPoints(state.points),
+        planRunDraftDigest(state),
+      ),
     }),
 });
 
@@ -292,7 +309,7 @@ const waiveTask = createTask<PuniPlanRunState, PuniPlanRunUpdate>('waive', {
     );
     const settings = requireKept(state.settings, 'settings');
     const acceptance = waivedAcceptanceOf(
-      policyOf(state)?.owner.finalAcceptance === 'conditional-waiver'
+      sizing.policyOf(state)?.owner.finalAcceptance === 'conditional-waiver'
         ? { ...settings, values: { ...settings.values, acceptance: 'waived' } }
         : settings,
       irreversible,
@@ -303,7 +320,7 @@ const waiveTask = createTask<PuniPlanRunState, PuniPlanRunUpdate>('waive', {
   },
 });
 
-/** Its stress and verify steps keep `find` and the plan's point schemas, unchanged by bug proofs: a plan's points are choices of design, which no test at a commit runs. */
+/** Drafting and filing derive merge authority independently of final review. Its stress and verify steps keep `find` and the plan's point schemas, unchanged by bug proofs: a plan's points are choices of design, which no test at a commit runs. */
 export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
   name: 'plan',
   description:
@@ -344,7 +361,7 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
   build: (puni) => {
     const end = createClosingTasks<PuniPlanRunState>(puni, {
       end: END,
-      retries: (state) => valuesOf(state).publish.retries,
+      retries: (state) => sizing.valuesOf(state).publish.retries,
     });
     const [id, pin, options] = contextTask(puni);
     const graph = new StateGraph(PuniPlanRunStateAnnotation).addNode(
@@ -352,20 +369,13 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
       (state: PuniPlanRunState, config) => {
         const strictness = state.puniInputs['strictness'];
         if (strictness === undefined) return pin(state, config);
-        const overrides: unknown = JSON.parse(state.puniInputs['settings-override'] ?? '{}');
+        const { puniInputs } = state;
+        const overrides: unknown = JSON.parse(puniInputs['settings-override'] ?? '{}');
         if (!isRecord(overrides)) refuseInput('settings-override must be an object');
         if ('strictness' in overrides && overrides['strictness'] !== strictness)
           refuseInput('choose one strictness for the input and settings-override');
-        return pin(
-          {
-            ...state,
-            puniInputs: {
-              ...state.puniInputs,
-              'settings-override': JSON.stringify({ ...overrides, strictness }),
-            },
-          },
-          config,
-        );
+        const set = JSON.stringify({ ...overrides, strictness });
+        return pin({ ...state, puniInputs: { ...puniInputs, 'settings-override': set } }, config);
       },
       options,
     );
@@ -373,7 +383,7 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
       ...pointSteps(puni),
       createFollowTask(puni),
       draftStepOf(puni),
-      ...checkSteps(puni),
+      ...limits.checkSteps(puni),
       ...createOwnerTasks(puni),
       createReviewTask(puni),
       routeTask,
@@ -383,15 +393,15 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
     const agents = tasks.flatMap(([name, , { metadata }]) =>
       metadata.puni.kind === 'agent' && metadata.puni.performer === 'agent' ? [name] : [],
     );
-    graph.addNode(...budgetTask(puni, agents));
-    for (const task of tasks) graph.addNode(...withAttemptBudget(task));
+    graph.addNode(...limits.budgetTask(puni, agents));
+    for (const task of tasks) graph.addNode(...limits.withAttemptBudget(task));
     return graph
       .addNode(...end.file)
       .addNode(...end.check)
       .addNode(...end.publish)
       .addEdge(START, 'context')
       .addEdge('context', 'explore')
-      .addConditionalEdges('route', nextStage, stageRoutes)
+      .addConditionalEdges('route', sizing.nextStage, stageRoutes)
       .addEdge('delegate', 'route')
       .addEdge('waive', 'file')
       .addEdge('file', 'check')
