@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
-import { readPuniTokens } from '@puni-monorepo/ui-kit';
+import { puniDesignRules, readPuniTokens } from '@puni-monorepo/ui-kit';
 
 const root = new URL('../../../../../', import.meta.url).pathname;
 const scratchDirectories: string[] = [];
@@ -847,3 +847,11 @@ test('[p20] a rebuild over an index that is not JSON builds and leaves that tree
     standing: [retiredCard, builtCard, 'project/design-system.json'],
   });
 }, 120_000);
+
+test('[p20] the README lists every design rule of the kit', () => {
+  const readme = readOut('project/README.md');
+  expect({
+    heading: readme.includes('\n## Design rules\n'),
+    missing: puniDesignRules.filter(({ rule }) => !readme.includes(rule)).map(({ rule }) => rule),
+  }).toEqual({ heading: true, missing: [] });
+}, 60_000);
