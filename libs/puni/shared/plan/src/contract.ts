@@ -8,3 +8,5 @@ export type {
   PuniTestRun,
   PuniUnplannedDecision,
 } from '@puni-monorepo/shared-ports';
+
+export { attemptEvidence, type PuniAttemptReceipt } from './attempt-evidence';
