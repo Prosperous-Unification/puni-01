@@ -12,34 +12,51 @@ import {
 import type {
   PuniAgentRepository,
   PuniAuthorizationCode,
+  PuniClientOriginRepository,
   PuniClock,
   PuniConsentChoice,
   PuniConsentChoiceRepository,
+  PuniDcrSettingRepository,
   PuniGrantRepository,
   PuniIds,
   PuniLockPort,
   PuniMembershipRepository,
+  PuniRolloutRepository,
   PuniSessionRepository,
+  PuniSsoConnectionRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import { redeemCode } from './authorization-code';
+import { PuniImplicitAgentsUnread } from './failures';
 import type { PuniGrantContext } from './grant-context';
 import { refuse } from './refusal';
 
 /** As long as oauth-provider's signed request lasts, and then the code it gives. */
 const choiceSeconds = 1200;
 
-export interface PuniConsentChoicePorts {
-  readonly transactionRunner: PuniTransactionRunner;
-  readonly locks: PuniLockPort;
+/** What a choice is judged by, when it is written and again when its code is redeemed. */
+export interface PuniConsentGuardPorts {
   readonly clock: PuniClock;
-  readonly ids: PuniIds;
   readonly sessions: Pick<PuniSessionRepository, 'byId'>;
   readonly memberships: Pick<PuniMembershipRepository, 'byKey'>;
   readonly agents: Pick<PuniAgentRepository, 'byId'>;
+  readonly rollouts: Pick<PuniRolloutRepository, 'stateOf'>;
+  readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'byId'>;
+  readonly clientOrigins: PuniClientOriginRepository;
+  readonly dcrSettings: Pick<PuniDcrSettingRepository, 'dcrSettingOf'>;
+  /** Those auth's settings name, which no organization's DCR setting refuses. */
+  readonly namedClients: ReadonlySet<string>;
+}
+
+/** The guards' ports, and what writes a choice under the organization's and session's locks. */
+export interface PuniConsentChoicePorts extends PuniConsentGuardPorts {
+  readonly transactionRunner: PuniTransactionRunner;
+  readonly locks: PuniLockPort;
+  readonly ids: PuniIds;
   readonly consentChoices: Pick<PuniConsentChoiceRepository, 'add' | 'removePending'>;
 }
 
+/** One of an existing `agent`, a `newAgentName` or `asThemself`, for one signed request. */
 export interface PuniConsentChoiceAsked {
   readonly person: string;
   readonly session: string;
@@ -50,18 +67,20 @@ export interface PuniConsentChoiceAsked {
   readonly requestedScopes: readonly string[];
   readonly agent?: string | undefined;
   readonly newAgentName?: string | undefined;
+  readonly asThemself: boolean;
   readonly targets: readonly PuniTarget[];
   readonly lifetimeSeconds: number;
 }
 
-const refusalOf = (error: string, description: string): { refusal: PuniNamedErrorBody } => ({
-  refusal: { error, error_description: description },
+const refusalOf = (error: string, description: string): PuniNamedErrorBody => ({
+  error,
+  error_description: description,
 });
 
 async function agentRefusal(
-  { agents }: Pick<PuniConsentChoicePorts, 'agents'>,
-  { agent, person, organization }: PuniConsentChoiceAsked,
-): Promise<{ refusal: PuniNamedErrorBody } | undefined> {
+  { agents }: Pick<PuniConsentGuardPorts, 'agents'>,
+  { agent, person, organization }: PuniConsentGuarded,
+): Promise<PuniNamedErrorBody | undefined> {
   if (agent === undefined) return undefined;
   const found = await agents.byId(agent);
   if (found?.owner === person && found.organization === organization && !found.implicitFor) {
@@ -70,32 +89,85 @@ async function agentRefusal(
   return refusalOf('agent-not-yours', 'the agent is none of yours in the organization');
 }
 
+/** Under enforcement a delegation is made only from a session of the organization's own provider. */
+async function enforcementRefusal(
+  { rollouts, ssoConnections }: PuniConsentGuardPorts,
+  { organization }: PuniConsentGuarded,
+  ssoConnection: string | undefined,
+): Promise<PuniNamedErrorBody | undefined> {
+  if ((await rollouts.stateOf(organization)) !== 'enforced') return undefined;
+  const connection = ssoConnection && (await ssoConnections.byId(ssoConnection));
+  if (connection && connection.organization === organization) return undefined;
+  return refusalOf(
+    'sso-required',
+    'the organization enforces SSO: delegate from a session of its identity provider',
+  );
+}
+
+async function dcrRefusal(
+  { clientOrigins, dcrSettings, namedClients }: PuniConsentGuardPorts,
+  { client, organization }: PuniConsentGuarded,
+): Promise<PuniNamedErrorBody | undefined> {
+  const origin = await clientOrigins.originOf(client);
+  if (origin === undefined) return refusalOf('invalid-client', `no client has the id ${client}`);
+  if (origin === 'metadata-document' || namedClients.has(client)) return undefined;
+  if ((await dcrSettings.dcrSettingOf(organization)) === 'allowed') return undefined;
+  return refusalOf(
+    'dcr-refused',
+    'the organization refuses clients that registered themselves: ask its owner or an admin',
+  );
+}
+
+interface PuniConsentGuarded {
+  readonly person: string;
+  readonly session: string;
+  readonly organization: string;
+  readonly client: string;
+  readonly agent?: string | undefined;
+}
+
+/**
+ * Why the person may not delegate to the client in the organization from the session: it has ended,
+ * they are no member, the organization enforces SSO and the session is not of its provider, the
+ * client registered itself where the organization refuses that, or the agent is not theirs. Its
+ * caller holds organization:<id> and session:<id>, which a reset and a change of each take.
+ */
+export async function consentRefusalOf(
+  ports: PuniConsentGuardPorts,
+  guarded: PuniConsentGuarded,
+): Promise<PuniNamedErrorBody | undefined> {
+  const { person, session, organization } = guarded;
+  const found = await ports.sessions.byId(session);
+  if (found?.person !== person || found.expiresAt <= ports.clock.now()) return sessionEnded;
+  if ((await ports.memberships.byKey({ organization, person })) === undefined) {
+    return refusalOf('not-a-member', 'only a member of the organization delegates in it');
+  }
+  return (
+    (await enforcementRefusal(ports, guarded, found.ssoConnection)) ??
+    (await dcrRefusal(ports, guarded)) ??
+    (await agentRefusal(ports, guarded))
+  );
+}
+
 /**
  * Writes what the person chose for one signed authorize request, in place of an earlier choice for
- * the same request. It takes the organization's lock, then the session's, before it reads whether
- * the session lives, the membership and the agent, so that at most one choice of a session waits
- * for each request.
+ * the same request. It takes the organization's lock, then the session's, before it judges the
+ * choice by `consentRefusalOf`, so that at most one choice of a session waits for each request.
  */
 export function writeConsentChoice(
   ports: PuniConsentChoicePorts,
   asked: PuniConsentChoiceAsked,
 ): Promise<{ readonly choice: PuniConsentChoice } | { readonly refusal: PuniNamedErrorBody }> {
-  const { clock, consentChoices, ids, locks, memberships, sessions } = ports;
+  const { clock, consentChoices, ids, locks } = ports;
   const { person, session, organization, requestDigest } = asked;
   return ports.transactionRunner.run(async () => {
     await locks.lock(`organization:${organization}`);
     await locks.lock(`session:${session}`);
-    const now = clock.now();
-    const found = await sessions.byId(session);
-    if (found?.person !== person || found.expiresAt <= now) return { refusal: sessionEnded };
-    if ((await memberships.byKey({ organization, person })) === undefined) {
-      return refusalOf('not-a-member', 'only a member of the organization delegates in it');
-    }
     if (!asked.targets.every((target) => isTargetOfOrganization(target, organization))) {
-      return refusalOf('invalid-request', 'every target must be of the organization');
+      return { refusal: refusalOf('invalid-request', 'every target must be of the organization') };
     }
-    const refusal = await agentRefusal(ports, asked);
-    if (refusal !== undefined) return refusal;
+    const refusal = await consentRefusalOf(ports, asked);
+    if (refusal !== undefined) return { refusal };
     const choice: PuniConsentChoice = {
       id: `consent_${ids.unique()}`,
       person,
@@ -105,12 +177,12 @@ export function writeConsentChoice(
       organization,
       agent: asked.agent,
       newAgentName: asked.newAgentName,
-      asThemself: false,
+      asThemself: asked.asThemself,
       scopes: asked.requestedScopes.filter((scope) => Object.hasOwn(accessCatalogue.scopes, scope)),
       targets: asked.targets,
       lifetimeSeconds: asked.lifetimeSeconds,
       state: 'pending',
-      expiresAt: new Date(now.getTime() + choiceSeconds * 1000),
+      expiresAt: new Date(clock.now().getTime() + choiceSeconds * 1000),
     };
     await consentChoices.removePending({ session, requestDigest });
     await consentChoices.add(choice);
@@ -132,7 +204,9 @@ export async function consentReferenceOf(
 
 export interface PuniChosenCodePorts {
   readonly consentChoices: Pick<PuniConsentChoiceRepository, 'byId' | 'markUsed'>;
-  readonly agents: Pick<PuniAgentRepository, 'add'>;
+  /** `implicitOf` is there wherever a choice may be 'as themself', which the token endpoint's is. */
+  readonly agents: Pick<PuniAgentRepository, 'add'> &
+    Partial<Pick<PuniAgentRepository, 'implicitOf'>>;
   readonly grants: Pick<PuniGrantRepository, 'add'>;
   readonly ids: PuniIds;
 }
@@ -144,6 +218,38 @@ function resourceOf(request: PuniTokenRequest, code: PuniAuthorizationCode): str
     return refuse('invalid_target', 'a code is redeemed for one resource: name it with resource');
   }
   return only;
+}
+
+/**
+ * The agent the choice names, or the one it makes: a new named agent, or the implicit agent of the
+ * person, client and organization, made at its first use and found again at each later one.
+ */
+async function agentOfChoice(
+  { agents, ids }: PuniChosenCodePorts,
+  { agent, asThemself, newAgentName, person, client, organization }: PuniConsentChoice,
+): Promise<string> {
+  if (agent !== undefined) return agent;
+  const made = {
+    id: `agent_${ids.unique()}`,
+    kind: 'ai_agent',
+    organization,
+    owner: person,
+  } as const;
+  if (asThemself) {
+    if (agents.implicitOf === undefined)
+      throw new PuniImplicitAgentsUnread({ details: { client } });
+    const implicit = await agents.implicitOf({ person, client, organization });
+    if (implicit !== undefined) return implicit.id;
+    await agents.add({
+      ...made,
+      name: `As themself, by ${client}`,
+      implicitFor: { person, client },
+    });
+    return made.id;
+  }
+  const name = newAgentName ?? refuse('invalid_grant', 'the consent choice names no agent');
+  await agents.add({ ...made, name });
+  return made.id;
 }
 
 async function delegateByChoice(
@@ -161,13 +267,7 @@ async function delegateByChoice(
   if ((await context.consentChoices.markUsed(choice.id)) === 'taken') {
     refuse('invalid_grant', "the code's consent choice is used");
   }
-  let { agent } = choice;
-  if (agent === undefined) {
-    const name =
-      choice.newAgentName ?? refuse('invalid_grant', 'the consent choice names no agent');
-    agent = `agent_${context.ids.unique()}`;
-    await context.agents.add({ id: agent, kind: 'ai_agent', name, organization, owner: person });
-  }
+  const agent = await agentOfChoice(context, choice);
   const expiresAt = new Date(now.getTime() + choice.lifetimeSeconds * 1000);
   await context.grants.add({
     id: `grant_${context.ids.unique()}`,

@@ -69,7 +69,7 @@ export async function openComposedStore(
   const transactions = container.resolve('storeTransactions');
   /** Rows as the database returns them, read past better-auth's adapter and any wrapper of it. */
   const readRaw = async (
-    table: 'agent' | 'organization' | 'refresh_token',
+    table: 'agent' | 'organization' | 'refresh_token' | 'rateLimit',
     column: string,
   ): Promise<unknown[]> => {
     const name = sql.identifier(column);
@@ -95,17 +95,25 @@ export async function openComposedStore(
     invitations: container.resolve('invitations'),
     domainClaims: container.resolve('domainClaims'),
     joinPolicies: container.resolve('joinPolicies'),
+    joinRequests: container.resolve('joinRequests'),
     agents: container.resolve('agents'),
     grants: container.resolve('grants'),
     consentedGrants: container.resolve('consentedGrants'),
+    clientOrigins: container.resolve('clientOrigins'),
+    dcrSettings: container.resolve('dcrSettings'),
     refreshTokens: container.resolve('refreshTokens'),
     sessions: container.resolve('sessions'),
     ssoConnections: container.resolve('ssoConnections'),
     linkedIdentities: container.resolve('linkedIdentities'),
+    idpCertificates: container.resolve('idpCertificates'),
     scimLinks: container.resolve('scimLinks'),
     linkIntents: container.resolve('linkIntents'),
     signInCounter: container.resolve('signInCounter'),
+    rateCounter: container.resolve('rateCounter'),
     waysIn: container.resolve('waysIn'),
+    rolloutSettings: container.resolve('rolloutSettings'),
+    eventFeed: container.resolve('eventFeed'),
+    feedEvents: container.resolve('feedEvents'),
     /** Has the pool open `count` connections; SQLite needs none. */
     openConnections: async (count: number): Promise<void> => {
       if (transactions.dialect === 'sqlite') return;

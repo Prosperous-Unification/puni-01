@@ -14,10 +14,10 @@ import {
 import { isEmailDeniedBy, type PuniSsoResolution } from '@puni-monorepo/user-platform-domain';
 import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
 import type { PuniLinkReturn, PuniSsoSignIn } from '@puni-monorepo/user-platform-identity';
-import { connectionsPerPerson } from '@puni-monorepo/user-platform-organizations';
 import { PuniSsoSessionUnstamped } from './failures';
 import { logFailure } from './log-failure';
 import { samlCallbackPath } from './saml-form-page';
+import { guardConnectionChange } from './sso-changes';
 import { intentStarting, requestAnswered, samlRoundTripHooks } from './sso-round-trip';
 
 export interface PuniSsoResolver {
@@ -122,12 +122,17 @@ function answerOf(resolution: PuniSsoResolution): SSOUserResolution {
   }
 }
 
-/** A person joins an organization by its join policy, so the plugin adds nobody to one. */
+/**
+ * A person joins an organization by its join policy, so the plugin adds nobody to one. The plugin
+ * limits no one: it counts outside the person's lock, so concurrent registrations would each find
+ * the others' rows. Auth judges its own limit itself, under that lock, after the write.
+ */
 export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
   return sso({
     domainVerification: { enabled: true },
     organizationProvisioning: { disabled: true },
-    providersLimit: connectionsPerPerson,
+    providersLimit: Number.POSITIVE_INFINITY,
+    guardProviderMutation: guardConnectionChange,
     resolveUser: async (signIn: SSOUserResolutionInput) => {
       try {
         const request = requestAnswered();
@@ -150,7 +155,14 @@ export function ssoPluginOf({ resolveSsoUser, readSession }: PuniSsoResolver) {
         });
         if (request !== undefined) {
           request.connection = signIn.providerId;
+          // The account hook runs only once the plugin's transaction commits, after the session.
+          const { accountId } = signIn.accountKey;
+          request.signInAccount = { providerId: signIn.providerId, accountId };
           request.linkedPerson = resolution.outcome === 'link' ? resolution.person : undefined;
+          // The account taken over has had its sign-ins ended, which this one goes on after.
+          if (resolution.outcome === 'link' && resolution.signInNumber !== undefined) {
+            request.signInNumber = resolution.signInNumber;
+          }
         }
         return answerOf(resolution);
       } catch (cause) {

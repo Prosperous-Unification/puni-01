@@ -48,10 +48,7 @@ export function playbookVars(text: string): Readonly<Record<string, unknown>> {
   return isRecord(play) && isRecord(play['vars']) ? play['vars'] : {};
 }
 
-/**
- * The case file's cases and lists, templates kept, and the files that fill them as the type's play
- * would (roles' defaults, its own vars, roles' constants), at their controller paths under /work.
- */
+/** Cases, lists (templates kept) and the play's fillers (defaults, vars, constants) under /work. */
 export function verifyExtraVars(
   file: PuniCaseFile,
   roleFiles: { readonly defaults: readonly string[]; readonly vars: readonly string[] },
@@ -136,9 +133,8 @@ const readingCommands: readonly (readonly string[])[] = [
 ];
 
 /**
- * Why a command task's argv may change the node, or undefined: a list starting with a
- * {@link readingCommands} entry (`ss` exactly), or a template starting with the sandbox, setting
- * none of its properties.
+ * Why a command task's argv may change the node, or undefined: a list led by a {@link
+ * readingCommands} entry (`ss` exactly) or a template led by the sandbox, setting none of it.
  */
 function commandProblem(called: string, args: unknown): string | undefined {
   const argv = isRecord(args) ? args['argv'] : undefined;
@@ -200,9 +196,8 @@ const playKeys: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Why a commit's verify play could change a node, or undefined when it only reads: each play holds
- * tasks alone, each task runs one module of {@link readOnlyModules}, and each command task says
- * `changed_when: false`. Verify runs the play in normal mode, so it refuses any other.
+ * Why a commit's verify play could change a node, or undefined: plays hold only tasks, each of one
+ * {@link readOnlyModules} module, command tasks `changed_when: false`, as it runs in normal mode.
  */
 export function verifyPlayProblem(text: string): string | undefined {
   const parsed: unknown = parse(text, { version: '1.1' });

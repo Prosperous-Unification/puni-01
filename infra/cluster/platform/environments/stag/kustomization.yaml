@@ -1,0 +1,23 @@
+# An app's namespace in stag: its label, and its quota, a quarter of stag's share in placement.json.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Namespace
+    patch: |-
+      - op: add
+        path: /metadata/labels/puni.dev~1placement
+        value: stag
+  - target:
+      kind: ResourceQuota
+      name: share
+    patch: |-
+      - op: replace
+        path: /spec/hard/limits.cpu
+        value: '500m'
+      - op: replace
+        path: /spec/hard/limits.memory
+        value: 768Mi
+      - op: replace
+        path: /spec/hard/limits.ephemeral-storage
+        value: 1Gi

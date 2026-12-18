@@ -7,8 +7,11 @@ const grantId = type('string').narrow(
   (id, context): id is PuniGrantId => id.startsWith('grant_') || context.mustBe('a grant id'),
 );
 
-/** The claims `mint` writes, as far as an exchange reads them. */
-const accessTokenClaims = type({
+/**
+ * The claims `mint` writes, as far as an exchange reads them. An optional one may be given as
+ * undefined, as `mint` gives it to the signer, which leaves it out of the token.
+ */
+export const accessTokenClaims = type({
   '+': 'delete',
   iss: 'string',
   sub: 'string',
@@ -17,12 +20,13 @@ const accessTokenClaims = type({
   iat: 'number',
   exp: 'number',
   scope: 'string',
-  'client_id?': 'string',
+  'client_id?': 'string | undefined',
   org_id: 'string',
   puni_grant: grantId,
   puni_fence: 'number',
-  'act?': { sub: 'string' },
-  'cnf?': { jkt: 'string' },
+  'puni_family?': 'string | undefined',
+  'act?': type({ sub: 'string' }).or('undefined'),
+  'cnf?': type({ jkt: 'string' }).or('undefined'),
 });
 
 /** jose's refusal of a token: a wrong signature, issuer, type or time, or a key it does not know. */

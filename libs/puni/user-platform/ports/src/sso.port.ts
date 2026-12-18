@@ -13,15 +13,27 @@ interface PuniScimPairing {
 
 export interface PuniSsoConnectionRepository {
   byId(id: string): Promise<(PuniSsoConnection & PuniScimPairing) | undefined>;
+  settingsOf(id: string): Promise<PuniSsoConnectionSettings | undefined>;
   /** The ids of an organization's connections, in order. */
   idsOfOrganization(organization: string): Promise<readonly string[]>;
   /** How many `person` has registered, in whichever organizations. */
   countOfPerson(person: string): Promise<number>;
   /** Holds the connection as a sign-in through it does, until the running transaction ends. */
   lock(id: string): Promise<void>;
+  /** Pairs the connection with the SCIM connection whose people its `externalIdClaim` names. */
+  pairScim(id: string, pairing: Required<PuniScimPairing>): Promise<void>;
   remove(id: string): Promise<void>;
   /** Nobody signs in through a connection before it. */
   markDomainVerified(id: string): Promise<void>;
+  markDomainVerifiedAt(key: {
+    readonly organization: string;
+    readonly domain: string;
+  }): Promise<void>;
+  /** Signs nobody in through the organization's connections at the domain, which lapsed. */
+  markDomainUnverifiedAt(key: {
+    readonly organization: string;
+    readonly domain: string;
+  }): Promise<void>;
 }
 
 /** An OIDC provider, with the endpoints its discovery document named. */
@@ -49,6 +61,57 @@ export interface PuniSamlConnection extends PuniSsoConnection {
   readonly signingCertificates: readonly string[];
 }
 
+type PuniOidcIdentity = Pick<
+  PuniOidcConnection,
+  | 'issuer'
+  | 'discoveryUrl'
+  | 'clientId'
+  | 'authorizationEndpoint'
+  | 'tokenEndpoint'
+  | 'jwksEndpoint'
+  | 'userInfoEndpoint'
+>;
+type PuniSamlIdentity = Pick<PuniSamlConnection, 'entityId' | 'signInUrl'>;
+
+export type PuniSsoConnectionSettings = PuniSsoConnection & {
+  readonly domain: string;
+  readonly domainVerified: boolean;
+} & (
+    | { readonly protocol: 'oidc'; readonly identity: PuniOidcIdentity }
+    | { readonly protocol: 'saml'; readonly identity: PuniSamlIdentity }
+  );
+
+type PuniOidcProvider = Omit<
+  PuniOidcConnection,
+  'id' | 'organization' | 'domain' | 'clientId' | 'clientSecret'
+>;
+
+/** What changes of a connection; what is left out keeps its value. */
+export type PuniSsoConnectionChange = {
+  readonly id: string;
+  readonly domain?: string | undefined;
+} & (
+  | {
+      readonly protocol: 'oidc';
+      readonly provider?: PuniOidcProvider | undefined;
+      readonly clientId?: string | undefined;
+      readonly clientSecret?: string | undefined;
+    }
+  | {
+      readonly protocol: 'saml';
+      readonly provider?: Omit<PuniSamlConnection, 'id' | 'organization' | 'domain'> | undefined;
+    }
+);
+
+/**
+ * Called outside a transaction, it begins its own, takes the connection's row and calls `guard`
+ * there before it writes; a rejected `guard` refuses the change.
+ */
+export interface PuniSsoConnectionChanger {
+  update(change: PuniSsoConnectionChange, guard: () => Promise<void>): Promise<void>;
+  remove(id: string, guard: () => Promise<void>): Promise<void>;
+}
+
 interface PuniSsoRegistrar<Connection> {
   /**
    * Rejects where the person who asks may not register it, and leaves its domain unverified. It is
@@ -68,6 +131,36 @@ export interface PuniLinkedIdentity {
 
 export interface PuniLinkedIdentityRepository {
   personOf(identity: PuniLinkedIdentity): Promise<string | undefined>;
+  /** The people with an identity linked through `connection`, each once. */
+  peopleOfConnection(connection: string): Promise<readonly string[]>;
+  /** Removes every identity linked through `connection`, and returns how many there were. */
+  unlinkConnection(connection: string): Promise<number>;
+}
+
+/** A SAML provider's signing certificate, by its SHA-256 fingerprint in lower-case hex. */
+export interface PuniIdpCertificate {
+  readonly connection: string;
+  readonly fingerprint: string;
+  readonly notAfter: Date;
+}
+
+export type PuniCertificateFacts = Omit<PuniIdpCertificate, 'connection'>;
+
+export interface PuniCertificateReader {
+  /** Of an X.509 certificate in base64 without its PEM lines; nothing where it is none. */
+  factsOf(encoded: string): PuniCertificateFacts | undefined;
+}
+
+export interface PuniIdpCertificateRepository {
+  ofConnection(connection: string): Promise<readonly PuniIdpCertificate[]>;
+  /** Leaves the connection with exactly `certificates`. */
+  replaceOfConnection(
+    connection: string,
+    certificates: readonly PuniCertificateFacts[],
+  ): Promise<void>;
+  removeOfConnection(connection: string): Promise<void>;
+  /** Of every connection, those whose validity ends at `by` or before. */
+  endingBy(by: Date): Promise<readonly PuniIdpCertificate[]>;
 }
 
 interface PuniScimIdentity {

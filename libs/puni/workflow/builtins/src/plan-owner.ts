@@ -1,17 +1,16 @@
 import { acceptedForm2Digest, riskReasonOf } from '@puni-monorepo/shared-plan';
 import {
   acceptProblem,
+  followedOwnerDecisions,
   openPoints,
-  needsOwner,
+  type PuniWorkflowPoint,
   ownerDecisionSchema,
   planConfidence,
   rankedPoints,
   reviewInput,
   editedRelations,
-  followChanges,
   relationKindNames,
   relationReplySchema,
-  takeDecisions,
 } from '@puni-monorepo/shared-points';
 import type { PuniStoredDraftReview } from '@puni-monorepo/shared-records';
 import { createAgentTask } from '@puni-monorepo/shared-workflow';
@@ -34,14 +33,25 @@ import {
   type PuniPlanRunUpdate,
   valuesOf,
 } from './plan-run';
-import { isLastReview, reviewedPoints, reviewLimitsOf } from './plan-limits';
-import { askRoundsOf } from './plan-size';
-import { questionsOf } from './plan-together';
+import {
+  isLastReview,
+  reviewedPoints,
+  reviewChoices,
+  shownAtReview,
+  limitsInput,
+} from './plan-limits';
+import { ownerQuestions, policyOf, settledPlanPoints } from './plan-size';
+import { createMockupTask, questionsOf } from './plan-together';
 import { refusedReply } from './reply-round';
+import { readingsOf, shownForYes, summaryOf } from './together-state';
 
+const decisionRound = (state: PuniPlanRunState) => `S${String(state.rounds.length + 1)}`;
+const mergeChoice = type({ '+': 'reject', by: "'puni' | 'person'", words: /\S/u });
 const askReply = type({
   '+': 'reject',
   decisions: ownerDecisionSchema.array(),
+  'merges?': mergeChoice,
+  'approvedDesign?': 'string',
   'size?': "'small' | 'normal' | 'risky'",
 });
 const designReply = type({
@@ -50,11 +60,21 @@ const designReply = type({
   'digest?': 'string',
   'feedback?': 'string',
 });
+const feelReply = type({
+  '+': 'reject',
+  verdict: "'good' | 'change'",
+  'said?': "'words' | 'reading'",
+  'digest?': 'string',
+  'feedback?': 'string',
+  'decisions?': ownerDecisionSchema.array(),
+  'merges?': mergeChoice,
+});
 const reviewReply = type({
   '+': 'reject',
   verdict: "'accept' | 'revise' | 'abandon'",
   digest: 'string',
   'notes?': 'string',
+  'merges?': mergeChoice,
   'decisions?': ownerDecisionSchema.array(),
   'relate?': relationReplySchema.merge({ point: 'string > 0' }).onUndeclaredKey('reject').array(),
   'unrelate?': type({
@@ -65,28 +85,19 @@ const reviewReply = type({
   }).array(),
 });
 
-function reviewChoices(state: PuniPlanRunState): readonly ('accept' | 'revise' | 'abandon')[] {
-  if (isLastReview(state)) return ['accept', 'abandon'];
-  const open = openPoints(state.points, planRunDraftDigest(state));
-  return open.length === 0 ? ['accept', 'revise', 'abandon'] : ['revise', 'abandon'];
-}
-
-/** The state as its review shows it, with the points of {@link reviewedPoints}. */
-const shownAtReview = (state: PuniPlanRunState): PuniPlanRunState => ({
-  ...state,
-  points: reviewedPoints(state),
-});
-
-function limitsInput(state: PuniPlanRunState) {
-  const { lowImpactPointsAfter, lowImpactBelow, maxReviews } = reviewLimitsOf(state);
-  return {
-    review: state.reviews.length + 1,
-    maxReviews,
-    lastReview: isLastReview(state),
-    lowImpactPointsAfter,
-    lowImpactBelow,
-    droppedLowImpact: state.dropped.length,
-  };
+function mergeDecisionUpdate(
+  state: PuniPlanRunState,
+  merges: typeof mergeChoice.infer | undefined,
+) {
+  return merges === undefined
+    ? {}
+    : {
+        merges,
+        mergeDecision: { ...merges, round: decisionRound(state) },
+        ...(state.proposal === undefined
+          ? {}
+          : { proposal: { ...state.proposal, mayMerge: merges.by === 'puni' } }),
+      };
 }
 
 export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
@@ -94,31 +105,45 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
     createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof askReply>('ask', {
       performer: 'person',
       instructions:
-        "Decide the points in needsYou, the first first: choose an option, give another answer, dismiss it or defer it, each with a reason. Decide as many as you like; the rest wait for the draft. Say whose answer each is with said: words where it is your own answer, reading where an agent read it out of what you said. A reading is recorded as an agent's decision, which your acceptance ratifies; only your own words keep a point of high impact and low confidence from making the plan risky. You may set the size of the plan: small, normal or risky. A plan puni finds risky stays risky.",
-      input: (state) => {
-        const size = sizeNow(state);
-        return {
-          size,
-          confidence: planConfidence(state.points),
-          round: (state.asked ?? 0) + 1,
-          rounds: askRoundsOf(size, valuesOf(state)),
-          needsYou: questionsOf(state),
-          resolved: rankedPoints(state.points.filter((point) => !needsOwner(point))),
-        };
-      },
+        'Read the evidence for each point in needsYou. Choose an option, give another answer, or dismiss the point, with a reason. For a point marked requiredBy, give your personal decision with said words. Other points can be deferred or answered with said reading when an agent infers your answer. A reading is recorded as an agent decision. When mergeAuthority is shown, you may give merges with by (puni or person) and your own words for this plan. Leaving it out reserves merge for you. You may set the size of the plan: small, normal or risky. A plan puni finds risky stays risky. Where designApproval is shown, you can also approve that design by returning its digest in approvedDesign.',
+      input: (state) => ownerQuestions(state, questionsOf(state)),
       reply: {
         schema: askReply,
-        judge: judgeAtRunPin(puni, 'ask', ({ decisions, size }, state) => {
-          const decided = takeFollowed(state, decisions);
-          if ('code' in decided) return refusedReply(decided.code, decided.reason);
-          const shown = questionsOf(state).map(({ id }) => id);
-          return acceptReply({
-            ...decided.update,
-            asked: (state.asked ?? 0) + 1,
-            shown: [...(state.shown ?? []), ...shown],
-            ...(size === undefined ? {} : { chosenSize: size }),
-          });
-        }),
+        judge: judgeAtRunPin(
+          puni,
+          'ask',
+          ({ decisions, size, merges, approvedDesign }, state, turn) => {
+            if (turn.env.actor.kind !== 'person')
+              return refusedReply('owner', 'a planning decision needs a personal owner reply');
+            if (
+              approvedDesign !== undefined &&
+              (sizeNow(state) !== 'risky' ||
+                !state.proposal ||
+                approvedDesign !== designDigest(state.proposal))
+            )
+              return refusedReply(
+                'another-digest',
+                'approve the risky design shown on this ticket',
+              );
+            const decided = takeFollowed(state, decisions);
+            if ('code' in decided) return refusedReply(decided.code, decided.reason);
+            const shown = ownerQuestions(state, questionsOf(state)).needsYou.map(({ id }) => id);
+            return acceptReply({
+              ...decided.update,
+              ...mergeDecisionUpdate(state, merges),
+              ...(approvedDesign === undefined
+                ? {}
+                : { approvedDesign: { digest: approvedDesign, round: decisionRound(state) } }),
+              needsMergeDecision: false,
+              asked: (state.asked ?? 0) + 1,
+              shown: [...(state.shown ?? []), ...shown],
+              ...(size === undefined ||
+              (policyOf(state) !== undefined && sizeNow(state) === 'risky')
+                ? {}
+                : { chosenSize: size }),
+            });
+          },
+        ),
       },
       then: 'route',
     }),
@@ -136,10 +161,12 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
       },
       reply: {
         schema: designReply,
-        judge: judgeAtRunPin(puni, 'design', ({ verdict, digest, feedback = '' }, state) => {
+        judge: judgeAtRunPin(puni, 'design', ({ verdict, digest, feedback = '' }, state, turn) => {
+          if (turn.env.actor.kind !== 'person')
+            return refusedReply('owner', 'design approval requires a personal owner reply');
           if (verdict === 'approve') {
             return digest === designDigest(requireKept(state.proposal, 'draft'))
-              ? acceptReply({ approvedDesign: digest })
+              ? acceptReply({ approvedDesign: { digest, round: decisionRound(state) } })
               : refusedReply('another-digest', 'the digest is not the one of the design shown');
           }
           return feedback.trim() === ''
@@ -152,18 +179,90 @@ export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] 
         route: (update) => (update.feedback === undefined ? 'route' : 'draft'),
       },
     }),
+    createFeelTask(puni),
+    createMockupTask(puni),
   ];
 }
 
-function takeFollowed(state: PuniPlanRunState, decisions: Parameters<typeof takeDecisions>[1]) {
-  const decided = takeDecisions(state.points, decisions);
-  if ('code' in decided) return decided;
-  const after = decided.update.points ?? state.points;
-  const { points, flagged } = followChanges(state.points, after);
-  const now = new Set(decisions.map(({ point }) => point));
-  const kept = (state.flagged ?? []).filter(({ id }) => !now.has(id));
-  const all = [...kept, ...flagged.filter(({ id }) => !kept.some((one) => one.id === id))];
-  return { ...decided, update: { ...decided.update, points, flagged: all } };
+const feelText =
+  "Read what is shown: mockup, the round of screens and pretend sessions made for you, with what it changed; or, where nothing is shown, summary, the written summary that says so. Beside it stand understanding and assumed, what PUNI understood and took for granted; readings, the answers an agent read out of your words; and choices, what a mockup cannot show: the points, and who merges the pieces, you unless you authorize PUNI. Reply verdict good, with the digest shown and said words, to say yes; or change, with feedback: what to change, gathered from your comments on the canvas and what you said in chat. With either you may decide choices: decisions in the form ask takes, each with its own said, and merges, by puni or person, with your own words. A decision replaces what PUNI chose. A yes ends the asking for good: nothing is asked again, and the plan is drafted. The yes is the person's own, whatever the settings delegate: an agent passes it on and never gives it, and a yes said as a reading is refused, so ask the person. A yes to the summary may not also decide or change an answer read out of your words, which the summary holds: send that as a change, which makes a new summary.";
+
+/**
+ * The one yes of a run made together, to the mockup or, where nothing is shown, to the summary; or a
+ * change, which makes a new round. Decisions and merges are taken with either verdict as ask takes
+ * them, so one replaces what PUNI had chosen; none goes to the mockup step. The yes is the person's
+ * own whatever the settings delegate: one said as a reading is refused.
+ */
+function createFeelTask(puni: PuniPlanSdk): PuniPlanRunTask {
+  return createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof feelReply>('feel', {
+    performer: 'person',
+    instructions: feelText,
+    input: (state) => ({
+      ...shownForYes(state),
+      understanding: state.understanding,
+      assumed: state.assumed ?? [],
+      readings: readingsOf(state.points),
+      choices: { points: rankedPoints(state.points), merges: state.mergeDecision?.by ?? 'person' },
+    }),
+    reply: {
+      schema: feelReply,
+      judge: judgeAtRunPin(puni, 'feel', (reply, state, turn) => {
+        const { verdict, said, digest, feedback = '', decisions = [], merges } = reply;
+        const shown = shownForYes(state);
+        if (verdict === 'good' && said !== 'words') {
+          return said === 'reading'
+            ? refusedReply(
+                'reading',
+                "a yes read out of the person's words is not theirs; ask the person, and send their yes with said words",
+              )
+            : refusedReply(
+                'unsaid',
+                "a yes says whose it is, and only the person's own words are taken: said words",
+              );
+        }
+        if (verdict === 'good' && digest !== shown.digest) {
+          return refusedReply('another-digest', 'the digest is not the one of what is shown now');
+        }
+        if (verdict === 'change' && feedback.trim() === '') {
+          return refusedReply('empty-change', 'a change says what to change, in feedback');
+        }
+        const decided = takeFollowed(state, decisions);
+        if ('code' in decided) return refusedReply(decided.code, decided.reason);
+        if (
+          (merges !== undefined || decisions.length > 0 || verdict === 'good') &&
+          turn.env.actor.kind !== 'person'
+        )
+          return refusedReply('owner', 'the approval needs a personal owner reply');
+        const update = { ...decided.update, ...mergeDecisionUpdate(state, merges) };
+        if (verdict === 'change') return acceptReply({ ...update, change: feedback });
+        const summary = 'summary' in shown ? shown.summary : undefined;
+        if (summary !== undefined && summaryOf({ ...state, ...update }) !== summary) {
+          return refusedReply(
+            'reading-with-yes',
+            "this yes also decides an answer read out of the person's words, which the summary holds; send it as a change, which makes a new summary",
+          );
+        }
+        const approval = { by: turn.env.actor, at: turn.at, digest: shown.digest, summary };
+        const points = policyOf(state)?.owner.requireInterviewApproval
+          ? settledPlanPoints(update.points, { ...state, ...update, approval })
+          : update.points;
+        return acceptReply({ ...update, approval, points });
+      }),
+    },
+    then: 'route',
+  });
+}
+
+/** Applies a person's decisions using the pinned approval policy before reopening dependent points. */
+export function takeFollowed(
+  state: Pick<PuniPlanRunState, 'points' | 'flagged'> & Partial<Pick<PuniPlanRunState, 'settings'>>,
+  decisions: Parameters<typeof followedOwnerDecisions>[1],
+):
+  | { code: string; reason: string }
+  | { update: PuniPlanRunUpdate & { points: readonly PuniWorkflowPoint[] } } {
+  return followedOwnerDecisions(state, decisions, {
+    requiresPersonalDecision: policyOf(state) !== undefined,
+  });
 }
 
 export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
@@ -173,16 +272,20 @@ export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
       points: state.points,
       replaces: state.replaces ?? [],
       reshaped: false,
+      mergeDecision: state.mergeDecision,
+      proofs: state.proofs,
       size: sizeNow(state),
     });
   return createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof reviewReply>('review', {
     performer: 'person',
     instructions:
-      "Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason, and may say whose answer it is: said words for your own, said reading for an agent's reading of what you said, which is recorded as decided for you; only your own words keep a point of high impact and low confidence from making the plan risky. limits says which review this is of maxReviews. droppedLowImpact counts the points found after lowImpactPointsAfter reviews with an impact below lowImpactBelow: they were dropped, and are not in the plan. Where lastReview is true, the hard limit of reviews is reached: revise is not offered, every point still open is deferred to you with a reason that says so, and accept is offered.",
+      'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. Give your decision and reason for each required point in your own words. A change you request needs a draft and a verification. A revision may also give merges with by (puni or person) and your words authorizing that choice for this plan. limits says which review this is of maxReviews. droppedLowImpact counts the points found after lowImpactPointsAfter reviews with an impact below lowImpactBelow: they were dropped, and are not in the plan. At the last review, a revision can resolve outstanding required points. Accept once their approvals and evidence hold on the draft shown.',
     input: (given) => {
       const state = shownAtReview(given);
       return {
         limits: limitsInput(given),
+        mergeAuthority: state.mergeDecision ?? { by: 'person' },
+        stops: state.stops,
         ...(isDelegated(state) ? { budgetSpent: isBudgetSpent(state) } : {}),
         toLookAtAgain: state.flagged ?? [],
         decidedForYou: state.points
@@ -199,19 +302,30 @@ export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
     reply: {
       schema: reviewReply,
       judge: judgeAtRunPin(puni, 'review', async (reply, given, turn) => {
-        if (reply.verdict === 'revise' && isLastReview(given)) {
+        const required = openPoints(reviewedPoints(given), planRunDraftDigest(given));
+        if (
+          reply.verdict === 'revise' &&
+          isLastReview(given) &&
+          !(
+            (reply.decisions?.length ?? 0) > 0 &&
+            reply.decisions?.every(({ point }) => required.some(({ id }) => id === point)) &&
+            !reply.notes &&
+            !reply.relate?.length &&
+            !reply.unrelate?.length
+          )
+        ) {
           return refusedReply(
             'review-limit',
-            `this is review ${String(given.reviews.length + 1)}, the last the settings allow (review.maxReviews); accept or abandon`,
+            `this is review ${String(given.reviews.length + 1)}, the last the settings allow (review.maxReviews). Available choices: ${reviewChoices(shownAtReview(given)).join(', ')}`,
           );
         }
         const state = shownAtReview(given);
         const { verdict, digest, notes = '', decisions = [] } = reply;
         const edits = (reply.relate ?? []).length + (reply.unrelate ?? []).length;
-        if (verdict !== 'revise' && edits > 0) {
+        if (verdict !== 'revise' && (edits > 0 || reply.merges !== undefined)) {
           return refusedReply(
             'accept-alone',
-            'relations are changed only by sending the draft back',
+            'change merge authority or relations by sending the draft back',
           );
         }
         if (digest !== digestOf(state)) {
@@ -221,6 +335,8 @@ export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
           );
         }
         const by = turn.env.actor;
+        if (by.kind !== 'person')
+          return refusedReply('owner', 'review requires a personal owner reply');
         const review: PuniStoredDraftReview = {
           ...{ digest, verdict, by, at: turn.at },
           ...(notes.trim() === '' ? {} : { notes }),
@@ -256,7 +372,12 @@ export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
         }
         const { relate = [], unrelate = [] } = reply;
         const relating = relate.length + unrelate.length > 0;
-        if (decisions.length === 0 && notes.trim() === '' && !relating) {
+        if (
+          decisions.length === 0 &&
+          notes.trim() === '' &&
+          !relating &&
+          reply.merges === undefined
+        ) {
           return refusedReply(
             'empty-change',
             'a draft sent back needs decisions, notes or relations',
@@ -268,6 +389,7 @@ export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
         if ('code' in decided) return refusedReply(decided.code, decided.reason);
         return acceptReply({
           ...decided.update,
+          ...mergeDecisionUpdate(state, reply.merges),
           reviews: [review],
           feedback: notes.trim() === '' ? undefined : notes,
         });

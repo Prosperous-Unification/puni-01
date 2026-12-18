@@ -48,6 +48,7 @@
       "@puni-monorepo/shared-records": ["./libs/puni/shared/records/src/index.ts"],
       "@puni-monorepo/shared-releases": ["./libs/puni/shared/releases/src/index.ts"],
       "@puni-monorepo/shared-testing": ["./libs/puni/shared/testing/src/index.ts"],
+      "@puni-monorepo/shared-test-services": ["./libs/puni/shared/test-services/src/index.ts"],
       "@puni-monorepo/burokrat-check": ["./libs/puni/burokrat/check/src/index.ts"],
       "@puni-monorepo/burokrat-wiki": ["./libs/puni/burokrat/wiki/src/index.ts"],
       "@puni-monorepo/burokrat-repo": ["./libs/puni/burokrat/repo/src/index.ts"],
@@ -68,6 +69,9 @@
       "@puni-monorepo/dash-pool": ["./libs/puni/dash/pool/src/index.ts"],
       "@puni-monorepo/dash-ci": ["./libs/puni/dash/ci/src/index.ts"],
       "@puni-monorepo/dash-ui": ["./libs/puni/dash/ui/src/index.ts"],
+      "@puni-monorepo/ui-kit": ["./libs/puni/ui/kit/src/index.ts"],
+      "@puni-monorepo/ui-kit/*": ["./libs/puni/ui/kit/src/*"],
+      "@puni-monorepo/ui-testing": ["./libs/puni/ui/testing/src/index.ts"],
       "@puni-monorepo/navigator-planning": ["./libs/puni/navigator/planning/src/index.ts"],
       "@puni-monorepo/navigator-plan": ["./libs/puni/navigator/plan/src/index.ts"],
       "@puni-monorepo/navigator-research": ["./libs/puni/navigator/research/src/index.ts"],
@@ -83,13 +87,18 @@
       "@puni-monorepo/user-platform-organizations": [
         "./libs/puni/user-platform/organizations/src/index.ts"
       ],
+      "@puni-monorepo/user-platform-challenge": [
+        "./libs/puni/user-platform/challenge/src/index.ts"
+      ],
       "@puni-monorepo/user-platform-config": ["./libs/puni/user-platform/config/src/index.ts"],
       "@puni-monorepo/user-platform-store": ["./libs/puni/user-platform/store/src/index.ts"],
       "@puni-monorepo/user-platform-secrets": ["./libs/puni/user-platform/secrets/src/index.ts"],
       "@puni-monorepo/user-platform-testing": ["./libs/puni/user-platform/testing/src/index.ts"],
       "@puni-monorepo/user-platform-dns": ["./libs/puni/user-platform/dns/src/index.ts"],
       "@puni-monorepo/user-platform-email": ["./libs/puni/user-platform/email/src/index.ts"],
-      "@puni-monorepo/user-platform-outbound": ["./libs/puni/user-platform/outbound/src/index.ts"]
+      "@puni-monorepo/user-platform-outbound": ["./libs/puni/user-platform/outbound/src/index.ts"],
+      "@puni-monorepo/user-platform-verifier": ["./libs/puni/user-platform/verifier/src/index.ts"],
+      "@puni-monorepo/user-platform-realtime": ["./libs/puni/user-platform/realtime/src/index.ts"]
     }
   }
 }

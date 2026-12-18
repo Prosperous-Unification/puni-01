@@ -31,6 +31,10 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
       callService(host, (container) => container.resolve('puniServices')[path], call);
   return {
     navigator: {
+      settings: {
+        migrate: bind('navigator settings migrate'),
+        explain: bind('navigator settings explain'),
+      },
       planning: {
         pin: {
           plan: bind('navigator planning pin plan'),
@@ -55,6 +59,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
           verify: bind('dash ops node verify'),
         },
         k3s: bind('dash ops k3s'),
+        k9s: bind('dash ops k9s'),
         dashboard: bind('dash ops dashboard'),
         vm: {
           up: bind('dash ops vm up'),
@@ -62,6 +67,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
           test: bind('dash ops vm test'),
         },
         certs: { ca: bind('dash ops certs ca'), issue: bind('dash ops certs issue') },
+        services: { up: bind('dash ops services up'), down: bind('dash ops services down') },
       },
       run: { log: bind('dash run log') },
       resources: {

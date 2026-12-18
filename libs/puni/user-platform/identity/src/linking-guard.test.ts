@@ -91,6 +91,10 @@ function openMemory(start: World, onStep: (step: string, world: World) => void =
           emailVerified: world.isVerified,
         }),
     },
+    ssoConnections: {
+      idsOfOrganization: (organization) => Promise.resolve([`sso-${organization}`]),
+    },
+    feedEvents: { queue: (event) => take(`queue ${event.kind} ${event.topic}`, () => undefined) },
     memberships: {
       ofPerson: (person) =>
         Promise.resolve(
@@ -190,6 +194,24 @@ const locks = [
 ];
 
 describe('[p10] the cleanup of an account nobody has verified', () => {
+  test("takes an organization its caller goes on to write in, by id with the person's own", async () => {
+    const { ports, steps } = openMemory({ ...squatted(), organizations: ['second'], grants: [] });
+    const request = {
+      ...nothingKept,
+      marksVerified: true,
+      alsoLocks: { organizations: ['first'] },
+    };
+    expect(await clean(ports, request)).toEqual({ outcome: 'cleaned', signInNumber: 7 });
+    expect(steps.slice(0, 6)).toEqual([
+      'lock organization:first',
+      'lock organization:second',
+      'lock person:ada',
+      'lock session:session-1',
+      'lock session:session-2',
+      'raise the counter',
+    ]);
+  });
+
   test('takes every lock in their order, the counter last, before its first write', async () => {
     const { ports, steps } = openMemory(squatted());
     expect(await clean(ports)).toEqual({ outcome: 'cleaned', signInNumber: 7 });
@@ -199,6 +221,22 @@ describe('[p10] the cleanup of an account nobody has verified', () => {
       'remove passkeys',
       'remove accounts',
       'remove sessions',
+      'remove link intents',
+    ]);
+  });
+
+  test('tells each organization whose connection an account removed was of, after every lock and before the intents', async () => {
+    const accounts = {
+      'account-1': 'credential',
+      'account-2': 'sso-second',
+      'account-3': 'github',
+    };
+    const { ports, steps } = openMemory({ ...squatted(), accounts });
+    await clean(ports);
+    expect(steps.slice(0, locks.length)).toEqual(locks);
+    expect(steps.slice(-3)).toEqual([
+      'remove sessions',
+      'queue linked-state-changed org:second/members',
       'remove link intents',
     ]);
   });
@@ -333,10 +371,18 @@ describe('[p10] a social sign-in about to join an account', () => {
     expect(read()).toEqual({ ...squatted(), isVerified: true });
   });
 
-  test('by a provider whose word on addresses has no rule yet joins and cleans nothing', async () => {
+  test('by Microsoft, whose verified-email claim better-auth reads, joins and cleans as Google does', async () => {
+    const { ports, read } = openMemory(squatted());
+    expect(await judge(ports, { provider: 'microsoft', signInNumber: 6 })).toEqual({
+      signInNumber: 7,
+    });
+    expect(read()).toMatchObject({ accounts: {}, sessions: [], signInsEnded: 7 });
+  });
+
+  test('by a provider whose word on addresses has no rule joins and cleans nothing', async () => {
     for (const isVerified of [true, false]) {
       const { ports, steps } = openMemory({ ...squatted(), isVerified });
-      expect(await judge(ports, { provider: 'microsoft', signInNumber: 6 })).toMatchObject({
+      expect(await judge(ports, { provider: 'apple', signInNumber: 6 })).toMatchObject({
         refusal: { error: 'social-account-not-linked' },
       });
       expect(steps).toEqual([]);

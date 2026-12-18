@@ -50,6 +50,12 @@ interface World {
   readonly pairing?: { readonly externalIdClaim?: string; readonly scimConnection?: string };
   /** Who is provisioned under each external id of `scim-1`, or `changed`. */
   readonly provisioned?: Readonly<Record<string, string>>;
+  /** Whether anybody proved Ada's address; `proven-meanwhile` where it is so once her lock is taken. */
+  readonly adaProof?: 'verified' | 'never-verified' | 'proven-meanwhile';
+  /** The rollout of `first`. */
+  readonly rollout?: 'off' | 'available' | 'enforced';
+  /** The connections Ada has an identity of. */
+  readonly identities?: readonly string[];
 }
 
 /** Ports over memory, with the open intents and the steps taken. */
@@ -61,14 +67,27 @@ function openMemory({
   domains = { 'people.example': 'first', 'other.example': 'second' },
   pairing = {},
   provisioned = {},
+  adaProof = 'verified',
+  rollout = 'off',
+  identities = [],
 }: World = {}) {
   const steps: string[] = [];
+  let isAdaVerified = adaProof === 'verified';
+  let counter = 6;
   const open = new Map(intents.map((intent) => [intent.id, intent]));
   const ports: PuniSsoResolverPorts = {
     clock: { now: () => now },
     locks: {
       lock: (key) => {
         steps.push(`lock ${key}`);
+        if (key === 'person:ada' && adaProof === 'proven-meanwhile') isAdaVerified = true;
+        return Promise.resolve();
+      },
+    },
+    transactionRunner: { run: (work) => work(undefined) },
+    feedEvents: {
+      queue: (event) => {
+        steps.push(`queue ${event.kind} ${event.topic}`);
         return Promise.resolve();
       },
     },
@@ -77,6 +96,57 @@ function openMemory({
         Promise.resolve(
           id === 'connection-1' ? { id, organization: 'first', ...pairing } : undefined,
         ),
+      idsOfOrganization: () => Promise.resolve([]),
+    },
+    rollouts: {
+      stateOf: (organization) => Promise.resolve(organization === 'first' ? rollout : 'off'),
+    },
+    linkedMethods: {
+      ofPerson: () =>
+        Promise.resolve(
+          identities.map((provider) => ({ id: provider, provider, subject: 'subject-9' })),
+        ),
+    },
+    grants: {
+      activeOfPerson: () => Promise.resolve([]),
+      activeChildrenOf: () => Promise.resolve([]),
+      ancestorsOf: () => Promise.resolve([]),
+      replace: () => Promise.reject(new Error('Ada has no grant to revoke')),
+    },
+    signInCounter: {
+      read: () => Promise.resolve(counter),
+      raise: () => {
+        steps.push('raise the counter');
+        return Promise.resolve((counter += 1));
+      },
+      endedOf: () => Promise.resolve(0),
+      recordEnd: ({ among, marksVerified }) => {
+        if (among === 'never-verified' && isAdaVerified) return Promise.resolve('unmatched');
+        steps.push('write the person');
+        if (marksVerified) isAdaVerified = true;
+        return Promise.resolve('recorded');
+      },
+    },
+    waysIn: {
+      ofPerson: () =>
+        Promise.resolve({
+          accounts: [{ id: 'account-1', provider: 'credential' }],
+          passkeys: [],
+          sessions: ['session-1'],
+          linkIntents: [],
+        }),
+      remove: (kind) => {
+        steps.push(`remove ${kind}`);
+        return Promise.resolve();
+      },
+      removeLinkIntentsOf: () => {
+        steps.push('remove link intents');
+        return Promise.resolve();
+      },
+    },
+    applyJoinPolicy: ({ person, organization }) => {
+      steps.push(`join ${person} to ${organization}`);
+      return Promise.resolve();
     },
     domainClaims: {
       verifiedClaimOf: (domain) => {
@@ -104,8 +174,12 @@ function openMemory({
     people: {
       byEmail: (email) => {
         steps.push(`read ${email}`);
-        return Promise.resolve(email === ada.email ? ada : undefined);
+        return Promise.resolve(
+          email === ada.email ? { ...ada, emailVerified: isAdaVerified } : undefined,
+        );
       },
+      byId: (id) =>
+        Promise.resolve(id === 'ada' ? { ...ada, emailVerified: isAdaVerified } : undefined),
     },
     sessions: { byId: (id) => Promise.resolve(sessions.find((session) => session.id === id)) },
     memberships: {
@@ -114,6 +188,10 @@ function openMemory({
           organization === 'first' && members.includes(person)
             ? { organization, person, role: 'member' }
             : undefined,
+        ),
+      ofPerson: (person) =>
+        Promise.resolve(
+          members.includes(person) ? [{ organization: 'first', person, role: 'member' }] : [],
         ),
     },
     linkIntents: {
@@ -145,10 +223,35 @@ function openMemory({
 }
 
 describe('[p10] the SSO resolver', () => {
-  test('creates a person whose address nobody has, at a verified domain of the organization', async () => {
+  test('creates a person whose address nobody has, at a verified domain of the organization, holding the organization after the address', async () => {
     const { resolve, steps } = openMemory();
     expect(await resolve(newcomer)).toEqual({ outcome: 'create' });
-    expect(steps).toEqual(['lock email:new@people.example', 'read new@people.example']);
+    expect(steps).toEqual([
+      'lock email:new@people.example',
+      'read new@people.example',
+      'lock organization:first',
+    ]);
+  });
+
+  test('holds no organization where it signs a linked, provisioned or refused person in, or links by an intent', async () => {
+    const isOrganizationLocked = (steps: readonly string[]) =>
+      steps.some((step) => step.startsWith('lock organization:'));
+    const linkedOnes = openMemory({ linked: { 'subject-1': 'bob' } });
+    expect(await linkedOnes.resolve(newcomer)).toEqual({ outcome: 'link', person: 'bob' });
+    const provisioned = openMemory({
+      pairing: { externalIdClaim: 'employee', scimConnection: 'scim-1' },
+      provisioned: { 'external-1': 'bob' },
+    });
+    expect(await provisioned.resolve(newcomer)).toEqual({ outcome: 'link', person: 'bob' });
+    const taken = openMemory();
+    expect(await taken.resolve({ ...newcomer, email: ada.email })).toEqual(
+      refused('sso-account-not-linked'),
+    );
+    const intended = openMemory({ intents: [adaIntent] });
+    expect(await intended.resolve(linking)).toEqual({ outcome: 'link', person: 'ada' });
+    for (const { steps } of [linkedOnes, provisioned, taken, intended]) {
+      expect(isOrganizationLocked(steps)).toBe(false);
+    }
   });
 
   test.each([
@@ -318,6 +421,7 @@ describe('[p10] the SSO resolver', () => {
       'acquire scim-1 external-1',
       'lock email:new@people.example',
       'read new@people.example',
+      'lock organization:first',
     ]);
     const known = openMemory({ pairing, linked: { 'subject-1': 'ada' } });
     expect(await known.resolve(newcomer)).toEqual({ outcome: 'link', person: 'ada' });
@@ -373,5 +477,80 @@ describe('[p10] the SSO resolver', () => {
       (failure: Error) =>
         failure instanceof PuniSsoConnectionMissing && failure.message.includes('connection-9'),
     );
+  });
+  test('takes over an account nobody proved the address of, once it is cleaned and verified, and joins it', async () => {
+    const { resolve, steps } = openMemory({ adaProof: 'never-verified', members: [] });
+    const signIn = { ...newcomer, email: ada.email };
+    expect(await resolve(signIn)).toEqual({ outcome: 'link', person: 'ada', signInNumber: 7 });
+    expect(steps).toEqual([
+      'lock email:ada@people.example',
+      'read ada@people.example',
+      'lock organization:first',
+      'lock person:ada',
+      'lock session:session-1',
+      'raise the counter',
+      'write the person',
+      'remove passkeys',
+      'remove accounts',
+      'remove sessions',
+      'remove link intents',
+      'join ada to first',
+    ]);
+  });
+
+  test('refuses as an account like any other one whose address was proven meanwhile', async () => {
+    const { resolve, steps } = openMemory({ adaProof: 'proven-meanwhile', members: [] });
+    expect(await resolve({ ...newcomer, email: ada.email })).toEqual(
+      refused('sso-account-not-linked'),
+    );
+    expect(steps.filter((step) => step.startsWith('remove') || step.startsWith('join'))).toEqual(
+      [],
+    );
+  });
+
+  describe('a link by an intent without a session', () => {
+    const sessionlessIntent = { ...adaIntent, session: undefined };
+    const world = { intents: [sessionlessIntent], sessions: [] };
+    const signIn = { ...linking, browserSession: undefined };
+
+    test('of one who is no member at an enforcing domain joins them, under the address, the organization and the person', async () => {
+      const { resolve, steps } = openMemory({ ...world, members: [], rollout: 'enforced' });
+      expect(await resolve(signIn)).toEqual({ outcome: 'link', person: 'ada' });
+      expect(steps).toEqual([
+        'lock email:new@people.example',
+        'read new@people.example',
+        'lock organization:first',
+        'lock person:ada',
+        'spend intent-1',
+        'join ada to first',
+      ]);
+    });
+
+    test('of one who is no member where the organization does not enforce SSO ends', async () => {
+      for (const rollout of ['off', 'available'] as const) {
+        const { resolve, open } = openMemory({ ...world, members: [], rollout });
+        expect(await resolve(signIn)).toEqual(refused('sso-link-intent-ended'));
+        expect(open.size).toBe(1);
+      }
+    });
+
+    test('joins nobody who has an identity of the connection already, nor a member, nor holds the organization', async () => {
+      const cases: readonly World[] = [
+        { ...world, members: [], rollout: 'enforced', identities: ['connection-1'] },
+        { ...world, rollout: 'enforced' },
+      ];
+      for (const each of cases) {
+        const { resolve, steps } = openMemory(each);
+        expect(await resolve(signIn)).toEqual({ outcome: 'link', person: 'ada' });
+        expect(steps).not.toContain('lock organization:first');
+        expect(steps).not.toContain('join ada to first');
+      }
+    });
+  });
+
+  test('joins nobody by a link from a session', async () => {
+    const { resolve, steps } = openMemory({ intents: [adaIntent] });
+    expect(await resolve(linking)).toEqual({ outcome: 'link', person: 'ada' });
+    expect(steps).not.toContain('join ada to first');
   });
 });

@@ -7,13 +7,14 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
-import { parseAllDocuments } from 'yaml';
+import { parseAllDocuments, parseDocument } from 'yaml';
 
 const scratch = removeScratchDirectoriesAfterEach();
 const cluster = new URL('../infra/cluster/', import.meta.url).pathname;
@@ -149,7 +150,7 @@ async function render(directory: string): Promise<Rendered> {
 
 type Unit =
   | { readonly kind: 'app'; readonly app: string; readonly environment: Environment }
-  | { readonly kind: 'platform' };
+  | { readonly kind: 'platform'; readonly name: string };
 
 const nameOf = (object: Fields) =>
   `${textOf(object['kind'])} ${textOf(fieldOf(object, 'metadata', 'name'))}`;
@@ -179,10 +180,21 @@ const clusterKinds = new Set([
 
 const routeKind = /^Ingress$|Route(?:TCP|UDP)?$|^Gateway$/u;
 
+/**
+ * A Secret that asks the cluster for a service account's token and holds nothing itself, as Argo's
+ * executor finds its token by one: no value of it stands in the repository.
+ */
+const isTokenRequest = (object: Fields) =>
+  object['type'] === 'kubernetes.io/service-account-token' &&
+  object['data'] === undefined &&
+  object['stringData'] === undefined;
+
 function kindProblems(object: Fields, unit: Unit): string[] {
   const kind = textOf(object['kind']);
   if (kind === 'Secret') {
-    return ['stands in a public repository: a secret comes from the owner-held vars file'];
+    return unit.kind === 'platform' && isTokenRequest(object)
+      ? []
+      : ['stands in a public repository: a secret comes from the owner-held vars file'];
   }
   if (unit.kind === 'platform') {
     return routeKind.test(kind)
@@ -203,9 +215,22 @@ function claimProblems(object: Fields, unit: Unit): string[] {
   return unit.kind === 'app' && claims ? [claimProblem] : [];
 }
 
-/** The images an object names: of its containers, and of volumes made of an image. */
+/** What a ConfigMap holds as YAML, such as the container Argo's controller adds to each pod. */
+function settingsAsYaml(object: Fields): unknown[] {
+  const held = object['kind'] === 'ConfigMap' ? fieldOf(object, 'data') : undefined;
+  return Object.values(isFields(held) ? held : {}).flatMap((value) => {
+    const document = parseDocument(textOf(value));
+    return document.errors.length === 0 ? [document.toJS() as unknown] : [];
+  });
+}
+
+/**
+ * The images an object names: of its containers, of volumes made of an image, and of a container
+ * a ConfigMap holds as YAML.
+ */
 function imagesOf(object: Fields): string[] {
-  return objectsIn(object)
+  return [object, ...settingsAsYaml(object)]
+    .flatMap(objectsIn)
     .map(({ image }) => textOf(isFields(image) ? image['reference'] : image))
     .filter((image) => image !== '');
 }
@@ -398,6 +423,125 @@ function placementProblems(
   });
 }
 
+/** The units of CI: their namespaces run the code of the repository's commits, or its engine. */
+const fencedUnits = new Set(['argo-workflows', 'ci']);
+
+const selectsEveryPod = (selector: unknown) =>
+  isFields(selector) &&
+  listOf(selector['matchExpressions']).length === 0 &&
+  Object.keys(isFields(selector['matchLabels']) ? selector['matchLabels'] : {}).length === 0;
+
+const objectsInNamespace = (objects: readonly Fields[], namespace: string, kind: string) =>
+  objects.filter(
+    (object) => object['kind'] === kind && fieldOf(object, 'metadata', 'namespace') === namespace,
+  );
+
+/** What a namespace among `objects` lacks of what holds its pods: a quota and a network policy. */
+function enclosureProblems(
+  objects: readonly Fields[],
+  namespace: string,
+  quotaKeys: readonly string[],
+): string[] {
+  const quoted = objectsInNamespace(objects, namespace, 'ResourceQuota').some((quota) =>
+    quotaKeys.every((key) => fieldOf(quota, 'spec', 'hard', key) !== undefined),
+  );
+  const fenced = objectsInNamespace(objects, namespace, 'NetworkPolicy').some(
+    (policy) =>
+      selectsEveryPod(fieldOf(policy, 'spec', 'podSelector')) &&
+      ['Ingress', 'Egress'].every((type) =>
+        listOf(fieldOf(policy, 'spec', 'policyTypes')).includes(type),
+      ),
+  );
+  return [
+    ...(quoted ? [] : [`has no quota that sets ${quotaKeys.join(', ')}`]),
+    ...(fenced
+      ? []
+      : ['has no network policy that holds each of its pods in, both coming and going']),
+  ];
+}
+
+/**
+ * What each namespace of CI's units lacks of its fence: a quota on processors, memory, files and
+ * pods, a network policy that holds every pod in both ways, and no token for a pod by default.
+ */
+function fenceProblems(objects: readonly Fields[], unit: Unit): string[] {
+  if (unit.kind !== 'platform' || !fencedUnits.has(unit.name)) return [];
+  const quotaKeys = ['limits.cpu', 'limits.memory', 'limits.ephemeral-storage', 'pods'];
+  return objects
+    .filter(({ kind }) => kind === 'Namespace')
+    .flatMap((namespace) => {
+      const name = textOf(fieldOf(namespace, 'metadata', 'name'));
+      const tokenless = objectsInNamespace(objects, name, 'ServiceAccount').some(
+        (account) =>
+          fieldOf(account, 'metadata', 'name') === 'default' &&
+          account['automountServiceAccountToken'] === false,
+      );
+      return [
+        ...enclosureProblems(objects, name, quotaKeys),
+        ...(tokenless
+          ? []
+          : [
+              'gives its pods a token by default: its service account default must set automountServiceAccountToken false',
+            ]),
+      ].map((problem) => `Namespace ${name} ${problem}`);
+    });
+}
+
+/** The unit of the platform that makes the namespaces of the apps' environments. */
+const environmentsUnit = 'environments';
+
+/** An environment of an app that `source`, an overlay or a release file, names. */
+interface AppEnvironment {
+  readonly source: string;
+  readonly app: string;
+  readonly environment: Environment;
+}
+
+/** The environment of each app's overlay, and prod for each release file of prod. */
+function appEnvironmentsIn(tree: string): AppEnvironment[] {
+  const overlays = directoriesIn(join(tree, 'apps')).flatMap((app) =>
+    environments
+      .filter((environment) => existsSync(join(tree, 'apps', app, environment)))
+      .map((environment) => ({ source: `apps/${app}/${environment}`, app, environment })),
+  );
+  const prod = join(tree, 'releases/prod');
+  const released = existsSync(prod)
+    ? readdirSync(prod)
+        .filter((file) => file.endsWith('.json'))
+        .sort()
+        .map((file) => ({
+          source: `releases/prod/${file}`,
+          app: file.replace(/\.json$/u, ''),
+          environment: 'prod' as const,
+        }))
+    : [];
+  return [...overlays, ...released];
+}
+
+/**
+ * What the environments unit, rendered as `objects`, lacks for each app's environment named: its
+ * namespace APP-ENVIRONMENT, a quota on processors, memory and files, and a network policy that
+ * holds each of its pods in. Without them an app would run where nothing holds it.
+ */
+function environmentProblems(
+  objects: readonly Fields[],
+  named: readonly AppEnvironment[],
+): string[] {
+  const quotaKeys = ['limits.cpu', 'limits.memory', 'limits.ephemeral-storage'];
+  const remedy = `: release platform/${environmentsUnit} with it first`;
+  return named.flatMap(({ source, app, environment }) => {
+    const namespace = `${app}-${environment}`;
+    const namespaceExists = objects.some(
+      (object) =>
+        object['kind'] === 'Namespace' && fieldOf(object, 'metadata', 'name') === namespace,
+    );
+    const problems = namespaceExists
+      ? enclosureProblems(objects, namespace, quotaKeys)
+      : [`has no namespace in platform/${environmentsUnit}`];
+    return problems.map((problem) => `${source}: ${namespace} ${problem}${remedy}`);
+  });
+}
+
 function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): string[] {
   if ('refused' in rendered) {
     return [`does not render from this repository's files alone: ${rendered.refused}`];
@@ -408,7 +552,7 @@ function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): str
     unit.kind === 'app'
       ? new Map([[`${unit.app}-${unit.environment}`, unit.environment]])
       : rolesOfNamespaces(objects, placement);
-  return objects.flatMap((object) => {
+  const ofObjects = objects.flatMap((object) => {
     const kinds = kindProblems(object, unit);
     // The rest of a kind that is refused whole would only repeat it.
     if (kinds.length > 0) return kinds.map((problem) => `${nameOf(object)} ${problem}`);
@@ -426,6 +570,7 @@ function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): str
       ...(role === undefined ? [] : placementProblems(object, role, placement)),
     ].map((problem) => `${nameOf(object)} ${problem}`);
   });
+  return [...ofObjects, ...fenceProblems(objects, unit)];
 }
 
 const quantityUnits: Readonly<Record<string, number>> = {
@@ -509,7 +654,7 @@ async function treeProblems(tree: string): Promise<string[]> {
     ),
     ...directoriesIn(join(tree, 'platform')).map((name) => ({
       path: `platform/${name}`,
-      unit: { kind: 'platform' } as const,
+      unit: { kind: 'platform', name } as const,
     })),
   ];
   const judged = await Promise.all(
@@ -522,12 +667,18 @@ async function treeProblems(tree: string): Promise<string[]> {
   const platform = judged.flatMap(({ unit, rendered }) =>
     unit.kind === 'platform' && 'objects' in rendered ? [rendered.objects] : [],
   );
+  const madeByEnvironments = judged.flatMap(({ unit, rendered }) =>
+    unit.kind === 'platform' && unit.name === environmentsUnit && 'objects' in rendered
+      ? rendered.objects
+      : [],
+  );
   return [
     ...misplaced,
     ...judged.flatMap(({ path, unit, rendered }) =>
       unitProblems(rendered, unit, placement).map((problem) => `${path}: ${problem}`),
     ),
     ...quotaProblems(platform, placement),
+    ...environmentProblems(madeByEnvironments, appEnvironmentsIn(tree)),
   ];
 }
 
@@ -536,7 +687,9 @@ async function faultsOf(kind: 'apps' | 'platform', fault: string): Promise<strin
   const placement = readPlacement();
   const rendered = await render(join(fixtures, 'refused', kind, fault));
   const unit: Unit =
-    kind === 'apps' ? { kind: 'app', app: 'stand-in', environment: 'prod' } : { kind: 'platform' };
+    kind === 'apps'
+      ? { kind: 'app', app: 'stand-in', environment: 'prod' }
+      : { kind: 'platform', name: fault };
   return [
     ...unitProblems(rendered, unit, placement),
     ...(unit.kind === 'platform' && 'objects' in rendered
@@ -649,6 +802,205 @@ test(
   },
   renderTimeout,
 );
+
+/** The object a YAML text of a test writes, indented as the test is. */
+function objectOf(text: string): Fields {
+  const lines = text.split('\n').filter((line) => line.trim() !== '');
+  const indent = Math.min(...lines.map((line) => line.length - line.trimStart().length));
+  const object: unknown = parseDocument(lines.map((line) => line.slice(indent)).join('\n')).toJS();
+  if (!isFields(object)) throw new Error(`the test's YAML is no object: ${text}`);
+  return object;
+}
+
+test(
+  '[p20] the CI namespace without its quota, network policy or token setting is refused',
+  async () => {
+    const placement = readPlacement();
+    const unit = { kind: 'platform', name: 'ci' } as const;
+    const rendered = await render(join(cluster, 'platform/ci'));
+    const objects = 'objects' in rendered ? rendered.objects : [];
+    /** The unit's problems with each object as `change` gives it back, or without it. */
+    const changed = (change: (object: Fields) => Fields | undefined) =>
+      unitProblems(
+        { objects: objects.map(change).filter((object) => object !== undefined) },
+        unit,
+        placement,
+      );
+    /** Without every object of a kind, or without the one object named in full. */
+    const without = (name: string) => (object: Fields) =>
+      [object['kind'], nameOf(object)].includes(name) ? undefined : object;
+    const tokenOfDefault = (object: Fields) =>
+      nameOf(object) === 'ServiceAccount default'
+        ? { ...object, automountServiceAccountToken: true }
+        : object;
+    const partly = (object: Fields) =>
+      object['kind'] === 'NetworkPolicy'
+        ? { ...object, spec: { podSelector: { matchLabels: { app: 'one' } } } }
+        : object;
+    expect(unitProblems(rendered, unit, placement)).toEqual([]);
+    expect(changed(without('ResourceQuota'))).toEqual([
+      'Namespace ci has no quota that sets limits.cpu, limits.memory, limits.ephemeral-storage, pods',
+    ]);
+    const unfenced = 'Namespace ci has no network policy that holds each of its pods in';
+    expect(changed(without('NetworkPolicy')).join()).toStartWith(unfenced);
+    expect(changed(partly).join()).toStartWith(unfenced);
+    const token = 'Namespace ci gives its pods a token by default';
+    expect(changed(tokenOfDefault).join()).toStartWith(token);
+    expect(changed(without('ServiceAccount default')).join()).toStartWith(token);
+  },
+  renderTimeout,
+);
+
+test(
+  '[p20] an app whose environment has no namespace, quota or network policy is refused',
+  async () => {
+    const rendered = await render(join(fixtures, 'platform', environmentsUnit));
+    const objects = 'objects' in rendered ? rendered.objects : [];
+    const tree = scratch.createDirectory('puni-cluster-');
+    for (const name of ['base', ...environments]) {
+      mkdirSync(join(tree, 'apps/stand-in', name), { recursive: true });
+    }
+    mkdirSync(join(tree, 'releases/prod'), { recursive: true });
+    writeFileSync(join(tree, 'releases/prod/stand-in.json'), '{}');
+    writeFileSync(join(tree, 'releases/prod/unmade.json'), '{}');
+    const named = appEnvironmentsIn(tree);
+    expect(named.map(({ source }) => source)).toEqual([
+      'apps/stand-in/dev0',
+      'apps/stand-in/stag',
+      'apps/stand-in/prod',
+      'releases/prod/stand-in.json',
+      'releases/prod/unmade.json',
+    ]);
+    const remedy = ': release platform/environments with it first';
+    /** The problems of the stand-in's environments, each object as `change` gives it back. */
+    const changed = (change: (object: Fields) => Fields | undefined) =>
+      environmentProblems(
+        objects.map(change).filter((object) => object !== undefined),
+        named.filter(({ app }) => app === 'stand-in'),
+      );
+    const without = (kind: string, namespace: string) => (object: Fields) =>
+      object['kind'] === kind &&
+      [fieldOf(object, 'metadata', 'namespace'), fieldOf(object, 'metadata', 'name')].includes(
+        namespace,
+      )
+        ? undefined
+        : object;
+    const partly = (object: Fields) =>
+      object['kind'] === 'NetworkPolicy'
+        ? { ...object, spec: { podSelector: {}, policyTypes: ['Egress'] } }
+        : object;
+    expect(changed((object) => object)).toEqual([]);
+    expect(environmentProblems(objects, named)).toEqual([
+      `releases/prod/unmade.json: unmade-prod has no namespace in platform/environments${remedy}`,
+    ]);
+    expect(changed(without('Namespace', 'stand-in-dev0'))).toEqual([
+      `apps/stand-in/dev0: stand-in-dev0 has no namespace in platform/environments${remedy}`,
+    ]);
+    expect(changed(without('ResourceQuota', 'stand-in-stag'))).toEqual([
+      `apps/stand-in/stag: stand-in-stag has no quota that sets limits.cpu, limits.memory, limits.ephemeral-storage${remedy}`,
+    ]);
+    const unfenced = (source: string) =>
+      `${source}: stand-in-prod has no network policy that holds each of its pods in, both coming and going${remedy}`;
+    expect(changed(without('NetworkPolicy', 'stand-in-prod'))).toEqual([
+      unfenced('apps/stand-in/prod'),
+      unfenced('releases/prod/stand-in.json'),
+    ]);
+    expect(changed(partly)).toHaveLength(environments.length + 1);
+  },
+  renderTimeout,
+);
+
+/** The networks a fence's way out to the internet leaves closed, as `objects` hold it. */
+function networksClosedIn(objects: readonly Fields[], namespace: string): unknown[] {
+  return objectsInNamespace(objects, namespace, 'NetworkPolicy').flatMap((policy) =>
+    listOf(fieldOf(policy, 'spec', 'egress')).flatMap((rule) =>
+      listOf(fieldOf(rule, 'to')).flatMap((peer) => listOf(fieldOf(peer, 'ipBlock', 'except'))),
+    ),
+  );
+}
+
+test(
+  "[p20] an app's environment takes images from the registries listed and closes CI's private networks",
+  async () => {
+    const [environmentsRendered, ci] = await Promise.all([
+      render(join(cluster, 'platform', environmentsUnit)),
+      render(join(cluster, 'platform/ci')),
+    ]);
+    const objects = 'objects' in environmentsRendered ? environmentsRendered.objects : [];
+    const policy = objects.find(
+      (object) => nameOf(object) === 'ValidatingAdmissionPolicy app-pods',
+    );
+    const variable = listOf(fieldOf(policy, 'spec', 'variables')).find(
+      (one) => fieldOf(one, 'name') === 'registries',
+    );
+    const listed = (readJson('registries.json') as Registries).apps;
+    expect(textOf(fieldOf(variable, 'expression'))).toBe(
+      JSON.stringify(listed).replaceAll('"', "'"),
+    );
+    const closedByCi = networksClosedIn('objects' in ci ? ci.objects : [], 'ci');
+    expect(closedByCi).not.toEqual([]);
+    for (const environment of environments) {
+      expect([environment, networksClosedIn(objects, `canary-${environment}`)]).toEqual([
+        environment,
+        closedByCi,
+      ]);
+    }
+  },
+  renderTimeout,
+);
+
+test(
+  '[p20] Argo Workflows runs its kept install as locked, each image by its digest',
+  async () => {
+    const unit = join(cluster, 'platform/argo-workflows');
+    const lockFile = join(unit, 'install.lock.json');
+    expect(existsSync(lockFile)).toBe(true);
+    if (!existsSync(lockFile)) return;
+    const lock = JSON.parse(readFileSync(lockFile, 'utf8')) as {
+      manifest: string;
+      checksum: string;
+    };
+    const kept = readFileSync(join(unit, lock.manifest));
+    const checksum = `sha256:${new Bun.CryptoHasher('sha256').update(kept).digest('hex')}`;
+    expect(checksum).toBe(lock.checksum);
+    const rendered = await render(unit);
+    const images = ('objects' in rendered ? rendered.objects : []).flatMap(imagesOf);
+    expect(images.map(repositoryOf).sort()).toEqual([
+      'quay.io/argoproj/argocli',
+      'quay.io/argoproj/argoexec',
+      'quay.io/argoproj/workflow-controller',
+    ]);
+    const byTag = objectOf(`
+      kind: ConfigMap
+      metadata: { name: workflow-controller-configmap, namespace: argo-workflows }
+      data:
+        executor: |
+          image: quay.io/argoproj/argoexec:v4.1.7
+    `);
+    expect(imageProblems(byTag, { kind: 'platform', name: 'argo-workflows' })).toEqual([
+      'runs quay.io/argoproj/argoexec:v4.1.7, which names no digest',
+    ]);
+  },
+  renderTimeout,
+);
+
+test('[p20] a unit of the platform may ask for a token of a service account, and holds no secret', () => {
+  const unit = { kind: 'platform', name: 'ci' } as const;
+  const request = {
+    kind: 'Secret',
+    metadata: { name: 'executor.service-account-token', namespace: 'ci' },
+    type: 'kubernetes.io/service-account-token',
+  };
+  expect(kindProblems(request, unit)).toEqual([]);
+  for (const held of ['data: { token: eA== }', 'stringData: { token: x }']) {
+    expect(kindProblems({ ...request, ...objectOf(held) }, unit).join()).toStartWith(
+      'stands in a public repository',
+    );
+  }
+  expect(kindProblems({ ...request, type: 'Opaque' }, unit).join()).toStartWith(
+    'stands in a public repository',
+  );
+});
 
 test('[p20] each fixture of a fault is judged by a test', () => {
   const faults = (kind: string) => directoriesIn(join(fixtures, 'refused', kind));

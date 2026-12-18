@@ -19,6 +19,7 @@ export {
   PuniRecordValueRefused,
   isRecordRefusal,
   isRecordValuesRefusal,
+  PuniFinalReviewAmbiguous,
   PuniReviewRecordInvalid,
   PuniReviewTemplateFailed,
 } from './failures';
@@ -29,6 +30,7 @@ export {
   type PuniRunLink,
 } from './document-parts';
 export { runLinkOf } from './run-link';
+export { finalReviewCitedAs, finalReviewKind } from './final-review-file';
 export { buildReportInPercent, type PuniBuildReport, isBuildReport } from './build-report';
 export { convergenceReceiptSchemaName, type PuniConvergenceReceipt } from './convergence-receipt';
 export {
@@ -39,12 +41,21 @@ export {
   notInSource,
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
+  type PuniPlanMergeDecision,
+  type PuniPlanningProofs,
   planForm2DraftSchema,
   planForm2DraftReplySchema,
 } from './plan-form-2';
 export { namedTexts, oneLine, planForm2Lines, threeDays } from './plan-lines';
 export { maskPlanNumbers, withoutPlanNumbers } from './plan-numbers';
-export { areWeights, estimateDrift, itemDays, leavesOf, parentOf } from './plan-tree';
+export {
+  areWeights,
+  estimateDrift,
+  itemDays,
+  leavesOf,
+  parentOf,
+  workItemsForProof,
+} from './plan-tree';
 export { recordsModule } from './module';
 export {
   readDataSchemaNames,

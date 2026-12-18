@@ -9,9 +9,8 @@ import {
 import { PuniTaskFailed } from './failures';
 
 /**
- * What a task that failed tells the step beside the failure LangGraph checkpoints: the caught
- * value's `name`, which says how its attempt ends, its redacted `reason`, and its full redacted
- * report, which the attempt keeps. `reference` is the report's occurrence id.
+ * A failed task's note to its step beside LangGraph's checkpoint: caught `name` (how its attempt
+ * ends), redacted `reason`, full redacted report the attempt keeps, `reference` its occurrence id.
  */
 export interface PuniTaskFailureNote {
   readonly task: string;

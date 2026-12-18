@@ -14,14 +14,14 @@ export function resourceOf({ resource }: PuniTokenRequest, grant: PuniGrant): st
   return refuse('invalid_target', 'requested resource not authorized');
 }
 
-/** An access token of `grant` and a new refresh token of `family`. */
+/** An access token of `grant` that names `family`, and a new refresh token of it. */
 export async function issueTokens(
   context: PuniGrantContext,
   grant: PuniGrant,
   resource: string,
   family: PuniRefreshFamily,
 ): Promise<PuniTokenResponseBody> {
-  const minted = await mint(context, grant, { resource });
+  const minted = await mint(context, grant, { resource, family: family.id });
   if (minted.value === undefined) return refuse('invalid_grant', minted.problem);
   return {
     access_token: minted.value.token,

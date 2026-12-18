@@ -5,6 +5,7 @@ export type { PuniIds } from './ids.port';
 export type {
   PuniAmbientEnvironment,
   PuniHostConfiguration,
+  PuniHostState,
   PuniTomlParser,
 } from './host-configuration.port';
 export type {
@@ -16,7 +17,13 @@ export type {
   PuniRunSandboxes,
   PuniSandboxKind,
 } from './run-sandboxes.port';
-export type { PuniPerformedRoundLog, PuniProcessStopper, PuniRoundSlots } from './round-slots.port';
+export type {
+  PuniHeavyAdmission,
+  PuniHeavyRequest,
+  PuniPerformedRoundLog,
+  PuniProcessStopper,
+  PuniRoundSlots,
+} from './round-slots.port';
 export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './leaf-builds.port';
 export type {
   PuniAcceptedTestFile,
@@ -55,6 +62,14 @@ export type {
   PuniProcessOutcome,
   PuniProcessRunner,
 } from './process-runner.port';
+export type { PuniServiceAnswer, PuniTestServiceHost } from './test-service-host.port';
+export type {
+  PuniAttachedSession,
+  PuniAttachedSessions,
+  PuniSignalGuard,
+  PuniStartedSession,
+  PuniUnstartedSession,
+} from './attached-session.port';
 export type { PuniWorkingTreeDigest } from './working-tree-digest.port';
 export type {
   PuniResolvedSecret,

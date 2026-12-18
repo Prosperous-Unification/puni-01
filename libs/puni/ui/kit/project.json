@@ -1,0 +1,18 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-ui-kit",
+  "projectType": "library",
+  "tags": ["scope:ui", "type:lib"],
+  "metadata": {
+    "readWhen": "changing the React components PUNI's apps share, their props and examples, or how shadcn adds one",
+    "readFirst": "src/components/button.tsx"
+  },
+  "sourceRoot": "libs/puni/ui/kit/src",
+  "targets": {
+    "test": {},
+    "test-browser": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

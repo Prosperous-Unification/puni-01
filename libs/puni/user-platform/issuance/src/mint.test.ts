@@ -113,6 +113,7 @@ describe('[p10] mint', () => {
     [{ agent: undefined }, 'the grant grant_delegation names no agent'],
     [{ state: 'revoked' as const }, 'the grant grant_delegation is revoked'],
     [{ expiresAt: now }, 'the grant grant_delegation has ended'],
+    [{ idleUntil: now }, 'the grant grant_delegation lapsed for want of use'],
   ])('mints nothing for a grant of %p, and says why', async (change, problem) => {
     const { minted, signed } = await mintClaims({ ...delegation, ...change });
     expect(minted).toEqual({ problem });

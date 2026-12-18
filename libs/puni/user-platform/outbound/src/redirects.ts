@@ -32,10 +32,7 @@ export function redirectTargetOf(url: URL, response: Response): URL | undefined 
   });
 }
 
-/**
- * The request that follows a redirect of `status` to `url`, as the fetch standard builds it, save
- * that a redirect from https to http is refused.
- */
+/** The redirected request (`status` to `url`) per the fetch standard; https to http is refused. */
 export function redirectedRequest(
   request: PuniOutboundRequest,
   { status, url }: { readonly status: number; readonly url: URL },

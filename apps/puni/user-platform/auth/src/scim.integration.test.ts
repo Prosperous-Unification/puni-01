@@ -29,6 +29,51 @@ const refusal = (status: number, name: string) => ({
   },
 });
 
+/** A person the directory provisioned and then removed: deleted, or made inactive. */
+async function openReturns(dialect: 'sqlite' | 'postgres') {
+  const flow = await openFlow(dialect);
+  const { auth, organization, domain, scim } = flow;
+  const roleOf = async (person: string) =>
+    (await auth.store.memberships.byKey({ organization: organization.id, person }))?.role;
+  const removed = async (end: 'deleteUser' | 'deactivateUser') => {
+    const colleague = await flow.addColleague();
+    const { id = '' } = await flow.provision(colleague);
+    const person = await flow.readPerson(colleague.email);
+    if (person === undefined) throw new Error('the directory made nobody');
+    expect(await roleOf(person.id)).toBe('member');
+    expect((await scim[end](id)).status).toBeLessThan(300);
+    expect(await roleOf(person.id)).toBeUndefined();
+    const primary = { value: colleague.email, primary: true };
+    return {
+      person,
+      /** Has the directory create them again by their external id, with `others` as more addresses. */
+      recreate: (...others: string[]) =>
+        scim.createUser({
+          userName: colleague.email,
+          externalId: colleague.username,
+          emails: [primary, ...others.map((value) => ({ value }))],
+        }),
+      /** Has the directory make them active again, with `others` as more addresses. */
+      reactivate: (...others: string[]) =>
+        scim.changeUser(id, {
+          active: true,
+          emails: [primary, ...others.map((value) => ({ value }))],
+        }),
+    };
+  };
+  return {
+    ...flow,
+    roleOf,
+    removed,
+    /** Has the organization's domain lapse, so it verifies it no more. */
+    lapseDomain: async () => {
+      const claim = await auth.store.domainClaims.verifiedClaimOf(domain);
+      if (claim === undefined) throw new Error(`the organization verifies no ${domain}`);
+      await auth.store.domainClaims.replace({ ...claim, state: 'lapsed' });
+    },
+  };
+}
+
 describeOnEachDialect('a person a directory provisions by SCIM', (dialect) => {
   setDefaultTimeout(startTimeoutMs);
 
@@ -151,6 +196,13 @@ describeOnEachDialect('a person a directory provisions by SCIM', (dialect) => {
   test('[p10] is refused by name while an SSO sign-in makes their account, and linked once a member', async () => {
     const flow = await openFlow(dialect);
     const { social } = flow;
+    // The account the sign-in makes stays no member, as at a domain without automatic join.
+    const { organization, domain } = flow;
+    await flow.auth.store.joinPolicies.set({
+      organization: organization.id,
+      domain,
+      mode: 'invite-only',
+    });
     const connection = await flow.registerPaired('oidc');
     const colleague = await flow.addColleague();
     const addresses = await flow.readAddresses();
@@ -180,6 +232,13 @@ describeOnEachDialect('a person a directory provisions by SCIM', (dialect) => {
 
   test('[p10] is refused by name where an SSO sign-in made their account before the creation began to write', async () => {
     const flow = await openFlow(dialect);
+    // The account the sign-in makes stays no member, as at a domain without automatic join.
+    const { organization, domain } = flow;
+    await flow.auth.store.joinPolicies.set({
+      organization: organization.id,
+      domain,
+      mode: 'invite-only',
+    });
     const connection = await flow.registerPaired('oidc');
     const colleague = await flow.addColleague();
     const addresses = await flow.readAddresses();
@@ -286,5 +345,44 @@ describeOnEachDialect('a person a directory provisions by SCIM', (dialect) => {
     expect(await signingIn).toBe(refused);
     expect(await flow.readSessions()).toEqual(sessions);
     expect((await flow.signIn(connection, colleague)).outcome).toBe('sso-account-not-linked');
+  });
+
+  test('[p10] who returns with an address at an unverified domain, re-created or made active again, is refused by name and stays no member', async () => {
+    const flow = await openReturns(dialect);
+    const elsewhere = `returning-${randomUUID()}@elsewhere.example`;
+    const outside = refusal(400, 'scim-email-outside-domains');
+    const deleted = await flow.removed('deleteUser');
+    const deactivated = await flow.removed('deactivateUser');
+
+    expect(await deleted.recreate(elsewhere)).toEqual(outside);
+    expect(await deactivated.reactivate(elsewhere)).toEqual(outside);
+    expect(await flow.roleOf(deleted.person.id)).toBeUndefined();
+    expect(await flow.roleOf(deactivated.person.id)).toBeUndefined();
+  });
+
+  test('[p10] who returns after the organization verifies their domain no more, re-created or made active again, is refused by name and stays no member', async () => {
+    const flow = await openReturns(dialect);
+    const outside = refusal(400, 'scim-email-outside-domains');
+    const deleted = await flow.removed('deleteUser');
+    const deactivated = await flow.removed('deactivateUser');
+    await flow.lapseDomain();
+
+    expect(await deleted.recreate()).toEqual(outside);
+    expect(await deactivated.reactivate()).toEqual(outside);
+    expect(await flow.roleOf(deleted.person.id)).toBeUndefined();
+    expect(await flow.roleOf(deactivated.person.id)).toBeUndefined();
+  });
+
+  test('[p10] who returns at a domain still verified, re-created or made active again, is the same person and a member again', async () => {
+    const flow = await openReturns(dialect);
+    const deleted = await flow.removed('deleteUser');
+    const deactivated = await flow.removed('deactivateUser');
+
+    expect(await deleted.recreate()).toMatchObject({ status: 201, body: { active: true } });
+    expect(await deactivated.reactivate()).toMatchObject({ status: 200, body: { active: true } });
+    for (const { person } of [deleted, deactivated]) {
+      expect(await flow.readPerson(person.email)).toEqual(person);
+      expect(await flow.roleOf(person.id)).toBe('member');
+    }
   });
 });

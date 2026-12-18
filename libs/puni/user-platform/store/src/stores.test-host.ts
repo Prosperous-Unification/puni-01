@@ -45,9 +45,8 @@ interface TestStore {
   readonly locks: PuniLockPort;
   readonly run: <T>(work: (notes: TestNotes) => Promise<T>) => Promise<T>;
   /**
-   * Has the pool open `count` connections, one for each of the reads it sends together; SQLite
-   * needs none. A test of two requests at once calls it first: while the second waits for its
-   * connection to open, the first may end, which hides a missing guard.
+   * Opens `count` pool connections, per concurrent read (SQLite: none). Two-request tests call it
+   * first: a second awaiting its connection lets the first end, hiding a missing guard.
    */
   openConnections(count: number): Promise<void>;
 }
@@ -178,10 +177,7 @@ async function openPostgresTestStore(): Promise<TestStore> {
   };
 }
 
-/**
- * An empty store of `dialect` for the running test: a file of its own, or the schema `puni_auth`,
- * emptied, of the database `PUNI_TEST_POSTGRES_URL` names.
- */
+/** An empty `dialect` store: its own file, or `puni_auth` emptied at `PUNI_TEST_POSTGRES_URL`. */
 export function openTestStore(dialect: 'sqlite' | 'postgres'): Promise<TestStore> {
   return dialect === 'sqlite' ? openSqliteTestStore() : openPostgresTestStore();
 }

@@ -31,10 +31,7 @@ function joinTxtParts(records: readonly (readonly string[])[]): readonly string[
   return joined;
 }
 
-/**
- * Asks DNS itself, not the host's `lookup`, which in Bun reports a name server it cannot reach as a
- * missing name.
- */
+/** Asks DNS itself: Bun's `lookup` reports an unreachable name server as a missing name. */
 export function createSystemDnsResolver(
   queries: Pick<typeof promises, 'resolve4' | 'resolve6' | 'resolveTxt'> = promises,
 ): PuniDnsResolver {

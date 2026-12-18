@@ -10,10 +10,17 @@ import {
 import { opsConvergeCommandBinding, opsConvergeParser } from './converge.command';
 import { opsDashboardCommandBinding, opsDashboardParser } from './dashboard/dashboard.command';
 import { opsK3sCommandBinding, opsK3sParser } from './k3s.command';
+import { opsK9sCommandBinding, opsK9sParser } from './k9s/k9s.command';
 import { opsVerifyCommandBinding, opsVerifyParser } from './verify.command';
 import { opsTestCommandBinding, opsTestParser } from './test.command';
 import { opsSshCommandBinding, opsSshParser } from './ssh.command';
 import { opsNodeListCommandBinding, opsNodeListParser } from './node-list.command';
+import {
+  opsServicesDownCommandBinding,
+  opsServicesDownParser,
+  opsServicesUpCommandBinding,
+  opsServicesUpParser,
+} from './services.command';
 import {
   opsVmDownCommandBinding,
   opsVmDownParser,
@@ -25,6 +32,7 @@ const helpRequest: PuniHelpRequest = { kind: 'help', path: ['ops'] };
 const vmHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'vm'] };
 const nodeHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'node'] };
 const certsHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'certs'] };
+const servicesHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'services'] };
 
 const certsParser = map(
   optional(
@@ -53,6 +61,25 @@ const vmParser = map(
     ),
   ),
   (parsed) => parsed ?? vmHelpRequest,
+);
+
+/**
+ * The shared test services: one Postgres server (a database per consumer, by lease) and one
+ * Keycloak per target, which concurrent test runs share instead of each starting its own. Only
+ * the target local is served until a remote can be probed.
+ */
+const servicesParser = map(
+  optional(
+    or(
+      command('up', opsServicesUpParser, {
+        brief: message`Start the shared test services from CI's pins, restart stopped ones in place, or keep the healthy ones.`,
+      }),
+      command('down', opsServicesDownParser, {
+        brief: message`Remove shared test services; live Postgres leases, or a stopped Postgres whose leases cannot be read, refuse it unless forced.`,
+      }),
+    ),
+  ),
+  (parsed) => parsed ?? servicesHelpRequest,
 );
 
 const nodeParser = map(
@@ -84,8 +111,14 @@ export const opsParser = map(
       command('k3s', opsK3sParser, {
         brief: message`Run kubectl on the node that runs the k3s server.`,
       }),
+      command('k9s', opsK9sParser, {
+        brief: message`Open k9s on this machine against a node's k3s cluster, through SSH.`,
+      }),
       command('vm', vmParser, {
         brief: message`Start and remove throwaway test VMs, and test node types on them.`,
+      }),
+      command('services', servicesParser, {
+        brief: message`Start and remove the Postgres and Keycloak that tests share.`,
       }),
       command('certs', certsParser, {
         brief: message`Make the certificates servers send their telemetry with.`,
@@ -103,11 +136,14 @@ export const opsCommandBindings: PuniOpsCommandBindings = {
   'dash ops node ssh': opsSshCommandBinding,
   'dash ops k3s': opsK3sCommandBinding,
   'dash ops dashboard': opsDashboardCommandBinding,
+  'dash ops k9s': opsK9sCommandBinding,
   'dash ops node converge': opsConvergeCommandBinding,
   'dash ops node verify': opsVerifyCommandBinding,
   'dash ops vm test': opsTestCommandBinding,
   'dash ops vm up': opsVmUpCommandBinding,
   'dash ops vm down': opsVmDownCommandBinding,
+  'dash ops services up': opsServicesUpCommandBinding,
+  'dash ops services down': opsServicesDownCommandBinding,
   'dash ops certs ca': opsCertsCaCommandBinding,
   'dash ops certs issue': opsCertsIssueCommandBinding,
 };

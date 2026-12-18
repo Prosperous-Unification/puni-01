@@ -5,10 +5,7 @@ import { join } from 'node:path';
 
 const library = new URL('./index.ts', import.meta.url).pathname;
 
-/**
- * Runs `text`, whose imports from 'library' are this library's, as a test file alone with
- * `bun test`, under this process's variables but for those in `variables`, and says how it ended.
- */
+/** Runs `text` ('library' = this lib) solo in `bun test`, `variables` over env; reports its end. */
 export async function runSuiteAlone(
   text: string,
   variables: Readonly<Record<string, string | undefined>> = {},

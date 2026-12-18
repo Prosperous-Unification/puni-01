@@ -1,9 +1,14 @@
+import type { PuniFrontMatter } from '@puni-monorepo/shared-checkout';
 import { percentText } from '@puni-monorepo/shared-points';
 import {
   buildReportInPercent,
   type PuniBuildReport,
+  isBuildReport,
+  isPlanForm2Schema,
   leavesOf,
+  listSuperseded,
   type PuniPlanForm2,
+  type PuniRecordFile,
   type PuniRecordStatus,
 } from '@puni-monorepo/shared-records';
 import { posix } from 'node:path';
@@ -23,6 +28,15 @@ export function claimOf(
   if (status === '040-completed') return { claim: 'answer' };
   return { problem: `the plan is a ${status} record, not a confirmed one` };
 }
+
+/** A plan of form 2 that was accepted, and so has a build to report. */
+export const isBuiltPlan = (
+  document: unknown,
+): document is Extract<PuniPlanForm2, { plan: unknown }> =>
+  typeof document === 'object' &&
+  document !== null &&
+  isPlanForm2Schema(Reflect.get(document, 'schema')) &&
+  Reflect.get(document, 'outcome') === 'accepted';
 
 export function buildDigest({ plan, points }: Extract<PuniPlanForm2, { plan: unknown }>): string {
   return form2Digest(plan, points);
@@ -67,6 +81,105 @@ export function judgeBuildReport(
     const docs = leaf.docs === undefined || 'none' in leaf.docs ? [] : leaf.docs;
     const home = docs.find((one) => !built.docs.includes(one));
     if (home !== undefined) return `it does not cite the home ${home} of leaf ${leaf.number}`;
+  }
+  return undefined;
+}
+
+/** A plan record as filed in the records repository, read as far as a build report needs it. */
+export interface PuniFiledPlan {
+  readonly path: string;
+  readonly frontMatter: PuniFrontMatter;
+  /** What its data block holds, or `undefined` where it holds nothing that reads. */
+  readonly document: unknown;
+}
+
+const fileNameOf = (path: string): string => posix.basename(posix.normalize(path));
+
+function fieldOf({ frontMatter }: PuniFiledPlan, key: string): string | undefined {
+  if (!('fields' in frontMatter)) return undefined;
+  return frontMatter.fields.find((field) => field.key === key)?.value;
+}
+
+/**
+ * Every build report among `records` that claims `plan`. A report claims the plan its named file
+ * name resolves to among `plans`, whatever digest it carries, so a damaged report is still found.
+ * A report whose file name resolves to no filed plan claims by digest, and only the one filed plan
+ * that carries it: a plan of identical content under another file name shares the digest, so
+ * neither claims the other's report.
+ */
+export function reportsClaimingPlan(
+  records: readonly PuniRecordFile[],
+  readData: (record: PuniRecordFile) => unknown,
+  plans: readonly PuniFiledPlan[],
+  plan: PuniFiledPlan,
+): readonly PuniBuildReport[] {
+  const name = fileNameOf(plan.path);
+  return records
+    .filter(({ kind }) => kind === 'assessment')
+    .map(readData)
+    .filter(isBuildReport)
+    .filter((report) => {
+      const named = fileNameOf(report.plan.path);
+      if (plans.some(({ path }) => fileNameOf(path) === named)) return named === name;
+      const carriers = plans.filter(
+        ({ document }) => isBuiltPlan(document) && buildDigest(document) === report.plan.digest,
+      );
+      return carriers.length === 1 && carriers[0] === plan;
+    });
+}
+
+const acceptedStatuses: readonly string[] = ['020-confirmed', '030-in-progress', '040-completed'];
+
+/** Whether `plan` was accepted, as the status table's moves say: see {@link acceptedSuccessor}. */
+function isAccepted(plan: PuniFiledPlan): boolean {
+  const status = fieldOf(plan, 'status');
+  if (status === undefined || !acceptedStatuses.includes(status)) return false;
+  return status !== '040-completed' || fieldOf(plan, 'prev-status') !== '010-draft';
+}
+
+/** The successor `plan`'s `superseded-by` names, where that successor's `supersedes` names it back. */
+function reciprocalSuccessor(
+  plans: readonly PuniFiledPlan[],
+  plan: PuniFiledPlan,
+): PuniFiledPlan | undefined {
+  const successor = fieldOf(plan, 'superseded-by');
+  if (successor === undefined) return undefined;
+  const name = fileNameOf(plan.path);
+  return plans.find(
+    (candidate) =>
+      fileNameOf(candidate.path) === fileNameOf(successor) &&
+      listSuperseded(fieldOf(candidate, 'supersedes') ?? '').some(
+        (superseded) => fileNameOf(superseded) === name,
+      ),
+  );
+}
+
+/**
+ * The file name of the accepted plan that replaced `plan`, or `undefined` where none did; the one
+ * home of this condition, so the build-report rule, the build's refusal and the cleanup of
+ * `040-completed` cannot drift, and each takes any successor it returns as sufficient.
+ *
+ * A successor counts only where the link holds both ways: `plan`'s `superseded-by` names it and its
+ * `supersedes` names `plan` back. It is accepted when its `status` is `020-confirmed`,
+ * `030-in-progress` or `040-completed`, the moves of the status table that follow acceptance. One
+ * in `040-completed` whose `prev-status` is `010-draft` is a draft that was dropped or replaced and
+ * closed unconfirmed; it was never accepted, so it closes nothing. Only the records as they stand
+ * are read, no history. Where the successor is not accepted, its own reciprocal successor is tried,
+ * and so on along the chain until a plan already seen: a draft that an accepted plan replaced
+ * passes the closure on to that plan.
+ */
+export function acceptedSuccessor(
+  plans: readonly PuniFiledPlan[],
+  plan: PuniFiledPlan,
+): string | undefined {
+  const seen = new Set<PuniFiledPlan>([plan]);
+  for (
+    let successor = reciprocalSuccessor(plans, plan);
+    successor !== undefined && !seen.has(successor);
+    successor = reciprocalSuccessor(plans, successor)
+  ) {
+    if (isAccepted(successor)) return fileNameOf(successor.path);
+    seen.add(successor);
   }
   return undefined;
 }

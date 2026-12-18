@@ -37,10 +37,7 @@ function declareEntryTypes(
   return declared;
 }
 
-/**
- * Names `ideas/` beside `research/` in the records AGENTS.md, where repo init lists the nav/ kinds;
- * one that lists them otherwise is left to `records.agents-kinds` to name.
- */
+/** Names `ideas/` beside `research/` in records AGENTS.md; other lists: `records.agents-kinds`. */
 function nameIdeas(
   files: PuniCheckoutFiles,
   texts: Readonly<Record<string, string>>,

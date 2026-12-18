@@ -39,7 +39,9 @@ describe('[p10] the fixtures of flow 1', () => {
       fixtures.automatic,
       fixtures.inviteOnly,
     ]) {
-      const logged = await store.organizations.activityOf(organization.id);
+      const logged = (await store.organizations.activityOf(organization.id)).filter(
+        ({ action }) => action === 'member.join',
+      );
       const members = [
         ['owner', owner],
         ['admin', admin],
@@ -71,6 +73,41 @@ describe('[p10] the fixtures of flow 1', () => {
       defaultRole: 'member',
     });
     expect(fixtures.inviteOnly.joinPolicy.mode).toBe('invite-only');
+  });
+
+  test('are join policies their owner set by the path of its route, each in the activity log', async () => {
+    const { store, fixtures } = await openFixtures();
+    for (const { organization, domain, owner, joinPolicy } of [
+      fixtures.automatic,
+      fixtures.inviteOnly,
+    ]) {
+      const logged = (await store.organizations.activityOf(organization.id)).filter(
+        ({ action }) => action === 'join-policy.set',
+      );
+      expect(logged.map(({ actor, target }) => [actor, target])).toEqual([
+        [{ kind: 'person', id: owner.id }, `domain:${domain}`],
+      ]);
+      expect(logged[0]?.summary).toContain(joinPolicy.mode);
+    }
+  });
+
+  test('are domains their owner proved by the TXT record at the challenge name, against a test resolver', async () => {
+    const { store, fixtures } = await openFixtures();
+    for (const { organization, domain, owner } of [fixtures.automatic, fixtures.inviteOnly]) {
+      const claim = await store.domainClaims.verifiedClaimOf(domain);
+      expect(fixtures.txtRecords.get(`_puni-challenge.${domain}`)).toEqual([
+        String(claim?.challenge),
+      ]);
+      const logged = await store.organizations.activityOf(organization.id);
+      expect(
+        logged
+          .filter(({ action }) => action.startsWith('domain.'))
+          .map(({ actor, action, target }) => [actor, action, target]),
+      ).toEqual([
+        [{ kind: 'person', id: owner.id }, 'domain.claim', `domain:${domain}`],
+        [{ kind: 'person', id: owner.id }, 'domain.verify', `domain:${domain}`],
+      ]);
+    }
   });
 
   test('are a verified person of no organization, at a domain nobody claims', async () => {

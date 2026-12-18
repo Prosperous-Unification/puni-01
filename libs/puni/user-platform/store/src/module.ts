@@ -1,6 +1,8 @@
 import { DiBag } from 'di-bag';
 import type { PuniStoreConfig } from './contract';
 import { generateTables } from './generate-tables.repository';
+import { createEventFeed } from './event-feed.repository';
+import { createFeedEvents } from './repositories/feed-queue.repository';
 import { createLockRows } from './lock-rows.repository';
 import { migrateUserPlatformStore } from './migrate.repository';
 import { createPostgresTransactionRunner } from './postgres-transaction.repository';
@@ -8,26 +10,42 @@ import { betterAuthDatabaseOf } from './repositories/better-auth-database.reposi
 import { createConsentChoiceRepository } from './repositories/consent-choices.repository';
 import {
   createDeviceExtensionRepository,
+  createDeviceRequestCodeRepository,
   createDpopProofRepository,
 } from './repositories/device.repository';
 import {
   createDomainClaimRepository,
   createJoinPolicyRepository,
+  createJoinRequestRepository,
 } from './repositories/domains.repository';
 import {
   createAgentRepository,
   createConsentedGrantRepository,
   createGrantRepository,
 } from './repositories/grants.repository';
+import { createLinkedMethodRepository } from './repositories/linked-methods.repository';
+import {
+  createClientOriginRepository,
+  createDcrSettingRepository,
+} from './repositories/oauth-clients.repository';
 import {
   createInvitationRepository,
   createMembershipRepository,
   createOrganizationRepository,
   createPersonRepository,
 } from './repositories/people.repository';
+import { createRateCounter } from './repositories/rate-counter.repository';
 import { createRefreshTokenRepository } from './repositories/refresh-tokens.repository';
+import {
+  createLinkPromptRepository,
+  createRecoveryRepository,
+  createRolloutRepository,
+  createRolloutSettingRepository,
+} from './repositories/rollouts.repository';
+import { createSessionPolicyRepository } from './repositories/session-policies.repository';
 import { createSignInCounter } from './repositories/sign-in-counter.repository';
 import {
+  createIdpCertificateRepository,
   createLinkedIdentityRepository,
   createLinkIntentRepository,
   createScimLinkRepository,
@@ -105,6 +123,10 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createJoinPolicyRepository,
       lifetime: shared,
     }),
+    joinRequests: DiBag.providerWithLifetime({
+      provider: createJoinRequestRepository,
+      lifetime: shared,
+    }),
     agents: DiBag.providerWithLifetime({ provider: createAgentRepository, lifetime: shared }),
     grants: DiBag.providerWithLifetime({ provider: createGrantRepository, lifetime: shared }),
     consentedGrants: DiBag.providerWithLifetime({
@@ -115,6 +137,14 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createConsentChoiceRepository,
       lifetime: shared,
     }),
+    clientOrigins: DiBag.providerWithLifetime({
+      provider: createClientOriginRepository,
+      lifetime: shared,
+    }),
+    dcrSettings: DiBag.providerWithLifetime({
+      provider: createDcrSettingRepository,
+      lifetime: shared,
+    }),
     refreshTokens: DiBag.providerWithLifetime({
       provider: createRefreshTokenRepository,
       lifetime: shared,
@@ -123,11 +153,19 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createDeviceExtensionRepository,
       lifetime: shared,
     }),
+    deviceRequestCodes: DiBag.providerWithLifetime({
+      provider: createDeviceRequestCodeRepository,
+      lifetime: shared,
+    }),
     dpopProofs: DiBag.providerWithLifetime({
       provider: createDpopProofRepository,
       lifetime: shared,
     }),
     sessions: DiBag.providerWithLifetime({ provider: createSessionRepository, lifetime: shared }),
+    sessionPolicies: DiBag.providerWithLifetime({
+      provider: createSessionPolicyRepository,
+      lifetime: shared,
+    }),
     ssoConnections: DiBag.providerWithLifetime({
       provider: createSsoConnectionRepository,
       lifetime: shared,
@@ -141,8 +179,32 @@ export const storeRepositoryModule = DiBag.createBuilder()
       provider: createLinkIntentRepository,
       lifetime: shared,
     }),
+    idpCertificates: DiBag.providerWithLifetime({
+      provider: createIdpCertificateRepository,
+      lifetime: shared,
+    }),
+    rollouts: DiBag.providerWithLifetime({ provider: createRolloutRepository, lifetime: shared }),
+    rolloutSettings: DiBag.providerWithLifetime({
+      provider: createRolloutSettingRepository,
+      lifetime: shared,
+    }),
+    linkPrompts: DiBag.providerWithLifetime({
+      provider: createLinkPromptRepository,
+      lifetime: shared,
+    }),
+    recoveries: DiBag.providerWithLifetime({
+      provider: createRecoveryRepository,
+      lifetime: shared,
+    }),
     signInCounter: DiBag.providerWithLifetime({ provider: createSignInCounter, lifetime: shared }),
+    rateCounter: DiBag.providerWithLifetime({ provider: createRateCounter, lifetime: shared }),
     waysIn: DiBag.providerWithLifetime({ provider: createWaysInRepository, lifetime: shared }),
+    linkedMethods: DiBag.providerWithLifetime({
+      provider: createLinkedMethodRepository,
+      lifetime: shared,
+    }),
+    eventFeed: DiBag.providerWithLifetime({ provider: createEventFeed, lifetime: shared }),
+    feedEvents: DiBag.providerWithLifetime({ provider: createFeedEvents, lifetime: shared }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -153,20 +215,34 @@ export const storeRepositoryModule = DiBag.createBuilder()
       'invitations',
       'domainClaims',
       'joinPolicies',
+      'joinRequests',
       'agents',
       'grants',
       'consentedGrants',
       'consentChoices',
+      'clientOrigins',
+      'dcrSettings',
       'refreshTokens',
       'deviceExtensions',
+      'deviceRequestCodes',
       'dpopProofs',
       'sessions',
+      'sessionPolicies',
       'ssoConnections',
       'linkedIdentities',
       'scimLinks',
       'linkIntents',
+      'idpCertificates',
+      'rollouts',
+      'rolloutSettings',
+      'linkPrompts',
+      'recoveries',
       'signInCounter',
+      'rateCounter',
       'waysIn',
+      'linkedMethods',
+      'eventFeed',
+      'feedEvents',
     ],
     moduleLabel: 'puni-user-platform-repositories',
   });

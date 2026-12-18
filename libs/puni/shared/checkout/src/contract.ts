@@ -1,7 +1,16 @@
-import type { PuniGitIndexEntry, PuniPathKind } from '@puni-monorepo/shared-ports';
+import type {
+  PuniFileSystem,
+  PuniGit,
+  PuniGitIndexEntry,
+  PuniPathKind,
+} from '@puni-monorepo/shared-ports';
 import type { PuniMapProjectsReading } from './map-sources';
 import type { PuniCheckScope, PuniRepositoryProject, PuniProjectScope } from './ownership';
-import type { PuniRegisteredRepository, PuniRepositoryType } from './registry';
+import type {
+  PuniRegisteredRepository,
+  PuniRepositoryRegistry,
+  PuniRepositoryType,
+} from './registry';
 
 export type {
   PuniFileSystem,
@@ -16,6 +25,51 @@ export interface PuniRepositoryRegistryResource {
   /** Looks beside the checkout a run opened `found` from, beside `found`, then beside the main checkout of its worktree. */
   resolve(found: PuniRegisteredRepository, type: PuniRepositoryType): PuniRegisteredRepository;
 }
+
+export interface PuniRepositoryPairsRequirements {
+  readonly fileSystem: PuniFileSystem;
+  readonly git: PuniGit;
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+}
+
+export interface PuniRepositoryPairsResource {
+  /**
+   * The system-state checkout that governs the Git checkout holding `cwd`: that checkout itself, or
+   * the one beside it that registers it as its records. Unlike the registry's `locate` it never looks above the
+   * Git root, so a project nested in a governed checkout is not taken for part of it.
+   */
+  locateState(cwd: string): PuniStateLookup;
+  /** The records checkout the registry resolves, once its Git root and origin show it is the registered one. */
+  locateRecords(state: PuniRegisteredRepository): PuniRecordsLookup;
+}
+
+export interface PuniRecordsCheckout {
+  readonly root: string;
+  /** Shared by every worktree of the repository. */
+  readonly gitDirectory: string;
+}
+
+export type PuniStateLookup =
+  | {
+      readonly kind: 'found';
+      readonly state: PuniRegisteredRepository;
+      /** The records checkout holding `cwd`; `undefined` when `cwd` is in the state checkout. */
+      readonly enteredRecords: PuniRecordsCheckout | undefined;
+    }
+  | {
+      /** Most such checkouts have nothing to do with PUNI. */
+      readonly kind: 'unregistered';
+      readonly root: string;
+      /** From the checkout's own `puni.json`, which then declares it system-records. */
+      readonly registry: PuniRepositoryRegistry | undefined;
+      /** Why a state checkout that could have registered it did not. */
+      readonly problems: readonly string[];
+    }
+  | { readonly kind: 'outside-git' };
+
+type PuniRecordsLookup =
+  | { readonly kind: 'found'; readonly records: PuniRecordsCheckout }
+  | { readonly kind: 'unusable'; readonly reason: string };
 
 export interface PuniCheckoutEntry {
   readonly path: string;
@@ -84,6 +138,12 @@ export interface PuniCheckoutFilesResource {
   open(root: string, type: PuniRepositoryType): PuniCheckoutFiles;
   /** Describing, existence and the `HEAD` commit still look at the working tree; every write is refused. */
   openStaged(root: string): PuniCheckoutFiles;
+  /**
+   * The files `commit` holds, as committed: neither the working tree nor the index is looked at, and
+   * every write is refused. It lists regular files alone, no symlink or gitlink; `readHeadCommit`
+   * gives `commit`. `type` is the checkout's, named in a refusal.
+   */
+  openCommitted(root: string, type: PuniRepositoryType, commit: string): PuniCheckoutFiles;
   /** In `files`, each path is read as the lines the commit adds, at their line numbers, every other line empty. */
   openCommits(root: string, base: string, head: string): readonly PuniCommitCheckout[];
   create(root: string, type: PuniRepositoryType, place: PuniNewCheckoutPlace): PuniNewCheckout;

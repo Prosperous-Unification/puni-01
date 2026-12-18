@@ -41,3 +41,39 @@ export const PuniOAuthProviderUnmounted = defineException({
   message: () =>
     "the store's options mount no oauth-provider, whose authorize, consent and client check auth's token endpoint rests on",
 });
+
+export const PuniConnectionChangeUnguarded = defineException({
+  tag: 'puni/user-platform-auth/ConnectionChangeUnguarded',
+  message: ({ connection, action }: { connection: string; action: string }) =>
+    `the SSO plugin was to ${action} the connection ${connection} outside auth's own route, whose guard alone may let it: call it through connectionChangerOf`,
+});
+
+export const PuniStoredOidcSettingsUnreadable = defineException({
+  tag: 'puni/user-platform-auth/StoredOidcSettingsUnreadable',
+  message: ({ connection, problem }: { connection: string; problem: string }) =>
+    `the stored OIDC settings of the connection ${connection} are not in the shape the SSO plugin 1.7.30 writes, so the installed plugin is another: ${problem}`,
+});
+
+export const PuniScimConnectionUnnamed = defineException({
+  tag: 'puni/user-platform-auth/ScimConnectionUnnamed',
+  message: ({ path }: { path: string }) =>
+    `the SCIM plugin wrote a person at ${path} without the connection of the request, which @better-auth/scim 1.7.30 sets before its endpoints run`,
+});
+
+export const PuniScimDecommissionDeadlocked = defineException({
+  tag: 'puni/user-platform-auth/ScimDecommissionDeadlocked',
+  message: ({ connection, attempts }: { connection: string; attempts: number }) =>
+    `PostgreSQL ended the decommissioning of the SCIM connection ${connection} as a deadlock at each of ${String(attempts)} attempts`,
+});
+
+export const PuniScimUserUnreadable = defineException({
+  tag: 'puni/user-platform-auth/ScimUserUnreadable',
+  message: ({ problem }: { problem: string }) =>
+    `a stored SCIM user is not in the shape the SCIM plugin 1.7.30 writes, so the installed plugin is another: ${problem}`,
+});
+
+export const PuniPasskeySignInUnread = defineException({
+  tag: 'puni/user-platform-auth/PasskeySignInUnread',
+  message: ({ problem }: { problem: string }) =>
+    `the passkey plugin's sign-in did not answer the session and person that 1.7.30 answers: ${problem}`,
+});

@@ -36,6 +36,7 @@ describe('[p20] the settings auth starts with', () => {
     'PUNI_AUTH_URL',
     'PUNI_AUTH_SECRET',
     'PUNI_AUTH_SCIM_HASH_SECRET',
+    'PUNI_AUTH_CHALLENGE_TOKEN',
     'PUNI_STORE_FILE',
     'PUNI_SECRET_AUTH__COLUMN_KEY__V1',
   ])('stop start-up naming %s where it is missing', async (name) => {
@@ -98,6 +99,34 @@ describe('[p20] the settings auth starts with', () => {
       BETTER_AUTH_TRUSTED_ORIGINS: 'https://app-*.example.test,https://*',
     };
     expect(await readRefusal(settings)).toContain('the trusted origin https://* cannot be named');
+  });
+
+  test('stop start-up naming each claim auth reserves that a resource configuration sets', async () => {
+    const resources = {
+      'https://mcp.example.test/mcp': { claims: { tier: 'gold', sub_profile: 'user' } },
+      'https://notes.example.test/mcp': { claims: { puni_fence: 9 } },
+    };
+    const settings = { ...(await makeSettings()), PUNI_AUTH_RESOURCES: JSON.stringify(resources) };
+    const said = await readRefusal(settings);
+    expect(said).toMatch(
+      /^auth cannot start: .*PUNI_AUTH_RESOURCES must be claims auth does not reserve/u,
+    );
+    expect(said).toContain('sub_profile of https://mcp.example.test/mcp');
+    expect(said).toContain('puni_fence of https://notes.example.test/mcp');
+    expect(said).not.toContain('tier');
+  });
+
+  test('stop start-up where the gateway is no resource whose server introspects its tokens', async () => {
+    const gateway = 'https://gw.example.test';
+    const named = { PUNI_AUTH_GATEWAY_URL: gateway };
+    const unnamed = { ...(await makeSettings()), ...named };
+    const expected = `PUNI_AUTH_RESOURCES is not set and must be one that names ${gateway} with an introspectionClient`;
+    expect(await readRefusal(unnamed)).toContain(expected);
+    const resources = { [gateway]: { claims: {} } };
+    const withoutClient = { ...unnamed, PUNI_AUTH_RESOURCES: JSON.stringify(resources) };
+    expect(await readRefusal(withoutClient)).toContain(
+      `PUNI_AUTH_RESOURCES must be one that names ${gateway} with an introspectionClient`,
+    );
   });
 
   test('let it start and answer when all are given, and not on a port in use', async () => {

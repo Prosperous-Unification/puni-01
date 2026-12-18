@@ -1,0 +1,9 @@
+# What each namespace of an app's environment holds. An app's directory under apps names the
+# namespace, APP-ENVIRONMENT, and the environment's component, which sets the rest.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - limits.yaml
+  - network-policy.yaml
+  - delivery.yaml

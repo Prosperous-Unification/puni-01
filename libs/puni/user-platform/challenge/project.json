@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-challenge",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:adapter"],
+  "metadata": {
+    "readWhen": "changing how a sign-up's challenge token is checked",
+    "readFirst": "src/test-challenge.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/challenge/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

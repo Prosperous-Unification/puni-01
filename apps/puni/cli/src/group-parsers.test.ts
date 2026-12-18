@@ -217,6 +217,26 @@ describe('[p10] [smoke] burokratParser', () => {
 describe('[p20] navigatorParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
+    [
+      'settings migrate --apply --commit c --digest d',
+      { kind: 'navigator settings migrate', isApplying: true, commit: 'c', digest: 'd' },
+    ],
+    [
+      'settings explain plan --strictness strict',
+      {
+        kind: 'navigator settings explain',
+        preset: undefined,
+        target: 'plan',
+        ref: 'HEAD',
+        strictness: 'strict',
+        size: 'normal',
+        set: undefined,
+        compare: false,
+        scenario: 'example',
+        history: undefined,
+        json: false,
+      },
+    ],
     ['plan', { kind: 'help', path: ['plan'] }],
     [
       'plan impact --point f-3 nav/plans/x.md',
@@ -398,6 +418,54 @@ describe('[p20] dashParser', () => {
     ['ops k3s get --help', { kind: 'dash ops k3s', args: ['get', '--help'] }],
     ['ops k3s -- -n x get', { kind: 'dash ops k3s', args: ['-n', 'x', 'get'] }],
     [
+      'ops k9s',
+      {
+        kind: 'dash ops k9s',
+        node: undefined,
+        testVm: undefined,
+        port: undefined,
+        readOnly: false,
+        write: false,
+        kubeconfigOnly: false,
+      },
+    ],
+    [
+      'ops k9s m1plat1 --port 20443 --write',
+      {
+        kind: 'dash ops k9s',
+        node: 'm1plat1',
+        testVm: undefined,
+        port: 20443,
+        readOnly: false,
+        write: true,
+        kubeconfigOnly: false,
+      },
+    ],
+    [
+      'ops k9s --test-vm t1plat1 --read-only --kubeconfig-only',
+      {
+        kind: 'dash ops k9s',
+        node: undefined,
+        testVm: 't1plat1',
+        port: undefined,
+        readOnly: true,
+        write: false,
+        kubeconfigOnly: true,
+      },
+    ],
+    [
+      'ops k9s m1plat1 --test-vm t1plat1 --read-only --write',
+      {
+        kind: 'dash ops k9s',
+        node: 'm1plat1',
+        testVm: 't1plat1',
+        port: undefined,
+        readOnly: true,
+        write: true,
+        kubeconfigOnly: false,
+      },
+    ],
+    [
       'ops dashboard workflows',
       { kind: 'dash ops dashboard', dashboard: 'workflows', port: undefined, testVm: undefined },
     ],
@@ -473,6 +541,25 @@ describe('[p20] dashParser', () => {
     ['ops vm up t1bast1 2201', { kind: 'dash ops vm up', name: 't1bast1', port: 2201 }],
     ['ops vm down t1bast1', { kind: 'dash ops vm down', target: { name: 't1bast1' } }],
     ['ops vm down --all', { kind: 'dash ops vm down', target: { all: true } }],
+    ['ops services', { kind: 'help', path: ['ops', 'services'] }],
+    ['ops services up', { kind: 'dash ops services up', services: [], target: undefined }],
+    [
+      'ops services up keycloak --target local',
+      { kind: 'dash ops services up', services: ['keycloak'], target: 'local' },
+    ],
+    [
+      'ops services down',
+      { kind: 'dash ops services down', services: [], target: undefined, force: false },
+    ],
+    [
+      'ops services down postgres keycloak --target local --force',
+      {
+        kind: 'dash ops services down',
+        services: ['postgres', 'keycloak'],
+        target: 'local',
+        force: true,
+      },
+    ],
     ['ops certs ca platform', { kind: 'dash ops certs ca', authority: 'platform' }],
     [
       'ops certs issue m1plat1 --ca platform --use server --address a1 --address a2',
@@ -531,6 +618,12 @@ describe('[p20] dashParser', () => {
     'ops node ssh -x',
     'ops k3s',
     'ops k3s -n x get',
+    'ops k9s m1plat1 m2plat1',
+    'ops k9s --port 80',
+    'ops k9s --port 65536',
+    'ops k9s --port x',
+    'ops k9s --test-vm',
+    'ops k9s --readonly',
     'ops node converge',
     'ops node converge t1bast1 --vars',
     'ops node verify',

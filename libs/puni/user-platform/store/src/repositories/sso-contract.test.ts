@@ -109,6 +109,34 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     });
   });
 
+  test("mark the organization's connections at a domain verified and unverified, and no other", async () => {
+    const { ssoConnections, authAdapter } = await openStore(dialect);
+    const row = { issuer: 'https://idp.example', userId: 'ada', domainVerified: false };
+    for (const [providerId, organizationId, domain] of [
+      ['connection-2', 'second', 'a.example'],
+      ['connection-3', 'first', 'b.example'],
+    ] as const) {
+      await authAdapter.create({
+        model: 'ssoProvider',
+        // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+        data: { ...row, providerId, organizationId, domain },
+      });
+    }
+    const verified = async () =>
+      (
+        await authAdapter.findMany<{ providerId: string; domainVerified: boolean }>({
+          model: 'ssoProvider',
+        })
+      )
+        .filter(({ domainVerified }) => domainVerified)
+        .map(({ providerId }) => providerId);
+    await ssoConnections.markDomainVerifiedAt({ organization: 'first', domain: 'a.example' });
+    expect(await verified()).toEqual(['connection-1']);
+    await ssoConnections.markDomainVerifiedAt({ organization: 'third', domain: 'a.example' });
+    await ssoConnections.markDomainUnverifiedAt({ organization: 'first', domain: 'a.example' });
+    expect(await verified()).toEqual([]);
+  });
+
   test('count the connections a person registered, in every organization', async () => {
     const { ssoConnections, authAdapter } = await openStore(dialect);
     const row = { issuer: 'https://idp.example', domain: 'b.example', userId: 'ada' };
@@ -130,6 +158,23 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
       id: 'connection-1',
       organization: 'first',
       ...pairing,
+    });
+  });
+
+  test('pair one connection with a directory by the claim that names its people, and no other', async () => {
+    const { ssoConnections, authAdapter } = await openStore(dialect);
+    const row = { issuer: 'https://idp.example', domain: 'b.example', userId: 'ada' };
+    await authAdapter.create({
+      model: 'ssoProvider',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      data: { ...row, providerId: 'connection-2', organizationId: 'first', domainVerified: false },
+    });
+    const pairing = { externalIdClaim: 'employee', scimConnection: 'scim-1' };
+    await ssoConnections.pairScim('connection-1', pairing);
+    expect(await ssoConnections.byId('connection-1')).toMatchObject(pairing);
+    expect(await ssoConnections.byId('connection-2')).toEqual({
+      id: 'connection-2',
+      organization: 'first',
     });
   });
 
@@ -183,6 +228,24 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     await rejects(ssoConnections.lock('connection-2'), /ssoProvider has no row of/u);
   });
 
+  test("find every connection's certificates that end by a time, and none that end after it", async () => {
+    const { idpCertificates } = await openStore(dialect);
+    await idpCertificates.replaceOfConnection('connection-1', [
+      { fingerprint: 'early', notAfter: at('06:00:00') },
+      { fingerprint: 'late', notAfter: at('08:00:00') },
+    ]);
+    await idpCertificates.replaceOfConnection('connection-2', [
+      { fingerprint: 'other', notAfter: at('07:00:00') },
+    ]);
+    const ending = await idpCertificates.endingBy(at('07:00:00'));
+    expect(
+      [...ending].sort((one, other) => one.fingerprint.localeCompare(other.fingerprint)),
+    ).toEqual([
+      { connection: 'connection-1', fingerprint: 'early', notAfter: at('06:00:00') },
+      { connection: 'connection-2', fingerprint: 'other', notAfter: at('07:00:00') },
+    ]);
+  });
+
   test('remove one connection or one intent, and no other', async () => {
     const { ssoConnections, linkIntents } = await openStore(dialect);
     await linkIntents.add(intent);
@@ -202,6 +265,18 @@ describe.each(dialects)('[p10] the repositories of SSO: %s', (dialect) => {
     expect(await linkedIdentities.personOf(linked)).toBe('ada');
     expect(await linkedIdentities.personOf({ ...linked, subject: 'other' })).toBeUndefined();
     expect(await linkedIdentities.personOf({ ...linked, connection: 'other' })).toBeUndefined();
+  });
+
+  test('find each person with an identity of a connection once, and nobody of another', async () => {
+    const { authAdapter, linkedIdentities } = await openStore(dialect);
+    const second = { providerId: 'connection-1', accountId: 'subject-2', userId: 'ada' };
+    await authAdapter.create({
+      model: 'account',
+      // eslint-disable-next-line id-denylist -- better-auth's adapter names the row so
+      data: { ...second, createdAt: at('05:00:00'), updatedAt: at('05:00:00') },
+    });
+    expect(await linkedIdentities.peopleOfConnection('connection-1')).toEqual(['ada']);
+    expect(await linkedIdentities.peopleOfConnection('connection-2')).toEqual([]);
   });
 
   test('find a session by its id, with the connection it was made through', async () => {

@@ -1,0 +1,268 @@
+[
+  {
+    "strictness": "light",
+    "plan": {
+      "schemaVersion": 2,
+      "strictness": "light",
+      "owner": {
+        "finalAcceptance": "conditional-waiver",
+        "decidePointsWhenAbsent": true,
+        "requireInterviewApproval": false,
+        "reviewDelegatedDecisionWhen": {
+          "impactAtLeastPercent": 70,
+          "confidenceBelowPercent": 70
+        }
+      },
+      "sizing": {
+        "normalAtImpactPercent": 75
+      },
+      "points": {
+        "settle": "mixed",
+        "onlyNoteImpactBelowPercent": 50,
+        "onlyNoteConfidenceBelowPercent": 50,
+        "askOwnerAtImpactPercent": 75,
+        "autoChooseAtConfidencePercent": 65
+      },
+      "interview": {
+        "stopAtPlanConfidencePercent": 75,
+        "maxQuestionRoundsBySize": {
+          "small": 1,
+          "normal": 2,
+          "risky": 3
+        }
+      },
+      "stressDiscovery": {
+        "runForSize": {
+          "small": false,
+          "normal": false,
+          "risky": true
+        }
+      },
+      "draft": {
+        "maxAutomaticChangePasses": 1
+      },
+      "verification": {
+        "maxDiscretionaryRoundsBySize": {
+          "small": 1,
+          "normal": 2,
+          "risky": 4
+        },
+        "onlyNoteNewFindingsBelowImpactPercent": 50,
+        "recheck": "changed-evidence"
+      },
+      "scoring": {
+        "reuseUnchangedPoints": true
+      },
+      "agentBudget": {
+        "askOwnerAfterCalls": 14,
+        "askOwnerAfterHours": 2
+      },
+      "ownerReview": {
+        "dropNewUntracedPoints": {
+          "afterCompletedReviews": 2,
+          "impactBelowPercent": 80
+        },
+        "maxRoundsBeforeDeciding": 4
+      },
+      "agentProfiles": {
+        "score": "score-medium",
+        "verify": "verify-medium"
+      },
+      "leaf": {
+        "maxDays": 2
+      },
+      "publish": {
+        "retries": 5
+      }
+    },
+    "build": {
+      "schemaVersion": 2,
+      "strictness": "light",
+      "leaves": {
+        "runAtOnce": 2
+      },
+      "finalReview": {
+        "maxDiscoveryRounds": 1
+      },
+      "agentProfiles": {
+        "score": "score-medium"
+      }
+    }
+  },
+  {
+    "strictness": "standard",
+    "plan": {
+      "schemaVersion": 2,
+      "strictness": "standard",
+      "owner": {
+        "finalAcceptance": "conditional-waiver",
+        "decidePointsWhenAbsent": true,
+        "requireInterviewApproval": false,
+        "reviewDelegatedDecisionWhen": {
+          "impactAtLeastPercent": 70,
+          "confidenceBelowPercent": 70
+        }
+      },
+      "sizing": {
+        "normalAtImpactPercent": 70
+      },
+      "points": {
+        "settle": "mixed",
+        "onlyNoteImpactBelowPercent": 30,
+        "onlyNoteConfidenceBelowPercent": 0,
+        "askOwnerAtImpactPercent": 70,
+        "autoChooseAtConfidencePercent": 70
+      },
+      "interview": {
+        "stopAtPlanConfidencePercent": 80,
+        "maxQuestionRoundsBySize": {
+          "small": 1,
+          "normal": 3,
+          "risky": 3
+        }
+      },
+      "stressDiscovery": {
+        "runForSize": {
+          "small": false,
+          "normal": true,
+          "risky": true
+        }
+      },
+      "draft": {
+        "maxAutomaticChangePasses": 2
+      },
+      "verification": {
+        "maxDiscretionaryRoundsBySize": {
+          "small": 2,
+          "normal": 3,
+          "risky": 4
+        },
+        "onlyNoteNewFindingsBelowImpactPercent": 30,
+        "recheck": "changed-evidence"
+      },
+      "scoring": {
+        "reuseUnchangedPoints": true
+      },
+      "agentBudget": {
+        "askOwnerAfterCalls": 22,
+        "askOwnerAfterHours": 4
+      },
+      "ownerReview": {
+        "dropNewUntracedPoints": {
+          "afterCompletedReviews": 3,
+          "impactBelowPercent": 80
+        },
+        "maxRoundsBeforeDeciding": 8
+      },
+      "agentProfiles": {
+        "score": "score-medium",
+        "verify": "verify-medium"
+      },
+      "leaf": {
+        "maxDays": 2
+      },
+      "publish": {
+        "retries": 5
+      }
+    },
+    "build": {
+      "schemaVersion": 2,
+      "strictness": "standard",
+      "leaves": {
+        "runAtOnce": 4
+      },
+      "finalReview": {
+        "maxDiscoveryRounds": 3
+      },
+      "agentProfiles": {
+        "score": "score-medium"
+      }
+    }
+  },
+  {
+    "strictness": "strict",
+    "plan": {
+      "schemaVersion": 2,
+      "strictness": "strict",
+      "owner": {
+        "finalAcceptance": "required",
+        "decidePointsWhenAbsent": false,
+        "requireInterviewApproval": false
+      },
+      "sizing": {
+        "normalAtImpactPercent": 60
+      },
+      "points": {
+        "settle": "owner",
+        "onlyNoteImpactBelowPercent": 10,
+        "onlyNoteConfidenceBelowPercent": 0,
+        "askOwnerAtImpactPercent": 60,
+        "autoChooseAtConfidencePercent": 80
+      },
+      "interview": {
+        "stopAtPlanConfidencePercent": 90,
+        "maxQuestionRoundsBySize": {
+          "small": 2,
+          "normal": 4,
+          "risky": 4
+        }
+      },
+      "stressDiscovery": {
+        "runForSize": {
+          "small": true,
+          "normal": true,
+          "risky": true
+        }
+      },
+      "draft": {
+        "maxAutomaticChangePasses": 4
+      },
+      "verification": {
+        "maxDiscretionaryRoundsBySize": {
+          "small": 3,
+          "normal": 5,
+          "risky": 6
+        },
+        "onlyNoteNewFindingsBelowImpactPercent": 0,
+        "recheck": "full-draft"
+      },
+      "scoring": {
+        "reuseUnchangedPoints": false
+      },
+      "agentBudget": {
+        "askOwnerAfterCalls": 34,
+        "askOwnerAfterHours": 8
+      },
+      "ownerReview": {
+        "dropNewUntracedPoints": {
+          "afterCompletedReviews": 5,
+          "impactBelowPercent": 50
+        },
+        "maxRoundsBeforeDeciding": 10
+      },
+      "agentProfiles": {
+        "score": "score-high",
+        "verify": "verify-high"
+      },
+      "leaf": {
+        "maxDays": 2
+      },
+      "publish": {
+        "retries": 5
+      }
+    },
+    "build": {
+      "schemaVersion": 2,
+      "strictness": "strict",
+      "leaves": {
+        "runAtOnce": 2
+      },
+      "finalReview": {
+        "maxDiscoveryRounds": 5
+      },
+      "agentProfiles": {
+        "score": "score-high"
+      }
+    }
+  }
+]

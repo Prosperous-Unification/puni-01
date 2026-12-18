@@ -38,9 +38,8 @@ export interface PuniPlayReach {
 }
 
 /**
- * Writes the play's SSH config, pinned known hosts and inventory to `files`; says how its container
- * reaches the node ({@link playSshConfigText}), other real nodes by the user's SSH directory. An
- * agentproxy node needs the owner's agent socket, given only when a person runs puni.
+ * Writes SSH config, pinned hosts, inventory to `files`; reach: its node via {@link
+ * playSshConfigText}, others via user SSH dir; agentproxy: owner's socket, only in a person's run.
  */
 export function setUpReach(
   tools: PuniPlayReachTools,
@@ -76,9 +75,14 @@ export function setUpReach(
     ? [[vms, vms]]
     : ownerOnly
       ? [
-          ...['config', 'known_hosts']
-            .filter((name) => fileSystem.exists(join(ssh, name)))
-            .map((name) => [join(ssh, name), `/home/controller/.ssh/${name}`] as const),
+          // The public keys too: an alias with IdentitiesOnly, the jump host's included, offers
+          // an agent key only when its IdentityFile or that file's .pub is there.
+          ...[
+            ...['config', 'known_hosts'].filter((name) => fileSystem.exists(join(ssh, name))),
+            ...(fileSystem.exists(ssh) ? fileSystem.list(ssh) : [])
+              .filter((entry) => entry.kind === 'file' && entry.name.endsWith('.pub'))
+              .map((entry) => entry.name),
+          ].map((name) => [join(ssh, name), `/home/controller/.ssh/${name}`] as const),
           ...(socket === '' ? [] : [[socket, agentSocketInContainer] as const]),
         ]
       : [[ssh, '/home/controller/.ssh']];

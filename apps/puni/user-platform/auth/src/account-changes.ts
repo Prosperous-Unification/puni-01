@@ -6,10 +6,8 @@ export const accountChangePaths = [
   '/change-password',
   '/update-user',
   '/link-social',
-  '/unlink-account',
   '/passkey/generate-register-options',
   '/passkey/update-passkey',
-  '/passkey/delete-passkey',
 ] as const;
 
 /** Disabled, but hooks run on auth's own calls too. */

@@ -375,7 +375,7 @@ describeOnEachDialect('SSO through a SAML provider an admin registered', (dialec
     (await auth.auth.$context).skipOriginCheck = false;
     const own = await flow.addColleague();
     const address = 'http://fe.example.test/arrived';
-    const start = await flow.startSignIn(connection, { callbackURL: address });
+    const start = await flow.startSignIn(connection, { callbackUrl: address });
     const signIn = await flow.arrive(start.browser, await flow.realm.signIn(start.page, own));
     expect(signIn.address).toBe(address);
     expect(await flow.readSignedIn(start.browser)).toBe(own.email);
@@ -387,7 +387,25 @@ describeOnEachDialect('SSO through a SAML provider an admin registered', (dialec
     expect(linked.address).toBe(address);
     expect(Object.values(await flow.readLinked(connection))).toContain(member.id);
 
-    const elsewhere = { callbackURL: 'http://elsewhere.example/arrived' };
-    await rejects(flow.startSignIn(connection, elsewhere), { message: 'no sign-in page: 403' });
+    const elsewhere = { callbackUrl: 'http://elsewhere.example/arrived' };
+    await rejects(flow.startSignIn(connection, elsewhere), { message: 'no sign-in page: 400' });
+  });
+
+  test('[p10] unlinking the identity a member signed in with ends the sessions it made, and not the one their password made', async () => {
+    const { auth, realm, connection, member, ...flow } = await openFlow(dialect);
+    const own = await realm.addPerson({ email: member.email });
+    const linking = await auth.signInWithPassword(member);
+    expect(await (await flow.finish(await flow.startLink(linking, connection), own))()).toBe(
+      '/linked',
+    );
+    const { browser: bySso, outcome } = await flow.signIn(connection, own);
+    expect(outcome).toBe('/welcome');
+    expect(await flow.readSignedIn(bySso)).toBe(member.email);
+    const byPassword = await auth.signInWithPassword(member);
+
+    expect(await flow.unlinkIdentity(byPassword, connection)).toBe(200);
+    expect(await flow.readSignedIn(bySso)).toBeUndefined();
+    expect(await flow.readSignedIn(byPassword)).toBe(member.email);
+    expect(await flow.readLinked(connection)).toEqual({});
   });
 });

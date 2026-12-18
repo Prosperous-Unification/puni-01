@@ -6,7 +6,15 @@ export {
   type PuniLeafDeliveries,
   type PuniLeafWorkers,
 } from './build-leaves';
-export { buildDigest, claimOf, judgeBuildReport } from './build-report';
+export {
+  acceptedSuccessor,
+  buildDigest,
+  claimOf,
+  isBuiltPlan,
+  judgeBuildReport,
+  type PuniFiledPlan,
+  reportsClaimingPlan,
+} from './build-report';
 export {
   finalReviewBar,
   finalReviewRun,
@@ -34,3 +42,4 @@ export {
 export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './contract';
 export { type PuniLeafChecks, type PuniTakenLeaf, takeLeaf } from './leaf-take';
 export type { PuniPlanDraftWork } from './tree-checks';
+export { mockupDigest, mockupProblem, mockupReplySchema, type PuniMockup } from './mockup';

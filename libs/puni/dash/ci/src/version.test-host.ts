@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readReleaseFile } from '@puni-monorepo/shared-releases';
 import {
   nodeHostModule,
+  PuniFixtureGitFailed,
   type PuniTestCliCommandRun,
   runGit,
   runTestCliCommand,
@@ -31,7 +32,13 @@ export function commitTree(root: string, committedAt: string): string {
   runGit(root, ['init', '--quiet']);
   writeFileSync(join(root, 'a.txt'), 'a\n');
   runGit(root, ['add', 'a.txt']);
-  runGit(root, [...identity, 'commit', '--quiet', '--date', committedAt, '-m', 'a']);
+  // `--date` sets the author's time only; the version reads the committer's.
+  const args = [...identity, 'commit', '--quiet', '--date', committedAt, '-m', 'a'];
+  const env = { ...process.env, GIT_COMMITTER_DATE: committedAt };
+  const commit = Bun.spawnSync(['git', ...args], { cwd: root, env, stderr: 'pipe' });
+  if (commit.exitCode !== 0) {
+    throw new PuniFixtureGitFailed({ details: { args, stderr: commit.stderr.toString() } });
+  }
   return Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: root }).stdout.toString().trim();
 }
 

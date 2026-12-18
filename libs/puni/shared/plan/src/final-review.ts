@@ -1,23 +1,58 @@
 import { percentText, type PuniPercent } from '@puni-monorepo/shared-points';
-import type { PuniFiledReviewRecord, PuniPlanForm2 } from '@puni-monorepo/shared-records';
+import type { PuniCheckoutFiles } from '@puni-monorepo/shared-checkout';
+import {
+  readFiledReview,
+  finalReviewKind,
+  PuniReviewRecordInvalid,
+  type PuniRemoteRecords,
+  type PuniRecordsCatalog,
+  type PuniFiledReviewRecord,
+  type PuniPlanForm2,
+} from '@puni-monorepo/shared-records';
 
 type PuniBuiltPlan = Extract<PuniPlanForm2, { plan: unknown }>;
 type PuniFinalReviewTemplate = NonNullable<PuniBuiltPlan['plan']['finalReview']>;
 
 export const finalReviewBar: PuniPercent = 70;
 
+interface BuildReviewRequest {
+  readonly identity: string;
+  readonly maxRuns: number;
+  readonly instruction: string;
+  readonly profiles?: { readonly profile: string; readonly prove?: string | undefined } | undefined;
+}
+
+function shellWord(value: string) {
+  return /^[a-zA-Z0-9_./@=-]+$/u.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'";
+}
+
+/** A pinned build includes its request identity in the instruction and journal name. The request
+ * fixes the discovery limit and carries the proving profile into the review. A digest-only journal
+ * uses the template's discovery limit. Both require checked proof and apply the same impact bar
+ * to the filed findings, independently of the owner's display settings. */
 export function finalReviewRun(
   document: PuniBuiltPlan,
   template: PuniFinalReviewTemplate,
   revision: string,
+  request?: BuildReviewRequest,
 ): string {
   const by = `${template.id}@${template.version}`;
-  const { title } = document.plan.record;
+  const escaped = (text: string) => text.replace(/["`$\\]/gu, '\\$&');
+  const title = escaped(document.plan.record.title);
+  const instruction =
+    request?.instruction ?? `Review what the build of ${document.plan.record.title} delivered.`;
   return [
     `In a checkout at ${revision}, run`,
-    `puni workflow run review --state STATE --input template=${by} --input subject=${revision}`,
-    `--input instruction="Review what the build of ${title} delivered."`,
-    '--input journal=JOURNAL',
+    `puni workflow run review --state STATE --input template=${shellWord(by)} --input subject=${revision}`,
+    `--input instruction="${escaped(instruction)}"`,
+    ...(request === undefined
+      ? ['--input journal=JOURNAL']
+      : [
+          `--input build-settings=${request.identity}`,
+          `--input runs=${String(request.maxRuns)}`,
+          `--input journal=JOURNAL-${request.identity}`,
+          `--profile ${shellWord(request.profiles?.profile ?? 'PROFILE')} --profile-for prove=${shellWord(request.profiles?.prove ?? 'PROVING_PROFILE')}`,
+        ]),
     `--input title="Final review of ${title}" --input topics=build,review`,
     `--input summary="The final review of the build of ${title}."`,
     'until it is done, then next',
@@ -50,15 +85,95 @@ export function judgeFinalReview(
   return undefined;
 }
 
-/** How an active build judges its final review: {@link judgeFinalReview}, once the review carries the bug-proofs line, as one whose bugs ran does. */
+interface ReviewSources {
+  readonly root: string;
+  readonly template: PuniFinalReviewTemplate;
+  readonly files: PuniCheckoutFiles;
+  readonly remoteRecords: PuniRemoteRecords;
+  readonly recordsCatalog: PuniRecordsCatalog;
+}
+
+type BuildReview =
+  | { revision: string; missing: string }
+  | { revision: string; record: string; problem: string | undefined };
+
+/** Judge a cited review for publication, or locate the newest proving review of the requested
+ * configuration for an active build. Published records take precedence over local filings. */
 export function judgeProvingFinalReview(
   document: PuniBuiltPlan,
   revision: string,
   filed: PuniFiledReviewRecord,
-): string | undefined {
+  request?: BuildReviewRequest,
+): string | undefined;
+export function judgeProvingFinalReview(
+  document: PuniBuiltPlan,
+  revision: string,
+  sources: ReviewSources,
+  request?: BuildReviewRequest,
+): BuildReview;
+export function judgeProvingFinalReview(
+  document: PuniBuiltPlan,
+  revision: string,
+  source: PuniFiledReviewRecord | ReviewSources,
+  request?: BuildReviewRequest,
+): BuildReview | string | undefined {
   const wanted = document.plan.finalReview;
-  if (wanted === undefined || filed.review.bugProofs !== undefined) {
-    return judgeFinalReview(document, revision, filed);
+  if ('review' in source) {
+    if (wanted === undefined) return judgeFinalReview(document, revision, source);
+    if (source.review.bugProofs === undefined)
+      return `it is not a proving review: it carries no bug-proofs line, so no bug it claims was run. ${finalReviewRun(document, wanted, revision, request)}`;
+    if (!matchesBuildRequest(source, revision, request))
+      return 'its subject, instruction or discovery limit differs from the pinned build request';
+    return judgeFinalReview(document, revision, source);
   }
-  return `it is not a proving review: it carries no bug-proofs line, so no bug it claims was run. ${finalReviewRun(document, wanted, revision)}`;
+  const { template, recordsCatalog, remoteRecords, files, root } = source;
+  const latest = (checkout: PuniCheckoutFiles) => {
+    const records = recordsCatalog
+      .list(checkout)
+      .filter(({ kind }) => kind === finalReviewKind)
+      .flatMap(({ path }) => {
+        try {
+          const filed = readFiledReview(checkout.readText(path));
+          return filed.commit === revision &&
+            filed.review.template?.id === template.id &&
+            filed.review.template.version === template.version &&
+            matchesBuildRequest(filed, revision, request)
+            ? [{ path, filed }]
+            : [];
+        } catch (cause) {
+          if (cause instanceof PuniReviewRecordInvalid) return [];
+          throw cause;
+        }
+      })
+      .sort(
+        (a, b) =>
+          (a.filed.createdAt ?? '').localeCompare(b.filed.createdAt ?? '') ||
+          a.path.localeCompare(b.path),
+      );
+    return records.findLast(({ filed }) => filed.review.bugProofs !== undefined) ?? records.at(-1);
+  };
+  const last = remoteRecords.read(root, latest) ?? latest(files);
+  return last === undefined
+    ? {
+        revision,
+        missing: `no final review of ${revision} by ${template.id}@${template.version} is filed. ${finalReviewRun(document, template, revision, request)}`,
+      }
+    : {
+        revision,
+        record: last.path,
+        problem: judgeProvingFinalReview(document, revision, last.filed, request),
+      };
+}
+
+function matchesBuildRequest(
+  { review }: PuniFiledReviewRecord,
+  revision: string,
+  request?: BuildReviewRequest,
+): boolean {
+  return (
+    request === undefined ||
+    (review.subject === revision &&
+      review.instruction === request.instruction &&
+      review.maxRuns === request.maxRuns)
+  );
 }

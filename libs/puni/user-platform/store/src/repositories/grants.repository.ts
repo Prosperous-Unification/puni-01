@@ -1,5 +1,5 @@
 import { type } from 'arktype';
-import type { DBAdapter } from 'better-auth';
+import { type DBAdapter, getCurrentAdapter } from 'better-auth';
 import {
   type PuniAgent,
   type PuniGrant,
@@ -10,8 +10,12 @@ import {
 import type {
   PuniAgentRepository,
   PuniConsentedGrantRepository,
+  PuniEndedDelegationRepository,
   PuniGrantRepository,
+  PuniGrantUseRepository,
   PuniOrganizationGrantRepository,
+  PuniSelfGrantEndRepository,
+  PuniSelfGrantHistoryRepository,
   PuniTransactionRunner,
 } from '@puni-monorepo/user-platform-ports';
 import { PuniStoredRowMissing } from '../failures';
@@ -51,6 +55,16 @@ const grantRow = type({
   state: "'active' | 'revoked'",
 });
 
+const useRow = type({
+  '+': 'delete',
+  createdAt: 'Date',
+  lastUsedAt: 'Date | null',
+  idleUntil: 'Date',
+});
+const lastUseOf = ({ createdAt, lastUsedAt }: typeof useRow.infer) => lastUsedAt ?? createdAt;
+
+const consentRow = type({ '+': 'delete', id: 'string' });
+
 /** Lists every column, so that one a change of `PuniGrant` adds is not left out unnoticed. */
 function grantColumnsOf(grant: PuniGrant) {
   return {
@@ -75,21 +89,41 @@ function grantColumnsOf(grant: PuniGrant) {
   } satisfies Record<Exclude<keyof PuniGrant, 'id' | 'version'>, unknown>;
 }
 
+/**
+ * Grants, by an organization too, with the conditional writes of their last use and lapse and of a
+ * self grant's end, the last use of a session's self grants in an organization, and the active
+ * delegations past their end.
+ */
 export function createGrantRepository({
   authAdapter,
 }: {
   readonly authAdapter: DBAdapter;
-}): PuniGrantRepository & PuniOrganizationGrantRepository {
+}): PuniGrantRepository &
+  PuniOrganizationGrantRepository &
+  PuniGrantUseRepository &
+  PuniEndedDelegationRepository &
+  PuniSelfGrantHistoryRepository &
+  PuniSelfGrantEndRepository {
   const grants = storedTableOf({ authAdapter, table: 'grant', readRow: grantRow });
+  const uses = storedTableOf({ authAdapter, table: 'grant', readRow: useRow });
+  // oauth-provider's consent row of a delegation lives as long as the delegation does.
+  const consents = storedTableOf({ authAdapter, table: 'oauthConsent', readRow: consentRow });
+  const removeConsentOf = async (reference: string | undefined) => {
+    if (reference !== undefined) await consents.remove({ referenceId: reference });
+  };
   const byId = (id: PuniGrantId): Promise<PuniGrant | undefined> => grants.find({ id });
   return {
-    add: (grant) =>
-      grants.add({
+    add(grant) {
+      const createdAt = new Date();
+      // Its making is its first use.
+      return grants.add({
         id: grant.id,
         version: grant.version,
-        createdAt: new Date(),
+        createdAt,
+        lastUsedAt: createdAt,
         ...grantColumnsOf(grant),
-      }),
+      });
+    },
     byId,
     async ancestorsOf(id) {
       const grant = await byId(id);
@@ -109,7 +143,82 @@ export function createGrantRepository({
     activeSelfGrantOf: ({ session, organization }) =>
       grants.find({ kind: 'self', session, organization, state: 'active' }),
     activeChildrenOf: (parents) => grants.list({ parent: parents, state: 'active' }),
-    replace: (grant) => grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant)),
+    async replace(grant) {
+      const replaced = await grants.replaceVersion(grant.id, grant.version, grantColumnsOf(grant));
+      if (replaced === 'replaced' && grant.state === 'revoked') {
+        await removeConsentOf(grant.consentReference);
+      }
+      return replaced;
+    },
+    async useOf(id) {
+      const row = await uses.find({ id });
+      return row && { madeAt: row.createdAt, lastUsedAt: lastUseOf(row) };
+    },
+    async lastSelfGrantUseOf({ session, organization }) {
+      const rows = await uses.list({ kind: 'self', session, organization });
+      const latest = rows.toSorted((one, other) => +lastUseOf(other) - +lastUseOf(one))[0];
+      return latest && { at: lastUseOf(latest), idleUntil: latest.idleUntil };
+    },
+    async recordUse({ id, at, idleUntil, expiresAt }) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      const used = await adapter.updateMany({
+        model: 'grant',
+        where: [
+          { field: 'id', value: id },
+          { field: 'state', value: 'active' },
+          { field: 'expiresAt', operator: 'gt', value: at },
+          { field: 'idleUntil', operator: 'gt', value: at },
+          { field: 'lastUsedAt', value: null, connector: 'OR' },
+          { field: 'lastUsedAt', operator: 'lte', value: at, connector: 'OR' },
+        ],
+        update: {
+          lastUsedAt: at,
+          ...(idleUntil === undefined ? {} : { idleUntil }),
+          ...(expiresAt === undefined ? {} : { expiresAt }),
+        },
+      });
+      if (used > 0) return 'recorded';
+      // No row matched: a later use passed this one, or the grant is not live at `at`.
+      const grant = await byId(id);
+      const lastUse = (await uses.find({ id }))?.lastUsedAt ?? at;
+      const isLive = grant?.state === 'active' && grant.expiresAt > at && grant.idleUntil > at;
+      return isLive && lastUse > at ? 'recorded' : 'idle';
+    },
+    async lapse({ id, at, unusedSince }) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      const lapsed = await adapter.incrementOne<unknown>({
+        model: 'grant',
+        where: [
+          { field: 'id', value: id },
+          { field: 'state', value: 'active' },
+          { field: 'idleUntil', operator: 'lte', value: at, connector: 'OR' },
+          { field: 'lastUsedAt', operator: 'lte', value: unusedSince, connector: 'OR' },
+        ],
+        increment: { version: 1 },
+        set: { state: 'revoked' },
+      });
+      if (lapsed === null) return 'live';
+      await removeConsentOf((await byId(id))?.consentReference);
+      return 'lapsed';
+    },
+    activeDelegationsEndedBy: (at) =>
+      grants.listWhere([
+        { field: 'kind', value: 'delegation' },
+        { field: 'state', value: 'active' },
+        { field: 'expiresAt', operator: 'lte', value: at },
+      ]),
+    async endSelfGrant({ id, at }) {
+      const adapter = await getCurrentAdapter(authAdapter);
+      await adapter.incrementOne<unknown>({
+        model: 'grant',
+        where: [
+          { field: 'id', value: id },
+          { field: 'state', value: 'active' },
+        ],
+        increment: { version: 1 },
+        set: { state: 'revoked', expiresAt: at, idleUntil: at },
+      });
+    },
   };
 }
 
@@ -181,5 +290,13 @@ export function createAgentRepository({
     },
     ownedBy: async ({ person, organization }) =>
       withKinds(await agents.list({ owner: person, organization })),
+    async implicitOf({ person, client, organization }) {
+      const row = await agents.find({
+        implicitPerson: person,
+        implicitClient: client,
+        organization,
+      });
+      return row === undefined ? undefined : (await withKinds([row]))[0];
+    },
   };
 }

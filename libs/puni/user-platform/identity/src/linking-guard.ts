@@ -1,10 +1,15 @@
-import type { PuniNamedErrorBody } from '@puni-monorepo/user-platform-contracts';
+import {
+  organizationEventOf,
+  type PuniNamedErrorBody,
+} from '@puni-monorepo/user-platform-contracts';
 import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
 import type {
+  PuniFeedEvents,
   PuniGrantRepository,
   PuniMembershipRepository,
   PuniPersonRepository,
   PuniSignInCounter,
+  PuniSsoConnectionRepository,
   PuniWaysInRepository,
 } from '@puni-monorepo/user-platform-ports';
 import {
@@ -13,7 +18,7 @@ import {
   type PuniRequestOfPerson,
   type PuniWrittenWayInPorts,
 } from './ended-sign-ins';
-import { PuniCleanupUndone, PuniGrantNotRevoked } from './failures';
+import { PuniCleanupUndone, PuniFeedTopicUnnamed, PuniGrantNotRevoked } from './failures';
 
 export interface PuniLinkingGuardPorts extends PuniWrittenWayInPorts {
   readonly people: Pick<PuniPersonRepository, 'byId'>;
@@ -21,6 +26,22 @@ export interface PuniLinkingGuardPorts extends PuniWrittenWayInPorts {
   readonly grants: Omit<PuniGrantRepository, 'add' | 'byId'>;
   readonly signInCounter: PuniSignInCounter;
   readonly waysIn: PuniWaysInRepository;
+  readonly ssoConnections: Pick<PuniSsoConnectionRepository, 'idsOfOrganization'>;
+  readonly feedEvents: PuniFeedEvents;
+}
+
+/**
+ * Tells the organization that a member's linked state changed, which an admin's view of its rollout
+ * shows; appended last in the transaction, after every lock.
+ */
+export function queueLinkedState(
+  { feedEvents }: { readonly feedEvents: PuniFeedEvents },
+  { organization, person }: { readonly organization: string; readonly person: string },
+): Promise<void> {
+  const body = { kind: 'linked-state-changed', payload: { person } } as const;
+  const { value: event, problem } = organizationEventOf(organization, body);
+  if (event === undefined) throw new PuniFeedTopicUnnamed({ details: { organization, problem } });
+  return feedEvents.queue(event);
 }
 
 export interface PuniCleanupRequest {
@@ -30,6 +51,8 @@ export interface PuniCleanupRequest {
   readonly marksVerified: boolean;
   /** Has the cleanup refused, once it holds the person, where their sign-ins ended since. */
   readonly begunWith?: Pick<PuniRequestOfPerson, 'signInNumber'>;
+  /** Those the caller goes on to write in, taken in order with the person's own. */
+  readonly alsoLocks?: { readonly organizations: readonly string[] };
 }
 
 /** `cleaned` too where nothing was left to remove. */
@@ -39,7 +62,7 @@ type PuniCleanup =
   | { readonly outcome: 'refused'; readonly refusal: PuniNamedErrorBody };
 
 /** The social providers whose proof of an address joins the account that has it. */
-const joiningProviders: readonly string[] = ['google', 'github'];
+const joiningProviders: readonly string[] = ['google', 'github', 'microsoft'];
 
 export const inOrder = (ids: Iterable<string>) => [...new Set(ids)].sort();
 
@@ -95,6 +118,23 @@ export async function revokeGrants(
   }
 }
 
+/** Tells each organization the person is a member of whose connection one of `removed` was. */
+async function queueUnlinkedStates(
+  ports: PuniLinkingGuardPorts,
+  person: string,
+  removed: readonly { readonly provider: string }[],
+): Promise<void> {
+  const providers = new Set(removed.map(({ provider }) => provider));
+  if (providers.size === 0) return;
+  const joined = inOrder((await ports.memberships.ofPerson(person)).map((one) => one.organization));
+  for (const organization of joined) {
+    const connections = await ports.ssoConnections.idsOfOrganization(organization);
+    if (connections.some((id) => providers.has(id))) {
+      await queueLinkedState(ports, { organization, person });
+    }
+  }
+}
+
 /** The keys a cleanup holds, beside the person's. */
 export interface PuniHeldKeys {
   readonly organizations: readonly string[];
@@ -135,15 +175,17 @@ export async function removeEarlierWaysIn(
     removed.map(({ id }) => id),
   );
   await waysIn.remove('sessions', sessions);
+  await queueUnlinkedStates(ports, person, removed);
 }
 
 /** Begins with the locks of the organizations, so it rolls back, and frees them, to take more. */
 async function cleanOnce(
   ports: PuniLinkingGuardPorts,
-  { person, keeps, marksVerified, begunWith }: PuniCleanupRequest,
+  { person, keeps, marksVerified, begunWith, alsoLocks }: PuniCleanupRequest,
 ): Promise<PuniCleanup> {
   const { locks, people, signInCounter, waysIn } = ports;
-  const organizations = await readOrganizations(ports, person, await readGrantTrees(ports, person));
+  const joined = await readOrganizations(ports, person, await readGrantTrees(ports, person));
+  const organizations = inOrder([...joined, ...(alsoLocks?.organizations ?? [])]);
   for (const organization of organizations) await locks.lock(`organization:${organization}`);
   await locks.lock(`person:${person}`);
   const refusal = begunWith && (await endedSignInRefusal(ports, { person, ...begunWith }));

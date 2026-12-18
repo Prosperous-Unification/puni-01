@@ -102,9 +102,8 @@ export function requireKept<Value>(value: Value | undefined, name: string): Valu
 }
 
 /**
- * A remote that moved goes back to `file`, at most `retries` times in one step; then `publish` is
- * blocked. A step that begins at `check` files again first, since the remote may have been mended.
- * Call it inside `build`, which the engine calls anew for each step, so the count is per step.
+ * A moved remote returns to `file`, ≤ `retries` times per step, then `publish` is blocked; a step
+ * at `check` files again first. Call inside `build` (called anew per step), so counts are per step.
  */
 export function createClosingTasks<State extends PuniClosingState>(
   puni: PuniClosingSdk,

@@ -1,9 +1,6 @@
 import { type } from 'arktype';
 
-/**
- * A score, such as an impact, a chance or a confidence, as a percentage: a whole number from 0 to
- * 100. {@link percentSchemaText} is the one home of that range; {@link percentText} shows one.
- */
+/** A score as a whole percent, 0–100 ({@link percentSchemaText}); shown by {@link percentText}. */
 export type PuniPercent = number;
 
 export const percentSchemaText = '0 <= number.integer <= 100';

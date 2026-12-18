@@ -1,0 +1,30 @@
+# The environments run prod, stag, dev0, and CI last. A pod of an app names its environment's class
+# or none, and one that names none runs at 0, as Argo CD does. dev0's class is 0 too, so a branch
+# outranks nothing but CI, whether its pods name the class or not. prod alone may push a pod of
+# lower priority out to start.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: prod
+value: 1000
+preemptionPolicy: PreemptLowerPriority
+globalDefault: false
+description: The pods of prod, before every other app's.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: stag
+value: 500
+preemptionPolicy: Never
+globalDefault: false
+description: The pods of stag, after prod's.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: dev0
+value: 0
+preemptionPolicy: Never
+globalDefault: false
+description: The pods of dev0, which runs a branch nobody judged, with no priority above a pod that names none.

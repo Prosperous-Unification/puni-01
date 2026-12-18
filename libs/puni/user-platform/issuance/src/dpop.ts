@@ -95,10 +95,9 @@ const numberClaim = (payload: JWTPayload, claim: string) => {
 };
 
 /**
- * oauth-provider's check of a token request's DPoP proof (RFC 9449 4.3), which auth's own token
- * endpoint cannot call, in its order and with its texts. `htu` is compared with the endpoint's
- * address under PUNI_AUTH_URL, since a server in front of auth forwards with its own host. What it
- * answers is the proof's use, which `spendDpopProof` records once the code it redeems is spent.
+ * oauth-provider's DPoP proof check (RFC 9449 4.3), which auth's token endpoint cannot call, in its
+ * order and texts. `htu` is compared under PUNI_AUTH_URL, as a front server forwards with its own
+ * host. Answers the proof's use, which `spendDpopProof` records once the code is spent.
  */
 export async function verifyDpopProof(
   request: PuniDpopProofRequest,

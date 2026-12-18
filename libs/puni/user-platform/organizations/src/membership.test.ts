@@ -39,12 +39,15 @@ function openPorts({
   connections = [],
   invitations = [],
   people = [],
+  keptOwners = [],
 }: {
   readonly members?: PuniMembership[];
   readonly grants?: PuniGrant[];
   readonly connections?: string[];
   readonly invitations?: PuniInvitation[];
   readonly people?: PuniPerson[];
+  /** The owners whom enforced SSO keeps, as the last with a passkey. */
+  readonly keptOwners?: readonly string[];
 } = {}) {
   const locks: string[] = [];
   const activity: PuniActivity[] = [];
@@ -57,6 +60,10 @@ function openPorts({
     grantOf(`self-${person}`, { kind: 'self', person, session: `session-${person}` }),
   );
   const stored = [...ownGrants, ...grants];
+  const clock = { now };
+  const settings = { idleTimeoutSeconds: 86_400 };
+  const lastUses = new Map(stored.map(({ id }) => [id, now]));
+  const indexOf = (id: string) => stored.findIndex((grant) => grant.id === id);
   const isSame = (one: PuniMembership) => (other: PuniMembership) =>
     one.organization === other.organization && one.person === other.person;
   const ports: PuniMembershipPorts = {
@@ -67,7 +74,7 @@ function openPorts({
         return Promise.resolve();
       },
     },
-    clock: { now: () => now },
+    clock: { now: () => clock.now },
     organizations: {
       byId: (id) =>
         Promise.resolve(organizations.includes(id) ? { id, name: id, slug: id } : undefined),
@@ -107,8 +114,55 @@ function openPorts({
         return Promise.resolve('accepted');
       },
     },
-    sessions: { byId: (id) => Promise.resolve(sessions.get(id)) },
+    sessions: {
+      signedInSessionOf: (id) => {
+        const session = sessions.get(id);
+        return Promise.resolve(session && { ...session, signedInAt: now });
+      },
+    },
+    // As identity's effectiveSelfGrantExpiry, with no lifetime short of the session's expiry.
+    selfGrantBounds: ({ session, lastUse, now: at }) => {
+      const idleMs = settings.idleTimeoutSeconds * 1000;
+      const usedIdleUntil = new Date(at.getTime() + idleMs);
+      const idleEnds = lastUse ? [lastUse.at.getTime() + idleMs, lastUse.idleUntil.getTime()] : [];
+      return Promise.resolve({
+        expiresAt: session.expiresAt,
+        idleUntil: new Date(Math.min(usedIdleUntil.getTime(), ...idleEnds)),
+        usedIdleUntil,
+        unusedSince: new Date(at.getTime() - idleMs),
+      });
+    },
     grants: {
+      useOf: (id) => {
+        const lastUsedAt = lastUses.get(id);
+        return Promise.resolve(lastUsedAt && { madeAt: now, lastUsedAt });
+      },
+      recordUse: ({ id, at, idleUntil, expiresAt }) => {
+        const grant = stored[indexOf(id)];
+        if (grant?.state !== 'active' || grant.expiresAt <= at || grant.idleUntil <= at) {
+          return Promise.resolve('idle');
+        }
+        lastUses.set(id, at);
+        const used = { ...grant, idleUntil: idleUntil ?? grant.idleUntil };
+        stored.splice(indexOf(id), 1, { ...used, expiresAt: expiresAt ?? grant.expiresAt });
+        return Promise.resolve('recorded');
+      },
+      endSelfGrant: ({ id, at }) => {
+        const grant = stored[indexOf(id)];
+        if (grant?.state === 'active') {
+          const ended = { state: 'revoked', expiresAt: at, idleUntil: at } as const;
+          stored.splice(indexOf(id), 1, { ...grant, ...ended, version: grant.version + 1 });
+        }
+        return Promise.resolve();
+      },
+      lapse: ({ id, at, unusedSince }) => {
+        const grant = stored[indexOf(id)];
+        const lastUse = lastUses.get(id) ?? now;
+        const isIdle = grant && (grant.idleUntil <= at || lastUse <= unusedSince);
+        if (grant?.state !== 'active' || !isIdle) return Promise.resolve('live');
+        stored.splice(indexOf(id), 1, { ...grant, state: 'revoked', version: grant.version + 1 });
+        return Promise.resolve('lapsed');
+      },
       activeOfPerson: (person) =>
         Promise.resolve(stored.filter((each) => each.person === person && each.state === 'active')),
       activeOfOrganization: (id) =>
@@ -150,11 +204,20 @@ function openPorts({
         return Promise.resolve();
       },
     },
+    ownerPasskeyLossRefusal: ({ person }) =>
+      Promise.resolve(
+        keptOwners.includes(person)
+          ? { error: 'last-owner-passkey', error_description: 'kept' }
+          : undefined,
+      ),
   };
   return {
     ports,
     locks,
     activity,
+    clock,
+    settings,
+    lastUses,
     members,
     connections,
     invitations,
@@ -214,6 +277,44 @@ describe('[p10] the membership path', () => {
     ]);
   });
 
+  test("judges the asker's self grant by the organization's idle timeout as it is now, and records the change as its use", async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({ members: [...owners] });
+    const minutesOn = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+    const promote = { kind: 'change-role', organization, person: 'bob', by: ada } as const;
+    opened.clock.now = minutesOn(60);
+    expect(await changeMembership(opened.ports, { ...promote, role: 'admin' })).toMatchObject({
+      membership: { role: 'admin' },
+    });
+    expect(opened.lastUses.get('grant_self-ada')).toEqual(minutesOn(60));
+    // Shortened to half an hour: the next change, 45 minutes after that use, finds it lapsed.
+    opened.settings.idleTimeoutSeconds = 1800;
+    opened.clock.now = minutesOn(105);
+    expect(await changeMembership(opened.ports, { ...promote, role: 'owner' })).toMatchObject({
+      refusal: { error: 'self-grant-required' },
+    });
+    expect(opened.readGrant('self-ada')?.state).toBe('revoked');
+    expect(opened.members.find(({ person }) => person === 'bob')?.role).toBe('admin');
+  });
+
+  test('refuses a change by a self grant past its stored idle deadline, though a longer idle timeout came after it', async () => {
+    const { changeMembership } = await loadPath();
+    const opened = openPorts({ members: [...owners] });
+    const minutesOn = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+    const change = { kind: 'change-role', organization, person: 'bob', by: ada } as const;
+    opened.settings.idleTimeoutSeconds = 1800;
+    opened.clock.now = minutesOn(10);
+    expect(await changeMembership(opened.ports, { ...change, role: 'admin' })).toMatchObject({
+      membership: { role: 'admin' },
+    });
+    opened.settings.idleTimeoutSeconds = 86_400;
+    opened.clock.now = minutesOn(50);
+    expect(await changeMembership(opened.ports, { ...change, role: 'owner' })).toMatchObject({
+      refusal: { error: 'self-grant-required' },
+    });
+    expect(opened.readGrant('self-ada')?.state).toBe('revoked');
+  });
+
   test('takes the organization, then the session, before it reads; a deletion takes each connection before both', async () => {
     const { changeMembership, joinOrganization } = await loadPath();
     const changes = [
@@ -259,6 +360,34 @@ describe('[p10] the membership path', () => {
       ]);
       expect(opened.activity).toEqual([]);
     }
+  });
+
+  test('an owner whom enforced SSO keeps, as the last with a passkey, is neither removed, demoted nor let leave; a member who is no owner is not asked of', async () => {
+    const { changeMembership } = await loadPath();
+    const changes = [
+      { kind: 'leave', by: { person: 'bob', session: 'session-bob' } },
+      { kind: 'remove', person: 'bob', by: ada },
+      { kind: 'change-role', person: 'bob', role: 'admin', by: ada },
+    ] as const;
+    for (const keptOwners of [['bob'], []]) {
+      for (const change of changes) {
+        const opened = openPorts({ members: [...owners], keptOwners });
+        const answer = await changeMembership(opened.ports, { ...change, organization });
+        const shown = 'refusal' in answer ? answer.refusal.error : undefined;
+        const expected = keptOwners.length > 0 ? 'last-owner-passkey' : undefined;
+        expect([change.kind, shown]).toEqual([change.kind, expected]);
+        expect(opened.activity).toHaveLength(expected === undefined ? 1 : 0);
+      }
+    }
+    const cy: PuniMembership = { organization, person: 'cy', role: 'member' };
+    const opened = openPorts({ members: [...owners, cy], keptOwners: ['cy'] });
+    const removed = await changeMembership(opened.ports, {
+      kind: 'remove',
+      person: 'cy',
+      by: ada,
+      organization,
+    });
+    expect('refusal' in removed).toBe(false);
   });
 
   test('a member without a live self grant there changes nothing', async () => {
@@ -432,11 +561,26 @@ describe('[p10] the membership path', () => {
         }
       },
     };
-    const logging = { ...ports, transactionRunner };
+    const queued: unknown[] = [];
+    const feedEvents = {
+      queue: (event: unknown) => {
+        queued.push(event);
+        return Promise.resolve();
+      },
+    };
+    const logging = { ...ports, transactionRunner, feedEvents };
     const created = await createOrganization(logging, ada, () =>
       Promise.resolve({ organization: 'org-2' }),
     );
     expect(created).toEqual({ organization: 'org-2' });
+    // The plugin writes the owner's membership itself, past the repository that tells the others.
+    expect(queued).toEqual([
+      {
+        topic: 'org:org-2/members',
+        kind: 'membership-changed',
+        payload: { person: 'ada', role: 'owner' },
+      },
+    ]);
     expect(activity).toMatchObject([
       {
         organization: 'org-2',
@@ -465,7 +609,8 @@ describe('[p10] the membership path', () => {
     };
     const { ports, activity } = openPorts({ people: [unverified] });
     let created = 0;
-    const answer = await createOrganization(ports, ada, () => {
+    const feedEvents = { queue: () => Promise.reject(new Error('nothing is told')) };
+    const answer = await createOrganization({ ...ports, feedEvents }, ada, () => {
       created += 1;
       return Promise.resolve({ organization: 'org-2' });
     });
@@ -539,5 +684,51 @@ describe('[p10] the membership path', () => {
     await changeMembership(opened.ports, { kind: 'delete-organization', organization, by: ada });
     expect(removed).toEqual(['sso-a']);
     expect(opened.connections).toEqual(['sso-late']);
+  });
+});
+
+describe('[p10] the membership path of a directory', () => {
+  const by = { kind: 'scim-connection', id: 'directory-1' } as const;
+
+  async function loadDirectoryChange() {
+    // eslint-disable-next-line no-restricted-syntax -- a leaf test fails, not breaks, before its module exists
+    const { applyDirectoryChange } = await import('./index');
+    return applyDirectoryChange;
+  }
+
+  test('joins, changes and removes a person under the organization, logging each change once', async () => {
+    const applyDirectoryChange = await loadDirectoryChange();
+    const opened = openPorts({ grants: [grantOf('root')] });
+    const change = (role: 'admin' | 'member' | undefined) =>
+      applyDirectoryChange(opened.ports, { organization, person: 'bob', role, by });
+
+    expect(await change('member')).toEqual({ organization, person: 'bob', role: 'member' });
+    expect(await change('member')).toEqual({ organization, person: 'bob', role: 'member' });
+    expect(await change('admin')).toEqual({ organization, person: 'bob', role: 'admin' });
+    expect(opened.readGrant('root')?.state).toBe('active');
+    expect(await change('member')).toMatchObject({ role: 'member' });
+    // A demotion revokes what the member held there.
+    expect(opened.readGrant('root')?.state).toBe('revoked');
+    expect(await change(undefined)).toBeUndefined();
+    expect(await change(undefined)).toBeUndefined();
+    expect(opened.members).toEqual([]);
+    expect(opened.locks).toEqual(Array.from({ length: 6 }, () => `organization:${organization}`));
+    expect(opened.activity.map(({ action, actor, target }) => [action, actor, target])).toEqual(
+      ['member.join', 'member.role-change', 'member.role-change', 'member.remove'].map((action) => [
+        action,
+        by,
+        'member:bob',
+      ]),
+    );
+  });
+
+  test('leaves an owner as they are, whatever the directory gives', async () => {
+    const applyDirectoryChange = await loadDirectoryChange();
+    const opened = openPorts({ members: [...owners] });
+    for (const role of ['admin', 'member', undefined] as const) {
+      await applyDirectoryChange(opened.ports, { organization, person: 'bob', role, by });
+    }
+    expect(opened.members).toEqual(owners);
+    expect(opened.activity).toEqual([]);
   });
 });

@@ -1,0 +1,21 @@
+# What a release of an app may make, bound in each namespace of an app to its account delivery:
+# the kinds the unit check lets an app hold, there alone. So the cluster itself refuses a kind of
+# the whole cluster, another namespace and a claim to what is made as that account, as Argo CD
+# makes an app's objects once its projects name the account.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: app-delivery
+rules:
+  - apiGroups: ['']
+    resources: [configmaps, services, serviceaccounts]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch, create, update, patch, delete]

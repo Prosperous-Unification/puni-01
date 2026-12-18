@@ -110,11 +110,10 @@ function notJustRight(outcome: PuniOpsVerifyOutcome): string {
 }
 
 /**
- * Tests one node type on a fresh test VM `name`: prepares it, applies its playbook through guard,
- * applies again (nothing may change but upkeep), verifies it just right, runs the breaks in
- * {@link breakBatches}' batches (probes judge, their roles' apply repairs), applies and verifies in
- * full again, then runs the scenarios; `vm.only` makes it quick. A failed apply or verify ends the
- * run, a failed repair the breaks. A VM that passed is removed, others kept.
+ * Tests a type on fresh test VM `name`: prepare, apply its playbook via guard, reapply (only upkeep
+ * may change), verify just right, break in {@link breakBatches}' batches (probes judge, roles'
+ * apply repairs), apply and verify in full, run scenarios; `vm.only` is quick. A failed apply or
+ * verify ends the run, a failed repair the breaks; a passed VM is removed, others kept.
  */
 export async function testNodeType(
   tools: PuniInfraTestTools,
@@ -165,7 +164,7 @@ export async function testNodeType(
   }
   if (tools.testVms.names().includes(name)) tools.testVms.down(name);
   tools.progress(`${type}: starting the test VM ${name}`);
-  tools.testVms.up(vm.ansible, name, vm.port, vm.size);
+  await tools.testVms.up(vm.ansible, name, vm.port, vm.size);
   if (file.prepare !== undefined) {
     const prepared = await tools.prepare(file.prepare, name);
     const ok = prepared.exitCode === 0;

@@ -1,12 +1,13 @@
 import {
   appendFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 function required(name: string): string {
   const value = Bun.env[name];
@@ -116,7 +117,7 @@ function confinementFailure(
 }
 
 /** The partitions whose pull requests the gate job holds until gate:integration passed. */
-const integrationPartitions = ['user-platform'];
+const integrationPartitions = ['user-platform', 'ui'];
 
 /**
  * Whether the integration job must run: always on main and in the merge queue, and on a pull request
@@ -136,9 +137,87 @@ function needsIntegration(): boolean {
   return affected.length > 0;
 }
 
+/**
+ * `integration-partition <dialect> <auth-1|auth-2|rest>` runs one hosted matrix cell.
+ * Nx owns auth discovery, cwd, timeout and agent environment. Only Bun's native shard changes.
+ * Rest runs serially against shared services and attempts every browser target even when an
+ * integration target fails, so one run reports failures from both groups.
+ */
+function runIntegrationPartition(coordinate: readonly string[]): number {
+  const [dialect, partition] = coordinate;
+  if (
+    coordinate.length !== 2 ||
+    (dialect !== 'sqlite' && dialect !== 'postgres') ||
+    (partition !== 'auth-1' && partition !== 'auth-2' && partition !== 'rest')
+  ) {
+    throw new Error(
+      `invalid integration coordinate ${JSON.stringify(coordinate)}; expected <sqlite|postgres> <auth-1|auth-2|rest>`,
+    );
+  }
+  const auth = 'puni-user-platform-auth';
+  const runNx = (args: readonly string[]) => {
+    const child = Bun.spawnSync(['bunx', '--no-install', 'nx', ...args, '--output-style=static'], {
+      env: { ...Bun.env, PUNI_TEST_DIALECT: dialect },
+      stdout: 'inherit',
+      stderr: 'inherit',
+    });
+    return child.signalCode ? 1 : child.exitCode;
+  };
+  if (partition !== 'rest') {
+    const shard = partition === 'auth-1' ? '1/2' : '2/2';
+    return runNx(['run', `${auth}:test-integration`, `--args=--shard=${shard}`]);
+  }
+  const serial = ['run-many', '--parallel=1', '-t'];
+  const integration = runNx([...serial, 'test-integration', `--exclude=${auth}`]);
+  const browser = runNx([...serial, 'test-browser']);
+  return integration || browser;
+}
+
 async function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
   switch (task) {
+    case 'provision-admission': {
+      // Run the managed host's bootstrap verbatim on the disposable runner.
+      const role = join(import.meta.dir, '../infra/ansible/roles/agent_host/tasks/main.yml');
+      const tasks = Bun.YAML.parse(readFileSync(role, 'utf8'));
+      if (!Array.isArray(tasks)) throw new Error(`missing tasks in ${role}`);
+      const step: unknown = tasks.find(
+        (entry: unknown) =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          'register' in entry &&
+          entry.register === 'agent_host_admission',
+      );
+      const command =
+        typeof step === 'object' && step !== null && 'ansible.builtin.command' in step
+          ? step['ansible.builtin.command']
+          : undefined;
+      if (
+        typeof command !== 'object' ||
+        command === null ||
+        !('stdin' in command) ||
+        typeof command.stdin !== 'string' ||
+        !('creates' in command) ||
+        typeof command.creates !== 'string'
+      )
+        throw new Error(`missing agent_host_admission bootstrap in ${role}`);
+      const directory = Bun.argv[3] ?? command.creates;
+      const privilege = Bun.argv[3] === undefined ? ['sudo'] : [];
+      if (privilege.length) run(['sudo', 'install', '-d', '-m', '0755', dirname(directory)]);
+      else mkdirSync(dirname(directory), { recursive: true });
+      run([...privilege, process.execPath, 'run', '-', directory], {
+        stdin: Buffer.from(command.stdin),
+      });
+      if (Bun.argv[3] === undefined) {
+        run([
+          'sudo',
+          'chgrp',
+          run(['id', '-g'], { quiet: true }).toString().trim(),
+          ...['heavy.sqlite', 'heavy.sqlite-journal'].map((name) => join(directory, name)),
+        ]);
+      }
+      break;
+    }
     case 'pushed-commits': {
       const head = required('PUSHED_RANGE_HEAD');
       const base = pushedBase(required('PUSHED_RANGE_BASE'), head);
@@ -148,6 +227,8 @@ async function dispatch() {
       break;
     }
     case 'smoke': {
+      if (Bun.env['RUNNER_ENVIRONMENT'] === 'github-hosted')
+        run([process.execPath, import.meta.path, 'provision-admission']);
       let base = required('NX_BASE');
       const head = required('NX_HEAD');
       if (base === emptySha) {
@@ -195,6 +276,13 @@ async function dispatch() {
       if (failure !== undefined) throw new Error(`no confined session on this runner: ${failure}`);
       break;
     }
+    case 'check-integration-fixtures':
+      required('PUNI_TEST_POSTGRES_URL');
+      required('PUNI_TEST_KEYCLOAK_URL');
+      break;
+    case 'integration-partition':
+      process.exitCode = runIntegrationPartition(Bun.argv.slice(3));
+      break;
     case 'integration-needed': {
       const needed = String(needsIntegration());
       appendFileSync(required('GITHUB_OUTPUT'), `needed=${needed}\n`);
@@ -240,7 +328,7 @@ async function dispatch() {
       const integration = required('INTEGRATION');
       if (integration !== (needed === 'true' ? 'success' : 'skipped')) {
         throw new Error(
-          `the integration job ended ${integration}, needed: ${needed}; its dialect's job names the failure`,
+          `the integration job ended ${integration}, needed: ${needed}; its partition's job names the failure`,
         );
       }
       break;

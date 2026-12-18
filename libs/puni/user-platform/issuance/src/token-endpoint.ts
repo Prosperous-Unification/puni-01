@@ -3,7 +3,9 @@ import type {
   PuniTokenRequest,
   PuniTokenResponseBody,
 } from '@puni-monorepo/user-platform-contracts';
-import { type PuniChosenCodePorts, redeemChosenCode } from './consent-choice';
+import type { PuniGrant } from '@puni-monorepo/user-platform-domain';
+import { completeConsent } from './consent';
+import type { PuniChosenCodePorts, PuniConsentGuardPorts } from './consent-choice';
 import {
   deviceCodeGrantType,
   type PuniDeviceIssuancePorts,
@@ -23,16 +25,22 @@ import type {
   PuniIssuancePorts,
   PuniTokenRequestPorts,
 } from './grant-context';
-import { refresh } from './refresh-token';
+import { addCappedGrant, type PuniRefreshFamilyPorts, rotateRefresh } from './refresh-families';
 import { createGrantTypeRegistry } from './registry';
 
 export type PuniTokenAnswer =
   { readonly token: PuniTokenResponseBody } | { readonly refusal: PuniNamedErrorBody };
 
+/**
+ * With the locks and session policies that refresh families and lifetimes take, and the guards a
+ * consented code is judged by again when it is redeemed.
+ */
 export type PuniTokenEndpointPorts = PuniIssuancePorts &
   PuniDeviceIssuancePorts &
   PuniChosenCodePorts &
-  PuniExchangeIssuancePorts;
+  PuniConsentGuardPorts &
+  PuniExchangeIssuancePorts &
+  PuniRefreshFamilyPorts;
 export type PuniTokenEndpointRequestPorts = PuniTokenRequestPorts &
   PuniDeviceRequestPorts &
   PuniExchangeRequestPorts;
@@ -41,16 +49,13 @@ type PuniTokenEndpointContext = PuniGrantContext &
   PuniTokenEndpointPorts &
   Omit<PuniTokenEndpointRequestPorts, 'clientAuthenticator'>;
 
-interface PuniGrantRedemption {
-  readonly redeem:
-    | PuniGrantHandler
-    | ((
-        context: PuniTokenEndpointContext,
-        request: PuniTokenRequest,
-      ) => Promise<PuniTokenResponseBody>);
-  /** `handler-begins-its-own` where the redemption first reads or writes through the outer adapter. */
-  readonly transaction: 'one-around-the-handler' | 'handler-begins-its-own';
-}
+/** Each begins its own transaction, after what it reads through the outer adapter, if anything. */
+type PuniGrantRedemption =
+  | PuniGrantHandler
+  | ((
+      context: PuniTokenEndpointContext,
+      request: PuniTokenRequest,
+    ) => Promise<PuniTokenResponseBody>);
 
 /**
  * Auth's token endpoint, which replaces oauth-provider's: a grant type it has no handler for, as
@@ -58,41 +63,27 @@ interface PuniGrantRedemption {
  */
 export function createTokenEndpoint(ports: PuniTokenEndpointPorts) {
   const registry = createGrantTypeRegistry<PuniGrantRedemption>();
-  registry.register('authorization_code', {
-    redeem: redeemChosenCode,
-    transaction: 'one-around-the-handler',
-  });
-  registry.register('refresh_token', { redeem: refresh, transaction: 'one-around-the-handler' });
-  registry.register(deviceCodeGrantType, {
-    redeem: redeemDeviceGrant,
-    transaction: 'handler-begins-its-own',
-  });
-  registry.register(tokenExchangeGrantType, {
-    redeem: exchangeToken,
-    transaction: 'handler-begins-its-own',
-  });
+  registry.register('authorization_code', completeConsent);
+  registry.register('refresh_token', rotateRefresh);
+  registry.register(deviceCodeGrantType, redeemDeviceGrant);
+  registry.register(tokenExchangeGrantType, exchangeToken);
   return {
     grantTypes: registry.grantTypes,
     async answer(
       { clientAuthenticator, ...requestPorts }: PuniTokenEndpointRequestPorts,
       request: PuniTokenRequest,
     ): Promise<PuniTokenAnswer> {
-      const handler = registry.handlerOf(request.grant_type);
-      if (handler === undefined) {
+      const redeem = registry.handlerOf(request.grant_type);
+      if (redeem === undefined) {
         const description = `unsupported grant_type ${request.grant_type}`;
         return { refusal: { error: 'unsupported_grant_type', error_description: description } };
       }
-      // oauth-provider reads the client through the store's outer handle, so not in the transaction.
+      // oauth-provider reads the client through the store's outer handle, so before any transaction.
       const { client } = await clientAuthenticator.authenticate();
-      const context = { ...ports, ...requestPorts, client };
-      const redeem = () => handler.redeem(context, request);
+      const grants = { ...ports.grants, add: (grant: PuniGrant) => addCappedGrant(ports, grant) };
+      const context = { ...ports, ...requestPorts, grants, client };
       try {
-        return {
-          token:
-            handler.transaction === 'one-around-the-handler'
-              ? await ports.transactionRunner.run(redeem)
-              : await redeem(),
-        };
+        return { token: await redeem(context, request) };
       } catch (cause) {
         if (cause instanceof PuniTokenRefused) return { refusal: cause.details };
         throw cause;

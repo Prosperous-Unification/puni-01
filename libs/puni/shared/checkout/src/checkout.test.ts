@@ -303,3 +303,63 @@ describe('[p10] [smoke] the staged view of a checkout', () => {
     );
   });
 });
+
+describe('[p10] [smoke] the committed view of a checkout', () => {
+  const finding = 'bur/findings/020-confirmed/2026-11-22-a-finding.md';
+  const [first, second] = ['a1'.repeat(20), 'b2'.repeat(20)];
+  const listed = (
+    hash: string,
+    parents: readonly string[],
+    changes: Record<string, string | null>,
+  ) => ({
+    hash,
+    parents,
+    committedAt: new Date('2026-11-22T12:00:00Z'),
+    message: 'records\n',
+    changes,
+  });
+  const openCommittedView = (commit: string) =>
+    openHost(
+      { [`/r/${finding}`]: 'working tree', '/r/untracked.md': 'untracked' },
+      {
+        untracked: ['/r/untracked.md'],
+        commitHistory: {
+          '/r': {
+            'refs/remotes/origin/main': [
+              listed(second, [first], { 'nav/old.md': null, 'nav/new.md': 'new' }),
+              listed(first, [], { [finding]: 'committed', 'nav/old.md': 'old' }),
+            ],
+          },
+        },
+      },
+    )
+      .container.resolve('checkoutFiles')
+      .openCommitted('/r', 'system-records', commit);
+
+  test('lists and reads what the commit holds, not the working tree, and writes nothing', () => {
+    const committed = openCommittedView(second);
+    expect(committed.listVisible(repositoryScope)).toEqual([finding, 'nav/new.md']);
+    expect(committed.readText(finding)).toBe('committed');
+    expect(caught(() => committed.readText('nav/old.md'))).toBeInstanceOf(PuniFileUnreadable);
+    expect(caught(() => committed.readText('untracked.md'))).toBeInstanceOf(PuniFileUnreadable);
+    expect([committed.describe('bur'), committed.describe('untracked.md')]).toEqual([
+      'directory',
+      'absent',
+    ]);
+    expect(committed.isShown('nav')).toBe(true);
+    expect(committed.readHeadCommit()).toBe(second);
+    expect(committed.listIndexEntries(repositoryScope)).toEqual([]);
+    expect(
+      caught(() => {
+        committed.write(finding, 'x');
+      }),
+    ).toBeInstanceOf(PuniCheckoutPathRefused);
+    expect(caught(() => committed.createFile(finding, 'x'))).toBeInstanceOf(
+      PuniCheckoutPathRefused,
+    );
+  });
+
+  test('an earlier commit is viewed as it was committed', () => {
+    expect(openCommittedView(first).listVisible(repositoryScope)).toEqual([finding, 'nav/old.md']);
+  });
+});

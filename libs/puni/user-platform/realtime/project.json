@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-user-platform-realtime",
+  "projectType": "library",
+  "tags": ["scope:user-platform", "layer:application"],
+  "metadata": {
+    "readWhen": "changing how the gateway admits sockets, opens topics and counts presence",
+    "readFirst": "src/admission.ts"
+  },
+  "sourceRoot": "libs/puni/user-platform/realtime/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

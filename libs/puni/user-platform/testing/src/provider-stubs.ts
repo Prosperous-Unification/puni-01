@@ -164,10 +164,7 @@ function createProviderStub(provider: ProviderName) {
   return {
     hosts: protocol.hosts,
     answer,
-    /**
-     * Has the person of `account` approve what the app sent their browser to `authorizationUrl`
-     * for, and returns the request by which the browser then comes back to the app.
-     */
+    /** Has `account`'s person approve `authorizationUrl`; returns the browser's way back. */
     approve: (authorizationUrl: string | URL, account: ProviderAccount): Request => {
       const url = new URL(authorizationUrl);
       const asked = url.searchParams;
@@ -196,9 +193,8 @@ function createProviderStub(provider: ProviderName) {
 }
 
 /**
- * Answers every `fetch` of this process that goes to Google, GitHub or Microsoft in their place,
- * until `restore`: the code exchange, with its PKCE check, the signing keys and the account. It
- * answers before the safe fetch and the guard of `refusePublicCalls`, whichever came first.
+ * Answers this process's `fetch`es to Google, GitHub, Microsoft until `restore`: code exchange with
+ * PKCE check, signing keys, account; ahead of safe fetch and `refusePublicCalls`, whichever first.
  */
 export function stubProviders() {
   const google = createProviderStub('google');

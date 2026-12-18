@@ -56,9 +56,8 @@ function createAdminClient(server: URL) {
 const samlAttributes = ['id', 'email', 'firstName', 'lastName'];
 
 /**
- * The Keycloak `PUNI_TEST_KEYCLOAK_URL` names, or one started here. It starts with no realm but its
- * administrator's, so a test makes the realms it needs. `testHosts` is what the safe fetch of the
- * app under test is given to reach it.
+ * `PUNI_TEST_KEYCLOAK_URL`'s Keycloak or one started here, with only its admin realm: tests make
+ * theirs. The app under test's safe fetch is given `testHosts` to reach it.
  */
 export async function openTestKeycloak() {
   await startUnnamedService('keycloak');

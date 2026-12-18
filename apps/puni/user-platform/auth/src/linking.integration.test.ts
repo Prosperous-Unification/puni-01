@@ -49,7 +49,9 @@ describeOnEachDialect('joining a social sign-in to an account', (dialect) => {
 
     expect((await flow.signIn('google', email, { proof: 'unverified' })).outcome).not.toBe('/in');
     expect((await flow.signIn('github', email, { proof: 'unverified' })).outcome).not.toBe('/in');
-    expect((await flow.signIn('microsoft', email)).outcome).toBe('social-account-not-linked');
+    expect((await flow.signIn('microsoft', email, { proof: 'unverified' })).outcome).not.toBe(
+      '/in',
+    );
     expect(await flow.readAccounts()).toEqual(['credential']);
 
     for (const provider of ['google', 'github'] as const) {

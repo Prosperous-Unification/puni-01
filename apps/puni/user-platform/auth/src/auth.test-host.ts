@@ -10,12 +10,13 @@ import { readFileOutbox } from '@puni-monorepo/user-platform-email';
 import { authSchemaOptions } from '@puni-monorepo/user-platform-store';
 import type { PuniSafeFetchOptions } from '@puni-monorepo/user-platform-outbound';
 import { joinOrganization } from '@puni-monorepo/user-platform-organizations';
-import type { PuniMembership, PuniPerson } from '@puni-monorepo/user-platform-ports';
+import type { PuniClock, PuniMembership, PuniPerson } from '@puni-monorepo/user-platform-ports';
 import {
   createTestDnsResolver,
   openTestStore,
   sendWithinMachine,
 } from '@puni-monorepo/user-platform-testing';
+import { challengeTokenHeader } from './abuse-guards';
 import { composeAuth } from './composition';
 
 const url = 'http://auth.example.test';
@@ -80,6 +81,11 @@ interface TestCookie {
 
 export interface PuniTestBrowser {
   readonly ask: (method: string, address: string, body?: Body) => Promise<Response>;
+  /**
+   * GETs `address` as Chromium does from a page of auth's own origin: with no Origin header and
+   * with `Sec-Fetch-Site: same-origin`.
+   */
+  readonly readAsPage: (address: string) => Promise<Response>;
   /** Sends `path` of better-auth. */
   readonly send: (method: string, path: string, body?: Body) => Promise<Response>;
   /**
@@ -106,6 +112,7 @@ export function makeTestSettings(file: string): Record<string, string> {
     PUNI_AUTH_SCIM_HASH_SECRET: randomBytes(32).toString('base64'),
     PUNI_STORE_FILE: file,
     PUNI_SECRET_AUTH__COLUMN_KEY__V1: randomBytes(32).toString('base64'),
+    PUNI_AUTH_CHALLENGE_TOKEN: randomBytes(32).toString('base64url'),
   };
 }
 
@@ -117,15 +124,17 @@ export async function openTestAuth({
   dialect = 'sqlite',
   more = {},
   outbound = noOutbound,
+  clock,
 }: {
   readonly dialect?: 'sqlite' | 'postgres';
   readonly outbound?: PuniSafeFetchOptions;
   readonly more?: Readonly<Record<string, string>>;
+  readonly clock?: PuniClock;
 } = {}) {
   const opened = await openTestStore(dialect);
   const { storeConfig, transactions } = opened;
   const outbox = join(createTestStorePath(), '..', 'outbox');
-  const settings = {
+  const settings: Readonly<Record<string, string>> = {
     ...makeTestSettings(''),
     PUNI_EMAIL_OUTBOX: outbox,
     ...(storeConfig.dialect === 'postgres'
@@ -133,14 +142,29 @@ export async function openTestAuth({
       : { PUNI_STORE_FILE: storeConfig.file }),
     ...more,
   };
-  const composed = await composeAuth(settings, { transport: sendWithinMachine, ...outbound });
+  const composed = await composeAuth(
+    settings,
+    { transport: sendWithinMachine, ...outbound },
+    { ...(clock && { clock }) },
+  );
+  // Its browsers send the token of a passed challenge, as a sign-up page of the fe would.
+  let challengeToken = settings['PUNI_AUTH_CHALLENGE_TOKEN'];
+  const challengeHeaders = (): Readonly<Record<string, string>> =>
+    challengeToken === undefined ? {} : { [challengeTokenHeader]: challengeToken };
   onTestFinished(async () => {
     await composed.close();
     await opened.close();
   });
   const read = (path: string) => composed.http.handle(new Request(`${url}${path}`));
-  /** A browser that keeps the cookies auth gives it, besides those it `has`. */
-  const openBrowser = (has: ReadonlyMap<string, TestCookie> = new Map()): PuniTestBrowser => {
+  let browsers = 0;
+  /**
+   * A browser that keeps the cookies auth gives it, besides those it `has`, at an address of its own
+   * as a client, a network of its own as better-auth counts IPv6 addresses, unless it is a tab of one.
+   */
+  const openBrowser = (
+    has: ReadonlyMap<string, TestCookie> = new Map(),
+    clientAddress = `2001:db8:${(browsers += 1).toString(16)}::1`,
+  ): PuniTestBrowser => {
     const cookies = new Map(has);
     const keepCookies = (headers: Headers) => {
       for (const set of headers.getSetCookie()) {
@@ -160,6 +184,8 @@ export async function openTestAuth({
           method,
           headers: {
             origin: url,
+            'x-forwarded-for': clientAddress,
+            ...challengeHeaders(),
             ...cookiesFor(url),
             ...(body && { 'content-type': 'application/json' }),
           },
@@ -169,8 +195,26 @@ export async function openTestAuth({
       keepCookies(response.headers);
       return response;
     };
+    const readAsPage: PuniTestBrowser['readAsPage'] = async (address) => {
+      const response = await composed.http.handle(
+        new Request(new URL(address, url).href, {
+          headers: {
+            'sec-fetch-site': 'same-origin',
+            'x-forwarded-for': clientAddress,
+            ...cookiesFor(url),
+          },
+        }),
+      );
+      keepCookies(response.headers);
+      return response;
+    };
     const post: PuniTestBrowser['post'] = async (address, fields, { from }) => {
-      const headers = { origin: from, ...cookiesFor(from) };
+      const headers = {
+        origin: from,
+        'x-forwarded-for': clientAddress,
+        ...challengeHeaders(),
+        ...cookiesFor(from),
+      };
       const request = new Request(address, { method: 'POST', headers, body: fields });
       const response = await composed.http.handle(request);
       keepCookies(response.headers);
@@ -180,10 +224,11 @@ export async function openTestAuth({
       ask(method, `/api/auth${path}`, body);
     return {
       ask,
+      readAsPage,
       send,
       post,
       keepCookies,
-      openTab: () => openBrowser(cookies),
+      openTab: () => openBrowser(cookies, clientAddress),
       signUp: async (email) => {
         const password = randomBytes(16).toString('hex');
         const answer = await send('POST', '/sign-up/email', { name: 'Ada', email, password });
@@ -228,9 +273,14 @@ export async function openTestAuth({
   };
   /**
    * Writes a session of `person` as a fixture row and gives `browser` its cookie, for an account
-   * whose password signs nobody in because its address is not verified.
+   * whose password signs nobody in because its address is not verified. It counts as
+   * re-authenticated at `reauthenticatedAt`, where that is given, and else never.
    */
-  const addSessionIn = async (browser: PuniTestBrowser, person: string) => {
+  const addSessionIn = async (
+    browser: PuniTestBrowser,
+    person: string,
+    { reauthenticatedAt }: { readonly reauthenticatedAt?: Date } = {},
+  ) => {
     const { adapter, authCookies, secret } = await composed.auth.$context;
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
@@ -243,6 +293,7 @@ export async function openTestAuth({
         expiresAt: new Date(now.getTime() + 86_400_000),
         createdAt: now,
         updatedAt: now,
+        reauthenticatedAt: reauthenticatedAt ?? null,
       },
     });
     const signed = encodeURIComponent(`${token}.${await makeSignature(token, secret)}`);
@@ -253,6 +304,12 @@ export async function openTestAuth({
   const store = { ...opened, signUpVerified };
   return {
     ...composed,
+    /** Those auth was composed with, for a second instance over the same store. */
+    settings,
+    /** Has every browser send `token` as its challenge's from now on, or none where undefined. */
+    changeChallengeToken: (token: string | undefined) => {
+      challengeToken = token;
+    },
     store,
     outbox,
     readMail: (to: string) => readMail(outbox, to),

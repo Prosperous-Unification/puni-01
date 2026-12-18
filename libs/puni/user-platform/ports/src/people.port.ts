@@ -39,6 +39,18 @@ export interface PuniActivity {
   readonly at: Date;
 }
 
+/** Rows of one organization; each other field left out matches every row. */
+export interface PuniActivityFilter {
+  readonly organization: string;
+  readonly action?: string | undefined;
+  readonly actor?: PuniActivityActor | undefined;
+  /** At or after. */
+  readonly from?: Date | undefined;
+  /** Before. */
+  readonly to?: Date | undefined;
+  readonly limit: number;
+}
+
 /** The activity log is an organization's, so its rows outlive the organization's row. */
 export interface PuniOrganizationRepository {
   add(organization: PuniOrganization): Promise<void>;
@@ -48,6 +60,9 @@ export interface PuniOrganizationRepository {
   addActivity(activity: PuniActivity): Promise<void>;
   /** In the order they happened. */
   activityOf(organization: string): Promise<readonly PuniActivity[]>;
+  hasActivity(key: Pick<PuniActivity, 'organization' | 'action' | 'target'>): Promise<boolean>;
+  /** The newest first. */
+  activityMatching(filter: PuniActivityFilter): Promise<readonly PuniActivity[]>;
 }
 
 export interface PuniMembershipKey {

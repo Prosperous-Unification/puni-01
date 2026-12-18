@@ -95,9 +95,11 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
     const secretClient = await flow.registerClient('client_secret_post');
     const grant = await flow.addDelegation(client);
     const secretGrant = await flow.addDelegation(secretClient);
+    // A spent code's replay revokes its grant, so it is of a grant of its own.
+    const spentGrant = await flow.addDelegation(client);
     const ended = await flow.addSession();
 
-    const spent = await flow.writeCode(grant);
+    const spent = await flow.writeCode(spentGrant);
     expect((await flow.askToken(flow.codeFields(client, spent))).status).toBe(200);
     const cases = {
       'a spent code': flow.codeFields(client, spent),
@@ -313,7 +315,10 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
     expect(addresses.map(([name]) => name).sort()).toEqual([
       'authorization_endpoint',
       'device_authorization_endpoint',
+      'introspection_endpoint',
       'jwks_uri',
+      'registration_endpoint',
+      'revocation_endpoint',
       'token_endpoint',
     ]);
     for (const [name, address] of addresses) {
@@ -323,7 +328,13 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
       ]);
       const path = new URL(String(address)).pathname.slice('/api/auth'.length);
       expect(disabledPaths as readonly string[]).not.toContain(path);
-      const method = name === 'token_endpoint' || name.startsWith('device_') ? 'POST' : 'GET';
+      const isPosted = [
+        'token_endpoint',
+        'introspection_endpoint',
+        'registration_endpoint',
+        'revocation_endpoint',
+      ].includes(name);
+      const method = isPosted || name.startsWith('device_') ? 'POST' : 'GET';
       const { status } = await flow.ask(
         method,
         String(address),
@@ -341,10 +352,11 @@ describeOnEachDialect("auth's own token endpoint", (dialect) => {
     await flow.openConnections(2);
     const redeemed = await Promise.all([flow.askToken(fields), flow.askToken(fields)]);
     expect(redeemed.map(({ status }) => status).sort()).toEqual([200, 400]);
-    const issued = (await redeemed.find(({ status }) => status === 200)?.json()) as Record<
-      string,
-      string
-    >;
+    // The second was a replay, which revoked the grant; the refresh is of another.
+    const other = await flow.addDelegation(client);
+    const issued = (await (
+      await flow.askToken(flow.codeFields(client, await flow.writeCode(other)))
+    ).json()) as Record<string, string>;
     const refresh = {
       grant_type: 'refresh_token',
       client_id: client.client_id,

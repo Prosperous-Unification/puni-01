@@ -39,6 +39,7 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/adapters/src/bubblewrap.repository.ts': {
     none: 'builds the bwrap command that confines an agent; writes nothing',
   },
+  'libs/puni/shared/adapters/src/bun-attached-sessions.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git-publishing.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git-run.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git.repository.ts': {
@@ -68,6 +69,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/adapters/src/host-configuration.repository.ts': {
     none: 'reads host settings; writes nothing',
   },
+  'libs/puni/shared/adapters/src/host-state.repository.ts': {
+    none: "names puni's state directory; writes nothing",
+  },
   'libs/puni/shared/adapters/src/leaf-commands.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/login-account.repository.ts': {
     none: 'reads the login account; writes nothing',
@@ -86,6 +90,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   'libs/puni/shared/adapters/src/system-clock.repository.ts': { none: 'reads the clock' },
   'libs/puni/shared/adapters/src/system-ids.repository.ts': { none: 'makes ids' },
   'libs/puni/shared/adapters/src/system-timers.repository.ts': { none: 'schedules calls' },
+  'libs/puni/shared/adapters/src/test-service-host.repository.ts': {
+    none: 'starts helpers that run an argv once this process ends, whose output is not kept, and returns why a service did not answer without writing it',
+  },
   'libs/puni/shared/adapters/src/trace-sender.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/wbs-plans.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/wbs-runtime-journal.repository.ts': 'scrubs',
@@ -114,6 +121,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'encrypts and decrypts text its caller stores; writes nothing',
   },
   'libs/puni/user-platform/secrets/src/wrapper.repository.ts': { none: passesThrough },
+  'libs/puni/user-platform/store/src/event-feed.repository.ts': {
+    none: 'writes events whose kind and payload are its caller’s, judged where they are built, and where each topic and all of them stand',
+  },
   'libs/puni/user-platform/store/src/generate-tables.repository.ts': {
     none: 'writes the table files generated from the schema and nothing else',
   },
@@ -131,25 +141,43 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
     none: 'writes consent choices, none of whose columns holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/device.repository.ts': {
-    none: 'writes device extensions and the uses of DPoP proofs, none of whose columns holds failure text',
+    none: 'writes device extensions, the decisions on device codes and the uses of DPoP proofs, none of whose columns holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/domains.repository.ts': {
     none: 'writes domain claims and join policies, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/feed-queue.repository.ts': {
+    none: 'holds the events a transaction tells and appends them through the event feed; writes nothing itself',
+  },
   'libs/puni/user-platform/store/src/repositories/grants.repository.ts': {
     none: 'writes grants and agents, none of whose columns holds failure text',
+  },
+  'libs/puni/user-platform/store/src/repositories/linked-methods.repository.ts': {
+    none: 'reads accounts and the sessions they made; writes nothing',
+  },
+  'libs/puni/user-platform/store/src/repositories/oauth-clients.repository.ts': {
+    none: "reads oauth-provider's clients and writes an organization's DCR setting, a boolean",
   },
   'libs/puni/user-platform/store/src/repositories/people.repository.ts': {
     none: 'writes people, organizations and memberships, none of whose columns holds failure text',
   },
+  'libs/puni/user-platform/store/src/repositories/rate-counter.repository.ts': {
+    none: 'writes counters of requests, a key, a count and a time; no column of theirs holds failure text',
+  },
   'libs/puni/user-platform/store/src/repositories/refresh-tokens.repository.ts': {
     none: 'writes refresh families and the digests of refresh tokens; no column of theirs holds failure text',
+  },
+  'libs/puni/user-platform/store/src/repositories/rollouts.repository.ts': {
+    none: 'writes rollout states, grace dates, postponed link prompts and recoveries; no column of theirs holds failure text',
+  },
+  'libs/puni/user-platform/store/src/repositories/session-policies.repository.ts': {
+    none: 'reads the session policies of organizations; writes nothing',
   },
   'libs/puni/user-platform/store/src/repositories/sign-in-counter.repository.ts': {
     none: 'writes the sign-in counter, its number on a person and that an address is verified',
   },
   'libs/puni/user-platform/store/src/repositories/sso.repository.ts': {
-    none: 'writes link intents, that a domain is verified and the revisions by which it holds a SCIM link; no column of theirs holds failure text',
+    none: 'writes link intents, when a session re-authenticated, that a domain is verified and the revisions by which it holds a SCIM link; no column of theirs holds failure text',
   },
   'libs/puni/user-platform/store/src/repositories/transaction-runner.repository.ts': {
     none: 'starts transactions; what is written in one is its caller’s',
@@ -166,6 +194,15 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   },
   'libs/puni/user-platform/email/src/smtp.repository.ts': {
     none: 'hands the messages it is handed to an SMTP server; a failure leaves thrown',
+  },
+  'libs/puni/user-platform/outbound/src/feed-client.repository.ts': {
+    none: "reads auth's event feed and writes nothing; a failure names auth's answer",
+  },
+  'libs/puni/user-platform/outbound/src/introspection-client.repository.ts': {
+    none: "asks auth about tokens and writes nothing; a failure names auth's answer, never the token",
+  },
+  'libs/puni/user-platform/outbound/src/jwks-source.repository.ts': {
+    none: "reads auth's public keys; writes nothing",
   },
   'libs/puni/user-platform/outbound/src/safe-fetch.repository.ts': {
     none: "sends its callers' requests; a refusal leaves as a thrown failure",

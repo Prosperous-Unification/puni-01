@@ -1,9 +1,13 @@
 import { type } from 'arktype';
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
-import { type PuniTarget, targetOf } from '@puni-monorepo/user-platform-domain';
+import {
+  delegationDefaultSeconds,
+  delegationMostSeconds,
+  type PuniTarget,
+  targetOf,
+} from '@puni-monorepo/user-platform-domain';
 
 const optionalText = 'string > 0 | undefined';
-const defaultLifetimeSeconds = 86_400;
 
 const lifetime = type('number.integer > 0').or(
   type('string.integer.parse').to('number.integer > 0'),
@@ -32,7 +36,26 @@ interface PuniDelegationFields {
   readonly lifetime_seconds?: number | undefined;
 }
 
-/** Either an agent or a new agent's name, the targets checked one by one, 24 hours where unnamed. */
+/** The targets checked one by one, and the lifetime: 24 hours where unnamed and at most 30 days. */
+export function delegationTermsOf(
+  fields: Pick<PuniDelegationFields, 'targets' | 'lifetime_seconds'>,
+): PuniValueOrProblem<Pick<PuniDelegationAsked, 'targets' | 'lifetimeSeconds'>> {
+  const targets: PuniTarget[] = [];
+  for (const text of fields.targets?.split(/\s+/u).filter((part) => part !== '') ?? []) {
+    const target = targetOf(text);
+    if (target.value === undefined) return { problem: `targets: ${target.problem}` };
+    targets.push(target.value);
+  }
+  const lifetimeSeconds = fields.lifetime_seconds ?? delegationDefaultSeconds;
+  if (lifetimeSeconds > delegationMostSeconds) {
+    return {
+      problem: `lifetime_seconds: a delegation lasts at most ${String(delegationMostSeconds)} seconds, 30 days`,
+    };
+  }
+  return { value: { targets, lifetimeSeconds } };
+}
+
+/** Either an agent or a new agent's name, with the terms of `delegationTermsOf`. */
 export function delegationAskedOf(
   fields: PuniDelegationFields,
 ): PuniValueOrProblem<PuniDelegationAsked> {
@@ -40,12 +63,6 @@ export function delegationAskedOf(
   if ((agent === undefined) === (newAgentName === undefined)) {
     return { problem: 'name either an agent or a new_agent_name, not both and not neither' };
   }
-  const targets: PuniTarget[] = [];
-  for (const text of fields.targets?.split(/\s+/u).filter((part) => part !== '') ?? []) {
-    const target = targetOf(text);
-    if (target.value === undefined) return { problem: `targets: ${target.problem}` };
-    targets.push(target.value);
-  }
-  const lifetimeSeconds = fields.lifetime_seconds ?? defaultLifetimeSeconds;
-  return { value: { agent, newAgentName, targets, lifetimeSeconds } };
+  const terms = delegationTermsOf(fields);
+  return terms.value === undefined ? terms : { value: { agent, newAgentName, ...terms.value } };
 }

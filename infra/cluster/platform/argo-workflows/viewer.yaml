@@ -1,0 +1,25 @@
+# The account of the dashboard: `puni dash ops dashboard workflows` shows a token of it that ends
+# after eight hours. CI's unit binds the role in ci alone, so it reads CI's workflows and their
+# logs and may change nothing.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dashboard-viewer
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argo-workflows-viewer
+rules:
+  - apiGroups: [argoproj.io]
+    resources:
+      - workflows
+      - workflowtemplates
+      - cronworkflows
+      - workfloweventbindings
+      - workflowtaskresults
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]

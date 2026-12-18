@@ -31,10 +31,7 @@ export const judgeIdeaRecords: PuniRepositoryRule = {
 
 const kindsByCatalogRulesVersion = 20;
 
-/**
- * The records AGENTS.md names every kind directory a rules version after the first brought, so an
- * agent reading where records go finds it; `puni burokrat repo upgrade` names `ideas/` itself.
- */
+/** Records AGENTS.md names later versions' kind dirs for agents; `repo upgrade` adds `ideas/`. */
 export const requireAgentsKinds: PuniRepositoryRule = {
   id: 'records.agents-kinds',
   since: ideaRulesVersion,

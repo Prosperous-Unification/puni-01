@@ -39,9 +39,8 @@ function messageOf(file: string, written: string): PuniOutboxMessage {
 }
 
 /**
- * Sends mail as a file of `directory` each, which it makes where it is missing: the mail of
- * development and of tests, which nothing delivers. A file appears whole, by a rename, and its name
- * sorts after those sent before it by this process.
+ * Sends each mail as a file in `directory` (made if missing), for dev and tests: nothing delivers.
+ * Files appear whole by rename, named to sort after this process's earlier ones.
  */
 export function createFileOutbox({ directory }: { readonly directory: string }): PuniEmailSender {
   let sent = 0;

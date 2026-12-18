@@ -24,6 +24,8 @@ export interface PuniAuthorizationCode {
 }
 
 export interface PuniAuthorizationCodeRepository {
+  /** What a code is stored by, and its family names once it is spent. */
+  hashOf(code: string): Promise<string>;
   byCode(code: string): Promise<PuniAuthorizationCode | undefined>;
   /** By one conditional delete: absent for every caller but the one that removed the row. */
   consume(code: string): Promise<PuniAuthorizationCode | undefined>;
@@ -67,6 +69,26 @@ export interface PuniConsentChoiceRepository {
   markUsed(id: string): Promise<'used' | 'taken'>;
 }
 
+/** How a client came to auth: described by a metadata document at its id, or registered (RFC 7591). */
+export type PuniClientOrigin = 'metadata-document' | 'registration';
+
+export interface PuniClientOriginRepository {
+  /** Absent where no client has the id. */
+  originOf(client: string): Promise<PuniClientOrigin | undefined>;
+}
+
+/** Whether an organization's members may consent to clients that registered themselves. */
+export type PuniDcrSetting = 'allowed' | 'refused';
+
+export interface PuniDcrSettingRepository {
+  /** Absent where no organization has the id. */
+  dcrSettingOf(organization: string): Promise<PuniDcrSetting | undefined>;
+  saveDcrSetting(setting: {
+    readonly organization: string;
+    readonly dcr: PuniDcrSetting;
+  }): Promise<void>;
+}
+
 export interface PuniRefreshFamily {
   readonly id: string;
   readonly grant: PuniGrantId;
@@ -83,9 +105,37 @@ export interface PuniRefreshTokenRepository {
   issue(family: string, expiresAt: Date): Promise<string>;
   /** By one conditional write; absent for a token spent, expired or unknown. */
   spend(token: string, at: Date): Promise<PuniRefreshFamily | undefined>;
+  /** Spent or not, so that a second use is told from an unknown token. */
+  stateOf(token: string): Promise<PuniRefreshTokenState | undefined>;
+  familiesOfCode(codeHash: string): Promise<readonly PuniRefreshFamily[]>;
+  revokeFamily(family: string): Promise<void>;
+  revokeFamiliesOfKey(key: {
+    readonly grant: PuniGrantId;
+    readonly keyThumbprint: string;
+  }): Promise<void>;
+  revokeFamiliesOfGrants(grants: readonly PuniGrantId[]): Promise<void>;
 }
 
-/** What an access token says; `sub` and `sub_profile` come from the grant row alone. */
+/** What introspection reads of the families an access token comes from. */
+export interface PuniGrantFamilyRepository {
+  familiesOfGrant(grant: PuniGrantId): Promise<readonly PuniRefreshFamily[]>;
+}
+
+export interface PuniRefreshTokenState {
+  readonly family: PuniRefreshFamily;
+  readonly spentAt?: Date | undefined;
+}
+
+/** Advisory: an exchange's chain, its parent agent outermost and the person innermost. */
+export interface PuniActor {
+  readonly sub: string;
+  readonly act?: PuniActor | undefined;
+}
+
+/**
+ * What an access token says; `sub` and `sub_profile` come from the grant row alone, `act` from its
+ * chain.
+ */
 export interface PuniAccessTokenClaims {
   readonly iss: string;
   readonly sub: string;
@@ -98,8 +148,9 @@ export interface PuniAccessTokenClaims {
   readonly org_id: string;
   readonly puni_grant: PuniGrantId;
   readonly puni_fence: number;
-  /** Advisory: the person a delegation acts for. */
-  readonly act?: { readonly sub: string } | undefined;
+  /** The bearer refresh family the token was issued with; a bound token is judged by its key. */
+  readonly puni_family?: string | undefined;
+  readonly act?: PuniActor | undefined;
   readonly cnf?: { readonly jkt: string } | undefined;
 }
 

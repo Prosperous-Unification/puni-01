@@ -21,11 +21,9 @@ async function hasRows(client: Client, tables: readonly string[]): Promise<boole
 }
 
 /**
- * Leaves the tables that `make` makes in `schema` of the database at `url`, with no row in them.
- * Making them takes most of a short test's time, so the first call of a process drops the schema
- * and calls `make`, and the next ones of the same `kind` only empty the tables. A test that
- * changes the tables drops the schema itself, and the next call makes it again; so does every
- * call where `make` writes rows, which emptying would lose.
+ * Leaves `make`'s tables in `schema` at `url` empty. Making dominates short tests: a process's
+ * first call drops the schema, runs `make`; later same-`kind` ones just empty. Table-changing tests
+ * drop the schema (remade next), as do calls whose `make` writes rows (lost to emptying).
  */
 export async function emptyPostgresSchema({
   url,

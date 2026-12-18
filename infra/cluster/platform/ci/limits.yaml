@@ -1,0 +1,36 @@
+# What CI may take of the server. With Argo Workflows' own quota it adds up to CI's share in
+# placement.json, so a gate that runs whole queues within the share and prod keeps the rest. A pod
+# beyond the quota is not made, and its workflow waits until another ends.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: share
+  namespace: ci
+spec:
+  hard:
+    limits.cpu: '3'
+    limits.memory: 9Gi
+    # What CI's containers write outside a volume lies on the server's own disk, which prod uses.
+    limits.ephemeral-storage: 10Gi
+    pods: '20'
+---
+# A container that names no limit gets these, so the controller's own containers in each pod,
+# init and wait, count too; none may write more than 1 GiB outside a volume.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: container
+  namespace: ci
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 512Mi
+        ephemeral-storage: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+        ephemeral-storage: 64Mi
+      max:
+        ephemeral-storage: 1Gi

@@ -34,10 +34,7 @@ const appRelease = type({
 /** An app releases an image, by its digest; a unit of the platform releases manifests alone. */
 const releaseSchemas = { app: appRelease, platform: platformRelease } as const;
 
-/**
- * Reads a release file by its form alone: whether its commit is on main, its version that of its
- * commit and its approval one that fits is for the caller to judge.
- */
+/** Reads a release file by form only; commit on main, version, approval: the caller judges. */
 export function readReleaseFile<Kind extends keyof typeof releaseSchemas>(
   kind: Kind,
   text: string,

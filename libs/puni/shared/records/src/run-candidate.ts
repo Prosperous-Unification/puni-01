@@ -32,9 +32,7 @@ export interface PuniRunFiling {
   readonly body: string;
   readonly document: PuniPlanningDocument;
   readonly predecessors: readonly PuniRecordRef[];
-  /**
-   * Ideas carried out: its filing commit moves them to `040-completed`, unless dead or a conflict.
-   */
+  /** Ideas carried out; its filing moves them to `040-completed`, unless dead or a conflict. */
   readonly completes?: readonly PuniRecordRef[] | undefined;
   /**
    * A mockup's files, each at a path {@link isMockupFilePath} accepts, committed with the record

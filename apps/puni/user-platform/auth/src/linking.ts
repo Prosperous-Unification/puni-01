@@ -1,16 +1,20 @@
 import { type BetterAuthOptions, type DBAdapter, getCurrentAdapter } from 'better-auth';
 import type { linkingGuardHook } from '@puni-monorepo/user-platform-identity';
-import type { PuniPerson } from '@puni-monorepo/user-platform-ports';
 import type { PuniEndedSignIns } from './ended-sign-ins';
+import type { PuniEnforcement } from './sso-enforcement';
 import { PuniLinkingUnguarded } from './failures';
 import { logFailure } from './log-failure';
 import { refusalOf } from './named-refusal';
 import type { PuniAuthSettings } from './settings';
+import { isCreatedByScim } from './scim-provisioning';
 import { requestAnswered } from './sso-round-trip';
 
-export interface PuniLinkingGuard extends PuniEndedSignIns {
+export interface PuniLinkingGuard extends PuniEndedSignIns, PuniEnforcement {
   readonly judgeLink: ReturnType<typeof linkingGuardHook>;
-  readonly findPerson: (id: string) => Promise<PuniPerson | undefined>;
+  /** Takes the organization that holds the address's domain verified, before the account is written. */
+  readonly lockDomainHolder: (address: string) => Promise<void>;
+  /** Joins a person just made, whose address is verified, by the join policy of that organization. */
+  readonly joinByPolicy: (person: string) => Promise<void>;
   /** The adapter better-auth has outside a transaction. */
   readonly authAdapter: () => DBAdapter;
 }
@@ -26,7 +30,7 @@ const socialProviders: Readonly<Record<keyof PuniAuthSettings['socialClients'], 
   github: true,
   microsoft: true,
 };
-const isSocialProvider = (provider: string) => Object.hasOwn(socialProviders, provider);
+export const isSocialProvider = (provider: string) => Object.hasOwn(socialProviders, provider);
 
 /**
  * Every account of an address that counts as joined by it. A provider's address is trusted only
@@ -79,9 +83,17 @@ function createNewPeople({ authAdapter, findPerson }: PuniLinkingGuard) {
 export function linkingHooksOf(guard: PuniLinkingGuard) {
   const newPeople = createNewPeople(guard);
 
-  const guardLink = async ({ userId: person, providerId: provider }: NewAccount): Promise<void> => {
+  const guardLink = async (
+    { userId: person, providerId: provider }: NewAccount,
+    context: { readonly path?: string | undefined } | null,
+  ): Promise<void> => {
     // No route gives an existing person a password but a reset, which itself ends their sign-ins.
-    if (provider === 'credential' || (await newPeople.has(person))) return;
+    if (provider === 'credential') return;
+    if (await newPeople.has(person)) {
+      // The first account of a person made by a social or SSO sign-in; SCIM makes its own members.
+      if (!isCreatedByScim(context)) await guard.joinByPolicy(person);
+      return;
+    }
     const request = requestAnswered();
     if (!isSocialProvider(provider)) {
       // The resolver held the person when it let the connection link them, and it names nobody else.
@@ -91,6 +103,10 @@ export function linkingHooksOf(guard: PuniLinkingGuard) {
         error_description: 'an account has this email address: sign in the old way and link',
       });
     }
+    // Under enforcement no social account is a way in, so none is linked either.
+    const linked = await guard.findPerson(person);
+    const enforced = linked && (await guard.enforcementRefusal(linked.email));
+    if (enforced !== undefined) throw refusalOf(enforced);
     const judging = guard.judgeLink({ person, provider, signInNumber: request?.signInNumber });
     const verdict = await judging.catch((cause: unknown) => {
       logFailure('an account could not be cleaned before a link', cause);

@@ -209,6 +209,7 @@ async function dispatch(): Promise<number> {
         const outermost = Bun.env['PUNI_GATE_NESTED'] !== '1';
         process.env['PUNI_GATE_NESTED'] = '1';
         for (const part of args) {
+          if (Bun.env['PUNI_GATE_CAPTURE'] === '1') console.log(`gate: starting ${part}`);
           const code = run(['bun', 'run', part]);
           if (code !== 0) {
             if (outermost) console.error(gateFailed(part));

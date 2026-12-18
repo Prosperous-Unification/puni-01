@@ -68,9 +68,8 @@ function openBrowser(outbound: PuniOutboundFetch) {
 }
 
 /**
- * Signs `person` in at the Keycloak page `url`, where an app sent their browser, and returns the
- * request by which the browser then comes back to the app: a redirect with a code for OIDC, a
- * posted form with the response for SAML. Each call is a browser of its own.
+ * Signs `person` in at Keycloak page `url` and returns the browser's way back: an OIDC redirect
+ * with a code, a SAML posted form. Each call is its own browser.
  */
 export async function signInAtKeycloak(
   outbound: PuniOutboundFetch,
