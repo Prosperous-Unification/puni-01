@@ -6,6 +6,7 @@ import type {
   PuniTimers,
 } from '@puni-monorepo/shared-ports';
 import type { PuniK9sSessionResource } from '../contract';
+import { describeCause } from '@puni-monorepo/shared-failures';
 import { createLocalPorts } from '../forward/local-ports.resource';
 
 export interface PuniK9sSessionRequirements {
@@ -15,6 +16,13 @@ export interface PuniK9sSessionRequirements {
   readonly ambientEnvironment: PuniAmbientEnvironment;
   readonly processRunner: Pick<PuniProcessRunner, 'runAwaited'>;
 }
+
+/**
+ * Replaces the shell with `$2...`, its stdout and stderr in the file `$1`: the process awaited is the
+ * launcher itself, so `signal` still stops it, and no descendant inherits a captured pipe. A failure
+ * to create the file is the shell's own message on the captured stderr, so its cause is kept.
+ */
+const execWithOutputIn = 'f=$1; shift; exec "$@" >"$f" 2>&1';
 
 /**
  * The host a k9s session runs on, reached only through ports: the attached sessions for the child,
@@ -46,7 +54,26 @@ export function createK9sSession({
     removeDirectory(path) {
       attachedSessions.removeDirectory(path);
     },
-    runCaptured: (argv, { cwd, signal }) => processRunner.runAwaited(argv, { cwd, signal }),
+    async runCaptured(argv, { cwd, signal, outputFile }) {
+      if (outputFile === undefined) return processRunner.runAwaited(argv, { cwd, signal });
+      const outcome = await processRunner.runAwaited(
+        ['sh', '-c', execWithOutputIn, 'sh', outputFile, ...argv],
+        { cwd, signal },
+      );
+      if (!fileSystem.exists(outputFile)) return outcome;
+      let written: string;
+      try {
+        written = fileSystem.readText(outputFile);
+      } catch (cause) {
+        written = `its output in ${outputFile} could not be read: ${describeCause(cause)}\n`;
+      }
+      try {
+        attachedSessions.removePrivateFile(outputFile);
+      } catch (cause) {
+        written += `its output file ${outputFile} could not be removed: ${describeCause(cause)}\n`;
+      }
+      return outcome.kind === 'exited' ? { ...outcome, stderr: outcome.stderr + written } : outcome;
+    },
     startAttached: (argv, { cwd }) => attachedSessions.startAttached(argv, { cwd }),
     writeStdout(text) {
       attachedSessions.writeStdout(text);
