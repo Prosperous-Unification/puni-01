@@ -218,7 +218,14 @@ export function createComponentDocs({
   return {
     componentsOf(modulePath) {
       const module = readModule(modulePath);
-      const documented = [...readComponentTexts(module)].map(([name, docText]) => {
+      const texts = readComponentTexts(module);
+      const propsNames = new Set([...texts.keys()].map((name) => `${name}Props`));
+      const declared = new Set(
+        listTopLevel(module.compiler, module.file)
+          .filter(({ isGlobal, name }) => !isGlobal && !propsNames.has(name))
+          .map(({ name }) => name),
+      );
+      const documented = [...texts].map(([name, docText]) => {
         if (docText === '') {
           throw new PuniComponentUndocumented({ details: { component: name, modulePath } });
         }
@@ -230,7 +237,9 @@ export function createComponentDocs({
             details: { component: name, propsName, modulePath },
           });
         }
-        return { name, docText, props, propsTypeNames: listTypeNames(module.compiler, statements) };
+        const propsTypeNames = listTypeNames(module.compiler, statements);
+        const propsLocalTypeNames = propsTypeNames.filter((typeName) => declared.has(typeName));
+        return { name, docText, props, propsTypeNames, propsLocalTypeNames };
       });
       const [first] = documented;
       if (first === undefined) return [];

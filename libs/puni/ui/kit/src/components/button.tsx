@@ -83,8 +83,10 @@ export function PuniButton({
     className: cn(buttonVariants({ variant, size, className })),
     ...props,
   };
-  if (asChild && disabled === true && isValidElement(children) && !nativelyDisabled(children)) {
-    return <Slot.Root {...shared}>{cloneElement(children, inertChild)}</Slot.Root>;
+  if (asChild && disabled === true && isValidElement(children)) {
+    // Slot lets the child's own props win, so the disabled state goes on the child itself.
+    const forced = nativelyDisabled(children) ? { disabled: true } : inertChild;
+    return <Slot.Root {...shared}>{cloneElement(children, forced)}</Slot.Root>;
   }
 
   return (

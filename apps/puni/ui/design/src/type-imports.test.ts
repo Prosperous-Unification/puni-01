@@ -1,3 +1,4 @@
+import { rejects } from 'node:assert/strict';
 import { afterAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -51,4 +52,12 @@ test('[p20] a type named inside a template literal type is imported', async () =
     'readonly label: string; readonly role?: `${AriaRole}-row`;',
   );
   expect(imports).toEqual(["import type { AriaRole } from 'react';"]);
+});
+
+test('[p20] a Props declaration naming a type its own module declares is refused', async () => {
+  const reading = readLabelTypeImports(
+    "type PuniLabelTone = 'muted' | 'loud';",
+    'readonly label: string; readonly tone?: PuniLabelTone;',
+  );
+  await rejects(reading, /names PuniLabelTone, which that module declares/u);
 });

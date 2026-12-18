@@ -66,6 +66,8 @@ function listComponentModules(fileSystem: PuniFileSystem, directory: string): re
  *   do not list, which its card would mount nothing from.
  * @throws PuniUiDesignPropsImportUnresolved naming a Props declaration that takes a name from a
  *   module of the kit.
+ * @throws PuniUiDesignPropsTypeLocal naming a Props declaration that names a type its own module
+ *   declares.
  */
 export async function readKitComponents({
   kitSource,
@@ -108,6 +110,7 @@ export async function readKitComponents({
               modulePath: file,
               moduleText,
               propsTypeNames: doc.propsTypeNames,
+              propsLocalTypeNames: doc.propsLocalTypeNames,
             }),
           };
         });
