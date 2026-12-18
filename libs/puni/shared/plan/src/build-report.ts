@@ -12,7 +12,7 @@ import {
   type PuniRecordStatus,
 } from '@puni-monorepo/shared-records';
 import { posix } from 'node:path';
-import { form2Digest, judgeForm2Acceptance } from './acceptance';
+import { acceptedForm2Digest, form2Digest, judgeForm2Acceptance } from './acceptance';
 import { leastTakenScore } from './leaf-take';
 
 export type PuniBuildClaim = 'start' | 'resume' | 'answer';
@@ -29,7 +29,7 @@ export function claimOf(
   return { problem: `the plan is a ${status} record, not a confirmed one` };
 }
 
-/** A plan of form 2 that was accepted, and so has a build to report. */
+/** Recognizes accepted form-2 plans through version 9 as inputs to build reports. */
 export const isBuiltPlan = (
   document: unknown,
 ): document is Extract<PuniPlanForm2, { plan: unknown }> =>
@@ -38,8 +38,11 @@ export const isBuiltPlan = (
   isPlanForm2Schema(Reflect.get(document, 'schema')) &&
   Reflect.get(document, 'outcome') === 'accepted';
 
-export function buildDigest({ plan, points }: Extract<PuniPlanForm2, { plan: unknown }>): string {
-  return form2Digest(plan, points);
+/** Journals and reports for version 9 identify the accepted authority as well as the work. */
+export function buildDigest(document: Extract<PuniPlanForm2, { plan: unknown }>): string {
+  return document.schema === 'puni.plan/9'
+    ? acceptedForm2Digest(document)
+    : form2Digest(document.plan, document.points);
 }
 
 /** A `puni.assessment/3` report's scores are read as percentages. */

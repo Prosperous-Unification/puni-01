@@ -1,12 +1,19 @@
+import { digestOfDraft } from '@puni-monorepo/shared-drafting';
+import { judgeForm2Acceptance, mergeAuthorityOf } from '@puni-monorepo/shared-plan';
 import { formatPoints, percentText, rankedPoints, relationsOf } from '@puni-monorepo/shared-points';
 import {
   namedTexts,
   oneLine,
   type PuniPlanForm2,
+  type PuniPlanningDocument,
+  type PuniRunFiling,
   type PuniPlanForm2Draft,
   planForm2Lines,
   threeDays,
 } from '@puni-monorepo/shared-records';
+import { refusePlan } from './failures';
+import { requireKept } from './closing';
+import type { PuniPlanRunState } from './plan-run';
 import { listSection } from './body-text';
 
 function designSection({ design }: PuniPlanForm2Draft): string {
@@ -121,7 +128,22 @@ function graphSection(
   ];
 }
 
-/** The readable body of a draft or ended plan, including its points and work when present. */
+function mergeAuthoritySection(document: PuniPlanForm2): readonly string[] {
+  if (document.schema !== 'puni.plan/9' || document.outcome !== 'accepted') return [];
+  const { repository, branch } = document.deliveryTarget;
+  const authority = mergeAuthorityOf(document);
+  return [
+    listSection('Merge authority', [
+      repository + ' on ' + branch,
+      'problem' in authority
+        ? authority.problem
+        : (authority.mayMerge ? 'PUNI may merge under ' : 'Owner retains merge under ') +
+          authority.source,
+    ]),
+  ];
+}
+
+/** Renders the plan and its work, including the target and source of version-9 merge authority. */
 export function renderPlanForm2(document: PuniPlanForm2): string {
   const { plan, points } = document;
   const reason = 'reason' in document ? `: ${oneLine(document.reason)}` : '.';
@@ -140,8 +162,33 @@ export function renderPlanForm2(document: PuniPlanForm2): string {
     designSection(plan),
     ...graphSection(plan, points),
     tasksSection(plan),
+    ...mergeAuthoritySection(document),
     ...(document.replaces.length === 0
       ? []
       : [listSection('What came of what it replaces', planForm2Lines(plan).dispositions)]),
   ].join('\n\n')}\n`;
+}
+
+/** Produces the filing after verifying version-9 acceptance against the planning run’s settings pin. */
+export function filingOf(
+  state: PuniPlanRunState,
+  document: PuniPlanningDocument,
+  at: string,
+): PuniRunFiling {
+  if (document.schema === 'puni.plan/9' && document.outcome === 'accepted') {
+    const pin = requireKept(state.settings, 'settings');
+    if (digestOfDraft(document.settings) !== digestOfDraft(pin))
+      return refusePlan('the filed settings differ from the planning run’s pin');
+    const problem = judgeForm2Acceptance(document);
+    if (problem !== undefined) return refusePlan(problem);
+  }
+  const { title, topics, summary } = requireKept(state.proposal, 'draft').record;
+  return {
+    ...{ title, topics, summary, date: at.slice(0, 10), at },
+    commit: requireKept(state.commit, 'commit').slice(0, 40),
+    body: renderPlanForm2(document),
+    document,
+    predecessors: state.replaces ?? [],
+    ...(state.carries === undefined ? {} : { completes: [state.carries] }),
+  };
 }

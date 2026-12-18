@@ -4,7 +4,12 @@ import { type as arktype } from 'arktype';
 import { buildReportSchema, buildReportV3Schema } from './build-report';
 import { convergenceReceiptSchema } from './convergence-receipt';
 import { ideaDataSchema, ideaDataV1Schema } from './idea-data';
-import { planForm2DataSchema, planForm2V6DataSchema, planForm2V8DataSchema } from './plan-form-2';
+import {
+  planForm2DataSchema,
+  planForm2V6DataSchema,
+  planForm2V8DataSchema,
+  planForm2V9DataSchema,
+} from './plan-form-2';
 
 /** The data schemas of one record kind. */
 interface PuniRecordKindDataSchemas {
@@ -20,7 +25,7 @@ export type PuniRecordDataSchemas = Readonly<
 >;
 
 /**
- * Data schemas of known records. Plan rules judge if a status allows no block; build reports and
+ * Data schemas of known records, including plans through version 9. Plan rules govern block presence; build reports and
  * convergence receipts hold assessment data; ideas, from `records.idea-due`'s rules version.
  */
 export const recordDataSchemas: PuniRecordDataSchemas = {
@@ -30,7 +35,12 @@ export const recordDataSchemas: PuniRecordDataSchemas = {
   },
   plan: {
     presence: 'optional',
-    versions: { 6: planForm2V6DataSchema, 7: planForm2DataSchema, 8: planForm2V8DataSchema },
+    versions: {
+      6: planForm2V6DataSchema,
+      7: planForm2DataSchema,
+      8: planForm2V8DataSchema,
+      9: planForm2V9DataSchema,
+    },
   },
   idea: { presence: 'optional', versions: { 1: ideaDataV1Schema, 2: ideaDataSchema } },
 };

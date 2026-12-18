@@ -206,7 +206,7 @@ export const planForm2DataSchema = type({
   })
   .or(form2DraftRecord);
 
-/** The owner ticket is the source of merge permission. A missing decision reserves the merge. */
+/** A personal instruction identifies its own reply round, including when it reserves the merge. */
 const mergeDecision = type({
   '+': 'reject',
   by: "'puni' | 'person'",
@@ -234,8 +234,7 @@ const endedFields = {
   'approvedInterview?': digestSchema,
   'proofs?': planningProofs,
 } as const;
-export const planForm2V8DataSchema = type({
-  ...endedFields,
+const acceptedFields = {
   outcome: "'accepted'",
   plan: filedDraft,
   acceptance: acceptanceSchema,
@@ -243,8 +242,8 @@ export const planForm2V8DataSchema = type({
   discoveryAttempts: countFromZeroSchemaText,
   stops: texts,
   acceptedDigest: digestSchema,
-}).or({
-  ...endedFields,
+} as const;
+const stoppedFields = {
   'agentAttempts?': countFromZeroSchemaText,
   'discoveryAttempts?': countFromZeroSchemaText,
   'stops?': texts,
@@ -252,6 +251,29 @@ export const planForm2V8DataSchema = type({
   'acceptedDigest?': digestSchema,
   reason: textSchemaText,
   'plan?': filedDraft,
+} as const;
+
+/** Version 8 binds a personal merge decision to the accepted draft and its approval evidence. */
+export const planForm2V8DataSchema = type({ ...endedFields, ...acceptedFields }).or({
+  ...endedFields,
+  ...stoppedFields,
+});
+
+const deliveryTarget = {
+  '+': 'reject',
+  repository: textSchemaText,
+  branch: textSchemaText,
+} as const;
+const version9 = { ...endedFields, schema: "'puni.plan/9'" } as const;
+
+/** Version 9 requires the source repository and branch for accepted work. Stopped plans
+ * may omit the target because they authorize no delivery. Personal instructions identify
+ * their reply rounds, and the settings pin carries the standing grant and reservations.
+ */
+export const planForm2V9DataSchema = type({ ...version9, ...acceptedFields, deliveryTarget }).or({
+  ...version9,
+  ...stoppedFields,
+  'deliveryTarget?': deliveryTarget,
 });
 
 const filedDraftV6 = filedDraftOf(tenthsAndShares);
@@ -278,17 +300,25 @@ export const planForm2V6DataSchema = type({
     'plan?': filedDraftV6,
   });
 
-/** Identifies filed plan versions that retain the form-2 work and decision model. */
+/** Recognizes form-2 records from the historical score format through version 9's source delivery target. */
 export const isPlanForm2Schema = (
   schema: unknown,
-): schema is 'puni.plan/6' | 'puni.plan/7' | 'puni.plan/8' =>
-  schema === 'puni.plan/6' || schema === 'puni.plan/7' || schema === 'puni.plan/8';
+): schema is 'puni.plan/6' | 'puni.plan/7' | 'puni.plan/8' | 'puni.plan/9' =>
+  schema === 'puni.plan/6' ||
+  schema === 'puni.plan/7' ||
+  schema === 'puni.plan/8' ||
+  schema === 'puni.plan/9';
 
-/** A filed draft or outcome with its approval evidence. Use {@link inPercent} to compare scores across supported versions. */
+/**
+ * A filed draft or outcome with the evidence its version records. Version 9 includes the
+ * repository and branch used to resolve source merge authority. Narrow by schema to read them.
+ * Use {@link inPercent} to compare scores across versions.
+ */
 export type PuniPlanForm2 = PuniDeepReadonly<
   | typeof planForm2DataSchema.infer
   | typeof planForm2V6DataSchema.infer
   | typeof planForm2V8DataSchema.infer
+  | typeof planForm2V9DataSchema.infer
 >;
 
 /** A drafted leaf: `tests`/`docs` each a `list` or empty plus why `none`; no union (providers). */
@@ -333,7 +363,7 @@ export function draftOfReply(
 
 export type PuniPlanForm2Draft = PuniDeepReadonly<typeof filedDraft.infer>;
 
-/** `value` as a plan of form 2 of either version, or what is wrong with it. */
+/** Reads a form-2 record using its filed schema so historical plans need no delivery target. */
 export function judgePlanForm2(
   value: unknown,
 ): { readonly document: PuniPlanForm2 } | { readonly problem: string } {
@@ -341,9 +371,11 @@ export function judgePlanForm2(
   const document = (
     schema === 'puni.plan/6'
       ? planForm2V6DataSchema
-      : schema === 'puni.plan/8'
-        ? planForm2V8DataSchema
-        : planForm2DataSchema
+      : schema === 'puni.plan/9'
+        ? planForm2V9DataSchema
+        : schema === 'puni.plan/8'
+          ? planForm2V8DataSchema
+          : planForm2DataSchema
   )(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }

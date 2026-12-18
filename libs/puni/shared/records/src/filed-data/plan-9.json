@@ -1,0 +1,45 @@
+{
+  "schema": "puni.plan/9",
+  "revision": 16,
+  "run": {
+    "id": "run-1",
+    "workflow": "plan",
+    "definitionDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "startCommit": "cccccccccccccccccccccccccccccccccccccccc",
+    "startedAt": "2031-04-05T06:07:08.000Z",
+    "subject": {
+      "projectId": "project-1",
+      "projectRevision": 2,
+      "workPackageId": "wp-1",
+      "workItemId": "wi-1"
+    },
+    "endedAt": "2031-04-05T06:07:08.000Z"
+  },
+  "replaces": [],
+  "reshaped": false,
+  "size": "normal",
+  "settings": {},
+  "rounds": [],
+  "reviews": [],
+  "points": [],
+  "confidence": 100,
+  "calibration": {
+    "brier": {
+      "score": null,
+      "of": 0
+    },
+    "recommended": {
+      "hits": 0,
+      "of": 0
+    }
+  },
+  "outcome": "abandoned",
+  "agentAttempts": 0,
+  "discoveryAttempts": 0,
+  "stops": [],
+  "reason": "The owner ended planning.",
+  "deliveryTarget": {
+    "repository": "example/project",
+    "branch": "main"
+  }
+}

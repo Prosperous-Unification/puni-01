@@ -1,5 +1,11 @@
 export { riskReasonOf, riskyBelow, riskyFrom } from './plan-risk';
-export { acceptedForm2Digest, form2Digest, judgeForm2Acceptance } from './acceptance';
+export {
+  acceptedForm2Digest,
+  form2Digest,
+  mergeAuthorityOf,
+  sourceDeliveryForm,
+  judgeForm2Acceptance,
+} from './acceptance';
 export {
   type PuniLeafBuildPorts,
   buildLeaves,
