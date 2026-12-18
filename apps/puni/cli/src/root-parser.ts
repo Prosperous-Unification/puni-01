@@ -173,6 +173,9 @@ export const navigatorParser = map(
   (parsed) => parsed ?? groupHelp,
 );
 
+/** What a dash group that holds no command yet says of itself: run, it prints its own help. */
+const noCommandsYet = message`It holds no command yet; run alone, it prints this page and exits 0.`;
+
 export const dashParser = map(
   optional(
     or(
@@ -180,24 +183,36 @@ export const dashParser = map(
         brief: message`Reach the nodes of the inventory, and converge them.`,
       }),
       command('run', dashRunParser, { brief: message`Record runs and their outcomes.` }),
-      command('progress', dashProgressParser, {
+      describedCommand('progress', dashProgressParser, {
         brief: message`Record operator progress as receipts.`,
+        description: noCommandsYet,
       }),
       command('resources', resourcesParser, {
         brief: message`Manage disposable worktrees and the commands run in them.`,
       }),
-      command('release', releaseParser, { brief: message`Plan and run releases of a product.` }),
+      describedCommand('release', releaseParser, {
+        brief: message`Plan and run releases of a product.`,
+        description: noCommandsYet,
+      }),
       command('ci', dashCiParser, {
         brief: message`Run what CI runs, on the cluster and on GitHub.`,
       }),
-      command('admission', admissionParser, {
+      describedCommand('admission', admissionParser, {
         brief: message`Submit candidates for admission and run their checks.`,
+        description: noCommandsYet,
       }),
-      command('authority', authorityParser, {
+      describedCommand('authority', authorityParser, {
         brief: message`Create, inspect and repair the authority of a repository.`,
+        description: noCommandsYet,
       }),
-      command('mcp', mcpParser, { brief: message`Issue credentials for the WBS MCP server.` }),
-      command('pool', poolParser, { brief: message`Store the keys of agent pools.` }),
+      describedCommand('mcp', mcpParser, {
+        brief: message`Issue credentials for the WBS MCP server.`,
+        description: noCommandsYet,
+      }),
+      describedCommand('pool', poolParser, {
+        brief: message`Store the keys of agent pools.`,
+        description: noCommandsYet,
+      }),
       command('ui', uiParser, {
         brief: message`Add UI kit components, run browser tests and write the Design System.`,
       }),
