@@ -107,7 +107,7 @@ export async function readKitComponents({
               component: doc.name,
               modulePath: file,
               moduleText,
-              props: doc.props,
+              propsTypeNames: doc.propsTypeNames,
             }),
           };
         });
