@@ -61,7 +61,8 @@ export interface PuniBuildSdk {
   readonly build: PuniBuildHost;
 }
 
-/** A claim pins the settings used for leaf work and final review. A completed plan answers
+/** A claim pins settings for leaf work and final review. A transfer names the expected owner.
+ * A completed plan answers
  * a new or resumed build once its original report is verified on the records remote. */
 export interface PuniBuildHost {
   readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniBuildPlanRecord>;
@@ -71,6 +72,7 @@ export interface PuniBuildHost {
     journal: string,
     env: PuniServiceCallEnv,
     presetInputs?: Readonly<Record<string, string>>,
+    transfer?: { readonly expectedOwner: string },
   ): Promise<PuniBuildSettings | string | undefined>;
   moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
   /** Reuses a published build despite a stale checkout, or retries the saved completion commit. */
@@ -177,12 +179,14 @@ async function planOf(
   const plan = claimedPlan(state);
   const read = await puni.build.readPlan(plan.path, env);
   const acceptedDigest =
-    read.document.schema === 'puni.plan/8' ? read.document.acceptedDigest : undefined;
+    'acceptedDigest' in read.document ? read.document.acceptedDigest : undefined;
   if (
     buildDigest(read.document) !== plan.digest ||
-    ((plan.settings !== undefined || plan.acceptedDigest !== undefined) &&
+    ((read.document.schema === 'puni.plan/9' ||
+      plan.settings !== undefined ||
+      plan.acceptedDigest !== undefined) &&
       plan.acceptedDigest !== acceptedDigest) ||
-    (read.document.schema === 'puni.plan/8' && 'problem' in claimOf(read.document, read.status))
+    ('acceptedDigest' in read.document && 'problem' in claimOf(read.document, read.status))
   ) {
     throw new PuniPlanUnbuildable({
       details: { reason: `the plan at ${read.path} changed since the build claimed it` },
@@ -237,6 +241,7 @@ function withBuildScorer([id, action, options]: PuniGraphTask<Shape, Update>): P
   ];
 }
 
+/** Claims the accepted plan and rechecks its versioned authority evidence when resuming delivery. */
 export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
   name: 'build',
   description:
@@ -283,7 +288,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
               });
             }
             const usesPreset =
-              read.document.schema === 'puni.plan/8' ||
+              'acceptedDigest' in read.document ||
               ['strictness', 'settings-preset', 'settings-override'].some(
                 (name) => puniInputs[name] !== undefined,
               );
@@ -304,7 +309,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
                 path,
                 digest,
                 ...(held && { settings: held }),
-                ...(read.document.schema === 'puni.plan/8' && {
+                ...('acceptedDigest' in read.document && {
                   acceptedDigest: read.document.acceptedDigest,
                 }),
               },

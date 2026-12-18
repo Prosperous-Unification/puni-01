@@ -2,7 +2,7 @@ import { cancelledRecord, stopRounds } from './run-cancel';
 import { hostTelemetry } from './round-telemetry';
 import { cancelSpans, sendSpans } from './run-spans';
 import { sessionAttributesOf } from './graph-step';
-import { readRecord, throwMalformedRunRecord } from './graph-run-record';
+import { buildRecordAt, readRecord, throwMalformedRunRecord } from './graph-run-record';
 import type {
   PuniGraphEngineRequirements,
   PuniRunStepOptions,
@@ -168,9 +168,12 @@ export const compiledGraphOf = <Sdk>(
     checkpointer: holder === undefined ? store.checkpointer : store.checkpointerFor(holder),
   });
 
+/** Passes the engine's run identity and lease to each invocation so a build can claim its journal. */
 export function dispatchingGraph(
   graph: PuniCompiledWorkflowGraph,
   lease: PuniRunStepLease,
+  owner: { readonly runId: string; readonly store: string; readonly startedAt: string },
+  journals: PuniGraphEngineRequirements['runStores']['buildJournals'],
 ): PuniCompiledWorkflowGraph {
   return {
     getState: (config) => graph.getState(config),
@@ -180,7 +183,19 @@ export function dispatchingGraph(
         ...options,
         configurable: {
           ...options.configurable,
-          puniExecution: { holder: lease.holder, dispatch: lease.dispatch },
+          puniExecution: {
+            ...owner,
+            ...(journals && {
+              withJournalClaim: <Value>(directory: string, apply: (journal: string) => Value) =>
+                journals.withJournalClaim(directory, apply),
+              legacyBuildStores: (records: string) => journals.legacyBuildStores(records),
+              storeFile: (path: string) => journals.storeFile(path),
+              canonicalPath: (path: string) => journals.canonicalPath(path),
+              buildRecordAt: (path: string) => buildRecordAt(path, journals.snapshotAt(path)),
+            }),
+            holder: lease.holder,
+            dispatch: lease.dispatch,
+          },
         },
       });
     },

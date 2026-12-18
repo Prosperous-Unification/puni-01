@@ -102,6 +102,7 @@ export function createGraphWorkflowEngine(
     if (stored === undefined)
       return throwMalformedRunRecord(path, `lists the run ${runId} but keeps no record of it`);
     const record = readRecord(stored.record, path);
+    if (record.runId !== runId) throwMalformedRunRecord(path, 'has conflicting run identities');
     if (record.workflow !== workflow.name) {
       refuseWorkflow(
         `the run kept in ${path} is a run of ${record.workflow}, not ${workflow.name}`,
@@ -167,7 +168,12 @@ export function createGraphWorkflowEngine(
   }) {
     const stepped = await advanceStep(host, {
       ...step,
-      graph: dispatchingGraph(step.graph, lease),
+      graph: dispatchingGraph(
+        step.graph,
+        lease,
+        { runId: step.record.runId, store: step.state, startedAt: step.record.startedAt },
+        runStores.buildJournals,
+      ),
       options: {
         ...step.options,
         signal:

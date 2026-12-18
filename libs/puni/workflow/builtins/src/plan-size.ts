@@ -1,3 +1,4 @@
+import { refusePlan } from './failures';
 import { togetherStage } from './together-state';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import { planStrictnessDefaults, type PuniPlanSettings } from '@puni-monorepo/shared-planning';
@@ -12,8 +13,12 @@ import {
   planRunRevision,
   type PuniPlanRunState,
 } from './plan-run';
-import { type PuniPlanForm2Draft, workItemsForProof } from '@puni-monorepo/shared-records';
-import { riskReasonOf } from '@puni-monorepo/shared-plan';
+import {
+  leavesOf,
+  type PuniPlanForm2Draft,
+  workItemsForProof,
+} from '@puni-monorepo/shared-records';
+import { mergeAuthorityOf, sourceDeliveryForm, riskReasonOf } from '@puni-monorepo/shared-plan';
 import {
   rankedPoints,
   relationsOf,
@@ -89,44 +94,31 @@ export const sizeNow = (state: PuniPlanRunState): PuniPlanSize =>
   );
 
 const strict = planStrictnessDefaults('strict');
+/** Keeps interview requirements and applies the risky size floor to the pinned workflow values. */
 export function valuesOf(state: PuniPlanRunState): PuniPlanSettings {
   const values = requireKept(state.settings, 'settings').values;
   const policy = policyOf(state);
   if (policy === undefined) return values;
-  const risky = sizeNow(state) === 'risky';
-  const stress = values.stress;
+  const settings = policy.owner.requireInterviewApproval
+    ? { ...values, together: true as const }
+    : values;
+  if (sizeNow(state) !== 'risky') return settings;
+  const { stress, ask } = settings;
+  const { points, interview, draft } = strict;
+  const confidence = Math.max(ask?.confidence ?? 0, interview.stopAtPlanConfidencePercent);
+  const risky = Math.max(ask?.rounds?.risky ?? 0, interview.maxQuestionRoundsBySize.risky);
   return {
-    ...values,
-    ...(policy.owner.requireInterviewApproval ? { together: true } : {}),
-    ...(risky
-      ? {
-          ask: {
-            confidence: Math.max(
-              values.ask?.confidence ?? 0,
-              strict.interview.stopAtPlanConfidencePercent,
-            ),
-            rounds: {
-              ...values.ask?.rounds,
-              risky: Math.max(
-                values.ask?.rounds?.risky ?? 0,
-                strict.interview.maxQuestionRoundsBySize.risky,
-              ),
-            },
-          },
-          stress: {
-            ...stress,
-            minImpact: Math.min(stress.minImpact, strict.points.onlyNoteImpactBelowPercent),
-            minConfidence: Math.min(
-              stress.minConfidence ?? 0,
-              strict.points.onlyNoteConfidenceBelowPercent,
-            ),
-            ownerAt: Math.min(stress.ownerAt, strict.points.askOwnerAtImpactPercent),
-            agentFrom: Math.max(stress.agentFrom, strict.points.autoChooseAtConfidencePercent),
-            rounds: Math.max(stress.rounds, strict.draft.maxAutomaticChangePasses),
-            bySize: { ...stress.bySize, risky: true },
-          },
-        }
-      : {}),
+    ...settings,
+    ask: { confidence, rounds: { ...ask?.rounds, risky } },
+    stress: {
+      ...stress,
+      minImpact: Math.min(stress.minImpact, points.onlyNoteImpactBelowPercent),
+      minConfidence: Math.min(stress.minConfidence ?? 0, points.onlyNoteConfidenceBelowPercent),
+      ownerAt: Math.min(stress.ownerAt, points.askOwnerAtImpactPercent),
+      agentFrom: Math.max(stress.agentFrom, points.autoChooseAtConfidencePercent),
+      rounds: Math.max(stress.rounds, draft.maxAutomaticChangePasses),
+      bySize: { ...stress.bySize, risky: true },
+    },
   };
 }
 
@@ -262,22 +254,19 @@ function interviewStage(state: PuniPlanRunState) {
 /** The owner's last word at review sent the draft back: a spent budget still drafts what they decided. */
 const isSentBack = ({ reviews }: PuniPlanRunState): boolean => reviews.at(-1)?.verdict === 'revise';
 
+/** Scope changes reopen the merge question independently of interviews and final acceptance. */
 export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
-  const { points, proposal, passes } = state;
+  const { points, proposal, passes, mergeDecision, asked, approval } = state;
   const size = sizeNow(state);
   if (pointsToScore(state).length > 0) return 'unscored-points';
   const together = interviewStage(state);
   if (together !== undefined) return together;
   const policy = policyOf(state);
-  if (
-    policy !== undefined &&
-    (points.some(needsOwner) ||
-      state.needsMergeDecision ||
-      (!policy.owner.decidePointsWhenAbsent &&
-        state.mergeDecision === undefined &&
-        !state.asked &&
-        state.approval === undefined))
-  )
+  const owner = policy?.owner;
+  const hasMergePolicy = owner?.sourceMergeGrant || owner?.mergeReservation;
+  const needsFirstAnswer =
+    !hasMergePolicy && !mergeDecision && !asked && !approval && !owner?.decidePointsWhenAbsent;
+  if (state.needsMergeDecision || (policy && (points.some(needsOwner) || needsFirstAnswer)))
     return 'owner-has-points';
   const delegated = isDelegated(state);
   if (delegated && points.some(needsOwner)) return 'delegated-points';
@@ -307,21 +296,18 @@ export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
     !(size !== 'risky' && state.budgetStop?.task === 'stress')
   )
     return 'not-stress-tested';
-  const isWaived =
-    (policy === undefined
-      ? values.acceptance === 'waived'
-      : policy.owner.finalAcceptance === 'conditional-waiver') &&
+  const bars = policy?.owner.reviewDelegatedDecisionWhen;
+  const thresholds = bars
+    ? { ownerAt: bars.impactAtLeastPercent, agentFrom: bars.confidenceBelowPercent }
+    : values.autonomy?.accept;
+  const waivesReview = policy
+    ? policy.owner.finalAcceptance === 'conditional-waiver'
+    : values.acceptance === 'waived';
+  return waivesReview &&
     size !== 'risky' &&
-    delegatedForOwner(
-      points,
-      policy?.owner.reviewDelegatedDecisionWhen === undefined
-        ? values.autonomy?.accept
-        : {
-            ownerAt: policy.owner.reviewDelegatedDecisionWhen.impactAtLeastPercent,
-            agentFrom: policy.owner.reviewDelegatedDecisionWhen.confidenceBelowPercent,
-          },
-    ).length === 0;
-  return isWaived && openPoints(points, planRunDraftDigest(state)).length === 0
+    !state.budgetStop &&
+    delegatedForOwner(points, thresholds).length === 0 &&
+    openPoints(points, planRunDraftDigest(state)).length === 0
     ? 'waived'
     : 'owner-accepts';
 }
@@ -366,42 +352,41 @@ export function verificationOf(state: PuniPlanRunState, point: PuniWorkflowPoint
   };
 }
 
+function deliveryBounds(draft: PuniPlanForm2Draft) {
+  return leavesOf(draft.workItems).map(({ delivery, touches }) => ({ delivery, touches }));
+}
+
+/** Shows the delivery bounds and applicable merge authority alongside personal decisions. */
 export function ownerQuestions(state: PuniPlanRunState, questions: readonly PuniWorkflowPoint[]) {
+  const { proposal, asked, approval, mergeDecision } = state;
   const size = sizeNow(state);
+  const asksWhoMerges = state.needsMergeDecision || (!mergeDecision && !asked && !approval);
+  const digest = proposal && designDigest(proposal);
+  const needsDesign = size === 'risky' && proposal && digest !== state.approvedDesign?.digest;
+  const authority = planningMergeAuthority(state);
+  const open = rankedPoints(state.points.filter(needsOwner));
   return {
     size,
     confidence: planConfidence(state.points),
-    round: (state.asked ?? 0) + 1,
+    round: (asked ?? 0) + 1,
     rounds: askRoundsOf(size, valuesOf(state)),
-    ...(state.needsMergeDecision ||
-    (state.mergeDecision === undefined && !state.asked && state.approval === undefined)
-      ? {
-          mergeAuthority: {
-            requiredBy: 'implementation',
-            goal: state.proposal?.goal ?? state.puniInputs['goal'],
-            scope: state.proposal?.scope,
-            default: 'person',
-          },
-        }
-      : {}),
-    ...(size === 'risky' &&
-    state.proposal !== undefined &&
-    state.approvedDesign?.digest !== designDigest(state.proposal)
-      ? {
-          designApproval: {
-            design: state.proposal.design,
-            digest: designDigest(state.proposal),
-            requiredBy: 'task drafting',
-          },
-        }
-      : {}),
-    needsYou:
-      policyOf(state) === undefined
-        ? questions
-        : rankedPoints(state.points.filter(needsOwner)).map((point) => ({
-            ...point,
-            requiredBy: 'implementation',
-          })),
+    ...(asksWhoMerges && {
+      mergeAuthority: {
+        requiredBy: 'implementation',
+        goal: proposal?.goal ?? state.puniInputs['goal'],
+        scope: proposal?.scope,
+        deliveryTarget: deliveryEvidenceOf(state)?.deliveryTarget,
+        ...authority,
+        default: authority.by,
+        work: proposal && deliveryBounds(proposal),
+      },
+    }),
+    ...(needsDesign && {
+      designApproval: { design: proposal.design, digest, requiredBy: 'task drafting' },
+    }),
+    needsYou: policyOf(state)
+      ? open.map((point) => ({ ...point, requiredBy: 'implementation' }))
+      : questions,
     resolved: rankedPoints(state.points.filter((point) => !needsOwner(point))),
   };
 }
@@ -413,19 +398,46 @@ export function isDesignOnly(state: PuniPlanRunState): boolean {
   return proposal.workItems.length === 0 && state.approvedDesign?.digest !== designDigest(proposal);
 }
 
-export function needsNewMergeDecision(state: PuniPlanRunState, draft: PuniPlanForm2Draft): boolean {
-  const previous = state.proposal;
-  if (state.mergeDecision?.by !== 'puni') return false;
-  if (previous === undefined) return draft.goal !== state.puniInputs['goal'];
-  const scopeDigest = (plan: PuniPlanForm2Draft) => {
-    const paths = previous.workItems.length
-      ? plan.workItems.flatMap(({ touches, delivery }) =>
-          touches.map((path) => [delivery, path].join(':')),
-        )
-      : [];
-    return digestOfDraft([plan.goal, plan.scope, [...new Set(paths)].sort()]);
+/** Uses the source checkout pinned at intake for every version 9 draft and review. */
+export function deliveryEvidenceOf(state: PuniPlanRunState) {
+  const owner = state.settings?.strictnessSettings?.owner;
+  if (!owner?.sourceMergeGrant && !owner?.mergeReservation) return undefined;
+  return {
+    ...sourceDeliveryForm(requireKept(state.repositories, 'repositories').state),
+    settings: requireKept(state.settings, 'settings'),
+    rounds: state.rounds.map((stamp, index) => ({ ...stamp, id: `S${String(index + 1)}` })),
   };
-  return scopeDigest(previous) !== scopeDigest(draft);
+}
+
+/** Resolves concrete leaves with the same pin and personal reply evidence as filing.
+ * Before a draft exists the prompt describes any grant as conditional on its eventual scope.
+ */
+export function planningMergeAuthority(state: PuniPlanRunState, draft = state.proposal) {
+  if (state.needsMergeDecision)
+    return { by: 'person', source: 'awaiting a decision on changed work' };
+  const form = deliveryEvidenceOf(state);
+  const owner = state.settings?.strictnessSettings?.owner;
+  if (!form || !draft) {
+    if (owner?.mergeReservation) return { by: 'person', source: 'pinned merge reservation' };
+    const grant = owner?.sourceMergeGrant;
+    const target = form?.deliveryTarget;
+    if (state.mergeDecision) return state.mergeDecision;
+    if (!grant || !target) return { by: 'person' };
+    const isTarget = target.repository === grant.repository && target.branch === grant.target;
+    if (!isTarget || sizeNow(state) === 'risky')
+      return { by: 'person', source: 'outside the standing grant' };
+    return { by: 'conditional', grant };
+  }
+  const authority = mergeAuthorityOf({
+    ...form,
+    plan: draft,
+    size: sizeNow(state),
+    ...(state.mergeDecision && { mergeDecision: state.mergeDecision }),
+  });
+  if ('problem' in authority) refusePlan(authority.problem);
+  const by = authority.mayMerge ? 'puni' : 'person';
+  const personal = state.mergeDecision?.by === by ? state.mergeDecision : undefined;
+  return { ...personal, by, source: authority.source };
 }
 
 export const subjectOf = (state: PuniPlanRunState) => ({

@@ -18,7 +18,6 @@ import {
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import type { PuniRunStores } from '@puni-monorepo/shared-ports';
 import type {
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
@@ -203,7 +202,8 @@ export function openPair(
   let beforeCheck: ((root: string) => void) | undefined;
   const dying: { at: 'record' | undefined } = { at: undefined };
   const stores = createRunStores();
-  const runStores: PuniRunStores = {
+  const runStores = {
+    ...stores,
     async open(location) {
       const store = await stores.open(location);
       const { records: kept } = store;
@@ -222,7 +222,7 @@ export function openPair(
         }),
       };
     },
-  };
+  } satisfies typeof stores;
   const worktree = join(parent, 'sandbox');
   const host = createPerformingHost<PuniAgentAdapterEntry>({
     configuration: {
