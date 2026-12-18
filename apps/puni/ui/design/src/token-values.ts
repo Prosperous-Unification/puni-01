@@ -1,7 +1,42 @@
 import { PuniUiDesignTokenUnwritable } from './failures';
 
-/** A var() or Tailwind's --theme() whose arguments hold no bracket: the token it names, a fallback. */
-const reference = /(?<![\w-])(?:var|--theme)\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/u;
+/** The opening of a var() or Tailwind's --theme(). */
+const referenceStart = /(?<![\w-])(?:var|--theme)\(/u;
+
+/** A var() or --theme() of a value: where it starts and ends, the token it names, its fallback. */
+interface PuniReference {
+  readonly start: number;
+  readonly end: number;
+  readonly named: string;
+  readonly fallback: string | undefined;
+}
+
+/**
+ * The first var() or --theme() of `text`, its arguments read to the bracket that closes it, so
+ * that a fallback may hold calls of its own; undefined when it holds none.
+ *
+ * @throws PuniUiDesignTokenUnwritable naming `token` when the call is never closed or names no
+ *   custom property.
+ */
+function firstReference(text: string, token: string): PuniReference | undefined {
+  const found = referenceStart.exec(text);
+  if (found === null) return undefined;
+  const open = found.index + found[0].length;
+  let depth = 1;
+  let comma: number | undefined;
+  let index = open;
+  for (; index < text.length && depth > 0; index += 1) {
+    if (text[index] === '(') depth += 1;
+    else if (text[index] === ')') depth -= 1;
+    else if (text[index] === ',' && depth === 1) comma ??= index;
+  }
+  if (depth > 0) throw unwritable(token, `its ${found[0]} is never closed`);
+  const close = index - 1;
+  const named = text.slice(open, comma ?? close).trim();
+  if (!/^--[\w-]+$/u.test(named)) throw unwritable(token, `${found[0]} names ${named}`);
+  const fallback = comma === undefined ? undefined : text.slice(comma + 1, close).trim();
+  return { start: found.index, end: index, named, fallback };
+}
 
 /** A calc() whose arguments hold no bracket. */
 const innermostCalc = /(?<![\w-])calc\(([^()]*)\)/iu;
@@ -108,13 +143,17 @@ export function resolvedValue(
     throw unwritable(name, `it names itself: ${[...trail, name].join(' names ')}`);
   let text = values.get(name);
   if (text === undefined) throw unwritable(name, 'no declaration holds it');
-  for (let found = reference.exec(text); found !== null; found = reference.exec(text)) {
-    const [call, named = '', fallback] = found;
+  for (
+    let found = firstReference(text, name);
+    found !== undefined;
+    found = firstReference(text, name)
+  ) {
+    const { start, end, named, fallback } = found;
     let replacement: string;
     if (values.has(named)) replacement = resolvedValue(named, values, [...trail, name]);
-    else if (fallback !== undefined) replacement = fallback.trim();
+    else if (fallback !== undefined) replacement = fallback;
     else throw unwritable(name, `it names ${named}, which no declaration holds`);
-    text = `${text.slice(0, found.index)}${replacement}${text.slice(found.index + call.length)}`;
+    text = `${text.slice(0, start)}${replacement}${text.slice(end)}`;
   }
   for (let found = innermostCalc.exec(text); found !== null; found = innermostCalc.exec(text)) {
     const [call, body = ''] = found;

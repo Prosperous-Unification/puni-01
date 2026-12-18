@@ -24,6 +24,13 @@ interface PuniComponentDoc {
   readonly docText: string;
   /** The exported `<name>Props` as the module writes it, from `export` on, without its own JSDoc. */
   readonly props: string;
+  /**
+   * The names `props` refers to as types, by syntax: each type reference, `typeof` operand and
+   * `extends` clause by its first name, such as React for `React.ReactNode`, in a template literal
+   * type too; member names, string contents and the declaration's own type parameters are not
+   * among them.
+   */
+  readonly propsTypeNames: readonly string[];
   readonly examplesPath: string;
   /** In source order; the components of one module share them. */
   readonly exampleNames: readonly string[];
