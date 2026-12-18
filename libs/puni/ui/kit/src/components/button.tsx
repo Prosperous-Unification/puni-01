@@ -1,6 +1,7 @@
 import { cva } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import type * as React from 'react';
+import { cloneElement, isValidElement } from 'react';
 import { cn } from '../lib/cn';
 
 /** What the button takes beside the attributes of a `<button>` element. */
@@ -34,7 +35,7 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary/90',
         destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
+          'bg-destructive text-destructive-foreground hover:ring-2 hover:ring-destructive/30 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
         outline:
           'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
@@ -70,31 +71,45 @@ export function PuniButton({
   size = 'default',
   asChild = false,
   disabled,
+  onClick,
+  children,
   ...props
 }: PuniButtonProps & Omit<React.ComponentProps<'button'>, keyof PuniButtonProps>) {
   const Root = asChild ? Slot.Root : 'button';
-  // A slotted child such as a link has no disabled state: it is taken out of the tab order and
-  // its clicks, Enter's among them, are cancelled.
-  const disabledProps =
-    asChild && disabled === true
-      ? {
-          'aria-disabled': true,
-          tabIndex: -1,
-          onClick: (event: React.MouseEvent) => {
-            event.preventDefault();
-            event.stopPropagation();
-          },
-        }
-      : { disabled };
+  const shared = {
+    'data-slot': 'button',
+    'data-variant': variant,
+    'data-size': size,
+    className: cn(buttonVariants({ variant, size, className })),
+    ...props,
+  };
+  if (asChild && disabled === true && isValidElement(children) && !nativelyDisabled(children)) {
+    return <Slot.Root {...shared}>{cloneElement(children, inertChild)}</Slot.Root>;
+  }
 
   return (
-    <Root
-      data-slot="button"
-      data-variant={variant}
-      data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-      {...disabledProps}
-    />
+    <Root {...shared} disabled={disabled} onClick={onClick}>
+      {children}
+    </Root>
   );
 }
+
+/** The elements whose own disabled attribute the browser enforces, given it when slotted. */
+const nativelyDisabledTags = new Set(['button', 'input', 'select', 'textarea', 'fieldset']);
+
+function nativelyDisabled(child: React.ReactElement): boolean {
+  return typeof child.type === 'string' && nativelyDisabledTags.has(child.type);
+}
+
+/**
+ * What a disabled slotted child, such as a link, is given over its own props: it leaves the tab
+ * order and its clicks, Enter's among them, are cancelled before its own handler can act.
+ */
+const inertChild = {
+  'aria-disabled': true,
+  tabIndex: -1,
+  onClick: (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  },
+} as const;
