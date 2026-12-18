@@ -1,5 +1,5 @@
 import type { PuniFileSystem, PuniProcessRunner } from '@puni-monorepo/shared-ports';
-import type { PuniDashboardReachResource } from '../contract';
+import type { PuniDashboardReachResource } from './dashboard-contract';
 import { quoteForPosixShell } from '../nodes';
 import { isPortListened } from './dashboards';
 

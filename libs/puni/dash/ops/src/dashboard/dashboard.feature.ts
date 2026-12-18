@@ -11,15 +11,17 @@ import {
   unlessStopped,
 } from '@puni-monorepo/shared-service';
 import type {
-  PuniDashboardReachResource,
-  PuniDashboards,
   PuniNodeInventoryResource,
-  PuniOpsDashboardInput,
-  PuniOpsDashboardOutcome,
   PuniOpsCommandSignatures,
   PuniOpsNode,
   PuniTestVmsResource,
 } from '../contract';
+import type {
+  PuniDashboardReachResource,
+  PuniDashboards,
+  PuniOpsDashboardInput,
+  PuniOpsDashboardOutcome,
+} from './dashboard-contract';
 import { PuniDashboardSettingsUnread, PuniNodeUnknown, opsDefects } from '../failures';
 import { k3sServerRole } from '../nodes';
 import {

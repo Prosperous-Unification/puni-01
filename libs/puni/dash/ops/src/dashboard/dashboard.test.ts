@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { nodeHostModule, removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import type { PuniFileSystem, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { DiBag } from 'di-bag';
-import type { PuniDashboards, PuniOpsDashboardInput, PuniOpsNode } from '../contract';
+import type { PuniOpsNode } from '../contract';
+import type { PuniDashboards, PuniOpsDashboardInput } from './dashboard-contract';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
