@@ -355,7 +355,7 @@ export interface PuniK9sSessionResource {
   deadlineAfter(ms: number): PuniK9sDeadline;
 }
 
-/** `puni dash ops services up` and `down`: see createTestServicesCommands. */
+/** Every `puni dash ops services` command: see createTestServicesCommands. */
 export type PuniTestServicesCommands = PuniServiceTable<PuniOpsServicesSignatures>;
 
 /** `puni dash ops k9s`: see createK9sSessions. */

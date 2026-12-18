@@ -88,6 +88,7 @@ export {
   serviceUrlOf,
   serviceVariables,
   servicesNamespaceIn,
+  servicesRunVariables,
   servicesNamespaceOfHost,
   testServices,
   type PuniServicesNamespace,
