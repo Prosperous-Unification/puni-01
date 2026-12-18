@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeHostModule } from '@puni-monorepo/shared-testing';
 import { servicesNamespaceIn } from '@puni-monorepo/shared-test-services';
+import type { PuniAttachedSessions } from '@puni-monorepo/shared-ports';
 import { DiBag } from 'di-bag';
 import { createFastClock } from './host-memory.test-host';
 import type { PuniFixtureWorld } from './services-docker.test-host';
@@ -16,6 +17,25 @@ const kiBPerGiB = 1024 * 1024;
 
 const host = DiBag.createBuilder().withInstalledModules([nodeHostModule]).buildContainer();
 afterAll(() => host.close());
+
+/** up runs no command in this terminal: any use of an attached session is a failure of this test. */
+function noAttachedSessions(): PuniAttachedSessions {
+  const unused = (): never => {
+    throw new Error('up used an attached session');
+  };
+  return {
+    startAttached: unused,
+    guardSignals: unused,
+    which: unused,
+    temporaryBase: unused,
+    makePrivateDirectory: unused,
+    writePrivateFile: unused,
+    removePrivateFile: unused,
+    removeDirectory: unused,
+    writeStdout: unused,
+    writeStderr: unused,
+  };
+}
 
 /** The services resource on the stub docker, in a scratch namespace, with `freeKiB` free. */
 function servicesWithFree(freeKiB: number) {
@@ -59,6 +79,7 @@ function servicesWithFree(freeKiB: number) {
       availableKiB: () => freeKiB,
       runHoldingLock: async (work) => work(),
     },
+    attachedSessions: noAttachedSessions(),
   });
   const dockerRuns = () =>
     readFileSync(log, 'utf8')

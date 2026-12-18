@@ -17,6 +17,12 @@ import { opsNodeListCommandBinding, opsNodeListParser } from './node-list.comman
 import {
   opsServicesDownCommandBinding,
   opsServicesDownParser,
+  opsServicesEnvCommandBinding,
+  opsServicesEnvParser,
+  opsServicesRunCommandBinding,
+  opsServicesRunParser,
+  opsServicesStatusCommandBinding,
+  opsServicesStatusParser,
   opsServicesUpCommandBinding,
   opsServicesUpParser,
 } from './services.command';
@@ -64,8 +70,10 @@ const vmParser = map(
 
 /**
  * The shared test services: one Postgres server (a database per consumer, by lease) and one
- * Keycloak per target, which concurrent test runs share instead of each starting its own. Only
- * the target local is served until a remote can be probed.
+ * Keycloak per target, which concurrent test runs share instead of each starting its own. Each is
+ * handed out on its own, only while it is up and answers: env prints Keycloak's URL, and run gives
+ * its command Keycloak's URL and a Postgres database of its own, leased while it runs. Only the
+ * target local is served until a remote can be probed.
  */
 const servicesParser = map(
   optional(
@@ -75,6 +83,15 @@ const servicesParser = map(
       }),
       command('down', opsServicesDownParser, {
         brief: message`Remove shared test services; live Postgres leases, or a stopped Postgres whose leases cannot be read, refuse it unless forced.`,
+      }),
+      command('status', opsServicesStatusParser, {
+        brief: message`Show each shared service's health, port, pin, drift, memory, uptime and leases, and this host's test memory.`,
+      }),
+      command('env', opsServicesEnvParser, {
+        brief: message`Print a shell line exporting the Keycloak URL; Postgres is handed out only by run.`,
+      }),
+      command('run', opsServicesRunParser, {
+        brief: message`Run a command with the shared services that are up, and a Postgres database of its own.`,
       }),
     ),
   ),
@@ -117,7 +134,7 @@ export const opsParser = map(
         brief: message`Start and remove throwaway test VMs, and test node types on them.`,
       }),
       command('services', servicesParser, {
-        brief: message`Start and remove the Postgres and Keycloak that tests share.`,
+        brief: message`Start, show, hand out and remove the Postgres and Keycloak that tests share.`,
       }),
       command('certs', certsParser, {
         brief: message`Make the certificates servers send their telemetry with.`,
@@ -139,6 +156,9 @@ export const opsCommandBindings: PuniOpsCommandBindings = {
   'dash ops vm down': opsVmDownCommandBinding,
   'dash ops services up': opsServicesUpCommandBinding,
   'dash ops services down': opsServicesDownCommandBinding,
+  'dash ops services status': opsServicesStatusCommandBinding,
+  'dash ops services env': opsServicesEnvCommandBinding,
+  'dash ops services run': opsServicesRunCommandBinding,
   'dash ops certs ca': opsCertsCaCommandBinding,
   'dash ops certs issue': opsCertsIssueCommandBinding,
 };

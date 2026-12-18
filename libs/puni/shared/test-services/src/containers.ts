@@ -24,6 +24,8 @@ export interface PuniServiceContainer {
   readonly isRunning: boolean;
   /** Its health check's status; `none` when it has no health check. */
   readonly health: 'starting' | 'healthy' | 'unhealthy' | 'none';
+  /** When it last started, as docker inspect says; none when docker gave no time. */
+  readonly startedAt: Date | undefined;
   /** Its `NAME=value` environment, which holds the generated credential it started with. */
   readonly settings: readonly string[];
 }
@@ -95,6 +97,7 @@ const inspected = type({
   },
   State: {
     Running: 'boolean',
+    'StartedAt?': 'string',
     'Health?': type({ Status: "'starting' | 'healthy' | 'unhealthy'" }).or('null'),
   },
 }).array();
@@ -109,6 +112,18 @@ function serviceNamed(labels: Readonly<Record<string, string>>, name: string): P
     refuseInspected([`${name} has no ${serviceLabels.service} label naming a shared service`]);
   }
   return service;
+}
+
+/** Docker's zero time, which inspect gives a container that never started. */
+const neverStarted = '0001-01-01T00:00:00Z';
+
+function startedAtOf(text: string | undefined): Date | undefined {
+  if (text === undefined || text === neverStarted) return undefined;
+  const started = new Date(text);
+  if (Number.isNaN(started.getTime())) {
+    refuseInspected([`docker inspect gave ${text} as a start time, which is not a time`]);
+  }
+  return started;
 }
 
 /**
@@ -143,6 +158,7 @@ export function serviceContainersOf(
       image: Config.Image,
       isRunning: State.Running,
       health: State.Health?.Status ?? 'none',
+      startedAt: startedAtOf(State.StartedAt),
       settings: Config.Env ?? [],
     };
   });

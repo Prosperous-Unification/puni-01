@@ -311,6 +311,30 @@ export const PuniServiceUnanswered = defineException({
     `${service} in ${container} did not answer within ${String(waitedSeconds)} s: ${reason}; see docker logs ${container}`,
 });
 
+/** A service the target's state calls up that did not answer: never replaced by another. */
+export const PuniServiceNotAnswering = defineException({
+  tag: 'puni/dash-ops/ServiceNotAnswering',
+  message: ({
+    service,
+    target,
+    port,
+    reason,
+  }: {
+    service: string;
+    target: string;
+    port: number;
+    reason: string;
+  }) =>
+    `${service} of the service target ${target} is up by its state but does not answer at 127.0.0.1:${String(port)}: ${reason}; start it with puni dash ops services up ${service} --target ${target}`,
+});
+
+/** services run given no command to run. */
+export const PuniServicesRunCommandMissing = defineException({
+  tag: 'puni/dash-ops/ServicesRunCommandMissing',
+  message:
+    'puni dash ops services run needs a command after --, such as puni dash ops services run -- bun run gate:integration',
+});
+
 /** down of Postgres while leases are live: their databases would go with it. */
 export const PuniServiceLeasesLive = defineException({
   tag: 'puni/dash-ops/ServiceLeasesLive',
