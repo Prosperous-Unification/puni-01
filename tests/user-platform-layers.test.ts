@@ -158,6 +158,8 @@ function writeWorkspace(directory: string): void {
     'eslint.config.js',
     'nx.json',
     'libs/puni/shared/failures/src/scrubbed-fields.ts',
+    'libs/puni/ui/kit/src/design-patterns.ts',
+    'libs/puni/ui/kit/src/design-rules.ts',
   ]) {
     cpSync(join(root, path), join(directory, path));
   }
