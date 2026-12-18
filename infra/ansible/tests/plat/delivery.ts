@@ -442,7 +442,7 @@ async function prove(vm: string): Promise<number> {
       check(`Argo CD syncs ${path}, and it is healthy`, unsynced === '', unsynced);
     }
     await proveReleases(vm, check);
-    await proveDev0AsDelivery(vm, app, check);
+    await proveDev0AsDelivery(vm, app, newerImage(), check);
     await proveProdKept(vm, check);
     for (const keeping of ['keeping', 'not keeping'] as const) {
       for (const set of ['prod', 'stag', 'platform'] as const) {

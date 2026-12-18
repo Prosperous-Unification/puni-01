@@ -211,8 +211,14 @@ function applicationOf(vm: string, name: string): unknown {
  * Releases to dev0 a commit whose overlay of `app` asks for a claim and for an object in another
  * namespace of dev0, and sees the cluster refuse both to the account delivery of `app`-dev0, so
  * neither is made; then takes the release away, and the set dev0 takes its Application with it.
+ * The release names `image`'s digest, as the set dev0 makes no Application from one without.
  */
-export async function proveDev0AsDelivery(vm: string, app: string, check: Check): Promise<void> {
+export async function proveDev0AsDelivery(
+  vm: string,
+  app: string,
+  image: string,
+  check: Check,
+): Promise<void> {
   const own = `${app}-dev0`;
   const elsewhere = 'elsewhere-dev0';
   const overlay = `infra/cluster/apps/${app}/dev0`;
@@ -228,7 +234,7 @@ export async function proveDev0AsDelivery(vm: string, app: string, check: Check)
     script,
     refused(elsewhere),
   );
-  writeDeployBranch(vm, 'deploy/dev0', { [`${app}.json`]: releaseOf(vm, commit) });
+  writeDeployBranch(vm, 'deploy/dev0', { [`${app}.json`]: releaseOf(vm, commit, image) });
   await refreshSet(vm, 'dev0');
   const refresh = 'argocd.argoproj.io/refresh';
   let operation: unknown;
