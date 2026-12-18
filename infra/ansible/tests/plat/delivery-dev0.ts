@@ -131,7 +131,7 @@ function onlyIngressWaits(vm: string, found: unknown, name: string): string {
 
 /**
  * What keeps the stand-in's Application `name` from passing, or '' where it is synced, its sync
- * succeeded, its health is Healthy, or Progressing as onlyIngressWaits allows, and its app runs:
+ * succeeded or none ran (it took over objects already in sync), its health is Healthy, or Progressing as onlyIngressWaits allows, and its app runs:
  * its Deployment ready on its current generation and a pod of it answering /health. Any other
  * health, Degraded, Missing, Suspended or Unknown among them, keeps it from passing.
  */
@@ -140,8 +140,10 @@ function standInHeldBack(vm: string, name: string): string {
   if (found === undefined) return `no Application ${name}`;
   const status = (...keys: string[]) => String(at(found, 'status', ...keys));
   const health = status('health', 'status');
-  const said = `${status('sync', 'status')} ${health}; operation ${status('operationState', 'phase')}`;
-  if (!said.startsWith('Synced ') || !said.endsWith('operation Succeeded')) return said;
+  const phase = status('operationState', 'phase');
+  const said = `${status('sync', 'status')} ${health}; operation ${phase}`;
+  // An Application made again over objects already in sync takes them over without a sync.
+  if (!said.startsWith('Synced ') || !['Succeeded', 'undefined'].includes(phase)) return said;
   if (health !== 'Healthy') {
     const waits = health === 'Progressing' ? onlyIngressWaits(vm, found, name) : 'not Healthy';
     if (waits !== '') return `${said}; ${waits}`;
@@ -230,8 +232,9 @@ export async function proveDev0AsDelivery(vm: string, app: string, check: Check)
   await refreshSet(vm, 'dev0');
   const refresh = 'argocd.argoproj.io/refresh';
   let operation: unknown;
+  let found: unknown;
   await until(600, () => {
-    const found = applicationOf(vm, own);
+    found = applicationOf(vm, own);
     operation = at(found, 'status', 'operationState');
     if (['Failed', 'Error'].includes(String(at(operation, 'phase')))) return true;
     if (found !== undefined && at(found, 'metadata', 'annotations', refresh) === undefined) {
@@ -249,7 +252,9 @@ export async function proveDev0AsDelivery(vm: string, app: string, check: Check)
     return false;
   });
   const resources = at(operation, 'syncResult', 'resources');
-  const messages = [operation, ...(Array.isArray(resources) ? (resources as unknown[]) : [])].map(
+  const conditions = at(found, 'status', 'conditions');
+  const listed = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []);
+  const messages = [operation, ...listed(resources), ...listed(conditions)].map(
     (one) => {
       const message = at(one, 'message');
       return typeof message === 'string' ? message : '';
@@ -261,7 +266,11 @@ export async function proveDev0AsDelivery(vm: string, app: string, check: Check)
     [`an object in ${elsewhere}`, `namespace "${elsewhere}"`],
   ] as const) {
     const held = messages.some((message) => message.includes(user) && message.includes(needle));
-    const said = JSON.stringify(operation ?? `no operation of ${own}`);
+    const state =
+      found === undefined
+        ? `no Application ${own}`
+        : `${String(at(found, 'status', 'sync', 'status'))} ${String(at(found, 'status', 'health', 'status'))}`;
+    const said = JSON.stringify({ state, operation: operation ?? null, conditions: conditions ?? null });
     check(`the cluster refuses ${what} to dev0's ${app}, made as ${user}`, held, said);
   }
   const claims = kubectl(vm, '--namespace', own, 'get', 'persistentvolumeclaims', '-o', 'name');
