@@ -2,9 +2,9 @@ import { getConfig } from '@langchain/langgraph';
 import { PuniBuildStepFailed } from './failures';
 import { failureTextFields, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type {
+  PuniBindWorktree,
   PuniLeafBuildPorts,
   PuniLeafJournal,
-  PuniLeafJournalEntry,
 } from '@puni-monorepo/shared-plan';
 import { type } from 'arktype';
 import { type PuniBuildFiles, readJson } from './build-files';
@@ -18,6 +18,7 @@ const leafEntries = type({
     'holder?': 'string',
     'runId?': 'string',
     'checkpoint?': 'string',
+    'origin?': { runId: 'string', leaf: 'string', attempt: 'number.integer > 0' },
     'worktree?': { directory: 'string', base: 'string', receipt: 'string' },
     'proof?': 'string',
   })
@@ -35,9 +36,11 @@ const leafEntries = type({
     }),
 });
 
-type Worktree = NonNullable<Extract<PuniLeafJournalEntry, { state: 'started' }>['worktree']>;
+export function leafEntriesAt(files: PuniBuildFiles, path: string) {
+  return readJson(files.readText(path), path, leafEntries, {});
+}
 
-/** A started leaf binds its attempt to the worktree's private receipt, holder and accepted proof.
+/** A started leaf records the attempt's origin alongside its worktree receipt, holder and accepted proof.
  * Older entries derive the attempt from failures + 1. A successor keeps the previous failure and
  * partial work while reconciling delivery. Each write replaces one leaf and preserves its siblings. */
 export function createLeafJournal(
@@ -45,9 +48,9 @@ export function createLeafJournal(
   path: string,
   execution?: Execution,
 ): PuniLeafJournal & {
-  bindWorktree(number: string, attempt: number, worktree: Worktree): Promise<void>;
+  readonly bindWorktree: PuniBindWorktree;
 } {
-  const entries = () => readJson(files.readText(path), path, leafEntries, {});
+  const entries = () => leafEntriesAt(files, path);
   const journal: PuniLeafJournal = {
     execution,
     read: () => Promise.resolve(new Map(Object.entries(entries()))),

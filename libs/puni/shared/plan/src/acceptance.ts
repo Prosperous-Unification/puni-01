@@ -1,5 +1,9 @@
 import { digestOfDraft, judgeAcceptance } from '@puni-monorepo/shared-drafting';
-import { planStrictnessDefaults, pinnedPlanSettings } from '@puni-monorepo/shared-planning';
+import {
+  planStrictnessDefaults,
+  pinnedPlanSettings,
+  type PuniPlanningRunRepositories,
+} from '@puni-monorepo/shared-planning';
 import {
   routinePlanningResolution,
   delegatedForOwner,
@@ -9,11 +13,13 @@ import {
 import { type } from 'arktype';
 import {
   inPercent,
+  leavesOf,
   type PuniPlanForm2,
   type PuniPlanMergeDecision,
   type PuniPlanningProofs,
   type PuniPlanForm2Draft,
 } from '@puni-monorepo/shared-records';
+import { repositoryPathOf } from './leaf-schedule';
 import { riskReasonOf } from './plan-risk';
 
 export function form2Digest(
@@ -23,25 +29,33 @@ export function form2Digest(
   return digestOfDraft([plan, points]);
 }
 
-/** Binds the approved draft and recorded merge decision to the acceptance digest. */
-export function acceptedForm2Digest({
-  plan,
-  points,
-  replaces,
-  reshaped,
-  size,
-  mergeDecision,
-  proofs,
-}: Pick<PuniPlanForm2, 'replaces' | 'reshaped' | 'size'> & {
-  readonly mergeDecision?: PuniPlanMergeDecision | undefined;
-  readonly proofs?: PuniPlanningProofs | undefined;
-  readonly plan: PuniPlanForm2Draft;
-  readonly points: readonly PuniWorkflowPoint[];
-}): string {
+/** Version 9 binds the complete settings pin, the source repository and branch, and the stamp
+ * behind any personal instruction. Every version binds the goal, scope and leaf paths in the
+ * approved draft. Earlier versions retain their filed digest inputs.
+ */
+export function acceptedForm2Digest(
+  document: Pick<PuniPlanForm2, 'replaces' | 'reshaped' | 'size'> & {
+    readonly mergeDecision?: PuniPlanMergeDecision | undefined;
+    readonly schema?: PuniPlanForm2['schema'];
+    readonly deliveryTarget?: DeliveryTarget;
+    readonly settings?: object;
+    readonly rounds?: PuniPlanForm2['rounds'];
+    readonly proofs?: PuniPlanningProofs | undefined;
+    readonly plan: PuniPlanForm2Draft;
+    readonly points: readonly PuniWorkflowPoint[];
+  },
+): string {
+  const { plan, points, replaces, reshaped, size, mergeDecision, proofs } = document;
   return digestOfDraft([
     plan,
     points,
     {
+      ...(document.schema === 'puni.plan/9' && {
+        schema: document.schema,
+        settings: document.settings,
+        deliveryTarget: document.deliveryTarget,
+        instructionRound: document.rounds?.find(({ id }) => id === mergeDecision?.round) ?? null,
+      }),
       replaces,
       reshaped,
       size,
@@ -49,6 +63,86 @@ export function acceptedForm2Digest({
       ...(proofs === undefined ? {} : { proofs }),
     },
   ]);
+}
+
+type DeliveryTarget = Extract<
+  PuniPlanForm2,
+  { schema: 'puni.plan/9'; outcome: 'accepted' }
+>['deliveryTarget'];
+/** Repository and branch filed for builds, taken from the registered source
+ * checkout and its pinned default branch. Local checkout paths never enter the plan.
+ */
+export function sourceDeliveryForm({
+  url,
+  branch,
+}: Pick<PuniPlanningRunRepositories['state'], 'url' | 'branch'>) {
+  return {
+    schema: 'puni.plan/9',
+    deliveryTarget: { repository: url.replace(/^https:\/\/github\.com\//u, ''), branch },
+  } as const;
+}
+
+type AuthorityInputs = Pick<PuniPlanForm2, 'schema' | 'rounds' | 'settings' | 'size'> & {
+  readonly plan: PuniPlanForm2Draft;
+  readonly mergeDecision?: PuniPlanMergeDecision;
+  readonly deliveryTarget?: DeliveryTarget;
+};
+
+/** Derives merge permission from the evidence supported by the filed version. At the build
+ * boundary committedPreset reads the original blob independently of the filed snapshot.
+ * The planning run receives that blob in its settings pin directly from the planning service.
+ */
+export function mergeAuthorityOf(
+  document: AuthorityInputs,
+  committedPreset?: (commit: string, path: string) => string | undefined,
+): { mayMerge: boolean; source: string } | { problem: string } {
+  const { schema, mergeDecision, plan } = document;
+  if (schema !== 'puni.plan/8' && schema !== 'puni.plan/9')
+    return { mayMerge: plan.mayMerge, source: 'filed plan' };
+  if (mergeDecision !== undefined) {
+    const stamp = document.rounds.find(({ id }) => id === mergeDecision.round);
+    if (
+      stamp?.actor.kind !== 'person' ||
+      stamp.made.kind !== 'handedOut' ||
+      !['ask', 'feel', 'review'].includes(stamp.node)
+    )
+      return { problem: 'merge authority needs a personal owner reply' };
+  }
+  const personal = {
+    mayMerge: mergeDecision?.by === 'puni',
+    source:
+      mergeDecision === undefined ? 'owner fallback' : 'personal reply ' + mergeDecision.round,
+  };
+  if (schema === 'puni.plan/8') return personal;
+  const pin = pinnedPlanSettings(document.settings);
+  if (!pin.settings) return { problem: pin.problem };
+  const {
+    commit,
+    source,
+    presetText,
+    strictnessSettings: { owner },
+  } = pin.settings;
+  const grant = owner.sourceMergeGrant;
+  if (grant && (!commit || (committedPreset && committedPreset(commit, source) !== presetText)))
+    return { problem: 'the committed plan preset does not substantiate the source merge grant' };
+  if (owner.mergeReservation === 'owner')
+    return { mayMerge: false, source: 'pinned merge reservation' };
+  if (mergeDecision || !grant) return personal;
+  const leaves = leavesOf(plan.workItems);
+  const isEligible =
+    document.size !== 'risky' &&
+    document.deliveryTarget?.repository === grant.repository &&
+    document.deliveryTarget.branch === grant.target &&
+    leaves.length > 0 &&
+    leaves.every(
+      ({ delivery, touches }) =>
+        delivery === 'pr' &&
+        touches.length > 0 &&
+        touches.every((path) => 'path' in repositoryPathOf(path)),
+    );
+  return isEligible
+    ? { mayMerge: true, source: grant.ownerDecisionRef }
+    : { mayMerge: false, source: 'outside the standing grant' };
 }
 
 /** The bars of `autonomy.accept` in the settings a plan was filed under; other keys may be there. */
@@ -64,27 +158,29 @@ function acceptBarsOf(settings: unknown) {
 }
 
 /**
- * A plan a point makes risky is accepted by its owner, never waived; so is one whose points agents
- * decided for the owner, unless each is under the bars of its settings' `autonomy.accept`.
+ * Checks the acceptance evidence under the rules of the filed version. Version 8 requires a
+ * personal reply for a recorded merge decision. Version 9 also permits a scoped grant from
+ * the pinned preset. Build readers supply committedPreset to verify the grant at its source.
+ * Both versions bind the derived permission to the accepted draft through its digest.
+ * Risky plans require owner acceptance. A waiver for delegated decisions must meet the
+ * thresholds in the filed settings.
  */
-export function judgeForm2Acceptance(document: PuniPlanForm2): string | undefined {
+export function judgeForm2Acceptance(
+  document: PuniPlanForm2,
+  committedPreset?: (commit: string, path: string) => string | undefined,
+): string | undefined {
   if (document.outcome !== 'accepted') return `it is ${document.outcome}`;
   const { plan, points, acceptance } = document;
   const open = openPoints(points, digestOfDraft(plan)).map(({ id }) => id);
   if (open.length > 0) return `these points are not resolved and done: ${open.join(', ')}`;
-  if (document.schema === 'puni.plan/8') {
-    const { mergeDecision, acceptedDigest } = document;
-    if (plan.mayMerge !== (mergeDecision?.by === 'puni'))
-      return 'merge authority differs from the owner decision';
-    if (mergeDecision !== undefined) {
-      const stamp = document.rounds.find(({ id }) => id === mergeDecision.round);
-      if (
-        stamp?.actor.kind !== 'person' ||
-        stamp.made.kind !== 'handedOut' ||
-        !['ask', 'feel', 'review'].includes(stamp.node)
-      )
-        return 'merge authority needs a personal owner reply';
-    }
+  if (document.schema === 'puni.plan/8' || document.schema === 'puni.plan/9') {
+    const { acceptedDigest } = document;
+    const authority = mergeAuthorityOf(document, committedPreset);
+    if ('problem' in authority) return authority.problem;
+    if (plan.mayMerge !== authority.mayMerge)
+      return document.schema === 'puni.plan/8'
+        ? 'merge authority differs from the owner decision'
+        : 'the filed merge authority differs from ' + authority.source;
     if (acceptedDigest !== acceptedForm2Digest(document))
       return 'accepted plan digest differs from the decision evidence';
     if (document.size === 'risky' && acceptance.kind === 'waived')

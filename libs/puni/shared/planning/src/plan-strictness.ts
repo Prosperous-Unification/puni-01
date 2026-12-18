@@ -245,6 +245,14 @@ export function planSettingsSnapshot(
     { source: 'preset', values: base },
   ]).strictnessSettings;
   judgePlan(committed);
+  if (
+    committed.owner.sourceMergeGrant &&
+    !(isCommitted && source === `${settingsDirectory('plan')}default.json`)
+  )
+    refuse('owner.sourceMergeGrant requires the committed version-2 plan/default.json');
+  const ownerOverride = overrides['owner'];
+  if (isRecord(ownerOverride) && 'sourceMergeGrant' in ownerOverride)
+    refuse('settings-override cannot supply or edit owner.sourceMergeGrant');
   if (isHandedAway(committed.owner) && !isCommitted)
     refuse('only a committed plan settings file can delegate or waive acceptance');
   if (
@@ -294,6 +302,7 @@ export function planSettingsSnapshot(
     { ...current, points: proposed },
   );
   const owner = { ...current.owner };
+  if (owner.mergeReservation === 'owner') delete owner.sourceMergeGrant;
   if (requiresCheckpoints) {
     owner.finalAcceptance = 'required';
     owner.decidePointsWhenAbsent = false;

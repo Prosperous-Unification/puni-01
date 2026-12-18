@@ -180,6 +180,7 @@ const frozenSchemas = {
   'plan/6': 'aede6e833b37ec5fc82fd3522d1bcbc235f3a00156cb5f8bec975573006cb88d',
   'plan/7': 'ac0375021163b0ee51bbb79d91584fa7c499021a91db42285e1932ab5a1e3a98',
   'plan/8': 'b65dc86c4269ea6135b9d8c162e67186eaace04e88d71979c5b6eb3f79cb77ce',
+  'plan/9': 'f2efb23f20449489f0a5cebdbc924d65e0ac8147765f8eecd39274d0fc8b3b30',
 };
 
 test('[p10] the schema of a data version never changes under its number', () => {
@@ -248,4 +249,29 @@ test('[p20] a conflicting version 8 filing preserves the draft and its decision 
     kind: 'document',
     document: conflict,
   });
+});
+
+test('[p20] version 9 requires a delivery target only for accepted work', () => {
+  const version8 = JSON.parse(readFileSync(join(filedData, 'plan-8.json'), 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  const accepted = { ...version8, schema: 'puni.plan/9' };
+  const readingOf = (document: object) =>
+    readRecordData('plan', fence(JSON.stringify(document)), recordDataSchemas);
+  expect(readingOf(accepted)).toMatchObject({
+    kind: 'invalid',
+    problems: [expect.stringContaining('deliveryTarget') as string],
+  });
+  expect(
+    readingOf({ ...accepted, deliveryTarget: { repository: 'example/project', branch: 'main' } })
+      .kind,
+  ).toBe('document');
+  const { acceptance, ...stopped } = version8;
+  expect(acceptance).toBeDefined();
+  for (const outcome of ['conflict', 'abandoned']) {
+    expect(
+      readingOf({ ...stopped, schema: 'puni.plan/9', outcome, reason: 'Work stopped.' }).kind,
+    ).toBe('document');
+  }
 });

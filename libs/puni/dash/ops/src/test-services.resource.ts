@@ -1,5 +1,6 @@
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
+  PuniAttachedSessions,
   PuniClock,
   PuniFileSystem,
   PuniHostConfiguration,
@@ -9,8 +10,6 @@ import type {
   PuniTimers,
 } from '@puni-monorepo/shared-ports';
 import {
-  credentialOf,
-  generateCredentials,
   leaseServerOf,
   lockPathOf,
   makeStateDirectory,
@@ -18,12 +17,10 @@ import {
   readPinnedService,
   readProcessOwner,
   readServiceTargets,
-  readTargetState,
   releaseLock,
   removeLeftoverGuards,
   runDocker,
   serviceContainerOf,
-  serviceContainersOf,
   serviceListArgs,
   serviceRunArgs,
   serviceTargetOf,
@@ -46,6 +43,7 @@ import {
   PuniServiceDrifted,
   PuniServiceHealthMissing,
   PuniServicePostgresStopped,
+  PuniServicesRunCommandMissing,
   PuniServicesMemoryShort,
   PuniServiceTargetLockHeld,
   PuniServiceTargetRemote,
@@ -57,6 +55,8 @@ import type {
   PuniTestServicesResource,
 } from './test-services';
 import { removePostgresUnderLeaseLock, testServiceWaits } from './postgres-removal.resource';
+import { runWithServices, servicesEnvOf } from './service-handouts.resource';
+import { observedTargetOf, servicesStatusOf } from './services-status.resource';
 
 export interface PuniTestServicesRequirements {
   readonly processRunner: PuniProcessRunner;
@@ -70,6 +70,8 @@ export interface PuniTestServicesRequirements {
   /** Where the services live: the CLI fixes it, a test gives one of its own. */
   readonly testServicesNamespace: PuniServicesNamespace;
   readonly hostMemory: PuniHostMemoryResource;
+  /** Runs the command of services run in this terminal. */
+  readonly attachedSessions: PuniAttachedSessions;
 }
 
 const kiBPerGiB = 1024 * 1024;
@@ -110,12 +112,17 @@ export function createTestServices({
   testServiceHost,
   testServicesNamespace: namespace,
   hostMemory,
+  attachedSessions,
 }: PuniTestServicesRequirements): PuniTestServicesResource {
   const pause = (ms: number) =>
     new Promise<void>((resolve) => {
       timers.after(ms, resolve);
     });
   const waitedSince = (started: number) => clock.now().getTime() - started;
+  const handoutPorts = {
+    ...{ processRunner, fileSystem, clock, timers, ids, checkoutRegistry },
+    ...{ testServiceHost, attachedSessions, namespace },
+  };
   const removePostgresHoldingLeases = (
     target: PuniServiceTarget,
     server: PuniLeaseServer,
@@ -203,56 +210,15 @@ export function createTestServices({
       container,
     );
 
-  /**
-   * The target's containers, and its state rebuilt from them and written when it differs: the
-   * credential of a service with a container is the one it started with, any other the state's
-   * or a new one; a running container's port is docker port's.
-   */
+  /** The target's containers, and its state as observedTargetOf rebuilds it, written when it differs. */
   const reconcile = async (target: PuniServiceTarget): Promise<PuniReconciled> => {
-    const names = await listContainers(target);
-    const containers =
-      names.length === 0
-        ? []
-        : serviceContainersOf(
-            await docker(target, 'inspect the shared services', ['inspect', ...names]),
-            namespace,
-            target.name,
-          );
-    const found = new Map(containers.map((container) => [container.service, container]));
-    const recorded = readTargetState(fileSystem, namespace, target.name);
-    const generated = generateCredentials(ids);
-    const postgres = found.get('postgres');
-    const keycloak = found.get('keycloak');
-    const credentials = {
-      keycloakAdminPassword:
-        keycloak === undefined
-          ? (recorded?.credentials.keycloakAdminPassword ?? generated.keycloakAdminPassword)
-          : credentialOf(keycloak),
-      postgresPassword:
-        postgres === undefined
-          ? (recorded?.credentials.postgresPassword ?? generated.postgresPassword)
-          : credentialOf(postgres),
-    };
-    const services: Partial<Record<PuniTestService, { pin: string; port: number }>> = {};
-    for (const container of containers) {
-      if (!container.isRunning) {
-        // A stopped container keeps its recorded entry: only down of that service removes it.
-        const kept = recorded?.services[container.service];
-        if (kept !== undefined) services[container.service] = kept;
-        continue;
-      }
-      services[container.service] = {
-        pin: container.image,
-        port: await portOf(target, container.name),
-      };
-    }
-    const state: PuniTargetState = { target: target.name, credentials, services };
-    const isUnchanged =
-      recorded === undefined
-        ? containers.length === 0
-        : JSON.stringify(recorded) === JSON.stringify(state);
+    const { containers, state, isUnchanged } = await observedTargetOf(
+      { fileSystem, ids, namespace },
+      target,
+      (step, args) => docker(target, step, args),
+    );
     if (!isUnchanged) writeTargetState(fileSystem, namespace, state);
-    return { containers: found, state };
+    return { containers, state };
   };
 
   const removeContainers = async (
@@ -444,6 +410,25 @@ export function createTestServices({
           isStateRemoved: !isAnyLeft,
         };
       });
+    },
+
+    async status(cwd, { target: requestedTarget }) {
+      const target = await localTargetOf(requestedTarget);
+      const root = checkoutRegistry.locate(cwd).root;
+      const onTarget = (step: string, args: readonly string[]) => docker(target, step, args);
+      const observed = await observedTargetOf({ fileSystem, ids, namespace }, target, onTarget);
+      const ports = { processRunner, fileSystem, clock, hostMemory, namespace };
+      return servicesStatusOf(ports, root, { target, ...observed, docker: onTarget });
+    },
+
+    async env(cwd, { target: requestedTarget }) {
+      return servicesEnvOf(handoutPorts, cwd, await localTargetOf(requestedTarget));
+    },
+
+    async run(cwd, { target: requestedTarget, command }) {
+      if (command.length === 0) throw new PuniServicesRunCommandMissing();
+      const target = await localTargetOf(requestedTarget);
+      return runWithServices(handoutPorts, { cwd, target, command });
     },
   };
 }

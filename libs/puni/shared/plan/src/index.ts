@@ -1,5 +1,11 @@
 export { riskReasonOf, riskyBelow, riskyFrom } from './plan-risk';
-export { acceptedForm2Digest, form2Digest, judgeForm2Acceptance } from './acceptance';
+export {
+  acceptedForm2Digest,
+  form2Digest,
+  mergeAuthorityOf,
+  sourceDeliveryForm,
+  judgeForm2Acceptance,
+} from './acceptance';
 export {
   type PuniLeafBuildPorts,
   buildLeaves,
@@ -39,7 +45,14 @@ export {
   waitingText,
   type PuniSchedulablePlan,
 } from './leaf-schedule';
-export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './contract';
+export type {
+  PuniBindWorktree,
+  PuniBoundWorktree,
+  PuniLeafCandidate,
+  PuniLeafOrigin,
+  PuniTestRun,
+  PuniUnplannedDecision,
+} from './contract';
 export { type PuniLeafChecks, type PuniTakenLeaf, takeLeaf } from './leaf-take';
 export type { PuniPlanDraftWork } from './tree-checks';
 export { mockupDigest, mockupProblem, mockupReplySchema, type PuniMockup } from './mockup';

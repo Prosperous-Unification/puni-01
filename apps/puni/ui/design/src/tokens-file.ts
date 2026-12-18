@@ -48,8 +48,10 @@ const namespaces: readonly (readonly [RegExp, (match: RegExpExecArray) => Placem
   [/^--font-weight-/u, () => ({ kind: 'family', family: 'weight', form: weight })],
   [/^--font-([a-z\d]+(?:-[a-z\d]+)*)$/u, ([, key = '']) => ({ kind: 'face', key })],
   [/^--text-shadow-/u, () => ({ kind: 'family', family: 'shadow', form: shadow })],
-  [/^--text-([a-z\d]+)--line-height$/u, ([, size = '']) => ({ kind: 'line-height', size })],
-  [/^--text-([a-z\d]+)$/u, ([, size = '']) => ({ kind: 'style', size })],
+  [
+    /^--text-([a-z\d]+(?:-[a-z\d]+)*)(--line-height)?$/u,
+    ([, size = '', height]) => ({ kind: height === undefined ? 'style' : 'line-height', size }),
+  ],
   [/^--spacing$/u, () => ({ kind: 'family', family: 'spacing', form: length })],
   [/^--radius(?:-|$)/u, () => ({ kind: 'family', family: 'radius', form: length })],
   [
@@ -255,8 +257,8 @@ function typeFamily(
  * `version` 1 first, then `meta` and the families, every one a list. Each token is named by its
  * custom property without the leading dashes; a value is resolved to a literal Claude Design reads.
  * The easing, animation, element default and prose measure tokens are left out with a reason, and
- * so is a token whose literal its family cannot read, such as a length in vw or ch, which the page
- * would drop without a message: tokens.css keeps it, and the build goes on.
+ * so is a token whose literal its family cannot read, such as a length in vw or ch or a calc() of
+ * two units, which the page would drop without a message: tokens.css keeps it, and the build goes on.
  *
  * @throws PuniUiDesignTokenUnplaced naming a token of no namespace it knows.
  * @throws PuniUiDesignTokenUnwritable naming a token whose value comes to no literal, such as a
@@ -359,9 +361,10 @@ export function leftOutReport(leftOut: readonly PuniLeftOutToken[]): readonly st
 }
 
 /**
- * tokens.css, every token of the theme: line 1 names the title and ends in the words Claude Design
- * takes a file over by; then the colours in the light palette for :root and data-theme light, the
- * dark palette for data-theme dark, and every other token, resolved to a literal, for :root.
+ * tokens.css, every token of the theme: line 1 names the title, each run of white space in it one
+ * space, and ends in the words Claude Design takes a file over by; then the colours in the light
+ * palette for :root and data-theme light, the dark palette for data-theme dark, and every other
+ * token, resolved as resolvedValue gives it, for :root.
  */
 export function tokensStylesheet({
   title,
@@ -379,7 +382,7 @@ export function tokensStylesheet({
     token.kind === 'colour' ? [] : [`  ${name}: ${resolvedValue(name, values)};`],
   );
   return [
-    `/* ${title} — generated from tokens.json */`,
+    `/* ${title.replaceAll(/\s+/gu, ' ').trim()} — generated from tokens.json */`,
     ':root, [data-theme="light"] {',
     ...declarations('light'),
     '}',
