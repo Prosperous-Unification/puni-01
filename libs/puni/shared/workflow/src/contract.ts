@@ -17,6 +17,7 @@ import type {
   PuniTimers,
   PuniFileSystem,
   PuniRunStores,
+  PuniBuildJournalStores,
   PuniTraceSender,
   PuniWbsCommand,
   PuniWbsEventPage,
@@ -428,8 +429,9 @@ export interface PuniGraphWorkflowEngine {
   workflowOf(env: PuniServiceCallEnv, state: string): Promise<string>;
 }
 
+/** Run stores can supply the journal lock and predecessor evidence used by build workflows. */
 export interface PuniGraphEngineRequirements {
-  readonly runStores: PuniRunStores;
+  readonly runStores: PuniRunStores & { readonly buildJournals?: PuniBuildJournalStores };
   readonly clock: PuniClock;
   readonly timers: PuniTimers;
   readonly ids: PuniIds;

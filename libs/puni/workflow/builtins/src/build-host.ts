@@ -1,8 +1,5 @@
-import { scrubbedFields } from '@puni-monorepo/shared-failures';
-import { planningModule, buildStrictnessSchema } from '@puni-monorepo/shared-planning';
 import { getConfig } from '@langchain/langgraph';
 import { dispatchContextKey } from './plan-run';
-import { DiBag } from 'di-bag';
 import { join, resolve } from 'node:path';
 import {
   type PuniRepositoryPairsRequirements,
@@ -26,23 +23,23 @@ import {
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { canonicalJson, sha256, isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
-import { buildOverrides, type PuniBuildHost, type PuniBuildPlanRecord } from './build';
+import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
 import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
-import { findVisits } from './point-tasks';
-import { readJson } from './build-files';
+import { createJournalClaim } from './build-files';
 import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
 import {
   buildRecordDataOf,
   buildReportPublication,
   type PuniBuildRecordsGit,
 } from './build-report-publication';
-import { createLeafJournal, leafExecution, takenLeavesAt } from './leaf-journal';
+import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from './leaf-journal';
 
 /**
  * Leaf builds bind worktrees to journaled attempts. Recovery passes their recorded PR identity to Git
  * even when the host resolves a new default branch. A fresh journal reads its build preset from
- * the records commit at claim time. Completion checks publication on the records remote.
+ * the records commit at claim time. First acquisition and same-owner replay share a journal lock.
+ * Only an explicit transfer can admit a different store after terminal and receipt verification. Completion checks publication on the records remote.
  */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
@@ -94,21 +91,6 @@ const reviewDispatch = type({
     [dispatchContextKey]: {
       choice: { profile: 'string', byHint: { 'prove?': 'string' } },
       profiles: { hints: { 'prove?': 'string' } },
-    },
-  },
-});
-const claimFile = type({
-  digest: 'string',
-  'settings?': {
-    source: 'string',
-    commit: 'string | null',
-    digest: 'string',
-    overrides: { '[string]': 'unknown' },
-    defaults: buildStrictnessSchema,
-    strictnessSettings: buildStrictnessSchema,
-    provenance: {
-      '[string]':
-        "'default' | 'preset' | 'override' | 'compatibility' | 'owner policy' | 'risk floor'",
     },
   },
 });
@@ -176,44 +158,12 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         unbuildable: needs.judgeBuildable(document),
       });
     },
-    async claim(digest, journal, env, inputs) {
-      const path = join(journalOf(env, journal), 'claim.json');
-      const held = readJson(git.readText(path), path, claimFile.or('undefined'), undefined);
-      if (held !== undefined && held.digest !== digest)
-        return `the journal ${journal} holds the build of another plan, ${held.digest}`;
-      if (held !== undefined) return held.settings;
-      if (inputs === undefined) {
-        git.writeText(path, JSON.stringify(scrubbedFields({ digest })));
-        return undefined;
-      }
-      const { root } = recordsOf(env);
-      const head = needs.recordsGit.readFullHead(root);
-      if ('failure' in head) throw new PuniPlanUnbuildable({ details: { reason: head.failure } });
-      const container = DiBag.createBuilder()
-        .withInstalledModules([planningModule])
-        .withServices({ git: () => needs.recordsGit })
-        .buildContainer();
-      try {
-        const level = buildStrictnessSchema.get('strictness').or('undefined')(inputs['strictness']);
-        if (level instanceof type.errors)
-          throw new PuniPlanUnbuildable({ details: { reason: 'strictness ' + level.summary } });
-        const settings = container.resolve('planningSettings').resolveBuild({
-          root,
-          commit: head.text,
-          settings: inputs['settings-preset'],
-          set: buildOverrides(inputs),
-          strictness: level,
-        });
-        if (settings.strictnessSettings.finalReview.maxDiscoveryRounds > findVisits)
-          throw new PuniPlanUnbuildable({
-            details: { reason: `finalReview.maxDiscoveryRounds exceeds ${String(findVisits)}` },
-          });
-        git.writeText(path, JSON.stringify(scrubbedFields({ digest, settings })));
-        return settings;
-      } finally {
-        await container.close();
-      }
-    },
+    claim: createJournalClaim({
+      git,
+      recordsGit: needs.recordsGit,
+      recordsRoot: (env) => recordsOf(env).root,
+      readLeaves: (path) => leafEntriesAt(git, path),
+    }),
     async moveTo(path, status, env) {
       const { root, files } = recordsOf(env);
       const moved = recordsCatalog.changeStatus(files, {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   acceptedForm2Digest,
+  buildDigest,
   form2Digest,
   judgeForm2,
   type PuniLeafJournalEntry,
@@ -290,16 +291,10 @@ function openEngine(scored?: string[]) {
 }
 
 /** Starts `build` over `puni` on the plan `nav/plans/p.md`, with `inputs` added. */
-function run(puni: PuniBuildSdk, inputs: Record<string, string> = {}, scored?: string[]) {
-  const { engine, shop } = openEngine(scored);
+function run(puni: PuniBuildSdk, inputs: Record<string, string> = {}) {
+  const { engine, shop } = openEngine();
   return engine.start(buildWorkflow, puni, {
     inputs: { plan: 'nav/plans/p.md', journal: '../journal', ...inputs },
-    ...(scored && {
-      profileChoice: {
-        profile: 'worker' as PuniProfileName,
-        byHint: { prove: 'confined' as PuniProfileName },
-      },
-    }),
     env: testEnv(shop),
     state: '../build.sqlite',
   });
@@ -759,6 +754,16 @@ describe('[p20] build settings', () => {
           return {};
         },
       } as unknown as PuniBuildHostRequirements);
+      const { engine, shop } = openEngine(scored);
+      const env = testEnv(shop);
+      const state = '../build.sqlite';
+      const inputs = {
+        plan: 'nav/plans/p.md',
+        journal: join(shop, 'journal'),
+        ...(strictness === 'strict' && { 'settings-preset': preset }),
+        ...(strictness === 'strict' && { strictness }),
+      };
+
       const { puni, completed } = fakeSdk({ document });
       const sdk: PuniBuildSdk = {
         build: {
@@ -782,13 +787,53 @@ describe('[p20] build settings', () => {
           },
         },
       };
-      const inputs = {
-        journal: '/journal',
-        ...(strictness === 'strict' && { 'settings-preset': preset }),
-        ...(strictness === 'strict' && { strictness }),
+      const first = await engine.start(buildWorkflow, sdk, {
+        inputs,
+        profileChoice: {
+          profile: 'worker' as PuniProfileName,
+          byHint: { prove: 'confined' as PuniProfileName },
+        },
+        env,
+        state,
+      });
+      // A resumed graph enters review directly. Reopen the claim and the leaf ports
+      // once under each new holder to observe the settings and merge grant it receives.
+      const resume = () => {
+        let mustReopen = true;
+        return engine.next(
+          buildWorkflow,
+          {
+            build: {
+              ...sdk.build,
+              async review(plan, turn, settings) {
+                if (mustReopen) {
+                  mustReopen = false;
+                  expect(turn.run?.runId).toBe(first.runId);
+                  const digest = buildDigest(plan);
+                  const held = await host.claim(digest, inputs.journal, turn, {
+                    ...inputs,
+                    strictness: 'light',
+                  });
+                  expect(held).toEqual(settings);
+                  await host.leaves(plan, digest, inputs.journal, turn, {
+                    perform: () => {
+                      throw new Error('reopening leaf ports dispatched work');
+                    },
+                  });
+                }
+                return host.review(plan, turn, settings);
+              },
+            },
+          },
+          env,
+          state,
+        );
       };
-      const first = await run(sdk, inputs, scored);
       expect(first).toMatchObject({ status: 'blocked', task: 'review' });
+      expect(JSON.parse(journal.get(join(inputs.journal, 'claim.json')) ?? '{}')).toMatchObject({
+        owner: { runId: first.runId },
+        journal: inputs.journal,
+      });
       const fileRequestedReview = (answer: typeof first) => {
         if (answer.status !== 'blocked') throw new Error(answer.status);
         const identity = /--input build-settings=([a-f0-9]{64})/u.exec(answer.reason)?.[1];
@@ -801,17 +846,17 @@ describe('[p20] build settings', () => {
           revision,
           runs,
         });
+        return identity;
       };
-      fileRequestedReview(first);
+      const originalReview = fileRequestedReview(first);
       if (first.status === 'blocked') await checkBuildReview(first.reason);
       expect(gates).toEqual([]);
       commit = 'b'.repeat(40);
-      const resumedInputs = { ...inputs, strictness: 'light' };
-      const moved = await run(sdk, resumedInputs, scored);
+      const moved = await resume();
       expect(moved).toMatchObject({ status: 'blocked', task: 'review' });
-      fileRequestedReview(moved);
+      expect(fileRequestedReview(moved)).not.toBe(originalReview);
       expect(gates).toEqual(['abcdef2']);
-      expect(await run(sdk, resumedInputs, scored)).toMatchObject({ status: 'done' });
+      expect(await resume()).toMatchObject({ status: 'done' });
       expect(completed()?.review.record).toBe('abcdef2');
       expect(gates).toEqual(['abcdef2', 'abcdef2']);
       expect(reads).toEqual(strictness === 'standard' ? [] : ['a'.repeat(40)]);

@@ -111,3 +111,33 @@ export function isTicket(value: unknown): value is PuniGraphTicket {
     isRecord(value['replySchema'])
   );
 }
+
+/** Read the run and its pinned build checkpoint in a single read-only snapshot.
+ * Opening a predecessor must never initialize, migrate or create its state store. */
+export function buildRecordAt(
+  path: string,
+  snapshot: { readonly runId: string; readonly record: unknown; readonly checkpoint: unknown },
+) {
+  const record = readRecord(snapshot.record, path);
+  if (record.runId !== snapshot.runId)
+    throwMalformedRunRecord(path, 'has conflicting run identities');
+  const values = snapshot.checkpoint;
+  const channels = isRecord(values) ? values['channel_values'] : undefined;
+  const plan = isRecord(channels) ? channels['plan'] : undefined;
+  const inputs = isRecord(channels) ? channels['puniInputs'] : undefined;
+  return {
+    runId: record.runId,
+    workflow: record.workflow,
+    startedAt: record.startedAt,
+    workspace: record.sandbox?.directory ?? record.env.workspace.root,
+    journal: record.inputs['journal'],
+    digest:
+      isRecord(plan) &&
+      isRecord(inputs) &&
+      inputs['plan'] === record.inputs['plan'] &&
+      inputs['journal'] === record.inputs['journal']
+        ? plan['digest']
+        : undefined,
+    endedAt: record.ended?.at,
+  };
+}
