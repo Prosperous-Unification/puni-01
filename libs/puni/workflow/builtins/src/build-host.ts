@@ -9,6 +9,8 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import {
   buildDigest,
+  mergeAuthorityOf,
+  judgeForm2Acceptance,
   judgeProvingFinalReview,
   type PuniLeafChecks,
   type PuniLeafDeliveries,
@@ -114,7 +116,8 @@ if (install.exitCode !== 0) {
   ];
 }
 
-/** The completed plan and its assessment must be present together on the records default branch. */
+/** Verifies committed source grants when reading plans, resolves leaf merge permission, and checks
+ * the completed plan and its assessment together on the records default branch. */
 export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
   const { publishedReport, publishSavedReport, reviewIsPublished, forwardRecords } =
@@ -133,7 +136,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
 
   return {
     readPlan(path, env) {
-      const { files } = recordsOf(env);
+      const { root, files } = recordsOf(env);
       const file = recordsCatalog.locate(files, path);
       if (file?.kind !== 'plan')
         throw new PuniPlanUnbuildable({ details: { reason: `${path} is no plan record` } });
@@ -150,6 +153,13 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         throw new PuniPlanUnbuildable({
           details: { reason: `${file.path} holds no accepted plan` },
         });
+      }
+      if (document.schema === 'puni.plan/9') {
+        const problem = judgeForm2Acceptance(document, (commit, path) => {
+          const read = needs.recordsGit.readCommittedText(root, commit, path);
+          return 'text' in read ? read.text : undefined;
+        });
+        if (problem !== undefined) throw new PuniPlanUnbuildable({ details: { reason: problem } });
       }
       return Promise.resolve<PuniBuildPlanRecord>({
         path: file.path,
@@ -190,6 +200,9 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const key = digest.slice(0, 12);
       const execution = leafExecution(env.run?.runId);
       const leafJournal = createLeafJournal(git, join(directory, 'leaves.json'), execution);
+      const authority = mergeAuthorityOf(plan);
+      if ('problem' in authority)
+        throw new PuniPlanUnbuildable({ details: { reason: authority.problem } });
       const builds = needs.leafBuilds({
         execution,
         bindWorktree: (number, attempt, worktree) =>
@@ -199,8 +212,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         branch,
         runId: `build-${key}`,
         key,
-        mayMerge:
-          plan.schema === 'puni.plan/8' ? plan.mergeDecision?.by === 'puni' : plan.plan.mayMerge,
+        mayMerge: authority.mayMerge,
         openPullRequest: (at, head, title) =>
           git.openPullRequest(at, { base: branch, head, title }),
         pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
@@ -289,7 +301,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
             };
       const identity = sha256(
         canonicalJson([
-          plan.schema === 'puni.plan/8' ? plan.acceptedDigest : buildDigest(plan),
+          'acceptedDigest' in plan ? plan.acceptedDigest : buildDigest(plan),
           settings ?? null,
           profiles ?? null,
           template,

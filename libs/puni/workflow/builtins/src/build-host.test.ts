@@ -17,14 +17,26 @@ import {
   createHostFileSystem,
   createHostRunStores,
   createCountingIds,
+  createMemoryHost,
   createManualTimers,
   createPerformingProviders,
   createAbsentCheckouts,
 } from '@puni-monorepo/shared-testing';
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons';
-import type { PuniPlannedLeaf } from '@puni-monorepo/shared-plan';
+import {
+  acceptedForm2Digest,
+  buildDigest,
+  judgeBuildable,
+  claimOf,
+  type PuniPlannedLeaf,
+} from '@puni-monorepo/shared-plan';
+import { planSettings, planningModule } from '@puni-monorepo/shared-planning';
+import type { PuniPlanForm2, PuniPlanForm2Draft } from '@puni-monorepo/shared-records';
+import { buildWorkflow, type PuniBuildSdk } from './build';
+import { documentOf, filingOf, type PuniPlanRunState } from './plan-run';
+import { ok, rejects, throws } from 'node:assert/strict';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import {
   copyFileSync,
   existsSync,
@@ -149,9 +161,8 @@ const claimFiles = {
   },
 };
 
-function claimFixture(root: string) {
-  const env = testEnv(root);
-  const engine = track(
+function buildEngine() {
+  return track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
       .withServices({
@@ -165,6 +176,11 @@ function claimFixture(root: string) {
       })
       .buildContainer(),
   ).resolve('graphWorkflowEngine');
+}
+
+function claimFixture(root: string) {
+  const env = testEnv(root);
+  const engine = buildEngine();
   const journal = join(root, 'journal');
   const state = join(root, 'dash', 'runs', '2031-01-01-build-original', 'state.sqlite');
   mkdirSync(dirname(state), { recursive: true });
@@ -431,3 +447,335 @@ test('[p20] legacy claims upgrade only from uniquely attributable terminal run r
     if (beforeReceipt !== undefined) expect(readFileSync(receiptPath, 'utf8')).toBe(beforeReceipt);
   }
 }, 15000);
+
+const sourceWork: PuniPlanForm2Draft = {
+  goal: 'Update the source.',
+  scope: { includes: ['One file'], leavesOut: [] },
+  record: { title: 'Update source', topics: 'source', summary: 'One file.' },
+  design: {
+    overview: 'Update.',
+    requirements: [],
+    components: [],
+    interfaces: [],
+    risks: [],
+    leftOut: [],
+  },
+  dispositions: [],
+  steps: [{ code: 'build', title: 'Build' }],
+  finalReview: { id: 'code-quality', version: '1' },
+  estimating: {
+    method: 'pert',
+    rounding: 'exact',
+    depReach: 'whole-item',
+    pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+  },
+  mayMerge: true,
+  workItems: [
+    {
+      number: '010',
+      name: 'Update',
+      notes: '',
+      type: null,
+      priority: null,
+      delivery: 'pr',
+      dependsOn: [],
+      touches: ['src/file.ts'],
+      evidence: ['The source file exists.'],
+      traces: [{ kind: 'goal' }],
+      estimates: [{ step: 'build', optimistic: 0.1, realistic: 0.2, pessimistic: 0.5 }],
+      docs: ['src/file.ts'],
+      tests: { none: 'Documentation update.' },
+    },
+  ],
+};
+
+type AcceptedPlan = Extract<PuniPlanForm2, { outcome: 'accepted' }>;
+const plannedAt = '2031-01-01T00:00:00Z';
+const run = {
+  id: 'plan',
+  workflow: 'plan',
+  definitionDigest: 'c'.repeat(64),
+  startedAt: plannedAt,
+};
+
+async function leafMayMerge(document: AcceptedPlan) {
+  let mayMerge: boolean | undefined;
+  const host = createBuildHost({
+    git: { baseBranch: () => Promise.resolve('main') },
+    leafBuilds: (options: PuniLeafBuildOptions) => {
+      mayMerge = options.mayMerge;
+      return { work: {}, checks: {}, deliveries: {} };
+    },
+  } as unknown as PuniBuildHostRequirements);
+  const env = testEnv('/source', {
+    run: { runId: 'build', workflow: 'build', startedAt: plannedAt },
+  });
+  const config = {
+    configurable: { puniExecution: { holder: 'worker', dispatch: () => Promise.resolve() } },
+    executionInfo: { checkpointId: 'checkpoint' },
+  };
+  await AsyncLocalStorageProviderSingleton.runWithConfig(config, () =>
+    host.leaves(document, 'digest', 'journal', env, {} as Parameters<typeof host.leaves>[4]),
+  );
+  return mayMerge;
+}
+
+describe('[p10] Filed source delivery authority', () => {
+  test('Accepted authority survives claim and resume', async () => {
+    const root = '/records';
+    const repository = 'Prosperous-Unification/puni-01';
+    const source = 'nav/settings/plan/default.json';
+    const ownerDecisionRef = 'nav/decisions/source.md#instruction';
+    const preset = JSON.stringify({
+      schemaVersion: 2,
+      owner: {
+        finalAcceptance: 'conditional-waiver',
+        sourceMergeGrant: {
+          repository,
+          target: 'main',
+          scope: 'routine-source-delivery',
+          ownerDecisionRef,
+        },
+      },
+    });
+    const git = createMemoryHost(
+      {},
+      { repositories: { [root]: { committed: { [source]: preset } } } },
+    ).services.git();
+    const head = git.readFullHead(root);
+    ok('text' in head);
+    const settings = track(
+      DiBag.createBuilder()
+        .withInstalledModules([planningModule])
+        .withServices({ git: () => git })
+        .buildContainer(),
+    )
+      .resolve('planningSettings')
+      .resolve({ root, commit: head.text, definition: planSettings, settings: source });
+    const state = {
+      settings,
+      run,
+      commit: 'c'.repeat(40),
+      points: [],
+      rounds: [],
+      reviews: [],
+      stops: [],
+      proposal: sourceWork,
+      repositories: { state: { url: 'https://github.com/' + repository, branch: 'main' } },
+    } as unknown as PuniPlanRunState;
+    const end = {
+      outcome: 'accepted',
+      acceptance: {
+        kind: 'waived',
+        irreversible: [],
+        settings: { path: source, commit: head.text, digest: settings.digest },
+      },
+    } as const;
+    const document = documentOf(state, plannedAt, end, []);
+    expect(document.schema).toBe('puni.plan/9');
+    ok(document.schema === 'puni.plan/9' && document.outcome === 'accepted');
+    const filing = filingOf(state, document, plannedAt);
+    expect(filing.body).toContain(ownerDecisionRef);
+    expect(document.rounds).toHaveLength(0);
+    throws(
+      () =>
+        filingOf(
+          state,
+          documentOf(
+            { ...state, proposal: { ...sourceWork, mayMerge: false } },
+            plannedAt,
+            end,
+            [],
+          ),
+          plannedAt,
+        ),
+      /merge authority/u,
+    );
+
+    let filed = document;
+    const permissions: boolean[] = [];
+    const host = createBuildHost({
+      checkoutRegistry: {
+        locate: () => ({ registry: { rulesVersion: 1 } }),
+        resolve: () => ({ root }),
+      },
+      checkoutFiles: {
+        open: () => ({
+          readText: () =>
+            '---\nkind: plan\n---\n' +
+            filing.body +
+            '\n```json puni-data\n' +
+            JSON.stringify(filed) +
+            '\n```\n',
+        }),
+      },
+      git: { ...claimFiles, baseBranch: () => Promise.resolve('main') },
+      leafBuilds: (options: PuniLeafBuildOptions) => {
+        permissions.push(options.mayMerge);
+        return { work: {}, checks: {}, deliveries: {} };
+      },
+      recordsGit: git,
+      recordsCatalog: { locate: (_files: unknown, path: string) => ({ kind: 'plan', path }) },
+      judgeBuildable: (candidate: AcceptedPlan) =>
+        judgeBuildable(candidate).map(({ reason }) => reason),
+    } as unknown as PuniBuildHostRequirements);
+    const workspace = scratch.createDirectory('puni-filed-authority-');
+    const env = testEnv(workspace);
+    const path = (status: string) => 'nav/plans/' + status + '/2031-01-01-update.md';
+    const engine = buildEngine();
+    const store = join(workspace, 'state.sqlite');
+    const sdk: PuniBuildSdk = {
+      build: {
+        ...host,
+        publishSavedReport: () => Promise.resolve(undefined),
+        moveTo: (_path, status) => Promise.resolve(path(status)),
+        async leaves(...args) {
+          await host.leaves(...args);
+          return blockTask('Inspect the granted leaf permissions');
+        },
+      },
+    };
+    const start = await engine.start(buildWorkflow, sdk, {
+      env,
+      state: store,
+      inputs: { plan: path('020-confirmed'), journal: join(workspace, 'journal') },
+    });
+    expect(start).toMatchObject({ status: 'blocked', task: 'leaves' });
+    expect(await engine.next(buildWorkflow, sdk, env, store)).toMatchObject({
+      status: 'blocked',
+      task: 'leaves',
+    });
+    expect(permissions).toEqual([true, true]);
+
+    for (const changed of [
+      {
+        ...document,
+        plan: { ...sourceWork, scope: { includes: ['Different work'], leavesOut: [] } },
+      },
+      { ...document, plan: { ...sourceWork, goal: 'A different goal' } },
+      {
+        ...document,
+        plan: {
+          ...sourceWork,
+          workItems: sourceWork.workItems.map((leaf) => ({ ...leaf, touches: ['other.ts'] })),
+        },
+      },
+      {
+        ...document,
+        plan: {
+          ...sourceWork,
+          workItems: sourceWork.workItems.map((leaf) => ({ ...leaf, delivery: 'record' as const })),
+        },
+      },
+      { ...document, deliveryTarget: { repository, branch: 'other' } },
+      { ...document, deliveryTarget: { repository: 'example/other', branch: 'main' } },
+      { ...document, mergeDecision: { by: 'puni' as const, round: 'S1', words: 'Merge it' } },
+      { ...document, settings: { ...settings, commit: 'd'.repeat(40) } },
+      { ...document, plan: { ...sourceWork, mayMerge: false } },
+    ]) {
+      expect(claimOf(changed, '030-in-progress')).toHaveProperty('problem');
+    }
+    const otherScope = {
+      ...document,
+      plan: { ...sourceWork, scope: { includes: ['Two files'], leavesOut: [] } },
+    };
+    filed = { ...otherScope, acceptedDigest: acceptedForm2Digest(otherScope) };
+    const changed = await engine.next(buildWorkflow, sdk, env, store);
+    ok(changed.status === 'failed');
+    expect(changed.reason).toContain('changed since the build claimed it');
+    expect(permissions).toEqual([true, true]);
+    const outside = {
+      ...document,
+      plan: {
+        ...sourceWork,
+        workItems: sourceWork.workItems.map((leaf) => ({ ...leaf, touches: ['../outside'] })),
+      },
+    };
+    expect(
+      claimOf({ ...outside, acceptedDigest: acceptedForm2Digest(outside) }, '020-confirmed'),
+    ).toHaveProperty('problem');
+    const commit = 'd'.repeat(40);
+    const fake = {
+      ...document,
+      settings: { ...settings, commit },
+      acceptance: { ...end.acceptance, settings: { ...end.acceptance.settings, commit } },
+    };
+    filed = { ...fake, acceptedDigest: acceptedForm2Digest(fake) };
+    expect(buildDigest(filed)).not.toBe(buildDigest(document));
+    throws(() => filingOf(state, filed, plannedAt), /planning run’s pin/u);
+    await rejects(async () => host.readPlan(path('020-confirmed'), env), /committed plan preset/u);
+  });
+
+  test('Historical authority matrix', async () => {
+    const owner = { kind: 'person', id: 'owner' } as const;
+    const round = {
+      id: 'S1',
+      node: 'review',
+      startedAt: plannedAt,
+      endedAt: plannedAt,
+      actor: owner,
+      made: { kind: 'handedOut' },
+      refusals: [],
+      host: 'host',
+      puni: '1',
+      head: 'a'.repeat(40),
+      tree: digest,
+    } as const;
+    const bound = { points: [], size: 'normal', reshaped: false, replaces: [] } as const;
+    const reviewOf = (approved: string) =>
+      ({
+        acceptance: { kind: 'owner', by: owner, digest: approved },
+        reviews: [{ verdict: 'accept', by: owner, digest: approved, at: plannedAt }],
+      }) as const;
+    const common = {
+      ...bound,
+      revision: 1,
+      outcome: 'accepted',
+      run: { ...run, endedAt: plannedAt },
+      settings: {},
+      rounds: [round],
+      confidence: 100,
+      calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+    } as const;
+    for (const schema of ['puni.plan/6', 'puni.plan/7'] as const) {
+      for (const mayMerge of [true, false]) {
+        const plan = { ...sourceWork, mayMerge };
+        const old = {
+          ...common,
+          ...reviewOf(acceptedForm2Digest({ ...bound, plan })),
+          schema,
+          plan,
+        };
+        expect(claimOf(old, '020-confirmed')).toEqual({ claim: 'start' });
+        expect(await leafMayMerge(old)).toBe(mayMerge);
+      }
+    }
+    const mergeDecision = { by: 'puni', round: 'S1', words: 'Merge this change.' } as const;
+    const acceptedDigest = acceptedForm2Digest({ ...bound, plan: sourceWork, mergeDecision });
+    const eight = {
+      ...common,
+      schema: 'puni.plan/8',
+      ...reviewOf(acceptedDigest),
+      plan: sourceWork,
+      mergeDecision,
+      acceptedDigest,
+      stops: [],
+      agentAttempts: 0,
+      discoveryAttempts: 0,
+    } as const;
+    expect(claimOf(eight, '030-in-progress')).toEqual({ claim: 'resume' });
+    expect(await leafMayMerge(eight)).toBe(true);
+    expect(claimOf({ ...eight, acceptedDigest: digest }, '030-in-progress')).toMatchObject({
+      problem: expect.stringContaining('digest') as string,
+    });
+    expect(
+      claimOf(
+        { ...eight, rounds: [{ ...round, actor: { kind: 'agent', id: 'agent' } }] },
+        '020-confirmed',
+      ),
+    ).toMatchObject({ problem: expect.stringContaining('personal owner reply') as string });
+    expect(
+      claimOf({ ...eight, plan: { ...sourceWork, mayMerge: false } }, '020-confirmed'),
+    ).toMatchObject({ problem: expect.stringContaining('merge authority') as string });
+  });
+});
