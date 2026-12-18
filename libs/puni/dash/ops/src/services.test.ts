@@ -229,6 +229,79 @@ const liveLease = {
   }),
 };
 
+/** The variables of a services run, unset around the CLI so only what it adds is seen. */
+const unsetServiceVariables = {
+  PUNI_TEST_POSTGRES_URL: undefined,
+  PUNI_TEST_KEYCLOAK_URL: undefined,
+  PUNI_TEST_SERVICES_TARGET: undefined,
+  PUNI_TEST_LEASE_SCOPE: undefined,
+};
+
+const variablesOf = (scratch: PuniScratch) => ({
+  PUNI_STATE_HOME: scratch.state,
+  ...unsetServiceVariables,
+});
+
+/**
+ * The state of the target local, as up writes it, calling up `services` at their ports: the
+ * fakes' unless given.
+ */
+function writeLocalState(
+  scratch: PuniScratch,
+  services: Partial<Record<'postgres' | 'keycloak', number>>,
+): void {
+  const directory = join(scratch.state, 'puni-services');
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const state: PuniTargetState = {
+    target: 'local',
+    credentials: {
+      postgresPassword: passwords.postgres,
+      keycloakAdminPassword: passwords.keycloak,
+    },
+    services: Object.fromEntries(
+      Object.entries(services).map(([service, port]) => [
+        service,
+        { pin: pins[service === 'postgres' ? 'postgres' : 'keycloak'], port },
+      ]),
+    ),
+  };
+  writeFileSync(localState(scratch), JSON.stringify(state), { mode: 0o600 });
+}
+
+/**
+ * `services run` of a command that writes the PUNI_TEST_* variables it sees, one per line, to a
+ * file and exits with `code`: answers the run and those lines.
+ */
+async function runRecording(scratch: PuniScratch, code = 0) {
+  const seen = join(scratch.root, `seen-${crypto.randomUUID()}`);
+  const script = 'env | grep "^PUNI_TEST_" | sort > "$0"; exit "$1"';
+  const ran = await runPuni(
+    scratch,
+    ['run', '--', 'sh', '-c', script, seen, String(code)],
+    variablesOf(scratch),
+  );
+  const lines = existsSync(seen)
+    ? readFileSync(seen, 'utf8')
+        .split('\n')
+        .filter((line) => line !== '')
+    : undefined;
+  return { ...ran, seen: lines };
+}
+
+/** The lease databases the stub's Postgres was asked to create. */
+const createdLeases = (scratch: PuniScratch): string[] =>
+  callsOf(scratch, 'exec').flatMap((argv) =>
+    argv.flatMap((arg) => /^--command=CREATE DATABASE (\w+)$/u.exec(arg)?.[1] ?? []),
+  );
+
+/** A port of 127.0.0.1 where nothing listens: one a server just gave back. */
+async function closedPort(): Promise<number> {
+  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response(null) });
+  const port = server.port ?? 0;
+  await server.stop(true);
+  return port;
+}
+
 describe('puni dash ops services, spawned with a stub docker on PATH', () => {
   test(
     '[p10] up runs each pinned image on loopback with a Docker-chosen port and generated credentials',
@@ -608,7 +681,13 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
         join(scratch.config, 'test-services.json'),
         JSON.stringify({ default: 'm4', targets: { m4: { ssh: 'm4-alias' } } }),
       );
-      for (const args of [['up'], ['down', '--target', 'm4']]) {
+      for (const args of [
+        ['up'],
+        ['down', '--target', 'm4'],
+        ['status'],
+        ['env'],
+        ['run', '--', 'true'],
+      ]) {
         const refused = await runPuni(scratch, args);
         expect(refused.code).toBe(refusedExit);
         expect(refused.stderr).toContain('the service target m4 is remote');
@@ -616,5 +695,255 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
       expect(dockerCalls(scratch)).toEqual([]);
     },
     cliCaseMs,
+  );
+
+  test(
+    '[p10] status shows health, port, pin, drift, memory, uptime and leases with passwords masked',
+    async () => {
+      const drifted = `quay.io/keycloak/keycloak:26.0@sha256:${'0'.repeat(64)}`;
+      const anHourAgo = new Date(Date.now() - 3_600_000 - 5 * 60_000).toISOString();
+      const scratch = makeScratch({
+        containers: {
+          'puni-services-local-postgres': {
+            ...runningService('postgres'),
+            memory: '42.5MiB',
+            startedAt: anHourAgo,
+          },
+          'puni-services-local-keycloak': {
+            ...runningService('keycloak', { image: drifted }),
+            memory: '612MiB',
+          },
+        },
+        leases: [liveLease],
+      });
+      const ran = await runPuni(scratch, ['status']);
+      expect(ran.stderr).toBe('');
+      expect(ran.code).toBe(0);
+      const postgres = ran.stdout.slice(
+        ran.stdout.indexOf('postgres: '),
+        ran.stdout.indexOf('keycloak: '),
+      );
+      const keycloak = ran.stdout.slice(ran.stdout.indexOf('keycloak: '));
+      expect(postgres).toContain('postgres: puni-services-local-postgres');
+      expect(postgres).toContain('health: running, healthy');
+      expect(postgres).toContain(`port: 127.0.0.1:${String(fakes.postgres)}`);
+      expect(postgres).toContain(`image: ${pins.postgres}`);
+      expect(postgres).toContain(`pin: ${pins.postgres}`);
+      expect(postgres).toContain('drift: none');
+      expect(postgres).toContain('memory: 42.5MiB');
+      expect(postgres).toContain('uptime: 1h 5m');
+      expect(postgres).toContain(
+        `${liveLease.database}: held, owner another-boot pid:[1] 7 7, expires 2099-01-01T00:00:00.000Z`,
+      );
+      expect(postgres).toContain('password: aaaa…');
+      expect(keycloak).toContain(`image: ${drifted}`);
+      expect(keycloak).toContain(`pin: ${pins.keycloak}`);
+      expect(keycloak).toContain('drift: DRIFTED');
+      expect(keycloak).toContain('memory: 612MiB');
+      expect(keycloak).toContain('password: bbbb…');
+      for (const password of Object.values(passwords)) {
+        expect(ran.stdout).not.toContain(password);
+        expect(ran.stdout).not.toContain(password.slice(0, password.length / 2 + 1));
+      }
+      // status changes nothing: no state is written, no container started or removed.
+      expect(existsSync(localState(scratch))).toBe(false);
+      for (const command of ['run', 'rm', 'start']) expect(callsOf(scratch, command)).toEqual([]);
+    },
+    cliCaseMs,
+  );
+
+  test(
+    '[p10] status lists test containers, test VMs and controller containers with their memory',
+    async () => {
+      const scratch = makeScratch({
+        containers: {
+          'puni-test-postgres-1': {
+            ...runningService('postgres'),
+            labels: { 'puni.test-process': 'x' },
+            memory: '300MiB',
+          },
+          'puni-test-left-2': {
+            ...runningService('postgres'),
+            labels: { 'puni.test-process': 'y' },
+            running: false,
+          },
+          'puni-vm-t1bast1': { ...runningService('postgres'), labels: {}, memory: '2.1GiB' },
+          'puni-converge-t1bast1': { ...runningService('postgres'), labels: {}, memory: '150MiB' },
+          'someone-else': { ...runningService('postgres'), labels: {}, memory: '9MiB' },
+        },
+        leases: [],
+      });
+      const ran = await runPuni(scratch, ['status']);
+      expect(ran.stderr).toBe('');
+      expect(ran.code).toBe(0);
+      expect(ran.stdout).toContain('postgres: not up\nkeycloak: not up\n');
+      expect(ran.stdout).toContain(
+        [
+          'test containers, test VMs and converge controllers:',
+          '  puni-converge-t1bast1: converge controller, memory 150MiB',
+          '  puni-test-postgres-1: test container, memory 300MiB',
+          '  puni-vm-t1bast1: test VM, memory 2.1GiB',
+        ].join('\n'),
+      );
+      expect(ran.stdout).not.toContain('puni-test-left-2');
+      expect(ran.stdout).not.toContain('someone-else');
+      expect(ran.stdout).toMatch(/^MemAvailable: \d+\.\d\d GiB$/mu);
+    },
+    cliCaseMs,
+  );
+
+  test(
+    '[p20] env and run stop naming the service and the up command when it does not answer',
+    async () => {
+      for (const service of ['keycloak', 'postgres'] as const) {
+        const scratch = makeScratch({ containers: bothRunning(), leases: [] });
+        writeLocalState(scratch, {
+          postgres: service === 'postgres' ? await closedPort() : fakes.postgres,
+          keycloak: service === 'keycloak' ? await closedPort() : fakes.keycloak,
+        });
+        const named = `puni dash ops services up ${service} --target local`;
+        const env = await runPuni(scratch, ['env'], variablesOf(scratch));
+        expect(env.code).toBe(refusedExit);
+        expect(env.stdout).toBe('');
+        expect(env.stderr).toContain(`${service} of the service target local`);
+        expect(env.stderr).toContain(named);
+        const ran = await runRecording(scratch);
+        expect(ran.code).toBe(refusedExit);
+        expect(ran.seen).toBeUndefined();
+        expect(ran.stderr).toContain(`${service} of the service target local`);
+        expect(ran.stderr).toContain(named);
+        expect(createdLeases(scratch)).toEqual([]);
+      }
+    },
+    cliCaseMs * 2,
+  );
+
+  test(
+    '[p20] with no services up run runs the command unchanged',
+    async () => {
+      const scratch = makeScratch({ containers: {}, leases: [] });
+      for (const code of [0, 7]) {
+        const ran = await runRecording(scratch, code);
+        expect(ran.stderr).toBe('');
+        expect(ran.code).toBe(code);
+        expect(ran.seen).toEqual([]);
+      }
+      expect(dockerCalls(scratch)).toEqual([]);
+      const env = await runPuni(scratch, ['env'], variablesOf(scratch));
+      expect(env.code).toBe(0);
+      expect(env.stdout).toBe(
+        '# no shared test service of the service target local is up; start them with puni dash ops services up --target local\n',
+      );
+    },
+    cliCaseMs,
+  );
+
+  test(
+    '[p10] env prints the Keycloak URL and names services run for Postgres',
+    async () => {
+      const scratch = makeScratch({ containers: bothRunning(), leases: [] });
+      writeLocalState(scratch, { postgres: fakes.postgres, keycloak: fakes.keycloak });
+      const env = await runPuni(scratch, ['env'], variablesOf(scratch));
+      expect(env.stderr).toBe('');
+      expect(env.code).toBe(0);
+      const keycloakUrl = `http://admin:${passwords.keycloak}@127.0.0.1:${String(fakes.keycloak)}/`;
+      expect(env.stdout).toContain(`export PUNI_TEST_KEYCLOAK_URL='${keycloakUrl}'\n`);
+      expect(env.stdout).toContain('# Postgres is up');
+      expect(env.stdout).toContain('puni dash ops services run -- <command>');
+      expect(env.stdout).not.toContain('PUNI_TEST_POSTGRES_URL');
+      expect(env.stdout).not.toContain(passwords.postgres);
+      // A shell that evaluates it gets the URL.
+      const shell = Bun.spawnSync([
+        'sh',
+        '-c',
+        'eval "$0"; printf %s "$PUNI_TEST_KEYCLOAK_URL"',
+        env.stdout,
+      ]);
+      expect(shell.stdout.toString()).toBe(keycloakUrl);
+      expect(createdLeases(scratch)).toEqual([]);
+      expect(worldAt(scratch.world).leases).toEqual([]);
+    },
+    cliCaseMs,
+  );
+
+  test(
+    '[p10] run and env hand out exactly the services that are up, in all four combinations',
+    async () => {
+      const combinations = [[], ['keycloak'], ['postgres'], ['postgres', 'keycloak']] as const;
+      for (const up of combinations) {
+        const isUp = (service: 'postgres' | 'keycloak') =>
+          (up as readonly string[]).includes(service);
+        const scratch = makeScratch({
+          containers: Object.fromEntries(
+            up.map((service) => [`puni-services-local-${service}`, runningService(service)]),
+          ),
+          leases: [],
+        });
+        if (up.length > 0) {
+          writeLocalState(
+            scratch,
+            Object.fromEntries(up.map((service) => [service, fakes[service]])),
+          );
+        }
+        const ran = await runRecording(scratch);
+        expect(ran.stderr).toBe('');
+        expect(ran.code).toBe(0);
+        const seen = Object.fromEntries(
+          (ran.seen ?? []).map((line) => [
+            line.slice(0, line.indexOf('=')),
+            line.slice(line.indexOf('=') + 1),
+          ]),
+        );
+        const expected: Record<string, string> = {};
+        if (up.length > 0) {
+          expected['PUNI_TEST_SERVICES_TARGET'] = 'local';
+          expected['PUNI_TEST_LEASE_SCOPE'] = 'command';
+        }
+        if (isUp('keycloak')) {
+          expected['PUNI_TEST_KEYCLOAK_URL'] =
+            `http://admin:${passwords.keycloak}@127.0.0.1:${String(fakes.keycloak)}/`;
+        }
+        const created = createdLeases(scratch);
+        if (isUp('postgres')) {
+          expect(created).toHaveLength(1);
+          expected['PUNI_TEST_POSTGRES_URL'] =
+            `postgres://postgres:${passwords.postgres}@127.0.0.1:${String(fakes.postgres)}/${created[0] ?? ''}`;
+        } else {
+          expect(created).toEqual([]);
+        }
+        expect(seen).toEqual(expected);
+        // The lease is released when the command ends.
+        expect(worldAt(scratch.world).leases).toEqual([]);
+
+        const env = await runPuni(scratch, ['env'], variablesOf(scratch));
+        expect(env.code).toBe(0);
+        expect(env.stdout.includes('export PUNI_TEST_KEYCLOAK_URL=')).toBe(isUp('keycloak'));
+        expect(env.stdout.includes('services run -- <command>')).toBe(isUp('postgres'));
+        expect(env.stdout.includes('no shared test service')).toBe(up.length === 0);
+        expect(env.stdout).not.toContain('PUNI_TEST_POSTGRES_URL');
+        expect(createdLeases(scratch)).toEqual(created);
+      }
+    },
+    cliCaseMs * 3,
+  );
+
+  test(
+    "[p20] run returns the command's failure, and fails on a cleanup failure after success",
+    async () => {
+      const scratch = makeScratch({ containers: bothRunning(), leases: [], failDrops: true });
+      writeLocalState(scratch, { postgres: fakes.postgres, keycloak: fakes.keycloak });
+      for (const [code, exit] of [
+        [3, 3],
+        [0, 1],
+      ] as const) {
+        const ran = await runRecording(scratch, code);
+        expect(ran.code).toBe(exit);
+        const database = /puni_lease_[\da-f]{32}/u.exec(ran.stderr)?.[0] ?? 'no lease database';
+        expect(createdLeases(scratch)).toContain(database);
+        expect(ran.stderr).toContain(`the lease database ${database} could not be dropped`);
+        expect(ran.stderr).toContain('puni dash ops services sweep');
+      }
+    },
+    cliCaseMs * 2,
   );
 });
