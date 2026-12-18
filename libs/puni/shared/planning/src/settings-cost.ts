@@ -3,6 +3,12 @@ const tradeoffs: Readonly<Record<string, string>> = {
   schemaVersion: 'Selects the reader. No agent call.',
   strictness: 'Selects defaults. See each effective member for the work it changes.',
   migrationCompatibility: 'Preserves legacy dispatch and risk routing.',
+  'owner.sourceMergeGrant.repository': 'A different repository needs separate merge authority.',
+  'owner.sourceMergeGrant.target': 'A different branch needs separate merge authority.',
+  'owner.sourceMergeGrant.scope': 'The accepted work must fit this scope before delivery.',
+  'owner.sourceMergeGrant.ownerDecisionRef':
+    'The preset cites the owner decision that supplies authority.',
+  'owner.mergeReservation': 'The checked pull request waits for the owner to merge.',
   'owner.finalAcceptance': 'Required adds personal acceptance of the verified draft.',
   'owner.decidePointsWhenAbsent': 'Disabling delegation can add an owner ticket.',
   'owner.requireInterviewApproval': 'Enabling adds personal approval before drafting.',
@@ -63,6 +69,8 @@ const steps: Readonly<Record<string, readonly string[]>> = {
 };
 
 export function workflowSteps(path: string) {
+  if (path.startsWith('owner.sourceMergeGrant.') || path === 'owner.mergeReservation')
+    return ['source delivery'];
   if (path.startsWith('agentProfiles.')) return [path.slice('agentProfiles.'.length)];
   return steps[path.split('.')[0] ?? path] ?? ['settings resolution'];
 }
