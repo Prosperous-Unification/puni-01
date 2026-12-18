@@ -1,6 +1,6 @@
 import { afterAll, expect, onTestFinished, test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
@@ -8,6 +8,7 @@ import { nodeHostModule, testEnv } from '@puni-monorepo/shared-testing';
 import {
   leaseServerOf,
   leaseTiming,
+  listLeases,
   localTarget,
   readTargetState,
   serviceTargetOf,
@@ -48,6 +49,47 @@ const noAttachedSessions = (): PuniAttachedSessions => {
     writeStderr: unused,
   };
 };
+
+/**
+ * The attached sessions services run needs, on this machine: its command runs with this test's
+ * output, and no signal reaches the run, so nothing waits on one.
+ */
+const hostAttachedSessions = (): PuniAttachedSessions => ({
+  startAttached(argv, { cwd }) {
+    const child = Bun.spawn([...argv], { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
+    return {
+      kind: 'started',
+      exited: child.exited,
+      stop: () => {
+        child.kill();
+        return child.exited;
+      },
+    };
+  },
+  guardSignals: () => ({
+    noted: () => undefined,
+    whenNoted: new Promise<string>(() => undefined),
+    release: () => undefined,
+  }),
+  which: (tool) => Bun.which(tool) ?? undefined,
+  temporaryBase: () => tmpdir(),
+  makePrivateDirectory: (base) => mkdtempSync(join(base, 'puni-itest-run-')),
+  writePrivateFile(path, text) {
+    writeFileSync(path, text, { mode: 0o600, flag: 'wx' });
+  },
+  removePrivateFile(path) {
+    rmSync(path, { force: true });
+  },
+  removeDirectory(path) {
+    rmSync(path, { recursive: true, force: true });
+  },
+  writeStdout(text) {
+    process.stdout.write(text);
+  },
+  writeStderr(text) {
+    process.stderr.write(text);
+  },
+});
 
 async function docker(...args: readonly string[]): Promise<string> {
   const answer = await processRunner.runAwaited(['docker', ...args], { cwd: '/' });
@@ -96,14 +138,17 @@ function isolatedNamespace(): PuniServicesNamespace {
   return namespace;
 }
 
-/** dashOpsModule on this machine, in `namespace`. */
-function composeServices(namespace: PuniServicesNamespace) {
+/** dashOpsModule on this machine, in `namespace`, running commands through `attachedSessions`. */
+function composeServices(
+  namespace: PuniServicesNamespace,
+  attachedSessions: PuniAttachedSessions = noAttachedSessions(),
+) {
   const container = DiBag.createBuilder()
     .withInstalledModules([nodeHostModule])
     .withInstalledModules([checkoutModule, dashOpsModule])
     .withServices({
       workflowCatalog: () => ({ list: () => Promise.resolve([]) }),
-      attachedSessions: noAttachedSessions,
+      attachedSessions: () => attachedSessions,
       testServicesNamespace: () => namespace,
     })
     .buildContainer();
@@ -122,6 +167,16 @@ function composeServices(namespace: PuniServicesNamespace) {
       (
         await services['dash ops services down'].run({
           input: { services: names, target: localTarget, force: false },
+          env,
+        })
+      ).output,
+    status: async () =>
+      (await services['dash ops services status'].run({ input: { target: localTarget }, env }))
+        .output,
+    run: async (command: readonly string[]) =>
+      (
+        await services['dash ops services run'].run({
+          input: { target: localTarget, command },
           env,
         })
       ).output,
@@ -281,6 +336,83 @@ test(
     const unrenewed = await renew;
     assert.ok(unrenewed instanceof Error, 'the renewal of the expired lease failed');
     expect(unrenewed.message).toContain('Postgres of the service target local is down');
+    expect(await containersLabelled(namespace.label)).toEqual([]);
+  },
+  realContainersMs,
+);
+
+test(
+  '[p10] two concurrent run commands get their own databases',
+  async () => {
+    const namespace = isolatedNamespace();
+    const services = composeServices(namespace, hostAttachedSessions());
+    expect((await services.up([])).services).toHaveLength(2);
+    const scratch = mkdtempSync(join(tmpdir(), 'puni-itest-run-'));
+    // Each command writes the URLs it was given, then runs until the test lets it end: on a
+    // failure too, before the scratch goes.
+    const go = join(scratch, 'go');
+    onTestFinished(() => {
+      writeFileSync(go, '');
+      rmSync(scratch, { recursive: true, force: true });
+    });
+    const script = [
+      'printf "%s\\n%s\\n" "$PUNI_TEST_POSTGRES_URL" "$PUNI_TEST_KEYCLOAK_URL" > "$0.new"',
+      'mv "$0.new" "$0"',
+      'while [ ! -e "$1" ]; do sleep 0.1; done',
+    ].join(' && ');
+    const seen = ['first', 'second'].map((name) => join(scratch, name));
+    const runs = seen.map((path) => services.run(['sh', '-c', script, path, go]));
+    const startedBy = Date.now() + 120_000;
+    while (!seen.every((path) => existsSync(path))) {
+      assert.ok(Date.now() < startedBy, 'both commands of services run started within 2 minutes');
+      await Bun.sleep(100);
+    }
+    const [first = [], second = []] = seen.map((path) =>
+      readFileSync(path, 'utf8')
+        .split('\n')
+        .filter((line) => line !== ''),
+    );
+    const [firstPostgres = '', firstKeycloak = ''] = first;
+    const [secondPostgres = '', secondKeycloak = ''] = second;
+    const databases = [firstPostgres, secondPostgres].map((url) => new URL(url).pathname.slice(1));
+    expect(databases[0]).toMatch(/^puni_lease_[\da-f]{32}$/u);
+    expect(databases[1]).toMatch(/^puni_lease_[\da-f]{32}$/u);
+    expect(databases[0]).not.toBe(databases[1]);
+    expect(firstKeycloak).not.toBe('');
+    expect(secondKeycloak).toBe(firstKeycloak);
+
+    // Each URL reaches its own database, which status shows held while the commands run.
+    for (const [index, url] of [firstPostgres, secondPostgres].entries()) {
+      const sql = new Bun.SQL({ url, max: 1, connectionTimeout: 5 });
+      try {
+        const rows: unknown = await sql`SELECT current_database() AS name`;
+        expect(rows).toEqual([{ name: databases[index] }]);
+      } finally {
+        await sql.close();
+      }
+    }
+    const status = await services.status();
+    const postgresStatus = status.services.find(({ service }) => service === 'postgres');
+    assert.ok(postgresStatus?.kind === 'present', 'status shows the running Postgres');
+    expect(
+      (postgresStatus.leases ?? []).map(({ database, verdict }) => [database, verdict]).toSorted(),
+    ).toEqual(databases.map((database) => [database, 'held']).toSorted());
+
+    writeFileSync(go, '');
+    for (const outcome of await Promise.all(runs)) {
+      expect(outcome).toEqual({ command: { kind: 'exited', exitCode: 0 } });
+    }
+    const state = readTargetState(files, namespace, localTarget);
+    assert.ok(state, 'up wrote the state of the target local');
+    const target = serviceTargetOf(
+      await readServiceTargets({ read: () => Promise.resolve(undefined) }),
+      localTarget,
+    );
+    const server = leaseServerOf(namespace, target, state);
+    assert.ok(server, 'the state names a Postgres server');
+    expect(await listLeases(processRunner, server)).toEqual([]);
+
+    expect((await services.down([])).isStateRemoved).toBe(true);
     expect(await containersLabelled(namespace.label)).toEqual([]);
   },
   realContainersMs,

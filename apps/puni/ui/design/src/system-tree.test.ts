@@ -779,3 +779,17 @@ test('[p21] the command refuses every over-cap file and writes nothing', async (
     }),
   ).toEqual(refusals.map(({ file }) => ({ file, refused: true, named: true, wrote: [] })));
 }, 60_000);
+
+test('[p20] a rebuild into a tree built before leaves no retired component behind', () => {
+  const { argv, env, out } = prepareRun({});
+  const retired = join(out, 'project/components/PuniRetired/preview.html');
+  mkdirSync(dirname(retired), { recursive: true });
+  writeFileSync(retired, '<p>retired</p>');
+  writeFileSync(join(out, 'project/design-system.json'), '{}');
+  const ran = Bun.spawnSync([...argv], { cwd: root, env });
+  expect({
+    exitCode: ran.exitCode,
+    retired: existsSync(retired),
+    button: existsSync(join(out, 'project/components/PuniButton/preview.html')),
+  }).toEqual({ exitCode: 0, retired: false, button: true });
+}, 60_000);

@@ -16,6 +16,10 @@ export interface PuniFixtureContainer {
   readonly health: 'starting' | 'healthy' | 'unhealthy' | 'none';
   readonly env: readonly string[];
   readonly labels: Readonly<Record<string, string>>;
+  /** What docker stats prints as its memory use while it runs; a few MiB when not given. */
+  readonly memory?: string | undefined;
+  /** When it last started, as docker inspect prints it; the start of 2026 when not given. */
+  readonly startedAt?: string | undefined;
 }
 
 export interface PuniFixtureWorld {
@@ -25,6 +29,8 @@ export interface PuniFixtureWorld {
   readonly leases: readonly { readonly database: string; readonly comment: string | null }[];
   /** The application name of the psql session that holds the lease lock, if one does. */
   readonly hold?: string | undefined;
+  /** Every DROP DATABASE fails, as a lease release that cannot reach the server would. */
+  readonly failDrops?: boolean | undefined;
 }
 
 /** For a test of another command: any call of `puni dash ops services` is a fault of that test. */
@@ -36,6 +42,19 @@ export const unusedTestServicesCommands: PuniTestServicesCommands = {
   'dash ops services down': {
     name: 'dash ops services down',
     run: () => Promise.reject(new Error('this test runs no services command, so it runs no down')),
+  },
+  'dash ops services status': {
+    name: 'dash ops services status',
+    run: () =>
+      Promise.reject(new Error('this test runs no services command, so it runs no status')),
+  },
+  'dash ops services env': {
+    name: 'dash ops services env',
+    run: () => Promise.reject(new Error('this test runs no services command, so it runs no env')),
+  },
+  'dash ops services run': {
+    name: 'dash ops services run',
+    run: () => Promise.reject(new Error('this test runs no services command, so it runs no run')),
   },
 };
 
@@ -64,11 +83,21 @@ function fail(message: string, code = 1): never {
   throw new PuniFixtureDockerExit({ details: { message, code } });
 }
 
+/** As docker ps: the running containers, every one with --all, that carry each label filtered. */
 function list(world: PuniFixtureWorld, args: readonly string[]): void {
   const wanted = valuesOf(args, '--filter').map((filter) => filter.replace(/^label=/u, ''));
-  for (const [name, { labels }] of Object.entries(world.containers)) {
+  const isAll = args.includes('--all');
+  for (const [name, { labels, running }] of Object.entries(world.containers)) {
     const pairs = Object.entries(labels).map(([key, value]) => `${key}=${value}`);
-    if (wanted.every((label) => pairs.includes(label))) process.stdout.write(`${name}\n`);
+    if ((isAll || running) && wanted.every((label) => pairs.includes(label)))
+      process.stdout.write(`${name}\n`);
+  }
+}
+
+/** As docker stats --no-stream: each running container's name and memory use. */
+function stats(world: PuniFixtureWorld): void {
+  for (const [name, { running, memory = '3.5MiB' }] of Object.entries(world.containers)) {
+    if (running) process.stdout.write(`${name}\t${memory} / 31.2GiB\n`);
   }
 }
 
@@ -89,6 +118,7 @@ function inspect(world: PuniFixtureWorld, args: readonly string[]): void {
         Config: { Image: container.image, Env: container.env, Labels: container.labels },
         State: {
           Running: container.running,
+          StartedAt: container.startedAt ?? '2026-01-01T00:00:00.000000000Z',
           Health: container.health === 'none' ? null : { Status: container.health },
         },
       };
@@ -151,6 +181,21 @@ function port(world: PuniFixtureWorld, name: string): void {
 const quotedAfter = (statement: string, column: string): string =>
   new RegExp(`${column} = '([^']*)'`, 'u').exec(statement)?.[1] ?? '';
 
+/** A lease take (CREATE DATABASE, then its comment) or renewal (the comment alone). */
+function takeOrRenew(path: string, world: PuniFixtureWorld, statements: string): void {
+  const commented = /COMMENT ON DATABASE (\w+) IS '((?:[^']|'')*)'/u.exec(statements);
+  const [, database = '', quoted = ''] =
+    commented ?? fail(`the stub docker read no comment in ${statements}`);
+  const comment = quoted.replaceAll("''", "'");
+  const isCreated = statements.includes(`CREATE DATABASE ${database}`);
+  const known = world.leases.some((lease) => lease.database === database);
+  if (isCreated === known) {
+    fail(`ERROR:  database "${database}" ${known ? 'already exists' : 'does not exist'}`);
+  }
+  const others = world.leases.filter((lease) => lease.database !== database);
+  writeWorld(path, { ...world, leases: [...others, { database, comment }] });
+}
+
 async function psql(path: string, world: PuniFixtureWorld, args: readonly string[]): Promise<void> {
   const application = valuesOf(args, '--env')
     .find((setting) => setting.startsWith('PGAPPNAME='))
@@ -182,7 +227,10 @@ async function psql(path: string, world: PuniFixtureWorld, args: readonly string
     process.stdout.write('[]\n');
   } else if (statements.includes('json_agg')) {
     process.stdout.write(`${JSON.stringify(world.leases)}\n`);
+  } else if (statements.includes('CREATE DATABASE') || statements.includes('COMMENT ON DATABASE')) {
+    takeOrRenew(path, world, statements);
   } else if (statements.includes('DROP DATABASE')) {
+    if (world.failDrops === true) fail('ERROR:  the stub Postgres drops no database', 1);
     const database = /DROP DATABASE IF EXISTS (\w+)/u.exec(statements)?.[1];
     writeWorld(path, {
       ...world,
@@ -219,6 +267,9 @@ async function main(args: readonly string[]): Promise<void> {
       return;
     case 'port':
       port(world, args[1] ?? '');
+      return;
+    case 'stats':
+      stats(world);
       return;
     case 'exec':
       await psql(path, world, args);

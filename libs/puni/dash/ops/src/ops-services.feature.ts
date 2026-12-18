@@ -125,7 +125,7 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
 
 /**
  * The service of every `puni dash ops` command. `puni dash ops k9s` is the entry createK9sSessions
- * makes, handed in as `k9sSessions`; `puni dash ops services up` and `down` are those
+ * makes, handed in as `k9sSessions`; those of `puni dash ops services` are the ones
  * createTestServicesCommands makes, handed in as `testServicesCommands`; the rest are made here.
  */
 export function createOpsServices({
