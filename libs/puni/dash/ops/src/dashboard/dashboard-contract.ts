@@ -3,7 +3,7 @@ import type { PuniAttachedProcessOutcome } from '@puni-monorepo/shared-command';
 import type { PuniDashboardName } from './dashboards';
 
 /** `port` is the dashboard's own unless given; `testVm` names a test VM in place of the records' k3s server. */
-export type PuniOpsDashboardRequest = {
+type PuniOpsDashboardRequest = {
   readonly kind: 'dash ops dashboard';
   readonly dashboard: PuniDashboardName;
   readonly port?: number | undefined;
