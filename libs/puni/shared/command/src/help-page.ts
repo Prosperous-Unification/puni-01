@@ -5,6 +5,7 @@ import {
   isDocEntryHidden,
   type Message,
 } from '@optique/core';
+import { readExamples } from './described-command';
 import { puniExitCodes } from './exit-codes';
 import { leafUsage, optionKey, ownUsage, type PuniLeafUsage, termText } from './help-usage';
 import type { PuniHelpView } from './help-view';
@@ -271,6 +272,16 @@ function renderPretty(
       out.push(...rowLines(spanText(row.term), paint(row.term, colors), row.says));
     }
   }
+  const examples = readExamples(page.footer);
+  if (examples.length > 0) out.push('', paint([['Examples', 'heading']], colors));
+  for (const { line, says } of examples) {
+    out.push(
+      `  ${dim('$')} ${line}`,
+      ...wrap(says, width === undefined ? undefined : width - 6).map(
+        (part) => `      ${dim(part)}`,
+      ),
+    );
+  }
   out.push('', paint([['Global options', 'heading']], colors));
   if (isRoot) {
     for (const option of globalOptions) {
@@ -323,6 +334,8 @@ function renderCompact(
   }
   const { metavar, title: listTitle } = commandNoun(facts);
   const hasCommands = sections.some((section) => section.title === listTitle);
+  const examples = readExamples(page.footer);
+  if (examples.length > 0) out.push(`e.g. ${examples.map(({ line }) => line).join(' | ')}`);
   out.push(
     isRoot
       ? 'global: --help; --help-format pretty|compact (env PUNI_HELP); --version'

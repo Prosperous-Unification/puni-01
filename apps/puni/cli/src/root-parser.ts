@@ -38,7 +38,11 @@ import { planParser } from '@puni-monorepo/navigator-plan';
 import { navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
 import { ideaParser } from '@puni-monorepo/navigator-idea';
-import { type PuniCliProgram, type PuniHelpRequest } from '@puni-monorepo/shared-command';
+import {
+  describedCommand,
+  type PuniCliProgram,
+  type PuniHelpRequest,
+} from '@puni-monorepo/shared-command';
 import { workflowParser } from '@puni-monorepo/workflow-run';
 import cliPackage from '../package.json' with { type: 'json' };
 
@@ -53,7 +57,12 @@ const settingsExplainParser = object({
     }),
     'HEAD',
   ),
-  size: withDefault(option('--size', choice(['small', 'normal', 'risky'] as const)), 'normal'),
+  size: withDefault(
+    option('--size', choice(['small', 'normal', 'risky'] as const), {
+      description: message`The plan size whose settings to resolve; risky shows the risk floor.`,
+    }),
+    'normal',
+  ),
   preset: optional(
     option('--settings-preset', string(), {
       description: message`With plan or build, select default, quick or a committed preset path.`,
@@ -83,7 +92,9 @@ const settingsExplainParser = object({
       description: message`Comparable local observations as JSON with startedAttempts and optional minutesPerCall samples.`,
     }),
   ),
-  json: option('--json'),
+  json: option('--json', {
+    description: message`Print the explanation as JSON instead of text.`,
+  }),
 });
 const settingsMigrationParser = object({
   kind: constant('navigator settings migrate'),
@@ -205,21 +216,29 @@ export const burokratParser = map(
 );
 
 const puniParser = or(
-  command('navigator', object({ group: constant('navigator'), request: navigatorParser }), {
-    aliases: ['nav', 'n'],
-    brief: message`Plan: decide what to do.`,
-  }),
-  command('dash', object({ group: constant('dash'), request: dashParser }), {
+  describedCommand(
+    'navigator',
+    object({ group: constant('navigator'), request: navigatorParser }),
+    {
+      aliases: ['nav', 'n'],
+      brief: message`Plan: decide what to do.`,
+      description: message`File plans, research and ideas in the records repository, export plans, and inspect the settings a plan or build runs with.`,
+    },
+  ),
+  describedCommand('dash', object({ group: constant('dash'), request: dashParser }), {
     aliases: ['d'],
     brief: message`Execute and operate: do it.`,
+    description: message`Reach and converge the nodes, run what CI runs, manage worktrees, releases and the UI kit, and record runs and progress.`,
   }),
-  command('burokrat', object({ group: constant('burokrat'), request: burokratParser }), {
+  describedCommand('burokrat', object({ group: constant('burokrat'), request: burokratParser }), {
     aliases: ['bur', 'b'],
     brief: message`Judge: decide whether it was done right.`,
+    description: message`Check the repository against its rules, list the rules and the wiki, keep records, and review work against criteria.`,
   }),
-  command('workflow', object({ group: constant('workflow'), request: workflowParser }), {
+  describedCommand('workflow', object({ group: constant('workflow'), request: workflowParser }), {
     aliases: ['w'],
     brief: message`Run workflows: tasks across the roles, paused for agents.`,
+    description: message`Start a run of a workflow, continue it, answer its tickets, and report on it.`,
   }),
 );
 
