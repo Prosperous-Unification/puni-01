@@ -8,11 +8,7 @@ import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared
 import type { PuniNodeType } from './nodes';
 import type { PuniInfraTestScope, PuniInfraTestStamp } from './infra-tests';
 import type { PuniTestVarsFixtures } from './test-vars';
-import type {
-  PuniOpsDashboardInput,
-  PuniOpsDashboardOutcome,
-  PuniOpsDashboardRequest,
-} from './dashboard/dashboard-contract';
+import type { PuniOpsDashboardSignatures } from './dashboard/dashboard-contract';
 import type { PuniInfraTestRun, PuniScriptRun } from './infra-test-run';
 import type { PuniScenario } from './verify-cases';
 import type { PuniCaseVerdict, PuniInventoryVerdict, PuniVerifyReadout } from './verify-report';
@@ -489,9 +485,11 @@ type PuniOpsCertsIssueInput = PuniCertificateSpec;
 
 /**
  * Each `puni dash ops` command's request, the input its service takes and the output it answers;
- * those of `puni dash ops services` are PuniOpsServicesSignatures.
+ * those of `puni dash ops services` are PuniOpsServicesSignatures, and of its dashboard
+ * PuniOpsDashboardSignatures.
  */
-export interface PuniOpsCommandSignatures extends PuniOpsServicesSignatures {
+export interface PuniOpsCommandSignatures
+  extends PuniOpsServicesSignatures, PuniOpsDashboardSignatures {
   readonly 'dash ops node list': {
     readonly request: PuniOpsNodeListRequest;
     readonly input: PuniOpsNodeListInput;
@@ -511,11 +509,6 @@ export interface PuniOpsCommandSignatures extends PuniOpsServicesSignatures {
     readonly request: PuniOpsK9sRequest;
     readonly input: PuniOpsK9sInput;
     readonly output: PuniAttachedProcessExited;
-  };
-  readonly 'dash ops dashboard': {
-    readonly request: PuniOpsDashboardRequest;
-    readonly input: PuniOpsDashboardInput;
-    readonly output: PuniOpsDashboardOutcome;
   };
   readonly 'dash ops node converge': {
     readonly request: PuniOpsConvergeRequest;

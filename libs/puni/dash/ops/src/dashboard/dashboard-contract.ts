@@ -45,3 +45,12 @@ export interface PuniDashboards {
   /** Forwards a dashboard to this machine's loopback until the forward ends, which ends the call. */
   openDashboard(cwd: string, input: PuniOpsDashboardInput): PuniOpsDashboardOutcome | PuniCallStop;
 }
+
+/** The signature of `puni dash ops dashboard`, which PuniOpsCommandSignatures extends. */
+export interface PuniOpsDashboardSignatures {
+  readonly 'dash ops dashboard': {
+    readonly request: PuniOpsDashboardRequest;
+    readonly input: PuniOpsDashboardInput;
+    readonly output: PuniOpsDashboardOutcome;
+  };
+}
