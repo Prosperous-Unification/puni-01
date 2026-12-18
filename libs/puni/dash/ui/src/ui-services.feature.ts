@@ -96,5 +96,8 @@ export function createUiServices({
         }),
       ),
     ),
+    'dash ui design-check': serviceOf('dash ui design-check', (cwd, { paths }) =>
+      runBun(cwd, (root) => designApp.checkDesign(root, cwd, paths)),
+    ),
   };
 }

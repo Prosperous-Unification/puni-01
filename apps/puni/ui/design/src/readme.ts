@@ -1,16 +1,28 @@
-import { puniDesignRules } from '@puni-monorepo/ui-kit';
+import { type PuniDesignRule, puniDesignChecks, puniDesignRules } from '@puni-monorepo/ui-kit';
 import { cardPath, componentReadmePath, propsFile } from './component-cards';
 import type { PuniLeftOutToken } from './tokens-file';
 
 /**
  * project/README.md, which every reader of the system and every canvas install starts from: what
- * the kit is, the design rules every screen drawn with it keeps, then "Consuming this system" with the global, every file to copy, the folder an
- * install makes, the head lines in order and why the React 19 file stands before support.js, the
+ * the kit is, the design rules every screen drawn with it keeps and how each is checked, then
+ * "Consuming this system" with the global, every file to copy, the folder an install makes, the head lines in order and why the React 19 file stands before support.js, the
  * files of a trial canvas under project/canvas/, where each component's README and the props of
  * every component are, how the palette is chosen, and the tokens tokens.json leaves out with their
  * reasons. With editing "code", Claude Design generates no api/ cards, where its Design type would
  * send an agent for a component's props, so this README points to the files that hold them.
  */
+/** How `enforcement` holds a rule, said after the rule in the README. */
+function describeEnforcement(enforcement: PuniDesignRule['enforcement']): string {
+  if ('judged' in enforcement) return `Judged in review: ${enforcement.judged}`;
+  const checks = enforcement.checks.map((check) => puniDesignChecks[check]);
+  const listed =
+    checks.length === 1
+      ? checks.join('')
+      : `${checks.slice(0, -1).join(', ')} and ${checks.at(-1) ?? ''}`;
+  const rest = enforcement.rest === undefined ? '' : `; judged in review: ${enforcement.rest}`;
+  return `Checked by ${listed}${rest}.`;
+}
+
 export function systemReadme({
   title,
   namespace,
@@ -45,9 +57,14 @@ export function systemReadme({
     '',
     '## Design rules',
     '',
-    'Every screen drawn with this system keeps these rules, whatever its look:',
+    'Every screen drawn with this system keeps these rules, whatever its look; after each, how it is checked:',
     '',
-    ...puniDesignRules.map(({ rule, why }) => `- ${rule} ${why}`),
+    ...puniDesignRules.map(
+      ({ rule, why, enforcement }) => `- ${rule} ${why} ${describeEnforcement(enforcement)}`,
+    ),
+    '',
+    "A canvas's artboards are checked once read back into files: `puni dash ui design-check` takes the .dc.html, .html and .css files, or the directory holding them, and prints `path:line: rule-id: what breaks it; what to use instead` for each finding, exiting non-zero when there is one.",
+    'Draw every artboard so that it finds nothing: text without typed symbols, icons mounted from the kit, colours, faces and lengths from the theme as `var(--color-*)`, `var(--font-*)`, `calc(var(--spacing) * n)`, `var(--radius-*)` and `var(--text-*)`, and no gradient, glow, pulse or scroll reveal. What it cannot decide is judged in review.',
     '',
     '## Consuming this system',
     '',

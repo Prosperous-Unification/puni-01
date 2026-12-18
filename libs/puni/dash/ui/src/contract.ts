@@ -26,6 +26,11 @@ export interface PuniUiDesignSystemRequest {
   readonly out: string | undefined;
 }
 
+export interface PuniUiDesignCheckRequest {
+  readonly kind: 'dash ui design-check';
+  readonly paths: readonly string[];
+}
+
 type PuniUiAddInput = Omit<PuniUiAddRequest, 'kind'>;
 type PuniUiTestBrowserInput = Omit<PuniUiTestBrowserRequest, 'kind'>;
 /** An option left out, or `undefined`, takes the default of the design app's program. */
@@ -45,6 +50,8 @@ export interface PuniBrowserTestsResource {
 export interface PuniDesignAppResource {
   /** `out` is absolute: the program runs from the repository's root. */
   writeDesignSystem(root: string, options: PuniUiDesignSystemInput): PuniAttachedProcessOutcome;
+  /** Runs the design check in `cwd`, which `paths` are read from, with the program of `root`. */
+  checkDesign(root: string, cwd: string, paths: readonly string[]): PuniAttachedProcessOutcome;
 }
 
 export interface PuniUiRequirements {
@@ -53,6 +60,7 @@ export interface PuniUiRequirements {
   readonly checkoutProjectScope: PuniProjectScopeResource;
 }
 
+/** The commands of `puni dash ui`: add, test-browser, design-system and design-check. */
 export interface PuniUiCommandSignatures {
   readonly 'dash ui add': {
     readonly request: PuniUiAddRequest;
@@ -68,6 +76,11 @@ export interface PuniUiCommandSignatures {
   readonly 'dash ui design-system': {
     readonly request: PuniUiDesignSystemRequest;
     readonly input: PuniUiDesignSystemInput;
+    readonly output: PuniAttachedProcessExited;
+  };
+  readonly 'dash ui design-check': {
+    readonly request: PuniUiDesignCheckRequest;
+    readonly input: Omit<PuniUiDesignCheckRequest, 'kind'>;
     readonly output: PuniAttachedProcessExited;
   };
 }
