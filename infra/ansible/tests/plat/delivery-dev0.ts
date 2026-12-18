@@ -254,12 +254,10 @@ export async function proveDev0AsDelivery(vm: string, app: string, check: Check)
   const resources = at(operation, 'syncResult', 'resources');
   const conditions = at(found, 'status', 'conditions');
   const listed = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []);
-  const messages = [operation, ...listed(resources), ...listed(conditions)].map(
-    (one) => {
-      const message = at(one, 'message');
-      return typeof message === 'string' ? message : '';
-    },
-  );
+  const messages = [operation, ...listed(resources), ...listed(conditions)].map((one) => {
+    const message = at(one, 'message');
+    return typeof message === 'string' ? message : '';
+  });
   const user = `system:serviceaccount:${own}:delivery`;
   for (const [what, needle] of [
     ['a claim', 'persistentvolumeclaims'],
@@ -270,7 +268,11 @@ export async function proveDev0AsDelivery(vm: string, app: string, check: Check)
       found === undefined
         ? `no Application ${own}`
         : `${String(at(found, 'status', 'sync', 'status'))} ${String(at(found, 'status', 'health', 'status'))}`;
-    const said = JSON.stringify({ state, operation: operation ?? null, conditions: conditions ?? null });
+    const said = JSON.stringify({
+      state,
+      operation: operation ?? null,
+      conditions: conditions ?? null,
+    });
     check(`the cluster refuses ${what} to dev0's ${app}, made as ${user}`, held, said);
   }
   const claims = kubectl(vm, '--namespace', own, 'get', 'persistentvolumeclaims', '-o', 'name');
