@@ -92,6 +92,7 @@ test('[p20] componentDocs returns each exported component with its JSDoc and exa
       name: 'PuniButton',
       docText: 'Starts an action.\n\n@example\n<PuniButton label="Sign in" />',
       props: buttonProps,
+      propsTypeNames: [],
       examplesPath,
       exampleNames: ['primary', 'disabled'],
     },
@@ -99,6 +100,7 @@ test('[p20] componentDocs returns each exported component with its JSDoc and exa
       name: 'PuniLink',
       docText: 'Goes to a page.',
       props: 'export type PuniLinkProps = { readonly to: string };',
+      propsTypeNames: [],
       examplesPath,
       exampleNames: ['primary', 'disabled'],
     },
@@ -297,4 +299,22 @@ test('[p20] componentDocs asks nothing of a module without components', () => {
     ].join('\n'),
   });
   expect(docs.componentsOf(modulePath)).toEqual([]);
+});
+
+test('[p20] componentDocs names the types a Props declaration refers to, not its members', () => {
+  const props = [
+    'export interface PuniButtonProps<T> extends Base.Shared<T> {',
+    '  readonly label: string;',
+    '  readonly icon: React.ReactNode;',
+    '  readonly size: typeof sizes[number];',
+    '  readonly role?: `${AriaRole}-item`;',
+    "  readonly tone?: 'Tone';",
+    '  readonly value: T;',
+    '}',
+  ].join('\n');
+  const [doc] = openComponentDocs({
+    [modulePath]: button.replace(buttonProps, props),
+    [examplesPath]: buttonExamples,
+  }).componentsOf(modulePath);
+  expect(doc?.propsTypeNames).toEqual(['Base', 'React', 'sizes', 'AriaRole']);
 });
