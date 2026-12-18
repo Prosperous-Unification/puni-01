@@ -43,7 +43,10 @@ chain. Continue until an owner checkpoint or a required platform approval needs 
 2. **Build.** Run `build` on that plan, as described below.
 3. **Review.** The build runs the final review. If it ran none, run `review` on the merged result
    and fix what it finds in the same chain.
-4. **Deliver.** Carry the work to production, below.
+4. **Deliver.** For routine source work covered by the standing grant, finish at the checked
+   merge to `Prosperous-Unification/puni-01` on `main`. Report the exact merged revision,
+   review and gate outcomes, and decisions. Production deployment, image publication and
+   live-node changes require their own accepted scope.
 
 The build is done only when all of these hold:
 
@@ -52,10 +55,10 @@ The build is done only when all of these hold:
   the PR and follow the accepted merge choice. An open PR, a pushed branch or a passing local gate is not done.
 - Each leaf's tests pass and the whole gate passes on the reviewed target revision. Verify that
   the build report and completed plan are committed on the records remote's default branch.
-- What the change ships runs in production where the repository has a route there: apply each
+- For a plan that includes deployment, verify the production route: apply each
   changed node with `converge`, through its tests and approval step, and run any documented deploy.
-- Where it ships as a service or app with no deploy route, or the deploy waits on the owner, its
-  production image is built from `main` and its reference reported. A plan for a deployable change
+- When the plan includes image delivery and deployment has no route or waits on the owner, its
+  production image is built from `main` and its reference reported. A plan for image delivery
   with no image build gets a leaf that adds one.
 
 Track confidence at every step and report it with the result, as numbers taken from the records,
@@ -92,6 +95,11 @@ ask the owner to choose one. With no selector, omit the input so the committed p
 Use the same level for a plan and its build when the owner selects it for both.
 
 For “let me approve the final plan”, pass `settings-override={"owner":{"finalAcceptance":"required"}}`.
+For “leave the merge to me”, pass `settings-override={"owner":{"mergeReservation":"owner"}}`.
+When the owner requests both, include both fields in the same override. Personal final plan
+approval clears the review checkpoint. A merge reservation carries through revisions and
+approval. Open the PR, wait for its required checks and report its URL for the owner to merge.
+Resume the build after that merge.
 For “ask me about substantive decisions too”, also set `points.settle` to `owner` and
 `owner.decidePointsWhenAbsent` to `false`. For personal interview approval, set
 `owner.requireInterviewApproval` to `true`. Use a compatible committed preset for the
@@ -101,10 +109,12 @@ still apply at every level.
 Group answerable owner decisions in the first applicable planning ticket. Include the goal and
 scope for merge authority and the options, evidence and required-by stage for open choices.
 To authorize this plan's merge before acceptance, the owner can reply to its planning ticket
-with `merges` containing `by: "puni"` and their own `words`. Without that authorization the
-owner merges. Carry the recorded choice into the accepted draft digest. Ask again when the
-relevant scope or evidence changes. A risky design waits for the design digest, interview
-approval waits for the mockup or summary, and final acceptance waits for the verified draft.
+with `merges` containing `by: "puni"` and their own `words`. A committed standing grant permits
+checked PR leaves within the accepted goal, scope, repository, branch and paths. Otherwise merge
+follows the filed personal decision or defaults to the owner. A pinned merge reservation takes
+precedence. Obtain fresh authority for expanded work and bind it to the revised draft.
+A risky design waits for the design digest, interview approval waits for the mockup or summary,
+and final acceptance waits for the verified draft.
 Build review and the gate wait for the exact revision. Discussion caps can end optional rounds
 while missing proof or a required decision still needs attention.
 
