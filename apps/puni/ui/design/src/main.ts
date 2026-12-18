@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { scrubbedFields } from '@puni-monorepo/shared-failures';
@@ -138,11 +138,7 @@ async function writeDesignSystem(): Promise<void> {
     ]),
   });
 
-  // A tree built before, known by its index, is removed first, so a retired component's card
-  // does not survive beside the current ones.
-  if (existsSync(join(out, 'project/design-system.json'))) {
-    rmSync(join(out, 'project'), { recursive: true });
-  }
+  removeRetiredCards({ out, current: components.map(({ name }) => name) });
   for (const [path, text] of files) {
     const target = join(out, path);
     mkdirSync(dirname(target), { recursive: true });
@@ -150,6 +146,28 @@ async function writeDesignSystem(): Promise<void> {
     console.log(target);
   }
   for (const line of leftOutReport(leftOut)) console.log(line);
+}
+
+/**
+ * Removes the card and README of each component a tree built before by this command holds and the
+ * kit no longer exports, so a retired card does not survive beside the current ones. Only a tree
+ * whose index names the PuniUi namespace is touched, and only those two files of a retired
+ * component's folder: whatever else stands in --out is left as it is.
+ */
+function removeRetiredCards({ out, current }: { out: string; current: readonly string[] }): void {
+  const index = join(out, 'project/design-system.json');
+  if (!existsSync(index)) return;
+  const parsed: unknown = JSON.parse(readFileSync(index, 'utf8'));
+  if (typeof parsed !== 'object' || parsed === null || !('namespace' in parsed)) return;
+  if (parsed.namespace !== 'PuniUi') return;
+  const folder = join(out, 'project/components');
+  if (!existsSync(folder)) return;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    if (!entry.isDirectory() || current.includes(entry.name)) continue;
+    const retired = join(folder, entry.name);
+    for (const file of ['preview.html', 'README.md']) rmSync(join(retired, file), { force: true });
+    if (readdirSync(retired).length === 0) rmSync(retired, { recursive: true });
+  }
 }
 
 await writeDesignSystem();
