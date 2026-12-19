@@ -62,9 +62,15 @@ interface PuniTakenLeaves {
   write(leaf: PuniTakenLeaf): Promise<void>;
 }
 
+/** Candidate review and moved-base delivery share a gate. The delivery recheck identifies its stage so each execution is attributed to the revision it checked. */
 export interface PuniLeafBuildPorts {
   readonly work: PuniLeafWorkers;
-  readonly checks: PuniLeafChecks;
+  readonly checks: Omit<PuniLeafChecks, 'gate'> & {
+    gate(
+      candidate: PuniLeafCandidate,
+      context?: { readonly stage: 'moved-base' },
+    ): Promise<string | undefined>;
+  };
   readonly deliveries: PuniLeafDeliveries;
   readonly journal: PuniLeafJournal;
   readonly taken: PuniTakenLeaves;
@@ -125,7 +131,8 @@ export async function buildLeaves(
     }
     const delivery = await oneAtATime(
       async () =>
-        stoppedFor(leaf) ?? deliveries.deliver(leaf, candidate, (moved) => checks.gate(moved)),
+        stoppedFor(leaf) ??
+        deliveries.deliver(leaf, candidate, (moved) => checks.gate(moved, { stage: 'moved-base' })),
     );
     if ('delivered' in delivery) {
       await taken.write({ ...verdict.taken, commits: [delivery.delivered] });

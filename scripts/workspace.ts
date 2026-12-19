@@ -1,5 +1,116 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { nxEvidence, recordObservation, selectionOf } from './ci';
+import { tmpdir } from 'node:os';
+import {
+  mkdtempSync,
+  rmSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
+
+const gitValue = (args: string[], env = Bun.env) => {
+  const child = Bun.spawnSync(['git', ...args], { env, stderr: 'pipe' });
+  return child.exitCode === 0 ? child.stdout.toString().trim() : undefined;
+};
+
+function effectiveTree(scratch: string) {
+  if (gitValue(['status', '--porcelain', '--untracked-files=all']) === '')
+    return gitValue(['rev-parse', 'HEAD^{tree}']);
+  const objects = gitValue(['rev-parse', '--path-format=absolute', '--git-path', 'objects']);
+  if (!objects) return undefined;
+  const privateObjects = join(scratch, 'objects');
+  mkdirSync(privateObjects, { recursive: true });
+  const env = {
+    ...Bun.env,
+    GIT_INDEX_FILE: join(scratch, 'index'),
+    GIT_OBJECT_DIRECTORY: privateObjects,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: objects,
+  };
+  if (
+    gitValue(['read-tree', 'HEAD'], env) === undefined ||
+    gitValue(['add', '-A'], env) === undefined
+  )
+    return undefined;
+  return gitValue(['write-tree'], env);
+}
+
+/** Run the existing command once. A fresh Nx profile counts completions even under static-failures-only output. */
+export function runObserved(args: string[], selection: string, env: Record<string, string> = {}) {
+  const log = Bun.env['PUNI_GATE_OBSERVATIONS'];
+  const hostedRunId = Bun.env['GITHUB_RUN_ID'];
+  const runsNx = /^(?:nx (?:affected|run|run-many) |bunx --no-install nx )/u.test(selection);
+  const root = Bun.env['PUNI_GATE_ROOT'] ?? Bun.env['GITHUB_WORKSPACE'];
+  const shouldObserve = Boolean(log || hostedRunId) && runsNx && (!root || root === process.cwd());
+  const scratch = shouldObserve ? mkdtempSync(join(tmpdir(), 'puni-nx-')) : undefined;
+  try {
+    const trace = scratch && join(scratch, 'git.jsonl');
+    const profile = scratch && join(scratch, 'profile.json');
+    const tree = scratch && effectiveTree(scratch);
+    const head = scratch && gitValue(['rev-parse', 'HEAD']);
+    const started = Date.now();
+    const code = run(args, {
+      env: {
+        ...env,
+        ...(profile && { NX_PROFILE: relative(process.cwd(), profile) }),
+        ...(trace && selection.startsWith('nx affected ') && { GIT_TRACE2_EVENT: trace }),
+      },
+    });
+    const ended = Date.now();
+    if (profile && trace) {
+      const { base, selectedHead, ranges, tasks } = nxEvidence(profile, trace, head);
+      const expectedBase = Bun.env['PUNI_GATE_BASE'] ?? Bun.env['NX_BASE'];
+      const expectedHead = Bun.env['PUNI_GATE_HEAD'] ?? Bun.env['GITHUB_SHA'];
+      const row = {
+        kind: 'nx',
+        selection,
+        command: args,
+        expectedBase,
+        expectedHead,
+        base,
+        selectedHead,
+        head,
+        tree,
+        ranges,
+        rangeMatches:
+          tasks !== undefined &&
+          !!expectedHead &&
+          !!base &&
+          base === expectedBase &&
+          selectedHead === expectedHead &&
+          head === expectedHead &&
+          tree !== undefined &&
+          tree === gitValue(['rev-parse', 'HEAD^{tree}']) &&
+          gitValue(['status', '--porcelain', '--untracked-files=all']) === '' &&
+          head === gitValue(['rev-parse', 'HEAD']),
+        run: hostedRunId,
+        attempt: Bun.env['GITHUB_RUN_ATTEMPT'],
+        job: Bun.env['GITHUB_JOB'],
+        part: Bun.env['GATE_PART'],
+        leaseScope: Bun.env['PUNI_TEST_LEASE_SCOPE'] ?? null,
+        coordinate: env['PUNI_GATE_COORDINATE'],
+        started,
+        ended,
+        tasks,
+        executions: tasks?.filter((task) => task.status === 'success' || task.status === 'failure')
+          .length,
+      };
+      recordObservation(row);
+    }
+    return code;
+  } finally {
+    if (scratch) rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** Resolve the package command at the same cwd Bun uses, including gates composed of other parts. */
+export function runGatePart(part: string) {
+  const args = ['bun', 'run', part];
+  const hasObservationLog = Boolean(Bun.env['PUNI_GATE_OBSERVATIONS'] || Bun.env['GITHUB_RUN_ID']);
+  return runObserved(args, hasObservationLog ? selectionOf(part) : part);
+}
 
 function run(
   args: string[],
@@ -207,10 +318,14 @@ async function dispatch(): Promise<number> {
       {
         // A part may itself be a gate; only the outermost prints the remedies, once.
         const outermost = Bun.env['PUNI_GATE_NESTED'] !== '1';
+        if (outermost && Bun.env['PUNI_GATE_ROOT'] === process.cwd()) {
+          const leaseScope = Bun.env['PUNI_TEST_LEASE_SCOPE'] ?? null;
+          recordObservation({ kind: 'gate-entry', at: Date.now(), leaseScope });
+        }
         process.env['PUNI_GATE_NESTED'] = '1';
         for (const part of args) {
           if (Bun.env['PUNI_GATE_CAPTURE'] === '1') console.log(`gate: starting ${part}`);
-          const code = run(['bun', 'run', part]);
+          const code = runGatePart(part);
           if (code !== 0) {
             if (outermost) console.error(gateFailed(part));
             return code;
@@ -313,9 +428,10 @@ async function dispatch(): Promise<number> {
   }
 }
 
-try {
-  process.exitCode = await dispatch();
-} catch (error) {
-  console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 1;
-}
+if (import.meta.main)
+  try {
+    process.exitCode = await dispatch();
+  } catch (error) {
+    console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  }
