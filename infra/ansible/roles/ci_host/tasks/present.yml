@@ -147,7 +147,7 @@
           WantedBy=multi-user.target
       register: ci_host_unit
 
-    # A command, so a preview skips it.
+    # A command, so a preview skips it; a skipped command still has empty stdout_lines.
     - name: Read whether the loop device of CI's disk has direct I/O on
       ansible.builtin.command:
         argv: [/usr/local/bin/bun, '{{ ci_host_disk_direct_io }}', read, '{{ ci_host_disk_image }}']
@@ -163,7 +163,7 @@
         daemon_reload: '{{ ci_host_unit is changed }}'
         state: >-
           {{ 'restarted' if ci_host_unit is changed or ci_host_direct_io_installed is changed or
-          (ci_host_direct_io.stdout_lines is defined and ci_host_direct_io.stdout_lines != ['1'])
+          (ci_host_direct_io is not skipped and ci_host_direct_io.stdout_lines != ['1'])
           else 'started' }}
       when: not (ansible_check_mode and (ci_host_unit is changed or ci_host_mounted is changed))
 
