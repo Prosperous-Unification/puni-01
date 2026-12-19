@@ -227,6 +227,15 @@ describe('[p10] committing paths', () => {
     expect(git.listStagedFiles(work)).toEqual({ files: ['staged.txt'] });
   });
 
+  test("names a run's publication in a Puni-Run trailer Git reads", () => {
+    const { work } = repositories();
+    writeFileSync(join(work, 'b.txt'), 'b\n');
+    const made = git.commitPaths(work, ['b.txt'], 'File b.txt', { run: 'run-1' });
+    ok('commit' in made, JSON.stringify(made));
+    expect(plain(work, 'log', '-1', '--format=%(trailers:key=Puni-Run,valueonly)')).toBe('run-1');
+    expect(plain(work, 'log', '-1', '--format=%B')).toBe('File b.txt\n\nPuni-Run: run-1');
+  });
+
   test('no path, an unknown path and an unchanged one commit nothing', () => {
     const { work, first } = repositories();
     writeFileSync(join(work, 'b.txt'), 'b');

@@ -66,6 +66,7 @@ export type {
   PuniGitText,
   PuniGitWorktree,
   PuniGitWorktreesResult,
+  PuniRunPublication,
 } from './git.port';
 export type {
   PuniAttachedProcessOutcome,
@@ -140,3 +141,4 @@ export type {
   PuniTaskPin,
   PuniToolPermissions,
 } from './agent-adapter.port';
+export { readRunTrailers, withRunTrailer } from './run-trailer';

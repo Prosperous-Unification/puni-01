@@ -66,16 +66,17 @@ describe('createBuildGit', () => {
     const work = checkout();
     const buildGit = createBuildGit();
     writeFileSync(join(work, 'b.md'), 'b\n');
-    await buildGit.commit(work, ['b.md'], 'status move');
+    await buildGit.commit(work, ['b.md'], 'status move', { run: 'run-1' });
     await buildGit.push(work);
     expect(git(join(scratch, 'remote.git'), ['rev-parse', 'main'])).toBe(
       git(work, ['rev-parse', 'HEAD']),
     );
+    expect(git(work, ['log', '-1', '--format=%(trailers:key=Puni-Run,valueonly)'])).toBe('run-1');
     writeFileSync(join(work, 'unrelated.md'), 'not reviewed\n');
     git(work, ['add', 'unrelated.md']);
     git(work, ['commit', '-q', '-m', 'unrelated local work']);
     writeFileSync(join(work, 'c.md'), 'c\n');
-    await buildGit.commit(work, ['c.md'], 'another status move');
+    await buildGit.commit(work, ['c.md'], 'another status move', { run: 'run-1' });
     await rejects(buildGit.push(work), { message: /other commits wait unpushed beneath it/u });
     expect(git(join(scratch, 'remote.git'), ['log', '--format=%s', 'main'])).not.toContain(
       'unrelated local work',

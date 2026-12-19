@@ -10,12 +10,17 @@ import {
 } from 'configurable-tree-traversal';
 import { posix } from 'node:path';
 import { PuniLeafScheduleRefused } from './failures';
+import { legacyLeafTries } from './legacy-leaf-outcomes';
 
 export type PuniSchedulablePlan = Pick<PuniPlanForm2Draft, 'workItems' | 'estimating'>;
 
 export type PuniPlannedLeaf = PuniPlanForm2Draft['workItems'][number];
 
-export const triesPerLeaf = 3;
+/**
+ * The tries a leaf gets before it goes to the owner: the count the retained `leaves.json` journals
+ * were written under, which reading them keeps whatever this becomes.
+ */
+export const triesPerLeaf = legacyLeafTries;
 
 export interface PuniLeafLimits {
   readonly atOnce: number;
