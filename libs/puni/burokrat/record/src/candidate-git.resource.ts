@@ -73,8 +73,8 @@ export function createCandidateGit({
       requireAsCommitted(path, Object.values(recordDirectories));
       return path;
     },
-    commit(worktree, paths, message) {
-      const made = git.commitPaths(worktree, paths, message);
+    commit(worktree, paths, message, publication) {
+      const made = git.commitPaths(worktree, paths, message, publication);
       const { commit } = orThrow(made, `commit ${paths.join(', ')}`);
       requireAsCommitted(worktree, paths);
       return commit;

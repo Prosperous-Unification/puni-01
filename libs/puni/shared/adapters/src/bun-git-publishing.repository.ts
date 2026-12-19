@@ -1,7 +1,13 @@
 import { corj } from '@puni-monorepo/shared-failures';
 import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import { createHash, randomUUID } from 'node:crypto';
-import type { PuniGit, PuniGitRemoteTip, PuniProcessRunner } from '@puni-monorepo/shared-ports';
+import {
+  type PuniGit,
+  type PuniGitRemoteTip,
+  type PuniProcessRunner,
+  readRunTrailers,
+  withRunTrailer,
+} from '@puni-monorepo/shared-ports';
 import {
   type PuniGitRunResult,
   hideCredentials,
@@ -35,6 +41,7 @@ type GitPublishing = Pick<
   PuniGit,
   | 'addDetachedWorktree'
   | 'readCommittedText'
+  | 'listCommitRuns'
   | 'fetchDefaultBranch'
   | 'readRemoteDestinations'
   | 'listAltered'
@@ -224,6 +231,12 @@ export function createGitPublishing({
       const blob = run(root, ['cat-file', 'blob', object]);
       return 'failure' in blob ? blob : { text: blob.stdout };
     },
+    listCommitRuns(root, commit) {
+      const at = resolve(root, commit);
+      if ('failure' in at) return at;
+      const shown = run(root, ['log', '-1', '--format=%B', at.stdout]);
+      return 'failure' in shown ? shown : { runs: readRunTrailers(shown.stdout) };
+    },
     fetchDefaultBranch(root, remote) {
       const read = runExplained(root, ['ls-remote', '--symref', '--', remote, 'HEAD']);
       if ('failure' in read) return read;
@@ -259,7 +272,7 @@ export function createGitPublishing({
       }
       return { files };
     },
-    commitPaths(root, paths, message) {
+    commitPaths(root, paths, given, publication) {
       // Without a path, `git add -A` would stage the whole worktree.
       if (paths.length === 0) return { failure: 'no path to commit was given' };
       const odd = paths.find((path) => !isNormalised(path));
@@ -300,6 +313,7 @@ export function createGitPublishing({
       if ('failure' in base) return base;
       const staged = readStaged(root, literal);
       if ('failure' in staged) return staged;
+      const message = publication === undefined ? given : withRunTrailer(given, publication.run);
       const commit = ['commit', '-q', '--cleanup=verbatim', '-m', message, '--', ...literal];
       const worktrees = run(root, ['worktree', 'list', '--porcelain', '-z']);
       if ('failure' in worktrees) return worktrees;
