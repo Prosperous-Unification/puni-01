@@ -445,3 +445,55 @@ describe('[p20] the current records', () => {
     await rejects(host.current('plan', host.repository, '../x'), PuniServiceCallRefused);
   });
 });
+
+describe('[p20] a filing names the run that filed it', () => {
+  const idea = 'nav/ideas/020-confirmed/2031-04-01-kettle.md';
+  const done = 'nav/ideas/040-completed/2031-04-01-kettle.md';
+  const place = 'nav/plans/020-confirmed/2031-04-05-new-thing.md';
+  const stamp = '2031-04-01T00:00:00Z';
+  const by = 'h_test/u_test/w_none/h_none/m_none/e_none';
+  const ideaText = [
+    '---',
+    'puni-doc-type: record',
+    'kind: idea',
+    'title: Kettle',
+    'status: 020-confirmed',
+    'prev-status: 010-draft',
+    `status-changed-at: ${stamp}`,
+    `status-changed-by: ${by}`,
+    `created-at: ${stamp}`,
+    `created-by: ${by}`,
+    `updated-at: ${stamp}`,
+    `updated-by: ${by}`,
+    'commit: abc1234',
+    'topics: fixtures',
+    'summary: A fixture.',
+    '---',
+    '',
+    '# Kettle',
+    '',
+  ].join('\n');
+
+  test('a filing that completes an idea is published as one commit naming the run that filed it', async () => {
+    const pin = join(host.state, 'puni.json');
+    writeFileSync(
+      pin,
+      readFileSync(pin, 'utf8').replace('"rules-version":6', '"rules-version":14'),
+    );
+    host.pushOther({ [idea]: ideaText });
+    const start = host.tip();
+    const candidate = await host.file(
+      host.requestOf(plan('run-ideas', []), [], {
+        at: '2031-04-05T06:07:08.000Z',
+        completes: [{ path: idea, digest: 'a'.repeat(64) }],
+      }),
+    );
+    const outcome = await host.publish(candidate);
+    const message = plain(host.remote, 'log', '-1', '--format=%B', 'refs/heads/trunk');
+    expect(message).toBe(`file ${place}\n\nPuni-Run: run-ideas`);
+    expect(outcome).toMatchObject({ ...published, commit: candidate.commit });
+    expect(plain(host.remote, 'rev-list', `${start}..refs/heads/trunk`)).toBe(candidate.commit);
+    const diff = ['diff', '--no-renames', '--name-only', start, candidate.commit];
+    expect(plain(host.remote, ...diff).split('\n')).toEqual([idea, done, place]);
+  });
+});

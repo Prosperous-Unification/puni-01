@@ -13,6 +13,8 @@ export interface PuniAssessOutcomesRequest {
   readonly rateCard?: string | undefined;
   readonly claudeProjects: readonly string[];
   readonly codexSessions: readonly string[];
+  /** Run stores, the `--state` files of `puni workflow run`, whose runs are counted as started. */
+  readonly runStores?: readonly string[];
   readonly json: boolean;
 }
 
@@ -51,9 +53,19 @@ export interface PuniSessionReferences {
   readonly pullRequests: readonly number[];
 }
 
+/** How often PUNI's route hook added its directive in sessions at `root`, over the period. */
+export interface PuniHookFiring {
+  readonly harness: PuniAgentHarness;
+  /** The working directory the harness logged for the session. */
+  readonly root: string;
+  readonly firings: number;
+}
+
 export interface PuniHarnessUsage {
   /** Oldest first; rows of only zeros are left out. */
   readonly rows: readonly PuniUsageRow[];
+  /** By harness, then root. */
+  readonly hookFirings: readonly PuniHookFiring[];
   readonly sessions: readonly PuniSessionReferences[];
   /** A live session leaves a line torn while it writes. */
   readonly unreadableLines: readonly PuniHarnessLogLocation[];
@@ -135,10 +147,11 @@ export interface PuniOutcomeCharge extends PuniAcceptedOutcome {
   readonly rules: Readonly<Record<'pull-request-reference' | 'branch', number>>;
 }
 
-/** Which evidence linked a delivery to its run, in the order the rules are tried. */
+/** Which evidence linked a delivery to its run, in the order the rules are tried: a `Puni-Run` trailer first. */
 export type PuniDeliveryEvidence =
-  'report-lists-commit' | 'report-lists-brought-commit' | 'record-run-link';
+  'run-trailer' | 'report-lists-commit' | 'report-lists-brought-commit' | 'record-run-link';
 
+/** The run a delivery is linked to, or why it is unlinked: the first rule that finds evidence decides. */
 export type PuniDeliveryLink =
   | {
       readonly kind: 'linked';
@@ -155,6 +168,12 @@ export type PuniDeliveryLink =
       readonly leaf: { readonly key: string; readonly number: string };
     }
   | { readonly kind: 'unlinked'; readonly reason: 'ambiguous'; readonly runs: readonly string[] }
+  /** A `Puni-Run` trailer names runs no record filed at the records tip holds, whatever a run store holds. */
+  | {
+      readonly kind: 'unlinked';
+      readonly reason: 'trailer-run-unfiled';
+      readonly runs: readonly string[];
+    }
   | { readonly kind: 'unlinked'; readonly reason: 'no-run-evidence' };
 
 /** A first-parent commit of a fetched `origin/main`: a merge, a squash merge or a direct commit alike. */
@@ -183,11 +202,112 @@ export interface PuniDeliveryCount {
  * Drawn from each repository's fetched `origin/main` and the records committed at the records tip
  * alone, so any machine that fetched the same tips gives the same.
  */
-export interface PuniDeliveries {
+interface PuniLinkedDeliveries {
   /** State first, then records. */
   readonly counts: readonly PuniDeliveryCount[];
   /** State first, then records, each oldest first. */
   readonly rows: readonly PuniDelivery[];
+}
+
+/** Where a run's start was read; no other place names one. */
+export type PuniRunStartSource =
+  /** A run store given with `--run-store`, which only the machine that ran the run has. */
+  | { readonly kind: 'run-store'; readonly path: string }
+  /** The run link of a record filed at the records tip. */
+  | { readonly kind: 'record-run-link'; readonly record: string }
+  /** A `Puni-Run-Started` line in the `cited` result of a leaf of a build report filed at the records tip. */
+  | { readonly kind: 'build-report-citation'; readonly record: string; readonly leaf: string };
+
+/** What one source says of a run. */
+export interface PuniRunStartClaim {
+  readonly source: PuniRunStartSource;
+  readonly workflow: string;
+  readonly startedAt: string;
+}
+
+/** A run every source names with one workflow and one start. */
+export interface PuniStartedRun {
+  readonly run: string;
+  readonly workflow: string;
+  readonly startedAt: string;
+  readonly sources: readonly PuniRunStartSource[];
+}
+
+/** A run its sources name with different workflows or starts, each claim kept until the records are reconciled. */
+export interface PuniConflictingRun {
+  readonly run: string;
+  readonly claims: readonly PuniRunStartClaim[];
+}
+
+/** Runs counted once each, whatever order their sources are read in. */
+export interface PuniRunsStarted {
+  /** Agreed runs started in the period, by id. */
+  readonly runs: readonly PuniStartedRun[];
+  /** The agreed runs of {@link runs} by workflow; a conflicting run is in none. */
+  readonly workflows: Readonly<Record<string, number>>;
+  /** Runs one of whose claims starts in the period, by id. */
+  readonly conflicting: readonly PuniConflictingRun[];
+  /** The run stores read; none when none was given. */
+  readonly stores: readonly string[];
+}
+
+/** A run linked to at least one delivery row of the period. */
+export interface PuniDeliveringRun {
+  readonly run: string;
+  readonly workflow: string;
+  readonly deliveries: number;
+}
+
+export interface PuniRunsDelivered {
+  /** By id. */
+  readonly runs: readonly PuniDeliveringRun[];
+  readonly workflows: Readonly<Record<string, number>>;
+}
+
+/** PUNI's route hook output a harness logged, by root; `not-observed` where its logs record none. */
+export type PuniHookFirings =
+  | {
+      readonly harness: PuniAgentHarness;
+      readonly kind: 'observed';
+      readonly roots: readonly Omit<PuniHookFiring, 'harness'>[];
+    }
+  | { readonly harness: PuniAgentHarness; readonly kind: 'not-observed' };
+
+/** A count and where it was read. */
+interface PuniObservedCount<Source extends string> {
+  readonly count: number;
+  readonly source: Source;
+}
+
+/**
+ * Leaf outcomes as observed. Merged leaves are those of filed build reports whose run delivered in
+ * the period; refused attempts and stopped leaves are read from the `leaves.json` journal of each
+ * build run started in the period, which only a run store names: a build whose journal cannot be read
+ * is listed, so missing coverage never reads as zero.
+ */
+export interface PuniLeafOutcomes {
+  readonly merged: PuniObservedCount<'filed-build-reports'>;
+  /** Refused attempts the journals establish; a leaf in `indeterminateRefusals` adds none. */
+  readonly refusedAttempts: PuniObservedCount<'leaf-journals'>;
+  /** Leaves a journal holds as failed at their tries, the runner's terminal condition. */
+  readonly stoppedLeaves: PuniObservedCount<'leaf-journals'>;
+  /**
+   * Leaves whose journal stores the retry limit, which an owner stop writes with or without the
+   * attempts behind it, so their exact refusal count is unknown; by build run and leaf.
+   */
+  readonly indeterminateRefusals: readonly { readonly run: string; readonly leaf: string }[];
+  /** The journals read, by build run. */
+  readonly journals: readonly { readonly run: string; readonly path: string }[];
+  /** Build runs started in the period whose journal no run store names or none can read. */
+  readonly absentJournals: readonly string[];
+}
+
+/** Counts and observed outcomes only: no field gives value, savings or attribution. */
+export interface PuniDeliveries extends PuniLinkedDeliveries {
+  readonly hookFirings: readonly PuniHookFirings[];
+  readonly runsStarted: PuniRunsStarted;
+  readonly runsDelivered: PuniRunsDelivered;
+  readonly leafOutcomes: PuniLeafOutcomes;
 }
 
 /** A checkout whose fetched `origin/main` holds the changes delivered to its repository's `main`. */
@@ -238,24 +358,78 @@ export interface PuniAcceptedOutcomesResource {
   list(root: string, period: PuniUsagePeriod): readonly PuniAcceptedOutcome[];
 }
 
+/** A leaf of a build report filed at the records tip. */
+interface PuniFiledLeaf {
+  readonly run: string;
+  readonly record: string;
+  readonly leaf: string;
+}
+
+/** What the records filed at the records tip say of runs. */
+export interface PuniFiledRuns {
+  /** Each record's run link that names a start. */
+  readonly starts: readonly (PuniRunStartClaim & { readonly run: string })[];
+  /** The `Puni-Run-Started` lines of filed build reports. */
+  readonly citations: readonly (PuniRunStartClaim & { readonly run: string })[];
+  /**
+   * The leaves of filed build reports that list a delivered commit. A leaf that only cites, an
+   * operation, is no merge; its `Puni-Run-Started` lines stay in `citations`.
+   */
+  readonly mergedLeaves: readonly PuniFiledLeaf[];
+}
+
+export interface PuniDeliveriesReading extends PuniLinkedDeliveries {
+  readonly filed: PuniFiledRuns;
+}
+
 export interface PuniDeliveriesResource {
   /**
    * Refuses a shallow or partial checkout before reading anything, then reads each fetched
-   * `origin/main` and the build reports filed in the records committed at the records tip. It
-   * never fetches; local commits, local `main` and uncommitted records change nothing.
+   * `origin/main` and the records committed at the records tip. It never fetches; local commits,
+   * local `main` and uncommitted records change nothing.
    */
   list(
     state: PuniDeliveringRepository,
     records: PuniDeliveringRepository,
     period: PuniUsagePeriod,
-  ): PuniDeliveries;
+  ): PuniDeliveriesReading;
+}
+
+/** A run a run store holds, with the leaf journal a build run keeps. */
+export interface PuniStoredRun {
+  readonly run: string;
+  readonly workflow: string;
+  readonly startedAt: string;
+  readonly store: string;
+  /** The `leaves.json` the run's `journal` input names, resolved from its workspace. */
+  readonly leafJournal?: string | undefined;
+}
+
+export interface PuniStoredRunsResource {
+  /** @throws PuniRunStoreUnreadable naming a store that is absent or does not open. */
+  read(paths: readonly string[]): Promise<readonly PuniStoredRun[]>;
+}
+
+export interface PuniLeafJournalReading {
+  /** Refusals the journal establishes: failure counts below the leaf's tries. */
+  readonly refusedAttempts: number;
+  /** Leaves held `failed` at their tries, which the runner starts no more. */
+  readonly stoppedLeaves: number;
+  /** Leaves whose stored count is at their tries, which an owner stop writes whatever ran. */
+  readonly indeterminateLeaves: readonly string[];
+}
+
+export interface PuniLeafJournalsResource {
+  /** `undefined` when nothing is at `path`. @throws PuniLeafJournalUnreadable when it does not read. */
+  read(path: string): PuniLeafJournalReading | undefined;
 }
 
 type PuniOutcomeCostAssessment =
   { readonly kind: 'assessed'; readonly breakdown: PuniOutcomeBreakdown } | PuniCallStop;
 
+/** Assesses a period; asynchronous, as the run stores it is given open so. */
 export interface PuniOutcomeCostAssessor {
-  assess(cwd: string, request: PuniAssessOutcomesInput): PuniOutcomeCostAssessment;
+  assess(cwd: string, request: PuniAssessOutcomesInput): Promise<PuniOutcomeCostAssessment>;
 }
 
 export interface PuniAssessRequirements {
@@ -268,7 +442,9 @@ interface PuniAssessTemplatesRequest {
   readonly json: boolean;
 }
 
-type PuniAssessOutcomesInput = Omit<PuniAssessOutcomesRequest, 'kind' | 'json'>;
+type PuniAssessOutcomesInput = Omit<PuniAssessOutcomesRequest, 'kind' | 'json' | 'runStores'> & {
+  readonly runStores: readonly string[];
+};
 
 type PuniAssessTemplatesInput = Readonly<Record<string, never>>;
 

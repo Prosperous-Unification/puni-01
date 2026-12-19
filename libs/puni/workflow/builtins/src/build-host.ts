@@ -1,6 +1,6 @@
 import { getConfig } from '@langchain/langgraph';
 import { dispatchContextKey } from './plan-run';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import * as checkouts from '@puni-monorepo/shared-checkout';
 import * as plans from '@puni-monorepo/shared-plan';
 import * as records from '@puni-monorepo/shared-records';
@@ -10,11 +10,21 @@ import { type } from 'arktype';
 import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
 import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
-import { createJournalClaim } from './build-files';
+import { createJournalClaim, type PuniBuildFiles } from './build-files';
 import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
-import { publicationValue, recordsRepository } from './record-publication';
 import * as publication from './build-report-publication';
+import * as publishing from './record-publication';
 import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from './leaf-journal';
+
+const { publicationValue: checked, recordsRepository } = publishing;
+type Checked = records.PuniCheckedPullRequest;
+type Landed = Checked & { merged: string };
+type ReadAt<T> = (checkout: string, commit: string) => T;
+type PullInput = Readonly<{ base: string; head: string; title: string }>;
+type GateResult = Readonly<{ passed: boolean; output: string }>;
+type PullEnd = ReturnType<PuniLeafBuildOptions['pullRequestEnd']>;
+type CheckResult = { passed: true; checks?: Checked['checks'] } | { failure: string };
+type ExpectedPull = Pick<Checked, 'pull' | 'checkedHead'> & { baseBranch: string };
 
 /**
  * Leaf builds bind worktrees to journaled attempts. Recovery passes their recorded PR identity to Git
@@ -23,6 +33,7 @@ import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from '
  * Version 9 passes the accepted endpoint to delivery. Claims require the records default
  * branch at the selected revision, its upstream, and clean paths for the status move.
  * Only an explicit transfer can admit a different store after terminal and receipt verification. Completion checks each captured PR against the forge and proving revision before publishing the handoff.
+ * Each records commit, a status move or the completion, names the build's run for `git` to write.
  */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: checkouts.PuniRepositoryRegistryResource;
@@ -32,52 +43,25 @@ export interface PuniBuildHostRequirements {
     checkouts.PuniRepositoryPairsRequirements['git'];
   readonly remoteRecords: records.PuniRemoteRecords;
   readonly judgeBuildable: (document: PuniBuildPlanRecord['document']) => readonly string[];
-  readonly git: Pick<PuniLeafBuildOptions, 'verifiedPullRequestMerge' | 'mergePullRequest'> & {
-    pullRequestChecks(
-      directory: string,
-      head: string,
-      commit: string,
-      options?: { evidence: 'required' },
-    ): Promise<
-      | { passed: true; checks?: records.PuniCheckedPullRequest['checks'] }
-      | { failure: string }
-      | undefined
-    >;
-    pullRequestEnd(
-      directory: string,
-      head: string,
-      expected?: Pick<records.PuniCheckedPullRequest, 'pull' | 'checkedHead'> & {
-        baseBranch: string;
-      },
-    ): ReturnType<PuniLeafBuildOptions['pullRequestEnd']>;
-    checkLandedRevision(
-      root: string,
-      receipt: records.PuniCheckedPullRequest & { merged: string },
-      proving: string,
-      tip: string,
-    ): Promise<void>;
-    /** Reads the commit that added the completed plan, even after later edits or commits. */
-    readRecordAddition<T>(
-      root: string,
-      path: string,
-      read: (checkout: string, commit: string) => T,
-    ): Promise<T | undefined>;
-    push(root: string): Promise<void>;
-    baseBranch(root: string): Promise<string>;
-    fetchTip(root: string, branch: string): Promise<string>;
-    commit(root: string, paths: readonly string[], message: string): Promise<void>;
-    runAt(
-      root: string,
-      revision: string,
-      command: readonly string[],
-    ): Promise<{ readonly passed: boolean; readonly output: string }>;
-    openPullRequest(
-      directory: string,
-      pullRequest: Readonly<{ base: string; head: string; title: string }>,
-    ): Promise<string>;
-    readText(path: string): string | undefined;
-    writeText(path: string, text: string): void;
-  };
+  readonly git: PuniBuildFiles &
+    Pick<PuniLeafBuildOptions, 'verifiedPullRequestMerge' | 'mergePullRequest'> & {
+      pullRequestChecks(
+        directory: string,
+        head: string,
+        commit: string,
+        options?: { evidence: 'required' },
+      ): Promise<CheckResult | undefined>;
+      pullRequestEnd(directory: string, head: string, expected?: ExpectedPull): PullEnd;
+      checkLandedRevision(root: string, pr: Landed, proving: string, tip: string): Promise<void>;
+      /** Reads the commit that added the completed plan, even after later edits or commits. */
+      readRecordAddition<T>(root: string, path: string, read: ReadAt<T>): Promise<T | undefined>;
+      push(root: string): Promise<void>;
+      baseBranch(root: string): Promise<string>;
+      fetchTip(root: string, branch: string): Promise<string>;
+      commit: publishing.PuniRunCommit;
+      runAt(root: string, revision: string, command: readonly string[]): Promise<GateResult>;
+      openPullRequest(directory: string, request: PullInput): Promise<string>;
+    };
   readonly leafBuilds: (
     options: PuniLeafBuildOptions &
       Pick<ReturnType<typeof createLeafJournal>, 'execution' | 'bindWorktree'> & {
@@ -188,37 +172,41 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     };
     return reports.complete(path, report, env, journal, recordsOf(env), check, evidence);
   };
+  const readAccepted = (root: string, files: checkouts.PuniCheckoutFiles, path: string) => {
+    const file = recordsCatalog.locate(files, path);
+    if (file?.kind !== 'plan') return refuseDelivery(path + ' is no plan record');
+    const status = checkouts.recordPlaceOf(file.path)?.status;
+    if (!status) return refuseDelivery(file.path + ' has no status');
+    const text = files.readText(file.path);
+    const front = checkouts.parseFrontMatter(text);
+    if ('fields' in front && front.fields.some(({ key }) => key === 'superseded-by'))
+      return refuseDelivery(file.path + ' has been superseded');
+    // Decode the same bytes checked for supersession and compared when moving the plan.
+    const snapshot = { ...files, readText: () => text };
+    const payload = publication.buildRecordDataOf(snapshot, file.path, 'plan');
+    const judged = records.judgePlanForm2(payload);
+    if ('problem' in judged)
+      return refuseDelivery(`${file.path} holds no plan of form 2: ${judged.problem}`);
+    const { document } = judged;
+    if (document.outcome !== 'accepted')
+      return refuseDelivery(file.path + ' holds no accepted plan');
+    if (document.schema === 'puni.plan/9') {
+      const problem = plans.judgeForm2Acceptance(document, (commit, path) => {
+        const read = needs.recordsGit.readCommittedText(root, commit, path);
+        return 'text' in read ? read.text : undefined;
+      });
+      if (problem !== undefined) return refuseDelivery(problem);
+    }
+    return { file, status, text, document };
+  };
   type ConfirmedPlan = { path: string; text: string; base: string };
   const confirmedPlans = new WeakMap<PuniServiceCallEnv, ConfirmedPlan>();
   return {
     readPlan(path, env) {
       const { root, files } = recordsOf(env);
-      const file = recordsCatalog.locate(files, path);
-      if (file?.kind !== 'plan') return refuseDelivery(path + ' is no plan record');
-      const status = checkouts.recordPlaceOf(file.path)?.status;
-      if (!status) return refuseDelivery(file.path + ' has no status');
-      const text = files.readText(file.path);
-      const front = checkouts.parseFrontMatter(text);
-      if ('fields' in front && front.fields.some(({ key }) => key === 'superseded-by'))
-        return refuseDelivery(file.path + ' has been superseded');
-      // Decode the same bytes checked for supersession and compared when moving the plan.
-      const snapshot = { ...files, readText: () => text };
-      const payload = publication.buildRecordDataOf(snapshot, file.path, 'plan');
-      const judged = records.judgePlanForm2(payload);
-      if ('problem' in judged)
-        return refuseDelivery(`${file.path} holds no plan of form 2: ${judged.problem}`);
-      const { document } = judged;
-      if (document.outcome !== 'accepted')
-        return refuseDelivery(file.path + ' holds no accepted plan');
-      if (document.schema === 'puni.plan/9') {
-        const problem = plans.judgeForm2Acceptance(document, (commit, path) => {
-          const read = needs.recordsGit.readCommittedText(root, commit, path);
-          return 'text' in read ? read.text : undefined;
-        });
-        if (problem !== undefined) return refuseDelivery(problem);
-      }
+      const { file, status, text, document } = readAccepted(root, files, path);
       if (status === '020-confirmed') {
-        const base = publicationValue(recordsGit.readFullHead(root)).text;
+        const base = checked(recordsGit.readFullHead(root)).text;
         confirmedPlans.set(env, { path: file.path, text, base });
       }
       const unbuildable = needs.judgeBuildable(document);
@@ -230,56 +218,75 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       recordsRoot: (env) => recordsOf(env).root,
       readLeaves: (path) => leafEntriesAt(git, path),
     }),
-    moveTo(path, status, env) {
+    async moveTo(path, status, env) {
       const { root, files: local } = recordsOf(env);
       const selection = confirmedPlans.get(env);
-      if (!selection || selection.path !== path || status !== '030-in-progress')
+      const run = env.run?.runId ?? refuseDelivery('a build claim requires a run');
+      const request = { record: path, status, author: records.authorOf(env) };
+      if (status !== '030-in-progress' || (selection && selection.path !== path))
         return refuseDelivery('a claim must move the confirmed plan it just read');
+      // Standalone status moves predate pinned plans. Build claims always have a
+      // selection and use the same leased push as adoption, including for older records.
+      if (!selection) {
+        const { file, status: from, document } = readAccepted(root, local, path);
+        if (file.path !== path || from !== '020-confirmed' || 'acceptedDigest' in document)
+          return refuseDelivery('a claim must move the confirmed plan it just read');
+        const problem = plans.judgeForm2Acceptance(document);
+        if (problem) return refuseDelivery(problem);
+        const moved = recordsCatalog.changeStatus(local, request);
+        await publishing.publishStatusMove(git, root, moved, request.status, env);
+        return moved.path;
+      }
       const repository = recordsRepository({ git: recordsGit }, root);
       const moved = remoteRecords.read(root, (files) => {
-        const base = publicationValue(recordsGit.readFullHead(files.root)).text;
-        if (base !== selection.base || files.readText(path) !== selection.text)
-          return refuseDelivery(path + ' changed before the build claimed it');
+        const base = checked(recordsGit.readFullHead(files.root)).text;
+        const target = join(records.statusDirectory('plan', status), basename(path));
+        const paths = [path, target];
+        const stale = () => refuseDelivery(path + ' changed before the build claimed it');
+        // A crash can leave the exact claim on the remote and local HEAD at its parent.
+        if (base !== selection.base) {
+          const { runs } = checked(recordsGit.listCommitRuns(files.root, base));
+          const move = checked(recordsGit.listCommitPaths(files.root, base));
+          const expected = { runs: [run], parents: [selection.base], paths };
+          if (canonicalJson({ runs, ...move }) !== canonicalJson(expected)) return stale();
+          if (files.exists(path) || !files.exists(target)) return stale();
+          const claimed = readAccepted(root, files, target);
+          if (records.readRecordBody(claimed.text) !== records.readRecordBody(selection.text))
+            return stale();
+        } else if (files.readText(path) !== selection.text) return stale();
         const upstream = recordsGit.containsCommit(root, base, '@{upstream}');
         if ('failure' in upstream)
           return refuseDelivery(`${root} has no upstream to push to: ${upstream.failure}`);
         if (!upstream.holds)
           return refuseDelivery('the records upstream diverged from the selected revision');
-        const { worktrees } = publicationValue(recordsGit.listWorktrees(root));
+        const { worktrees } = checked(recordsGit.listWorktrees(root));
         if (!worktrees.some((tree) => tree.path === root && tree.branch === repository.branch))
           return refuseDelivery('the records default branch must be checked out to claim');
-        const author = records.authorOf(env);
-        const change = recordsCatalog.changeStatus(files, { record: path, status, author });
-        const paths = [change.from, change.path];
-        const { commit } = publicationValue(
-          recordsGit.commitPaths(files.root, paths, 'Claim ' + change.path),
-        );
-        if (publicationValue(recordsGit.readFullHead(root)).text !== base)
-          return refuseDelivery('the local records branch moved before the claim');
-        const changed = publicationValue(recordsGit.listChangedFiles(root)).files;
-        if (
-          local.describe(change.path) !== 'absent' ||
-          paths.some((path) => changed.includes(path))
-        )
+        let commit = base;
+        if (base === selection.base) {
+          const change = recordsCatalog.changeStatus(files, request);
+          const message = `Move ${change.path} to ${status}`;
+          commit = checked(recordsGit.commitPaths(files.root, paths, message, { run })).commit;
+        }
+        const changed = checked(recordsGit.listChangedFiles(root)).files;
+        if (local.describe(target) !== 'absent' || paths.some((p) => changed.includes(p)))
           return refuseDelivery('local changes prevent fast-forwarding the claim for ' + path);
-        const pushed = publicationValue(
-          recordsGit.pushCommit(files.root, { ...repository, base, commit }),
-        );
+        if (checked(recordsGit.readFullHead(root)).text !== selection.base)
+          return refuseDelivery('the local records branch moved before the claim');
+        if (base !== selection.base) return { path: target, commit: base };
+        const push = { ...repository, base, commit };
+        const pushed = checked(recordsGit.pushCommit(files.root, push));
         if ('moved' in pushed) return refuseDelivery('the records revision moved during the claim');
-        return { ...change, commit };
+        return { path: target, commit };
       });
-      publicationValue(recordsGit.fastForward(root, repository.branch, moved.commit));
-      return Promise.resolve(moved.path);
+      checked(recordsGit.fastForward(root, repository.branch, moved.commit));
+      return moved.path;
     },
     async publishSavedReport(path, digest, env, journal) {
       const { root, files } = recordsOf(env);
-      const published = await reports.resumePublication(
-        root,
-        path,
-        digest,
-        env,
-        journal,
-        (report, evidence) => complete(path, report, env, journal, evidence),
+      const args = [root, path, digest, env, journal] as const;
+      const published = await reports.resumePublication(...args, (report, evidence) =>
+        complete(path, report, env, journal, evidence),
       );
       if (published !== undefined || checkouts.recordPlaceOf(path)?.status !== '030-in-progress')
         return published;
@@ -385,13 +392,10 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const config = reviewDispatch(getConfig());
       const context =
         config instanceof type.errors ? undefined : config.configurable[dispatchContextKey];
-      const profiles =
-        context === undefined
-          ? undefined
-          : {
-              profile: context.choice.profile,
-              prove: context.choice.byHint.prove ?? context.profiles.hints.prove,
-            };
+      const profiles = context && {
+        profile: context.choice.profile,
+        prove: context.choice.byHint.prove ?? context.profiles.hints.prove,
+      };
       const digest = 'acceptedDigest' in plan ? plan.acceptedDigest : plans.buildDigest(plan);
       const inputs = [digest, settings ?? null, profiles ?? null, template, revision];
       const identity = sha256(canonicalJson(inputs));

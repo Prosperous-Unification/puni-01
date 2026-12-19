@@ -121,8 +121,16 @@ export interface PuniCandidateGitResource {
   fetchTip(repository: PuniRecordsRepository): string;
   /** A record whose file there does not hold the bytes of the commit fails. */
   open(repository: Pick<PuniRecordsRepository, 'root'>, run: string, commit: string): string;
-  /** Fails if the commit lacks the files' bytes from before and after hooks, or changes others. */
-  commit(worktree: string, paths: readonly string[], message: string): string;
+  /**
+   * Fails if the commit lacks the files' bytes from before and after hooks, or changes others. Its
+   * message names the run that files it.
+   */
+  commit(
+    worktree: string,
+    paths: readonly string[],
+    message: string,
+    publication: { readonly run: string },
+  ): string;
   /** At a relative path of plain segments, through directories only: a link or file in the way fails. */
   writeFile(worktree: string, path: string, text: string): void;
   isNextAfter(repository: PuniRecordsRepository, base: string, commit: string): boolean;

@@ -14,6 +14,7 @@ import type {
   PuniGitMergesResult,
   PuniGitText,
 } from '@puni-monorepo/shared-ports';
+import { readRunTrailers } from '@puni-monorepo/shared-ports';
 import type { PuniMemoryFileSystem } from './memory-file-system';
 import {
   blobHash,
@@ -254,7 +255,14 @@ export function createMemoryGit(
       }
       return { files };
     },
-    commitPaths: (root, paths, message) => index.commitPaths(root, paths, message),
+    commitPaths: (root, paths, message, publication) =>
+      index.commitPaths(root, paths, message, publication),
+    listCommitRuns(root, commit) {
+      const message = history.commitOf(commit)?.message;
+      return message === undefined
+        ? { failure: `${root} holds no commit ${commit} this git made` }
+        : { runs: readRunTrailers(message) };
+    },
     listWorktrees: (root) => ({
       worktrees: open(root).worktrees.map(({ path, branch, detached }) =>
         detached === undefined && branch !== undefined ? { path, branch } : { path },

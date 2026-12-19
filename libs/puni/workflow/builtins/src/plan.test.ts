@@ -1826,11 +1826,31 @@ describe('[p10] source delivery reservations', () => {
     ok('text' in beforeClaim);
     let usesPreClaimSnapshot = false;
     let hasMovedLocally = false;
+    let interrupt = true;
+    let pushes = 0;
+    let tamper: 'paths' | 'parent' | 'runs' | undefined;
     let checkedOutBranch = 'other';
     let upstream: 'present' | 'missing' | 'diverged' = 'present';
     const ports = {
       recordsGit: {
         ...recordsGit,
+        fastForward: (...args) =>
+          interrupt
+            ? { failure: 'interrupted after publishing the claim' }
+            : recordsGit.fastForward(...args),
+        pushCommit: (...args) => {
+          pushes++;
+          return recordsGit.pushCommit(...args);
+        },
+        listCommitPaths: (...args) => {
+          const actual = recordsGit.listCommitPaths(...args);
+          if ('failure' in actual) return actual;
+          if (tamper === 'paths') return { ...actual, paths: [...actual.paths, 'unrelated.md'] };
+          if (tamper === 'parent') return { ...actual, parents: ['d'.repeat(40)] };
+          return actual;
+        },
+        listCommitRuns: (...args) =>
+          tamper === 'runs' ? { runs: ['run-build', 'other'] } : recordsGit.listCommitRuns(...args),
         readFullHead: (directory) =>
           directory === root && hasMovedLocally
             ? { text: 'a'.repeat(40) }
@@ -1866,8 +1886,17 @@ describe('[p10] source delivery reservations', () => {
       },
     } satisfies Omit<PuniBuildHostRequirements, 'git' | 'leafBuilds'>;
     const build = createBuildHost(ports as unknown as PuniBuildHostRequirements);
-    const first = testEnv('/w/demo');
-    const competing = testEnv('/w/demo');
+    const first = testEnv('/w/demo', {
+      run: { runId: 'run-build', workflow: 'build', startedAt: at },
+    });
+    const competing = testEnv('/w/demo', {
+      run: { runId: 'run-other', workflow: 'build', startedAt: at },
+    });
+    await rejects(build.moveTo(path, '030-in-progress', first), /confirmed plan it just read/u);
+    const unbound = testEnv('/w/demo');
+    await build.readPlan(path, unbound);
+    await rejects(build.moveTo(path, '030-in-progress', unbound), /requires a run/u);
+    expect(recordsGit.readFullHead(root)).toEqual(beforeClaim);
     await build.readPlan(path, first);
     await build.readPlan(path, competing);
     await rejects(
@@ -1907,12 +1936,41 @@ describe('[p10] source delivery reservations', () => {
     });
     expect(memory.nodes.get(root + '/' + destination)).toBe('Local work');
     memory.nodes.delete(root + '/' + destination);
-    const moved = await build.moveTo(path, '030-in-progress', first);
-    expect(moved).toBe(destination);
+    expect(pushes).toBe(0);
+    await rejects(build.moveTo(path, '030-in-progress', first), /interrupted after publishing/u);
+    expect(pushes).toBe(1);
+    expect(recordsGit.readFullHead(root)).toEqual(beforeClaim);
+    const published = recordsGit.fetchDefaultBranch(root, 'origin');
+    ok('commit' in published);
+    expect(recordsGit.listCommitRuns(root, published.commit)).toEqual({ runs: ['run-build'] });
+    interrupt = false;
     await rejects(
       async () => build.moveTo(path, '030-in-progress', competing),
       /changed before the build claimed it/u,
     );
+    const resumed = createBuildHost(ports as unknown as PuniBuildHostRequirements);
+    const retry = testEnv('/w/demo', {
+      run: { runId: 'run-build', workflow: 'build', startedAt: at },
+    });
+    await resumed.readPlan(path, retry);
+    for (const mismatch of ['runs', 'paths', 'parent'] as const) {
+      tamper = mismatch;
+      await rejects(
+        resumed.moveTo(path, '030-in-progress', retry),
+        /changed before the build claimed it/u,
+      );
+      expect(recordsGit.readFullHead(root)).toEqual(beforeClaim);
+    }
+    tamper = undefined;
+    memory.nodes.set(root + '/' + destination, 'Unrelated local work');
+    await rejects(resumed.moveTo(path, '030-in-progress', retry), /local changes/u);
+    expect(memory.nodes.get(root + '/' + destination)).toBe('Unrelated local work');
+    memory.nodes.delete(root + '/' + destination);
+    const moved = await resumed.moveTo(path, '030-in-progress', retry);
+    expect(moved).toBe(destination);
+    expect(pushes).toBe(1);
+    expect(recordsGit.readFullHead(root)).toEqual({ text: published.commit });
+    expect(recordsGit.fetchDefaultBranch(root, 'origin')).toEqual(published);
     expect(await build.readPlan(moved, first)).toMatchObject({
       status: '030-in-progress',
       document,
