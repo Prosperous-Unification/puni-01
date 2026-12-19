@@ -23,7 +23,13 @@ export function createPlanRunServices(): PuniServiceTable<PuniPlanWorkflowOperat
             return refuseCall(`the plan is not one of form 2: ${read.summary}`);
           }
           return {
-            output: { problems: judgeForm2({ plan, points, reshaped: false, replaces }, maxDays) },
+            output: {
+              problems: judgeForm2(
+                { plan, points, reshaped: false, replaces },
+                maxDays,
+                'executable',
+              ),
+            },
           };
         }),
     },

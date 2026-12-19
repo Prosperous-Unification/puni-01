@@ -2,6 +2,7 @@ import { corj, settled } from '@puni-monorepo/shared-failures';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
+import { isTestFile, testExpectationProblem } from '@puni-monorepo/shared-ports';
 import type {
   PuniAcceptedTestFile,
   PuniFailedTestCase,
@@ -9,6 +10,7 @@ import type {
   PuniScratch,
   PuniTestOutcome,
   PuniTestRequest,
+  PuniTestRun,
   PuniTestRuns,
   PuniTestSelector,
   PuniTestSource,
@@ -34,9 +36,24 @@ export interface PuniGitTestRunOptions {
   readonly workingTreeDigest?: PuniWorkingTreeDigest;
 }
 
-type PuniCommandRun = Awaited<ReturnType<typeof runCommand>>;
+export function testRunOf(
+  outcome: PuniTestOutcome,
+  selector: PuniTestSelector,
+  reference: Pick<PuniTestRequest, 'expect'>,
+  side: 'with' | 'without',
+): PuniTestRun {
+  if (outcome.kind !== 'failed') return outcome;
+  if (side === 'with') return { kind: 'failed' };
+  if (reference.expect !== undefined) {
+    return outcome.cases.some(({ named, matched }) => named && matched)
+      ? { kind: 'failed' }
+      : { kind: 'broken', why: 'the named case did not fail with the declared diagnostic' };
+  }
+  const failedItself = selector.kind === 'file' || outcome.cases.some(({ named }) => named);
+  return failedItself ? { kind: 'failed' } : { kind: 'passed' };
+}
 
-export const isTestFile = (path: string): boolean => /\.test\.[cm]?[jt]sx?$/u.test(path);
+type PuniCommandRun = Awaited<ReturnType<typeof runCommand>>;
 
 const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });
@@ -129,7 +146,10 @@ function failedCaseOf(
     ...(name === title ? { named: true as const } : {}),
   };
   if (expect === undefined) return returned;
-  return { ...returned, matched: diagnostic.includes(expect) && message.includes(expect) };
+  return {
+    ...returned,
+    matched: name === title && diagnostic.includes(expect) && message.includes(expect),
+  };
 }
 
 function failingCasesOf(
@@ -146,7 +166,7 @@ function failingCasesOf(
 
 function testOutcomeOf(
   selector: PuniTestSelector,
-  expect: string | undefined,
+  { title, expect }: PuniCaseRequest,
   xml: string | undefined,
   run: PuniCommandRun,
 ): PuniTestOutcome {
@@ -158,7 +178,7 @@ function testOutcomeOf(
   }
   const failed = cases.filter(({ skipped, failure }) => !skipped && failure !== undefined);
   const unexplained = brokenBecause(`no case failed, yet the run did: ${run.output}`);
-  if (selector.kind === 'file') {
+  if (title === undefined) {
     if (cases.every(({ skipped }) => skipped)) {
       return brokenBecause(`no case in ${selector.file} ran`);
     }
@@ -166,7 +186,7 @@ function testOutcomeOf(
     if (failing !== undefined) return failing;
     return run.passed ? { kind: 'passed' } : unexplained;
   }
-  const { title, file } = selector;
+  const { file } = selector;
   const named = cases.filter(({ name }) => name === title);
   if (named.length === 0) return brokenBecause(`no case named "${title}" is in ${file}`);
   if (named.length > 1) {
@@ -314,17 +334,17 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
     differences: treeDifferencesOf,
     closeScratch,
 
-    async run({ source, selector, files, expect }: PuniTestRequest): Promise<PuniTestOutcome> {
+    async run(request: PuniTestRequest): Promise<PuniTestOutcome> {
+      const { source, selector, files, expect, expectedCase } = request;
       const selected = normalizedPath(selector.file);
       if (selected.kind === 'outside') return brokenBecause(selected.problem);
       const overlay = placedPaths(files, ({ path }) => path);
       const overlaid = overlay.filter((placed) => placed.kind === 'inside');
       const misplaced = overlay.find((placed) => placed.kind === 'outside');
       if (misplaced !== undefined) return brokenBecause(misplaced.problem);
-      if (expect !== undefined && selector.kind === 'file') {
-        return brokenBecause('an expect needs a case selector, which names the case it is in');
-      }
-      if (expect?.trim() === '') return brokenBecause('an empty expect would match every failure');
+      const problem = testExpectationProblem(selector, request);
+      if (problem !== undefined) return brokenBecause(problem);
+      const title = selector.kind === 'case' ? selector.title : expectedCase;
       const normalized: PuniTestSelector = { ...selector, file: selected.path };
       return inWorktree(source, async (directory) => {
         for (const { path, placed } of overlaid) {
@@ -343,7 +363,7 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
           return brokenBecause(`it was killed at the time limit of ${String(timeLimit / 1000)} s`);
         }
         const xml = existsSync(report) ? readFileSync(report, 'utf8') : undefined;
-        return testOutcomeOf(normalized, expect, xml, run);
+        return testOutcomeOf(normalized, { title, expect }, xml, run);
       });
     },
 

@@ -63,6 +63,7 @@ type PuniPlanForm2ProblemCode =
   | 'repeated-id'
   | 'unresolved-trace'
   | 'leaf-without-touches'
+  | 'leaf-declaration'
   | 'leaf-without-tests'
   | 'leaf-without-docs'
   | 'leaf-without-result'

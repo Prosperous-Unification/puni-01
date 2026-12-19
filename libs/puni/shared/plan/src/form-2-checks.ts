@@ -1,3 +1,5 @@
+import { testReferenceOf, testSelectorOf } from './contract';
+import { leafPathProblems } from './leaf-schedule';
 import {
   calibratePoints,
   needsOwner,
@@ -114,15 +116,40 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem
   return problems;
 }
 
+function executionProblems(
+  leaf: Item,
+  usage: 'execution' | 'record',
+): readonly PuniPlanDraftProblem[] {
+  const reasons = usage === 'execution' ? [...leafPathProblems(leaf)] : [];
+
+  if (leaf.tests !== undefined && !('none' in leaf.tests)) {
+    leaf.tests.forEach((test, index) => {
+      const reference = testReferenceOf(test);
+      if (
+        usage === 'record' &&
+        !('problem' in reference) &&
+        reference.expect === undefined &&
+        reference.expectedCase === undefined
+      )
+        return;
+      const selector = 'problem' in reference ? reference : testSelectorOf(reference);
+      if ('problem' in selector)
+        reasons.push(`${leaf.number} tests[${String(index)}].${selector.problem}`);
+    });
+  }
+  return reasons.map((reason) => ({ code: 'leaf-declaration', reason }));
+}
+
 /**
  * A draft in a run is judged before the run restamps its points, so it is given no `rounds`. A
  * `puni.plan/6` document is judged with its scores as percentages. Rules pins before scored record points check the
  * option count and derive the other weight from the forecast. A filed draft may keep points open.
+ * Historical records can describe tests in prose. Draft verification and build admission require executable names.
  */
 export function judgeForm2(
   document: Judged,
   maxDays: number,
-  mode: 'current' | 'legacy' = 'current',
+  mode: 'current' | 'legacy' | 'executable' = 'current',
 ): readonly PuniPlanDraftProblem[] {
   const { points, confidence } = inPercent(document);
   const legacy = mode === 'legacy';
@@ -298,6 +325,9 @@ export function judgeForm2(
       ({ number, what }) => `${number} traces ${what}, which is not in the plan`,
     ),
     ...leaves.flatMap((leaf) => judgeLeaf(leaf, reshaped)),
+    ...leaves.flatMap((leaf) =>
+      executionProblems(leaf, mode === 'executable' ? 'execution' : 'record'),
+    ),
     ...problemsOf(
       'plan-without-review-template',
       finalReview === undefined && !reshaped ? ['plan'] : [],
@@ -322,7 +352,7 @@ export function judgeBuildable(document: Judged): readonly PuniPlanDraftProblem[
     (leaf) => leaf.delivery !== 'pr' && leaf.result === notInSource,
   );
   return [
-    ...judgeForm2({ ...document, reshaped: false }, Infinity).filter(
+    ...judgeForm2({ ...document, reshaped: false }, Infinity, 'executable').filter(
       ({ code }) => !document.reshaped || !pointScoreCodes.has(code),
     ),
     ...problemsOf(
