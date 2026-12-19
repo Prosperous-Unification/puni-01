@@ -1,6 +1,16 @@
 import { rejects } from 'node:assert/strict';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -481,6 +491,149 @@ describe('a build over git, on a test remote', () => {
       delete process.env['PUNI_HOST_SECRET'];
     }
   }, 30_000);
+
+  test('[p20] candidate and moved-base check counts reconcile with actual task executions', async () => {
+    const work = repository();
+    const root = new URL('../../../../', import.meta.url).pathname;
+    const ran = join(scratch, 'ran');
+    const gate = join(root, 'scripts/workspace.ts');
+    const command = ['bun', gate, 'gate', 'lint'];
+    const project = (name: string) =>
+      JSON.stringify({
+        name,
+        targets: {
+          lint: { command: `echo ${name} >> ${ran}` },
+        },
+      });
+    commitFiles(
+      { directory: work, environment: {} },
+      {
+        'nx.json': '{}',
+        'package.json': JSON.stringify({ private: true, scripts: { lint: 'nx affected -t lint' } }),
+        'bun.lock': JSON.stringify({ lockfileVersion: 1, workspaces: { '': {} }, packages: {} }),
+        '.gitignore': 'node_modules\n.nx\n',
+        'a/project.json': project('a'),
+        'b/project.json': project('b'),
+      },
+      'workspace',
+    );
+    symlinkSync(join(root, 'node_modules'), join(work, 'node_modules'));
+    git(work, ['push', '-q', 'origin', 'HEAD:main']);
+    const stale = git(work, ['rev-parse', 'HEAD']).out;
+    let polls = 0;
+    const ports = builds(
+      work,
+      (_one, _attempt, workspace) => {
+        commitFiles(workspace, { 'a/change': 'a' }, 'candidate');
+        return Promise.resolve({ points: [] });
+      },
+      {
+        // A service wrapper does its setup before invoking the existing command under its lease.
+        gateCommand: [
+          'sh',
+          '-c',
+          `if test -e "${scratch}/dirty"; then
+             echo dirty > a/untracked &&
+             git add a/untracked &&
+             git write-tree > "${scratch}/expected-tree" &&
+             git reset --quiet HEAD -- a/untracked || exit 1
+           fi
+           sleep 0.1 && exec env PUNI_TEST_LEASE_SCOPE=command NX_DAEMON=false NX_BASE=origin/main "$@"`,
+          'lease',
+          ...command,
+        ],
+        pullRequestChecks: () =>
+          Promise.resolve(++polls < 3 ? undefined : { passed: true as const }),
+      },
+    );
+    const candidate = await ports.work.perform(leaf('010'), 1);
+    if ('failure' in candidate) throw new Error(candidate.failure);
+    expect(await ports.checks.gate(candidate)).toBeUndefined();
+    commitFiles({ directory: work, environment: {} }, { 'b/change': 'b' }, 'move base');
+    git(work, ['push', '-q', 'origin', 'HEAD:main']);
+    git(work, ['update-ref', 'refs/remotes/origin/main', stale]);
+    let merge = '';
+    const delivery = await ports.deliveries.deliver(leaf('010'), candidate, (moved) => {
+      merge = moved.commit;
+      return ports.checks.gate(moved, { stage: 'moved-base' });
+    });
+    expect(delivery).toHaveProperty('delivered');
+    const dir = join(scratch, 'state', 'delivery-observations');
+    expect(existsSync(dir)).toBe(true);
+    const gateLogs = () =>
+      readdirSync(dir).map((file) =>
+        readFileSync(join(dir, file), 'utf8')
+          .trim()
+          .split('\n')
+          .map(
+            (line) =>
+              JSON.parse(line) as {
+                kind: string;
+                head: string;
+                tree?: string;
+                tasks: { task: string }[];
+                stage: string;
+                started: number;
+                at?: number;
+                ended: number;
+              },
+          ),
+      );
+    const logs = gateLogs();
+    const rows = logs.flat();
+    const nx = rows.filter((row) => row.kind === 'nx');
+    expect(nx).toHaveLength(2);
+    for (const [head, tasks, expectedBase] of [
+      [candidate.commit, ['a:lint'], stale],
+      [merge, ['a:lint', 'b:lint'], git(work, ['rev-parse', 'HEAD']).out],
+    ] as const) {
+      expect(nx.find((row) => row.head === head)).toMatchObject({
+        base: stale,
+        selectedHead: head,
+        expectedBase,
+        tree: git(work, ['rev-parse', head + '^{tree}']).out,
+        rangeMatches: expectedBase === stale,
+        executions: tasks.length,
+      });
+      expect(
+        nx
+          .find((row) => row.head === head)
+          ?.tasks.map((t: { task: string }) => t.task)
+          .sort(),
+      ).toEqual([...tasks]);
+      const gate = rows.find((row) => row.kind === 'gate' && row.head === head);
+      if (!gate) throw new Error('missing gate observation');
+      expect(gate.stage).toBe(head === merge ? 'moved-base' : 'candidate');
+      const events =
+        logs.find((entries) => entries.some((row) => row.kind === 'gate' && row.head === head)) ??
+        [];
+      const milestones = ['requested', 'dequeued', 'executing', 'gate-entry', 'nx', 'gate'];
+      const times = milestones.map(
+        (kind) =>
+          events.find((row) => row.kind === kind)?.at ??
+          events.find((row) => row.kind === kind)?.ended ??
+          0,
+      );
+      expect(events.find((row) => row.kind === 'gate-entry')).toMatchObject({
+        leaseScope: 'command',
+      });
+      expect((times[3] ?? 0) - (times[2] ?? 0)).toBeGreaterThanOrEqual(90);
+      expect(times[0]).toBeGreaterThan(0);
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+    }
+    expect(readFileSync(ran, 'utf8').trim().split('\n').sort()).toEqual(['a', 'a', 'b']);
+    expect(rows.filter((row) => row.kind === 'poll')).toHaveLength(3);
+    // The same immutable pair can select different input bytes in a dirty checkout.
+    writeFileSync(join(scratch, 'dirty'), '');
+    expect(await ports.checks.gate(candidate)).toBeUndefined();
+    const tree = readFileSync(join(scratch, 'expected-tree'), 'utf8').trim();
+    expect(tree).not.toBe(git(work, ['rev-parse', candidate.commit + '^{tree}']).out);
+    expect(
+      gateLogs()
+        .flat()
+        .find((row) => row.kind === 'nx' && row.tree === tree),
+    ).toMatchObject({ base: stale, selectedHead: candidate.commit, rangeMatches: false });
+  }, 60_000);
 
   test('[p30] an attempt started again after the base moved keeps the base it was made from, and its merge is checked again', async () => {
     const work = repository();
