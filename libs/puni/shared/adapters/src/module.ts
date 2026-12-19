@@ -1,5 +1,6 @@
 import { DiBag } from 'di-bag';
 import { createBunGit } from './bun-git.repository';
+import { createBunShims } from './bun-shim.repository';
 import { createHostSecretProviders } from './env-secret-provider.repository';
 import { createBunProcessRunner } from './bun-process-runner.repository';
 import { createNodeFileSystem } from './node-file-system.repository';
@@ -77,6 +78,7 @@ export const nodeHostModule = DiBag.createBuilder()
   })
   .withServices({
     git: DiBag.providerWithLifetime({ provider: createBunGit, lifetime: shared }),
+    bunShims: DiBag.providerWithLifetime({ provider: createBunShims, lifetime: shared }),
     workingTreeDigest: DiBag.providerWithLifetime({
       provider: createWorkingTreeDigest,
       lifetime: shared,
@@ -92,6 +94,7 @@ export const nodeHostModule = DiBag.createBuilder()
   .buildModule({
     exportedServiceKeys: [
       'ambientEnvironment',
+      'bunShims',
       'clock',
       'fileSystem',
       'git',

@@ -36,6 +36,13 @@ export const PuniServiceLockNotHeld = defineException({
     `${path} is not held by the live process ${owner}: it names ${found}`,
 });
 
+/** The shim's first line runs `path` and its code names it, so each path it fixes is checked first. */
+export const PuniBunShimRefused = defineException({
+  tag: 'puni/shared-test-services/BunShimRefused',
+  message: ({ path, problem }: { path: string; problem: string }) =>
+    `the bun shim cannot be written with ${JSON.stringify(path)}: ${problem}`,
+});
+
 export const PuniDockerUnstarted = defineException({
   tag: 'puni/shared-test-services/DockerUnstarted',
   message: ({ reason }: { reason: string }) => `docker could not be started: ${reason}`,
