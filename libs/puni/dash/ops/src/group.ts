@@ -256,7 +256,7 @@ export const opsParser = map(
             says: 'Then paste the export line into another shell and use kubectl.',
           },
           {
-            line: 'puni dash ops k9s --test-vm plat1',
+            line: 'puni dash ops k9s --test-vm t1plat1',
             says: "Work on a test VM's cluster, writable.",
           },
         ],

@@ -90,4 +90,12 @@ describe('[p20] every command', () => {
     );
     expect(misparsed).toEqual([]);
   });
+
+  test('that runs has a description and at least one example on its help page', () => {
+    const bare = Object.keys(puniCommandBindings).filter((path) => {
+      const page = getDocPageSync(puniProgram.parser, path.split(' '));
+      return page?.description === undefined || readExamples(page.footer).length === 0;
+    });
+    expect(bare).toEqual([]);
+  });
 });
