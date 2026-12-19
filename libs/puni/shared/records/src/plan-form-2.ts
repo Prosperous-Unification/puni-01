@@ -30,6 +30,11 @@ const amount = 'number >= 0';
 
 /** A test a leaf adds, and what it proves. */
 const test = type({ '+': 'reject', name: textSchemaText, proves: textSchemaText });
+const draftedTest = test.merge({
+  '+': 'reject',
+  'expect?': textSchemaText,
+  'expectedCase?': textSchemaText,
+});
 
 /** What a leaf's change proves, or why it needs no test. */
 const tests = test.array().or(none);
@@ -121,7 +126,11 @@ const draftFieldsOf = (scale: PuniPointScale) =>
   }) as const;
 
 /** The work of a plan of form 2, as an agent drafts it: scope, design, tasks and how they are reviewed. */
-export const planForm2DraftSchema = type({ ...draftFieldsOf(percentages), design: draftedDesign });
+export const planForm2DraftSchema = type({
+  ...draftFieldsOf(percentages),
+  design: draftedDesign,
+  workItems: workItem.merge({ '+': 'reject', 'tests?': draftedTest.array().or(none) }).array(),
+});
 
 const restsOn = { 'points?': texts.or('undefined') } as const;
 
@@ -324,7 +333,7 @@ export type PuniPlanForm2 = PuniDeepReadonly<
 /** A drafted leaf: `tests`/`docs` each a `list` or empty plus why `none`; no union (providers). */
 const draftedWorkItem = workItem.omit('tests', 'docs').merge({
   '+': 'reject',
-  'tests?': { '+': 'reject', list: test.array(), 'none?': textSchemaText },
+  'tests?': { '+': 'reject', list: draftedTest.array(), 'none?': textSchemaText },
   'docs?': { '+': 'reject', list: texts, 'none?': textSchemaText },
 });
 
@@ -337,6 +346,14 @@ export const planForm2DraftReplySchema = planForm2DraftSchema
 interface Said<Item> {
   readonly list: readonly Item[];
   readonly none?: string | undefined;
+}
+
+/** Filed versions have two text fields per test. A qualified name binds its exact selector and
+ * failure evidence together in the accepted draft digest. The prefix cannot begin a test path.
+ */
+function filedTestOf({ name, proves, expect, expectedCase }: typeof draftedTest.infer) {
+  if (expect === undefined && expectedCase === undefined) return { name, proves };
+  return { name: 'expect> ' + JSON.stringify({ name, expect, expectedCase }), proves };
 }
 
 /** `reply` as form-2 plan work (`tests`, `docs` list or `{ none }`), or the problem when both. */
@@ -354,14 +371,23 @@ export function draftOfReply(
   };
   const workItems = reply.workItems.map(({ tests: testsSaid, docs: docsSaid, ...rest }) => ({
     ...rest,
-    ...stored(rest.number, 'tests', testsSaid),
+    ...stored(
+      rest.number,
+      'tests',
+      testsSaid && { ...testsSaid, list: testsSaid.list.map(filedTestOf) },
+    ),
     ...stored(rest.number, 'docs', docsSaid),
   }));
   const [problem] = problems;
   return problem === undefined ? { draft: { ...reply, workItems } } : { problem };
 }
 
-export type PuniPlanForm2Draft = PuniDeepReadonly<typeof filedDraft.infer>;
+/** A draft can declare the expected base diagnostic on a test. Filing binds that diagnostic
+ * and its exact case to the selector in the accepted plan's digest.
+ */
+export type PuniPlanForm2Draft = PuniDeepReadonly<
+  Omit<typeof filedDraft.infer, 'workItems'> & Pick<typeof planForm2DraftSchema.infer, 'workItems'>
+>;
 
 /** Reads a form-2 record using its filed schema so historical plans need no delivery target. */
 export function judgePlanForm2(

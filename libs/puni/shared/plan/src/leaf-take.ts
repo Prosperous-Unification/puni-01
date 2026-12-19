@@ -1,5 +1,6 @@
 import { percentText, type PuniPercent } from '@puni-monorepo/shared-points';
-import type { PuniLeafCandidate, PuniTestRun } from './contract';
+import { testReferenceOf } from './contract';
+import type { PuniLeafCandidate, PuniTestReference, PuniTestRun } from './contract';
 import { homePath, isWithin, normalPath, type PuniPlannedLeaf } from './leaf-schedule';
 
 interface PuniLeafScore {
@@ -7,11 +8,12 @@ interface PuniLeafScore {
   readonly reason: string;
 }
 
+/** Leaf acceptance requires the declared base failure and a passing candidate selection before gate and review. */
 export interface PuniLeafChecks {
   /** `without`: only the change's test files are put on its base. */
   runTest(
     candidate: PuniLeafCandidate,
-    name: string,
+    test: string | PuniTestReference,
     side: 'with' | 'without',
   ): Promise<PuniTestRun>;
   gate(candidate: PuniLeafCandidate): Promise<string | undefined>;
@@ -62,9 +64,15 @@ export async function takeLeaf(
   if (leaf.tests === undefined || leaf.docs === undefined) {
     return { refused: `${leaf.number} names no tests or no documentation` };
   }
-  const tests = 'none' in leaf.tests ? [] : leaf.tests.map(({ name }) => name);
-  for (const name of tests) {
-    const without = await checks.runTest(candidate, name, 'without');
+  const tests: string[] = [];
+  for (const declaration of 'none' in leaf.tests ? [] : leaf.tests) {
+    const reference = testReferenceOf(declaration);
+    if ('problem' in reference) return { refused: reference.problem };
+    const { name } = reference;
+    const test =
+      reference.expect === undefined && reference.expectedCase === undefined ? name : reference;
+    tests.push(name);
+    const without = await checks.runTest(candidate, test, 'without');
     if (without.kind === 'passed') {
       return { refused: `the test ${name} passes without the change` };
     }
@@ -73,7 +81,7 @@ export async function takeLeaf(
         refused: `the test ${name} did not run without the change, so it proves nothing: ${without.why}`,
       };
     }
-    if ((await checks.runTest(candidate, name, 'with')).kind !== 'passed') {
+    if ((await checks.runTest(candidate, test, 'with')).kind !== 'passed') {
       return { refused: `the test ${name} fails with the change` };
     }
   }

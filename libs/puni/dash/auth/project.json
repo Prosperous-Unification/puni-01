@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-dash-auth",
+  "projectType": "library",
+  "tags": ["scope:dash", "type:group"],
+  "metadata": {
+    "readWhen": "changing how the puni CLI gets an agent token by the device flow or calls a resource with it",
+    "readFirst": "src/auth-services.feature.ts"
+  },
+  "sourceRoot": "libs/puni/dash/auth/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

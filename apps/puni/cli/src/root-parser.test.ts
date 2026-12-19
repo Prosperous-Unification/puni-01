@@ -196,6 +196,7 @@ describe('readInvocation', () => {
         'admission',
         'authority',
         'mcp',
+        'auth',
         'pool',
         'ui',
       ],
@@ -208,25 +209,20 @@ describe('readInvocation', () => {
   test('[p30] b wiki --help prints the wiki help listing map and glossary', () => {
     const help = readPrinted(['b', 'wiki', '--help']);
     expect(help).toContain(
-      'Print the wiki map, and the terms of the glossary.\nUsage: puni burokrat',
+      'usage: puni burokrat wiki COMMAND [options]\nPrint the wiki map, and the terms of the glossary.',
     );
     expect(readListedNames(help)).toEqual(['map', 'glossary']);
   });
 
   test.each(spellings)('[p20] %s --help prints the %s help', (spelling, group) => {
     expect(readPrinted([spelling, '--help'])).toMatch(
-      new RegExp(`^Usage: puni ${group}[ \n]`, 'mu'),
+      new RegExp(`^usage: puni ${group} COMMAND \\[options\\]  \\(alias: `, 'u'),
     );
   });
 
-  test('[p30] b --help shows that a bare burokrat is valid and lists every burokrat group', () => {
+  test('[p30] b --help lists every burokrat group one level down and none of their options', () => {
     const help = readPrinted(['b', '--help']);
-    expect(help).toMatch(/^Usage: puni burokrat \[\(check /mu);
-    expect(help).toContain('--commits BASE..HEAD');
-    expect(help.replace(/\s+/gu, ' ')).toContain(
-      'wiki [(map [PARTITION] | glossary [--search QUERY] [--section SECTION] [--json] [TERM])]',
-    );
-    expect(help).toContain('| upgrade)]');
+    expect(help).not.toContain('--commits');
     expect(readListedNames(help)).toEqual([
       'check',
       'principles',
@@ -252,14 +248,20 @@ describe('readInvocation', () => {
     },
   );
 
-  test('[p30] root help gives each group a brief', () => {
+  test('[p30] root help gives each group its aliases and brief, and only the global options', () => {
     const help = readPrinted(['--help']);
-    expect(help).toMatch(/^ {2}navigator +Plan: decide what to do\.$/mu);
-    expect(help).toMatch(/^ {2}dash +Execute and operate: do it\.$/mu);
-    expect(help).toMatch(/^ {2}burokrat +Judge: decide whether it was done right\.$/mu);
+    expect(help).toMatch(/^ {2}navigator \(nav, n\) {2}Plan: decide what to do\.$/mu);
+    expect(help).toMatch(/^ {2}dash \(d\) {2}Execute and operate: do it\.$/mu);
     expect(help).toMatch(
-      /^ {2}workflow +Run workflows: tasks across the roles, paused for agents\.$/mu,
+      /^ {2}burokrat \(bur, b\) {2}Judge: decide whether it was done right\.$/mu,
     );
+    expect(help).toMatch(
+      /^ {2}workflow \(w\) {2}Run workflows: tasks across the roles, paused for agents\.$/mu,
+    );
+    expect(help).toContain(
+      'global: --help; --help-format pretty|compact (env PUNI_HELP); --version',
+    );
+    expect(help).not.toContain('--state');
   });
 
   test('[p10] [smoke] --version prints the package version', () => {
@@ -472,6 +474,19 @@ describe('[p20] listCommands', () => {
         brief: 'Create, inspect and repair the authority of a repository.',
       },
       { path: 'puni dash mcp', brief: 'Issue credentials for the WBS MCP server.' },
+      {
+        path: 'puni dash auth',
+        brief: 'Get an agent token from auth by the device flow, and call a resource with it.',
+      },
+      {
+        path: 'puni dash auth login',
+        brief:
+          "Ask auth, by the device flow, for an agent token bound to this machine's key, and store it.",
+      },
+      {
+        path: 'puni dash auth call',
+        brief: 'Call a tool of the resource the stored agent token is for, with a DPoP proof.',
+      },
       { path: 'puni dash pool', brief: 'Store the keys of agent pools.' },
       {
         path: 'puni dash ui',

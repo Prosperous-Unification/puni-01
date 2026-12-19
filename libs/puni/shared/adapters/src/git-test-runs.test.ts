@@ -656,3 +656,39 @@ describe('[p20] createGitTestRuns', () => {
     ]);
   });
 });
+
+test('[p20] a whole-file expectation needs one runnable case of that exact name', async () => {
+  const source = repository({});
+  const runs = await testRuns();
+  const run = (content: string) =>
+    runs.run({
+      source,
+      selector: { kind: 'file', file: 'a.test.ts' },
+      expectedCase: 'adds',
+      expect: 'missing',
+      files: [
+        {
+          path: 'a.test.ts',
+          content: lines(
+            "import {test} from 'bun:test';",
+            content,
+            "test('other', () => { throw new Error('missing'); });",
+          ),
+        },
+      ],
+    });
+  for (const content of [
+    '',
+    "test('adds', () => {}); test('adds', () => {});",
+    `${skipped}('adds', () => {});`,
+  ]) {
+    expect(await run(content)).toMatchObject({ kind: 'broken' });
+  }
+  expect(await run("test('adds', () => { throw new Error('different'); });")).toMatchObject({
+    kind: 'failed',
+    cases: [
+      { name: 'adds', named: true, matched: false },
+      { name: 'other', matched: false },
+    ],
+  });
+});

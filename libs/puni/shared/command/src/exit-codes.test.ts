@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { formatMessage } from '@optique/core';
-import { exitCodeOf, exitCodesHelp, puniExitCodes } from './exit-codes';
+import { exitCodeOf, puniExitCodes } from './exit-codes';
 
 const codes = Object.values(puniExitCodes).map(({ code }) => code);
 
@@ -21,12 +20,5 @@ describe('[p10] [smoke] the exit codes', () => {
   test('a recognized failure without a code of its own exits failed', () => {
     expect(exitCodeOf({ _tag: 'test/Other' }, { 'test/Named': 'notARepository' })).toBe(1);
     expect(exitCodeOf('a string', {})).toBe(1);
-  });
-
-  test('the help lists every code with its meaning', () => {
-    const help = formatMessage(exitCodesHelp());
-    for (const { code, means } of Object.values(puniExitCodes)) {
-      expect(help).toContain(`${String(code)}  ${means}`);
-    }
   });
 });

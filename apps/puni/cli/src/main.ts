@@ -44,6 +44,10 @@ import {
   type PuniResourcesCommandSignatures,
 } from '@puni-monorepo/dash-resources';
 import { dashCiCommandBindings, type PuniDashCiCommandSignatures } from '@puni-monorepo/dash-ci';
+import {
+  dashAuthCommandBindings,
+  type PuniDashAuthCommandSignatures,
+} from '@puni-monorepo/dash-auth';
 import { uiCommandBindings, type PuniUiCommandSignatures } from '@puni-monorepo/dash-ui';
 import {
   checkCommandBindings,
@@ -145,6 +149,7 @@ export type PuniAllCommandSignatures = PuniSettingsSignatures &
   PuniDashRunCommandSignatures &
   PuniResourcesCommandSignatures &
   PuniDashCiCommandSignatures &
+  PuniDashAuthCommandSignatures &
   PuniUiCommandSignatures &
   PuniCheckCommandSignatures &
   PuniWikiCommandSignatures &
@@ -167,6 +172,7 @@ export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatur
   ...dashRunCommandBindings,
   ...resourcesCommandBindings,
   ...dashCiCommandBindings,
+  ...dashAuthCommandBindings,
   ...uiCommandBindings,
   ...checkCommandBindings,
   ...wikiCommandBindings,
@@ -255,9 +261,14 @@ export async function runPuni(
 ): Promise<PuniCommandExitCode> {
   let invocation;
   try {
-    invocation = readInvocation(puniProgram, args, (text) => {
-      io.stdout(text);
-    });
+    invocation = readInvocation(
+      puniProgram,
+      args,
+      (text) => {
+        io.stdout(text);
+      },
+      io.helpDisplay,
+    );
   } catch (caught) {
     if (!(caught instanceof PuniUsageRefused)) throw caught;
     select('refused');
@@ -271,9 +282,21 @@ export async function runPuni(
   const action = selectCommandAction(invocation.command);
   select(action.kind);
   if (action.kind === 'help') {
-    printHelp(puniProgram, action.path, (text) => {
-      io.stdout(text);
-    });
+    try {
+      printHelp(
+        puniProgram,
+        action.path,
+        (text) => {
+          io.stdout(text);
+        },
+        io.helpDisplay,
+        invocation.helpFormat,
+      );
+    } catch (caught) {
+      if (!(caught instanceof PuniUsageRefused)) throw caught;
+      io.stderr(`error: ${describeCause(caught)}\n`);
+      return puniExitCodes.refused.code;
+    }
     return puniExitCodes.done.code;
   }
   return runPuniCommand(host, { ...cliEnv, workspace: { root: io.cwd } }, action.kind, action, io);
@@ -300,6 +323,11 @@ export async function runProcess(
       process.argv.slice(2),
       {
         cwd: process.cwd(),
+        helpDisplay: {
+          isTty: process.stdout.isTTY,
+          ...(process.stdout.columns > 0 ? { columns: process.stdout.columns } : {}),
+          env: process.env,
+        },
         stdout: writeLine,
         stderr: (text) => {
           process.stderr.write(text);

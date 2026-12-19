@@ -24,6 +24,7 @@ import { strictnessLevels } from '@puni-monorepo/shared-planning';
 import { skillsParser } from '@puni-monorepo/burokrat-skills';
 import { wikiParser } from '@puni-monorepo/burokrat-wiki';
 import { admissionParser } from '@puni-monorepo/dash-admission';
+import { authParser } from '@puni-monorepo/dash-auth';
 import { authorityParser } from '@puni-monorepo/dash-authority';
 import { dashCiParser } from '@puni-monorepo/dash-ci';
 import { mcpParser } from '@puni-monorepo/dash-mcp';
@@ -39,7 +40,7 @@ import { navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
 import { ideaParser } from '@puni-monorepo/navigator-idea';
 import {
-  exitCodesHelp,
+  describedCommand,
   type PuniCliProgram,
   type PuniHelpRequest,
 } from '@puni-monorepo/shared-command';
@@ -57,7 +58,12 @@ const settingsExplainParser = object({
     }),
     'HEAD',
   ),
-  size: withDefault(option('--size', choice(['small', 'normal', 'risky'] as const)), 'normal'),
+  size: withDefault(
+    option('--size', choice(['small', 'normal', 'risky'] as const), {
+      description: message`The plan size whose settings to resolve; risky shows the risk floor.`,
+    }),
+    'normal',
+  ),
   preset: optional(
     option('--settings-preset', string(), {
       description: message`With plan or build, select default, quick or a committed preset path.`,
@@ -87,7 +93,9 @@ const settingsExplainParser = object({
       description: message`Comparable local observations as JSON with startedAttempts and optional minutesPerCall samples.`,
     }),
   ),
-  json: option('--json'),
+  json: option('--json', {
+    description: message`Print the explanation as JSON instead of text.`,
+  }),
 });
 const settingsMigrationParser = object({
   kind: constant('navigator settings migrate'),
@@ -104,11 +112,37 @@ export type PuniMigrationRequest = InferValue<typeof settingsMigrationParser>;
 const settingsParser = map(
   optional(
     or(
-      command('migrate', settingsMigrationParser, {
+      describedCommand('migrate', settingsMigrationParser, {
         brief: message`Preview or apply the live preset migration.`,
+        description: message`Projects the settings presets the records repository holds at HEAD into their current form in a temporary checkout, checks that each keeps its routing, and prints a JSON report with the records commit and a digest. With --apply and that commit and digest it keeps the checked checkout, whose HEAD is the candidate commit, for publication. A changed preset or records commit refuses the apply; make a new preview.`,
+        examples: [
+          {
+            line: 'puni navigator settings migrate',
+            says: 'Previews the migration and prints its commit, digest and changes.',
+          },
+          {
+            line: 'puni navigator settings migrate --apply --commit 0123abcd --digest 4567ef89',
+            says: 'Applies the preview of that commit and digest and keeps the candidate checkout.',
+          },
+        ],
       }),
-      command('explain', settingsExplainParser, {
+      describedCommand('explain', settingsExplainParser, {
         brief: message`Explain effective plan or build settings and compare levels.`,
+        description: message`Resolves the settings a plan or build would run with, from the records repository at --ref, for a plan size, preset, strictness level and override. Each setting is printed with its value, unit, default, source, effect and cost. It changes nothing; use it before choosing a preset or level.`,
+        examples: [
+          {
+            line: 'puni navigator settings explain plan --size risky --strictness light',
+            says: 'Shows the settings of a risky plan at the light level.',
+          },
+          {
+            line: 'puni navigator settings explain build --compare',
+            says: 'Compares the light, standard and strict build settings.',
+          },
+          {
+            line: 'puni navigator settings explain nav/settings/plan/example.json --json',
+            says: 'Prints, as JSON, the settings a committed plan preset gives.',
+          },
+        ],
       }),
     ),
   ),
@@ -131,13 +165,17 @@ export const navigatorParser = map(
       command('idea', ideaParser, {
         brief: message`File ideas kept for later in the records repository.`,
       }),
-      command('progress', navigatorProgressParser, {
+      describedCommand('progress', navigatorProgressParser, {
         brief: message`Admit progress receipts and turn them into WBS commands.`,
+        description: message`This group holds no commands yet, so it only prints this page.`,
       }),
     ),
   ),
   (parsed) => parsed ?? groupHelp,
 );
+
+/** What a dash group that holds no command yet says of itself: run, it prints its own help. */
+const noCommandsYet = message`It holds no command yet; run alone, it prints this page and exits 0.`;
 
 export const dashParser = map(
   optional(
@@ -146,24 +184,39 @@ export const dashParser = map(
         brief: message`Reach the nodes of the inventory, and converge them.`,
       }),
       command('run', dashRunParser, { brief: message`Record runs and their outcomes.` }),
-      command('progress', dashProgressParser, {
+      describedCommand('progress', dashProgressParser, {
         brief: message`Record operator progress as receipts.`,
+        description: noCommandsYet,
       }),
       command('resources', resourcesParser, {
         brief: message`Manage disposable worktrees and the commands run in them.`,
       }),
-      command('release', releaseParser, { brief: message`Plan and run releases of a product.` }),
+      describedCommand('release', releaseParser, {
+        brief: message`Plan and run releases of a product.`,
+        description: noCommandsYet,
+      }),
       command('ci', dashCiParser, {
         brief: message`Run what CI runs, on the cluster and on GitHub.`,
       }),
-      command('admission', admissionParser, {
+      describedCommand('admission', admissionParser, {
         brief: message`Submit candidates for admission and run their checks.`,
+        description: noCommandsYet,
       }),
-      command('authority', authorityParser, {
+      describedCommand('authority', authorityParser, {
         brief: message`Create, inspect and repair the authority of a repository.`,
+        description: noCommandsYet,
       }),
-      command('mcp', mcpParser, { brief: message`Issue credentials for the WBS MCP server.` }),
-      command('pool', poolParser, { brief: message`Store the keys of agent pools.` }),
+      describedCommand('mcp', mcpParser, {
+        brief: message`Issue credentials for the WBS MCP server.`,
+        description: noCommandsYet,
+      }),
+      command('auth', authParser, {
+        brief: message`Get an agent token from auth by the device flow, and call a resource with it.`,
+      }),
+      describedCommand('pool', poolParser, {
+        brief: message`Store the keys of agent pools.`,
+        description: noCommandsYet,
+      }),
       command('ui', uiParser, {
         brief: message`Add UI kit components, run browser tests and write the Design System.`,
       }),
@@ -176,14 +229,40 @@ export const dashParser = map(
 export const burokratParser = map(
   optional(
     or(
-      command('check', checkParser, {
+      describedCommand('check', checkParser, {
         brief: message`Judge the repository against its rules.`,
+        description: message`Runs the repository rules over the checkout holding puni.json, or the repository --repo names, and prints each finding with the rule it breaks, then ok or fail. With --staged it judges only the staged files; with --commits each commit of a range. It exits 1 on any finding and says when a newer rules version is out.`,
+        examples: [
+          { line: 'puni burokrat check', says: 'Judges the whole repository.' },
+          {
+            line: 'puni burokrat check --staged',
+            says: 'Judges the staged files before a commit.',
+          },
+          {
+            line: 'puni burokrat check --commits origin/main..HEAD',
+            says: 'Judges each commit of the branch before a push.',
+          },
+        ],
       }),
-      command('principles', principlesParser, {
+      describedCommand('principles', principlesParser, {
         brief: message`List each rule of AGENTS.md with the repository rules that back it.`,
+        description: message`Prints each rule of AGENTS.md by id and title, the repository rules that back it, and the lint rules that back it. Use it to see which check guards a rule, or that none does.`,
+        examples: [
+          {
+            line: 'puni burokrat principles',
+            says: 'Lists the rules and the checks behind each.',
+          },
+        ],
       }),
-      command('priorities', prioritiesParser, {
+      describedCommand('priorities', prioritiesParser, {
         brief: message`List the test priorities, how to run each, and the smoke tests.`,
+        description: message`Prints how a test is tagged with its priority level, what each level covers with examples, the bun test line that runs it, and how the smoke tests are run and chosen. Use it to tag a new test or to run only the tests that matter most.`,
+        examples: [
+          {
+            line: 'puni burokrat priorities',
+            says: 'Lists the levels p10 to p30 and the smoke tests.',
+          },
+        ],
       }),
       command('wiki', wikiParser, {
         brief: message`Print the wiki map, and the terms of the glossary.`,
@@ -195,7 +274,10 @@ export const burokratParser = map(
       command('record', recordParser, {
         brief: message`List what the records repository holds.`,
       }),
-      command('change', changeParser, { brief: message`Archive finished changes.` }),
+      describedCommand('change', changeParser, {
+        brief: message`Archive finished changes.`,
+        description: message`This group holds no commands yet, so it only prints this page.`,
+      }),
       command('skills', skillsParser, { brief: message`Manage PUNI's repository skills.` }),
       command('review', reviewParser, {
         brief: message`Review evidence against criteria and file the scored findings.`,
@@ -209,21 +291,29 @@ export const burokratParser = map(
 );
 
 const puniParser = or(
-  command('navigator', object({ group: constant('navigator'), request: navigatorParser }), {
-    aliases: ['nav', 'n'],
-    brief: message`Plan: decide what to do.`,
-  }),
-  command('dash', object({ group: constant('dash'), request: dashParser }), {
+  describedCommand(
+    'navigator',
+    object({ group: constant('navigator'), request: navigatorParser }),
+    {
+      aliases: ['nav', 'n'],
+      brief: message`Plan: decide what to do.`,
+      description: message`File plans, research and ideas in the records repository, export plans, and inspect the settings a plan or build runs with.`,
+    },
+  ),
+  describedCommand('dash', object({ group: constant('dash'), request: dashParser }), {
     aliases: ['d'],
     brief: message`Execute and operate: do it.`,
+    description: message`Reach and converge the nodes, run what CI runs, manage worktrees, releases and the UI kit, and record runs and progress.`,
   }),
-  command('burokrat', object({ group: constant('burokrat'), request: burokratParser }), {
+  describedCommand('burokrat', object({ group: constant('burokrat'), request: burokratParser }), {
     aliases: ['bur', 'b'],
     brief: message`Judge: decide whether it was done right.`,
+    description: message`Check the repository against its rules, list the rules and the wiki, keep records, and review work against criteria.`,
   }),
-  command('workflow', object({ group: constant('workflow'), request: workflowParser }), {
+  describedCommand('workflow', object({ group: constant('workflow'), request: workflowParser }), {
     aliases: ['w'],
     brief: message`Run workflows: tasks across the roles, paused for agents.`,
+    description: message`Start a run of a workflow, continue it, answer its tickets, and report on it.`,
   }),
 );
 
@@ -235,7 +325,8 @@ export const puniProgram: PuniCliProgram<PuniParsedCommandLine> = {
   parser: puniParser,
   name: 'puni',
   version: cliPackage.version,
-  footer: exitCodesHelp(),
+  description: 'the PUNI platform: plan the work, do it, judge it, run it as workflows.',
+  rootCommandNoun: 'role',
 };
 
 type GroupRequest<Name extends PuniRoleName> = Extract<

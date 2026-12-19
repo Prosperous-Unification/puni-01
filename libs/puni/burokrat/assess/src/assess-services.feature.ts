@@ -28,9 +28,11 @@ export function createAssessServices({
         throw cause;
       }
     }),
-    'burokrat assess outcomes': serviceOf(
-      'burokrat assess outcomes',
-      (root, input) => unlessStopped(outcomeAssessment.assess(root, input)).breakdown,
-    ),
+    'burokrat assess outcomes': {
+      name: 'burokrat assess outcomes',
+      run: async ({ input, env }) => ({
+        output: unlessStopped(await outcomeAssessment.assess(env.workspace.root, input)).breakdown,
+      }),
+    },
   };
 }

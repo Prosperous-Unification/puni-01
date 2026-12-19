@@ -16,6 +16,7 @@ import {
 import { runAwaited } from './bun-process-runner.repository';
 import { type PuniPullRequestChecks, type PuniPullRequestEnd } from './git-leaf-builds.repository';
 import { ambientEnvironment, runGate } from './leaf-commands.repository';
+import { type PuniRunPublication, withRunTrailer } from '@puni-monorepo/shared-ports';
 import { PuniToolFailed, PuniDeliveryRefused } from './failures';
 
 /** Evidence retained by the build journal, captured while the PR still names this head. */
@@ -243,7 +244,13 @@ export function createBuildGit() {
       await git(root, ['fetch', '--quiet', 'origin', branch]);
       return git(root, ['rev-parse', 'FETCH_HEAD']);
     },
-    async commit(root: string, paths: readonly string[], message: string) {
+    /** One commit of `paths` whose message names the build's run in a `Puni-Run` trailer. */
+    async commit(
+      root: string,
+      paths: readonly string[],
+      message: string,
+      { run }: PuniRunPublication,
+    ) {
       const deleted = ['diff', '--cached', '--no-renames', '--diff-filter=D', '--name-only', '-z'];
       const stagedDeletions = new Set((await git(root, [...deleted, '--', ...paths])).split('\0'));
       // A refused commit can already have staged the deletion. Git add no longer recognizes that path.
@@ -253,7 +260,7 @@ export function createBuildGit() {
           fs.lstatSync(join(root, path), { throwIfNoEntry: false }) !== undefined,
       );
       if (toStage.length > 0) await git(root, ['add', '-A', '--', ...toStage]);
-      await git(root, ['commit', '--quiet', '-m', message, '--', ...paths]);
+      await git(root, ['commit', '--quiet', '-m', withRunTrailer(message, run), '--', ...paths]);
     },
     /** Read the commit that introduced the completed plan, independently of later local edits. */
     async readRecordAddition<T>(

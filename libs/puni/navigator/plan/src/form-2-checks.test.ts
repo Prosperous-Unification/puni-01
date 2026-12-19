@@ -1,3 +1,4 @@
+import { createPlanRunServices } from './plan-services.feature';
 import { throws } from 'node:assert/strict';
 import { describe, expect, test } from 'bun:test';
 import {
@@ -6,7 +7,14 @@ import {
   type PuniWorkflowPoint,
 } from '@puni-monorepo/shared-points';
 import { judgeBuildable, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
-import { judgePlanForm2, notInSource, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
+import {
+  draftOfReply,
+  judgePlanForm2,
+  notInSource,
+  planForm2DraftReplySchema,
+  type PuniPlanForm2Draft,
+  type PuniPlanForm2,
+} from '@puni-monorepo/shared-records';
 import { days, design, document, leaf, plan, point, read, reaccepted } from './form-2.test-host';
 
 /**
@@ -462,4 +470,92 @@ describe('[p20] a plan', () => {
       /status must be/u,
     );
   });
+});
+
+test('[p20] verification rejects malformed plans and accepts executable case and file selectors', async () => {
+  const held = read(document);
+  const verify = async (over: Partial<PuniPlanForm2Draft['workItems'][number]>) => {
+    const { output } = await createPlanRunServices()['navigator plan judge'].run({
+      input: {
+        plan: {
+          ...held.plan,
+          workItems: held.plan.workItems.map((planned) => ({ ...planned, ...over })),
+        },
+        points: held.points,
+        maxDays: Infinity,
+      },
+      env: {
+        actor: { kind: 'worker', id: 'judge' },
+        workspace: { root: '.' },
+        host: { id: 'test', platform: 'test', labels: {} },
+        secrets: {},
+      },
+    });
+    return output.problems.map(({ reason }) => reason);
+  };
+  const file = 'future/deep/new.test.tsx';
+  const title = 'values > zero [first]';
+  const proof = { name: file, proves: 'the value is positive' };
+  for (const name of [
+    'a.test.ts>title',
+    'a.test.ts >title',
+    ' > title',
+    'a.test.ts >   ',
+    '/a.test.ts',
+    'a/../../a.test.ts',
+    'x/*.test.ts',
+    'src/tea.ts',
+  ]) {
+    expect((await verify({ tests: [{ ...proof, name }] }))[0]).toContain('1 tests[0].name');
+  }
+  for (const fields of [
+    { expect: 'was zero' },
+    { expectedCase: title },
+    { expect: '   ', expectedCase: title },
+    { name: `${file} > ${title}`, expect: 'zero', expectedCase: title },
+  ]) {
+    expect((await verify({ tests: [{ ...proof, ...fields }] }))[0]).toMatch(
+      /1 tests\[0\].*expect/iu,
+    );
+  }
+  expect((await verify({ touches: ['../escape'], docs: { none: 'no home' } }))[0]).toContain(
+    '1 touches[0]',
+  );
+  expect((await verify({ touches: ['future'], docs: ['future-other/new.ts#pour'] }))[0]).toContain(
+    '1 docs[0]',
+  );
+  expect(
+    await verify({
+      touches: ['future'],
+      docs: ['future/new.ts#pour'],
+      tests: [
+        proof,
+        { ...proof, name: `${file} > ${title}`, expect: 'was zero' },
+        { ...proof, expectedCase: title, expect: 'was zero' },
+      ],
+    }),
+  ).toEqual([]);
+  const declared = { ...proof, expectedCase: title, expect: 'was zero' };
+  const workWithProof = (declaration: typeof declared) => {
+    const drafted = draftOfReply(
+      planForm2DraftReplySchema.assert({
+        ...plan,
+        workItems: [{ ...leaf, tests: { list: [declaration] }, docs: { list: leaf.docs } }],
+      }),
+    );
+    if ('problem' in drafted) throw new Error(drafted.problem);
+    return read(reaccepted({ ...document, plan: drafted.draft }));
+  };
+  const filed = workWithProof(declared);
+  expect(judgeForm2Acceptance(filed)).toBeUndefined();
+  const changedProof = workWithProof({ ...declared, expect: 'overflow' });
+  expect(judgeForm2Acceptance({ ...changedProof, acceptance: filed.acceptance })).toMatch(
+    /accepted/u,
+  );
+  expect(
+    judgeForm2(read(withLeaf({ tests: [{ ...proof, name: 'expect> {}' }] })), Infinity),
+  ).toMatchObject([{ code: 'leaf-declaration' }]);
+  const historical = read(withLeaf({ tests: [{ ...proof, name: 'the original prose title' }] }));
+  expect(judgeForm2(historical, Infinity)).toEqual([]);
+  expect(judgeBuildable(historical)).toMatchObject([{ code: 'leaf-declaration' }]);
 });

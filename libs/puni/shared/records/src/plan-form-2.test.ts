@@ -64,3 +64,19 @@ test('[p20] a drafted leaf that gives a list and says why it has none is refused
     problem: 'the leaf 010 gives docs and says why it has none',
   });
 });
+
+test('[p20] the draft keeps the diagnostic and the exact case of a whole-file proof', () => {
+  const tests = [
+    { name: 'tea.test.ts', proves: 'tea brews', expectedCase: 'brews', expect: 'cold' },
+  ];
+  const stored = draftOfReply(reply({ tests: { list: tests } }));
+  expect(leafOf(stored)).toMatchObject({
+    tests: [
+      {
+        name: 'expect> {"name":"tea.test.ts","expect":"cold","expectedCase":"brews"}',
+        proves: 'tea brews',
+      },
+    ],
+  });
+  expect('draft' in stored && planForm2DraftSchema.allows(stored.draft)).toBe(true);
+});

@@ -44,6 +44,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   },
   'libs/puni/shared/adapters/src/bun-attached-sessions.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git-publishing.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/bun-shim.repository.ts': {
+    none: 'writes the bun shim, whose only failure text names the real bun path it was written with; its refusals are thrown',
+  },
   'libs/puni/shared/adapters/src/bun-git-run.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git.repository.ts': {
     none: 'reads git; writes go through bun-git-run',
@@ -113,6 +116,15 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   },
   'libs/puni/shared/adapters/src/worktree-dependencies.repository.ts': {
     none: 'links node_modules',
+  },
+  'libs/puni/shared/auth-client/src/credential-file.repository.ts': {
+    none: 'writes an agent token and the path of its key; no failure text',
+  },
+  'libs/puni/shared/auth-client/src/device-client.repository.ts': {
+    none: 'sends device, token and resource requests; writes no failure text',
+  },
+  'libs/puni/shared/auth-client/src/key-file.repository.ts': {
+    none: 'writes a private key file; no failure text',
   },
   'libs/puni/shared/typescript/src/typescript-compiler.repository.ts': {
     none: 'compiles and reads TypeScript',

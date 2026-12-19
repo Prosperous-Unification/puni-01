@@ -38,6 +38,7 @@ export {
   type PuniLeafOutcome,
   runLeaves,
 } from './leaf-runner';
+export { legacyLeafOutcomeOf } from './legacy-leaf-outcomes';
 export {
   type PuniLeafProgress,
   type PuniPlannedLeaf,

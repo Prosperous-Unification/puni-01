@@ -35,7 +35,15 @@ export type {
   PuniTestRun,
   PuniUnplannedDecision,
 } from './leaf-builds.port';
+export {
+  isTestFile,
+  repositoryPathOf,
+  testExpectationProblem,
+  testReferenceOf,
+  testSelectorOf,
+} from './test-runs.port';
 export type {
+  PuniTestReference,
   PuniAcceptedTestFile,
   PuniFailedTestCase,
   PuniNewTestFiles,
@@ -66,6 +74,7 @@ export type {
   PuniGitText,
   PuniGitWorktree,
   PuniGitWorktreesResult,
+  PuniRunPublication,
 } from './git.port';
 export type {
   PuniAttachedProcessOutcome,
@@ -140,3 +149,4 @@ export type {
   PuniTaskPin,
   PuniToolPermissions,
 } from './agent-adapter.port';
+export { readRunTrailers, withRunTrailer } from './run-trailer';

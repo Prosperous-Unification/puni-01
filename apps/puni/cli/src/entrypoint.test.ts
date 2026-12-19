@@ -61,7 +61,7 @@ describe('entrypoint', () => {
   test('[p20] a bare group prints its help on stdout and exits 0', () => {
     const run = runPuni(['n']);
     expect(run).toEqual({ code: 0, stdout: runPuni(['navigator', '--help']).stdout, stderr: '' });
-    expect(run.stdout).toContain('Usage: puni navigator [(plan ');
+    expect(run.stdout).toContain('usage: puni navigator COMMAND [options]');
   });
 
   test('[p10] --version prints the version line and exits 0', () => {
@@ -361,12 +361,17 @@ describe('entrypoint', () => {
       expect(run.stderr).toMatch(/^error: [^\n]*puni\.json all-repos is missing[^\n]*\n$/u);
     });
 
-    test('the help lists every exit code', () => {
-      const { stdout } = runPuni(['--help']);
-      expect(stdout).toContain('\nExit codes:\n');
+    test('puni help exit-codes lists every exit code, and --help sums them up in one line', () => {
+      const { stdout } = runPuni(['help', 'exit-codes']);
+      expect(stdout).toStartWith('exit codes:\n');
       for (const { code, means } of Object.values(puniExitCodes)) {
-        expect(stdout).toContain(`\n  ${String(code).padStart(3)}  ${means}\n`);
+        expect(stdout).toContain(`\n  ${String(code)}  ${means}\n`);
       }
+      const help = runPuni(['--help']).stdout;
+      expect(help).toContain(
+        `\nexit: 0${String.fromCharCode(0xa0)}done, 1${String.fromCharCode(0xa0)}failed`,
+      );
+      expect(help).not.toContain(puniExitCodes.failed.means);
     });
   });
 
