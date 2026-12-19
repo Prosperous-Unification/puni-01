@@ -21,6 +21,7 @@ import type { PuniLeafBuildOptions } from './leaf-build-options';
 import { createJournalClaim } from './build-files';
 import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
 import * as publication from './build-report-publication';
+import { publishStatusMove, type PuniRunCommit } from './record-publication';
 import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from './leaf-journal';
 
 /**
@@ -29,6 +30,7 @@ import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from '
  * the records commit at claim time. First acquisition and same-owner replay share a journal lock.
  * Version 9 passes the accepted endpoint through to the delivery worktree.
  * Only an explicit transfer can admit a different store after terminal and receipt verification. Completion checks each captured PR against the forge and proving revision before publishing the handoff.
+ * Each records commit, a status move or the completion, names the build's run for `git` to write.
  */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: checkouts.PuniRepositoryRegistryResource;
@@ -71,7 +73,7 @@ export interface PuniBuildHostRequirements {
     push(root: string): Promise<void>;
     baseBranch(root: string): Promise<string>;
     fetchTip(root: string, branch: string): Promise<string>;
-    commit(root: string, paths: readonly string[], message: string): Promise<void>;
+    commit: PuniRunCommit;
     runAt(
       root: string,
       revision: string,
@@ -253,8 +255,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         status,
         author: records.authorOf(env),
       });
-      await git.commit(root, [moved.from, moved.path], `Move ${moved.path} to ${status}`);
-      await git.push(root);
+      await publishStatusMove(git, root, moved, status, env);
       return moved.path;
     },
     publishSavedReport(path, digest, env, journal) {

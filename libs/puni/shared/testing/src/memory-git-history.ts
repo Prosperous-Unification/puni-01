@@ -18,6 +18,8 @@ export type PuniMemoryFiles = Map<string, PuniMemoryCommittedNode>;
 export interface PuniMemoryCommit {
   readonly parents: readonly string[];
   readonly files: ReadonlyMap<string, PuniMemoryCommittedNode>;
+  /** As it was committed, trailers included; a seeded commit has none. */
+  readonly message?: string;
 }
 
 export interface PuniMemoryWorktree {
@@ -174,7 +176,7 @@ export function createMemoryHistory(
   const commit = (parent: string, files: PuniMemoryFiles, message: string): string => {
     made += 1;
     const hash = sha1(JSON.stringify([made, parent, message, [...files]]));
-    commits.set(hash, { parents: [parent], files });
+    commits.set(hash, { parents: [parent], files, message });
     return hash;
   };
   const moveHead = (root: string, hash: string): void => {

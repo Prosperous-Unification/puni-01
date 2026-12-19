@@ -3,6 +3,8 @@ import type {
   PuniDeliveryCount,
   PuniDeliveryEvidence,
   PuniDeliveryLink,
+  PuniDeliveringRun,
+  PuniRunsDelivered,
 } from './contract';
 import { readMergeSubject } from './merge-subject';
 
@@ -90,4 +92,46 @@ export function countDeliveries(
       Object.entries(workflows).sort(([left], [right]) => left.localeCompare(right)),
     ),
   };
+}
+
+/**
+ * The trailer rule, tried on a records commit before every other (a state commit never uses it): a
+ * commit whose message names runs in `Puni-Run` trailers is linked to them only through records filed at the records tip, and over the identity
+ * of the records it changes. A trailer naming a run no filed record holds leaves it unlinked, so a
+ * run store on one machine never changes a link. `undefined` when the commit has no trailer.
+ */
+export function linkByTrailer(
+  trailed: readonly string[],
+  filedRuns: (run: string) => readonly PuniNamedRun[],
+): PuniDeliveryLink | undefined {
+  if (trailed.length === 0) return undefined;
+  const unfiled = trailed.filter((run) => filedRuns(run).length === 0);
+  if (unfiled.length > 0) {
+    return { kind: 'unlinked', reason: 'trailer-run-unfiled', runs: [...unfiled].sort() };
+  }
+  return linkToNamedRuns(trailed.flatMap(filedRuns), 'run-trailer');
+}
+
+/** Each run linked to a delivery row, with how many rows it delivered, by id. */
+export function countRunsDelivered(rows: readonly PuniDelivery[]): PuniRunsDelivered {
+  const byRun = new Map<string, PuniDeliveringRun>();
+  for (const { link } of rows) {
+    if (link.kind !== 'linked') continue;
+    const { run, workflow } = link;
+    const deliveries = (byRun.get(run)?.deliveries ?? 0) + 1;
+    byRun.set(run, { run, workflow, deliveries });
+  }
+  const runs = [...byRun.values()].sort((left, right) => left.run.localeCompare(right.run));
+  return { runs, workflows: countByWorkflow(runs) };
+}
+
+/** How many of `runs` each workflow has, by workflow name. */
+export function countByWorkflow(
+  runs: readonly { readonly workflow: string }[],
+): Readonly<Record<string, number>> {
+  const workflows: Record<string, number> = {};
+  for (const { workflow } of runs) workflows[workflow] = (workflows[workflow] ?? 0) + 1;
+  return Object.fromEntries(
+    Object.entries(workflows).sort(([left], [right]) => left.localeCompare(right)),
+  );
 }

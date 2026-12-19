@@ -1,8 +1,10 @@
 import { posix } from 'node:path';
-import type {
-  PuniGitChangeResult,
-  PuniGitIndexEntry,
-  PuniGitNewCommit,
+import {
+  type PuniGitChangeResult,
+  type PuniGitIndexEntry,
+  type PuniGitNewCommit,
+  type PuniRunPublication,
+  withRunTrailer,
 } from '@puni-monorepo/shared-ports';
 import type { PuniMemoryFileSystem } from './memory-file-system';
 import {
@@ -84,7 +86,13 @@ export function createMemoryIndex(
       if (node === undefined) worktree.index.delete(path);
       else worktree.index.set(path, node);
     },
-    commitPaths(root: string, paths: readonly string[], message: string): PuniGitNewCommit {
+    commitPaths(
+      root: string,
+      paths: readonly string[],
+      given: string,
+      publication?: PuniRunPublication,
+    ): PuniGitNewCommit {
+      const message = publication === undefined ? given : withRunTrailer(given, publication.run);
       if (paths.length === 0) return { failure: 'no path to commit was given' };
       const odd = paths.find((path) => !isNormalised(path));
       if (odd !== undefined) return { failure: `${JSON.stringify(odd)} is not a normalised path` };

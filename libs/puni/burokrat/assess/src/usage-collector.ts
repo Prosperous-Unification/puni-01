@@ -3,6 +3,7 @@ import type {
   PuniAgentHarness,
   PuniHarnessUsage,
   PuniHarnessLogLocation,
+  PuniHookFiring,
   PuniSessionReferences,
   PuniUsagePeriod,
   PuniUsageRow,
@@ -127,6 +128,63 @@ function readCodexTotals(info: Fields, at: PuniHarnessLogLocation): CodexTotals 
 }
 
 /**
+ * How each directive PUNI's route hook prints begins: `routeDirective` of the skills library, whether
+ * or not its skill is installed, and `missingStateDirective`, which names the records checkout no
+ * system-state checkout beside it registers.
+ */
+const routeDirectiveOpenings: readonly RegExp[] = [
+  /^PUNI routes every request in this repository through its workflows/u,
+  /^PUNI routes every request in .+ through its workflows, but no system-state checkout beside it registers it\./u,
+];
+
+/** The root a session line names no working directory for. */
+const unknownRoot = '(unknown)';
+
+/** Whether `content`, a string or a list of texts, carries a route directive of either form. */
+function carriesRouteDirective(content: unknown): boolean {
+  if (typeof content === 'string')
+    return routeDirectiveOpenings.some((opening) => opening.test(content));
+  if (!Array.isArray(content)) return false;
+  return content.some(
+    (part: unknown) =>
+      carriesRouteDirective(part) || (isRecord(part) && carriesRouteDirective(part['text'])),
+  );
+}
+
+/** A Claude Code hook attachment whose added context is the route directive. */
+function isClaudeRouteHook(entry: Fields): boolean {
+  const attachment = entry['attachment'];
+  if (entry['type'] !== 'attachment' || !isRecord(attachment)) return false;
+  if (typeof attachment['hookEvent'] !== 'string' && typeof attachment['hookName'] !== 'string') {
+    return false;
+  }
+  return ['content', 'stdout', 'additionalContext'].some((key) =>
+    carriesRouteDirective(attachment[key]),
+  );
+}
+
+/** A Codex developer message the hook's output became, carrying the route directive. */
+function isCodexRouteHook(entry: Fields): boolean {
+  const payload = entry['payload'];
+  return (
+    entry['type'] === 'response_item' &&
+    isRecord(payload) &&
+    payload['type'] === 'message' &&
+    payload['role'] === 'developer' &&
+    carriesRouteDirective(payload['content'])
+  );
+}
+
+/** Whether `entry` is timestamped inside `period`; an entry with no readable timestamp is not. */
+function isLoggedInPeriod(entry: Fields, period: PuniUsagePeriod): boolean {
+  const spelled = entry['timestamp'];
+  return typeof spelled === 'string' && isInPeriod(readInstant(spelled), period);
+}
+
+const rootOf = (value: unknown): string =>
+  typeof value === 'string' && value !== '' ? value : unknownRoot;
+
+/**
  * Claude Code repeats usage per streamed block, output growing: per session and `requestId` the
  * largest-output line counts. A Codex row advances `total_token_usage`; a fall restarts from zero.
  */
@@ -147,6 +205,12 @@ export function createUsageCollector(
     readonly instant: number;
   }
   const requests = new Map<string, ClaudeRequest>();
+  const hookFirings = new Map<string, PuniHookFiring>();
+  const countHookFiring = (harness: PuniAgentHarness, root: string): void => {
+    const key = `${harness}\0${root}`;
+    const firings = (hookFirings.get(key)?.firings ?? 0) + 1;
+    hookFirings.set(key, { harness, root, firings });
+  };
 
   const parse = (raw: string, at: PuniHarnessLogLocation): Fields | undefined => {
     if (raw.trim() === '') return undefined;
@@ -177,6 +241,9 @@ export function createUsageCollector(
     const pulls = linkedPulls(raw);
     if (pulls.length > 0 && typeof entry['sessionId'] === 'string') {
       addReferences('claude-code', entry['sessionId'], pulls);
+    }
+    if (isClaudeRouteHook(entry) && isLoggedInPeriod(entry, period)) {
+      countHookFiring('claude-code', rootOf(entry['cwd']));
     }
     if (entry['type'] !== 'assistant') return;
     const sessionId = readName(entry, 'sessionId', '', at);
@@ -215,6 +282,7 @@ export function createUsageCollector(
     let branch: string | null = null;
     let model: string | undefined;
     let previous: CodexTotals | undefined;
+    let root = unknownRoot;
     const pulls = new Set<number>();
     return {
       readLine(raw, at) {
@@ -225,11 +293,16 @@ export function createUsageCollector(
         if (entry['type'] === 'session_meta') {
           const meta = readFields(payload, 'payload', at);
           sessionId = readName(meta, 'id', 'payload.', at);
+          root = rootOf(meta['cwd']);
           const git = meta['git'];
           branch =
             git === undefined
               ? null
               : readBranch(readFields(git, 'payload.git', at)['branch'], 'payload.git.branch', at);
+          return;
+        }
+        if (isCodexRouteHook(entry) && isLoggedInPeriod(entry, period)) {
+          countHookFiring('codex', root);
           return;
         }
         if (entry['type'] === 'turn_context') {
@@ -305,6 +378,10 @@ export function createUsageCollector(
           (left, right) => readInstant(left.instant) - readInstant(right.instant),
         ),
         sessions,
+        hookFirings: [...hookFirings.values()].sort(
+          (left, right) =>
+            left.harness.localeCompare(right.harness) || left.root.localeCompare(right.root),
+        ),
         unreadableLines: [...unreadableLines],
       };
     },

@@ -15,7 +15,44 @@ import {
   type PuniCandidateCheckFinding,
   type PuniClosingSdk,
 } from './closing';
+import { PuniBuildStepFailed } from './failures';
 
+/** The run a build's records publication names; a call made outside a run cannot publish one. */
+function publishingRunOf(env: PuniServiceCallEnv): string {
+  const run = env.run?.runId;
+  if (run === undefined) {
+    throw new PuniBuildStepFailed({
+      details: {
+        reason: 'the build publishes records only inside a run, and this call names none',
+      },
+    });
+  }
+  return run;
+}
+
+/** Commits `paths` as one commit whose message names the build's run in a `Puni-Run` trailer. */
+export type PuniRunCommit = (
+  root: string,
+  paths: readonly string[],
+  message: string,
+  publication: { readonly run: string },
+) => Promise<void>;
+
+/** Commits and pushes a build's status move as one commit naming the build's run. */
+export async function publishStatusMove(
+  git: { readonly commit: PuniRunCommit; push(root: string): Promise<void> },
+  root: string,
+  moved: { readonly from: string; readonly path: string },
+  status: string,
+  env: PuniServiceCallEnv,
+): Promise<void> {
+  await git.commit(root, [moved.from, moved.path], `Move ${moved.path} to ${status}`, {
+    run: publishingRunOf(env),
+  });
+  await git.push(root);
+}
+
+/** What publishing a run's checked record needs; `git` names that run on the commit it files. */
 export interface PuniRecordPublicationSdk {
   readonly git: {
     readRemoteDestinations(
@@ -27,10 +64,12 @@ export interface PuniRecordPublicationSdk {
       remote: string,
     ): PuniOrFailure<{ readonly branch: string; readonly commit: string }>;
     readFullHead(root: string): PuniOrFailure<{ readonly text: string }>;
+    /** Its message names the run the record is published for in a `Puni-Run` trailer. */
     commitPaths(
       root: string,
       paths: readonly string[],
       message: string,
+      publication: { readonly run: string },
     ): PuniOrFailure<{ readonly commit: string }>;
     readCommittedText(
       root: string,
@@ -39,6 +78,11 @@ export interface PuniRecordPublicationSdk {
     ): PuniOrFailure<
       { readonly text: string } | { readonly absent: true } | { readonly irregular: true }
     >;
+    /** The runs a commit's `Puni-Run` trailers name: a handed-over candidate's must name its run. */
+    listCommitRuns(
+      root: string,
+      commit: string,
+    ): PuniOrFailure<{ readonly runs: readonly string[] }>;
   };
   readonly remoteRecords: PuniRemoteRecords;
   readonly burokrat: {
@@ -127,7 +171,7 @@ function prepareRecordCandidate(
     const base = publicationValue(git.readFullHead(files.root)).text;
     const commit =
       files.createFile(path, text) === 'created'
-        ? publicationValue(git.commitPaths(files.root, [path], `File ${path}`)).commit
+        ? publicationValue(git.commitPaths(files.root, [path], `File ${path}`, { run })).commit
         : base;
     requireSavedRecord(git, files.root, commit, { path, text });
     return {
@@ -157,35 +201,72 @@ function verifyPublishedRecord(
   requireSavedRecord(git, root, tip.commit, { path, text });
 }
 
+/** Prepares the saved record's commit under `run`, then has burokrat check that exact commit. */
+async function prepareCheckedCandidate(
+  puni: PuniRecordPublicationSdk,
+  repository: PuniRecordsRepository,
+  run: string,
+  saved: PuniSavedRecord,
+  env: PuniServiceCallEnv,
+) {
+  const candidate = prepareRecordCandidate(puni, repository, run, saved);
+  const { output } = await puni.burokrat.record.check({ input: candidate, env });
+  if (output.blocks.length > 0)
+    blockTask(output.blocks.map(({ path, message }) => `${path} ${message}`).join('\n'));
+  return { candidate, alsoFound: output.others };
+}
+
 export async function checkSavedRecord(
   puni: PuniRecordPublicationSdk,
   state: PublicationState,
   env: PuniServiceCallEnv,
 ) {
-  const candidate = prepareRecordCandidate(
+  const { candidate, alsoFound } = await prepareCheckedCandidate(
     puni,
     requireKept(state.repository, 'records destination'),
     requireKept(env.run, 'run').runId,
     savedRecord(state),
+    env,
   );
-  const { output } = await puni.burokrat.record.check({ input: candidate, env });
-  if (output.blocks.length > 0)
-    blockTask(output.blocks.map(({ path, message }) => `${path} ${message}`).join('\n'));
   return {
     candidate,
     checkSummary: 'system-records, no findings for the saved record.',
-    alsoFound: output.others,
+    alsoFound,
   };
 }
 
+/**
+ * Whether the commit `candidate` adds names its run in a `Puni-Run` trailer. One a run started by
+ * an earlier CLI checked was committed with none; a candidate adopting a record already at the tip
+ * adds no commit.
+ */
+function candidateNamesItsRun(
+  { git }: PuniRecordPublicationSdk,
+  { repository, base, commit, run }: PuniRecordCandidate,
+): boolean {
+  if (commit === base) return true;
+  const named = git.listCommitRuns(repository.root, commit);
+  if ('failure' in named) blockTask(named.failure);
+  return named.runs.includes(run);
+}
+
+/**
+ * Publishes the checked candidate. One whose commit does not name its run, as an earlier CLI's
+ * check hands over, is prepared again under that run and checked at the exact commit that carries
+ * the trailer, so the commit checked is the one published; a blocking finding publishes nothing.
+ */
 export async function publishCheckedRecord(
   puni: PuniRecordPublicationSdk,
   state: PublicationState,
   env: PuniServiceCallEnv,
 ) {
-  const candidate = requireKept(state.candidate, 'checked record candidate');
+  const kept = requireKept(state.candidate, 'checked record candidate');
+  const saved = savedRecord(state);
+  const candidate = candidateNamesItsRun(puni, kept)
+    ? kept
+    : (await prepareCheckedCandidate(puni, kept.repository, kept.run, saved, env)).candidate;
   const { output } = await puni.burokrat.record.publish({ input: candidate, env });
   if (output.kind === 'moved') return {};
-  verifyPublishedRecord(puni, candidate.repository, savedRecord(state));
+  verifyPublishedRecord(puni, candidate.repository, saved);
   return { published: output, recordText: undefined };
 }

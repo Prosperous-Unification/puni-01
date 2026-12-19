@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import type { PuniGitMerge } from '@puni-monorepo/shared-ports';
+import type { PuniGitMerge, PuniRunStore, PuniRunStores } from '@puni-monorepo/shared-ports';
 import {
   closeAfterEach,
   fixtureRemotes,
@@ -253,18 +253,41 @@ const request: PuniAssessOutcomesRequest = {
   rateCard: 'card.json',
   claudeProjects: [],
   codexSessions: [],
+  runStores: [],
   json: false,
 };
+
+/** Run stores held as plain data, by path: each holds the run records `puni workflow run` keeps. */
+function runStoresOf(held: Readonly<Record<string, readonly object[]>>): PuniRunStores {
+  return {
+    open: (location) => {
+      const runs = ('path' in location ? held[location.path] : undefined) ?? [];
+      const store = {
+        records: {
+          list: () => Promise.resolve(runs.map((_, index) => `run-${String(index)}`)),
+          read: (id: string) =>
+            Promise.resolve({ record: runs[Number(id.slice('run-'.length))], revision: 1 }),
+        },
+        close: () => Promise.resolve(),
+      };
+      return Promise.resolve(store as unknown as PuniRunStore);
+    },
+  };
+}
 
 async function assess(
   changes: Partial<PuniAssessOutcomesRequest> = {},
   fixture: PuniMemoryTree = tree,
   hostOptions: PuniMemoryHostOptions = options,
+  heldStores: Readonly<Record<string, readonly object[]>> = {},
 ) {
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, burokratAssessModule])
-      .withServices(createMemoryHost(fixture, hostOptions).services)
+      .withServices({
+        ...createMemoryHost(fixture, hostOptions).services,
+        runStores: () => runStoresOf(heldStores),
+      })
       .buildContainer(),
   );
   return runTestCliCommand(
@@ -314,6 +337,17 @@ describe('burokrat assess outcomes', () => {
         `  acme/demo-records origin/main at ${r0}: 0 delivered, 0 linked, 0 unlinked`,
         '  acme/demo 111111111111 unlinked, no filed report or record names its run',
         '  acme/demo 222222222222 unlinked, no filed report or record names its run',
+        'hook firings:',
+        '  claude-code: not observed',
+        '  codex: not observed',
+        'runs started: 0, run stores: none given',
+        'runs conflicting: 0, in no count above',
+        'runs delivered: 0',
+        'merged leaves: 0, from filed-build-reports',
+        'refused attempts: 0, from leaf-journals',
+        'stopped leaves: 0, from leaf-journals',
+        'leaves whose refusals the journal cannot count: none',
+        'builds without a readable journal: none',
         '',
       ].join('\n'),
     });
@@ -645,7 +679,12 @@ const leafMerge = (pull: number, leaf: string) =>
   `Merge pull request #${String(pull)} from acme/puni/leaves/${leaf}`;
 
 /** A filed build report of `run` whose one leaf lists `commits`. */
-function buildReport(run: string, commits: readonly string[]): string {
+/** `operations` are leaves that delivered no commit, each with the result it cites. */
+function buildReport(
+  run: string,
+  commits: readonly string[],
+  operations: readonly { readonly number: string; readonly cited: string }[] = [],
+): string {
   const report = {
     schema: 'puni.assessment/4',
     plan: { path: 'nav/plans/040-completed/2026-11-21-ship-it.md', digest: 'd'.repeat(64) },
@@ -653,6 +692,9 @@ function buildReport(run: string, commits: readonly string[]): string {
     review: { record: 'bur/assessment-reviews/020-confirmed/2026-11-22-final-review.md' },
     leaves: [
       { number: '010', commits, tests: [], docs: [], scores: [90], points: [], docsNone: [] },
+      ...operations.map(({ number, cited }) => ({
+        ...{ number, cited, tests: [], docs: [], scores: [90], points: [], docsNone: [] },
+      })),
     ],
     run: {
       id: run,
@@ -905,5 +947,454 @@ describe('[p20] burokrat assess outcomes links each delivery to its run', () => 
       [e4, 'run-2'],
     ]);
     expect(links(await readDeliveries(bare))).toEqual(links(await readDeliveries()));
+  });
+});
+
+/** The plan the build of run-1 moves, carrying the planning run that filed it. */
+const planInProgress = 'nav/plans/030-in-progress/2026-11-21-ship-it.md';
+const planRecord = (() => {
+  const started = '2026-11-21T08:00:00Z';
+  const document = {
+    ...{ schema: 'puni.plan/7', revision: 1, replaces: [], reshaped: false, size: 'normal' },
+    run: {
+      ...{ id: 'plan-run', workflow: 'plan', definitionDigest: 'd'.repeat(64) },
+      ...{ startedAt: started, endedAt: started },
+    },
+    ...{ settings: {}, rounds: [], reviews: [], points: [], confidence: 100 },
+    calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+    ...{ outcome: 'abandoned', reason: 'No longer wanted.' },
+  };
+  const block = JSON.stringify(document, null, 2);
+  return `---\nkind: plan\nstatus: 030-in-progress\n---\n\n# Ship it\n\n\`\`\`json puni-data\n${block}\n\`\`\`\n`;
+})();
+const localFinding = 'bur/findings/020-confirmed/2026-11-22-a-local-finding.md';
+/**
+ * Records `main` after {@link deliveryCommits}: run-1's status move, then a filing under a run only
+ * a store holds. State merge c1, which run-1's filed report lists, names run-2 in a trailer.
+ */
+const [e6, e7] = ['e6', 'e7'].map((pair) => pair.repeat(20)) as [string, string];
+const trackingCommits = {
+  ...deliveryCommits,
+  [state]: {
+    ...deliveryCommits[state],
+    [fetchedMain]: deliveryCommits[state][fetchedMain].map((commit) =>
+      commit.hash === c1 ? { ...commit, message: `${commit.message}\nPuni-Run: run-2\n` } : commit,
+    ),
+  },
+  [records]: {
+    [fetchedMain]: [
+      listed(e7, '2026-11-22T23:00:00Z', `file ${localFinding}\n\nPuni-Run: run-local`, [e6], {
+        [localFinding]: '---\nkind: finding\n---\n\nA finding a local run filed.\n',
+      }),
+      listed(
+        e6,
+        '2026-11-22T22:00:00Z',
+        `Move ${planInProgress} to 030-in-progress\n\nPuni-Run: run-1`,
+        [deliveryCommits[records][fetchedMain][0]?.hash ?? ''],
+        { [planInProgress]: planRecord },
+      ),
+      ...deliveryCommits[records][fetchedMain],
+    ],
+  },
+};
+const trackingOptions: PuniMemoryHostOptions = {
+  merges: deliveryMerges,
+  commitHistory: trackingCommits,
+};
+
+const runStore = '/w/runs/state.sqlite';
+/** A run record as `puni workflow run` keeps it in its store. */
+const storedRun = (runId: string, workflow: string, startedAt: string, journal?: string) => ({
+  ...{ version: 5, runId, workflow, startedAt, definitionDigest: 'e'.repeat(64) },
+  inputs: journal === undefined ? {} : { journal },
+  env: { workspace: { root: state } },
+});
+
+/** The breakdown's delivery section over `fixture`, with `heldStores` given by path. */
+async function readTracking(
+  changes: Partial<PuniAssessOutcomesRequest> = {},
+  fixture: PuniMemoryTree = tree,
+  hostOptions: PuniMemoryHostOptions = trackingOptions,
+  heldStores: Readonly<Record<string, readonly object[]>> = {},
+): Promise<Record<string, unknown>> {
+  const run = await assess({ ...changes, json: true }, fixture, hostOptions, heldStores);
+  if (run.code !== 0) throw new Error(`assess outcomes exited ${String(run.code)}: ${run.stderr}`);
+  const breakdown = JSON.parse(run.stdout) as { readonly deliveries?: Record<string, unknown> };
+  return breakdown.deliveries ?? {};
+}
+
+const rowOf = (deliveries: Record<string, unknown>, commit: string) =>
+  (deliveries['rows'] as readonly PuniDelivery[] | undefined)?.find((row) => row.commit === commit);
+
+/** A Claude Code line recording what a UserPromptSubmit hook added, in a session at `cwd`. */
+function hookLine(cwd: string, content: string, at = '2026-11-22T09:00:00.000Z'): string {
+  return JSON.stringify({
+    type: 'attachment',
+    attachment: {
+      ...{ type: 'hook_success', hookName: 'UserPromptSubmit', hookEvent: 'UserPromptSubmit' },
+      ...{ content, stdout: content, exitCode: 0, command: 'puni burokrat skills route || exit 1' },
+    },
+    timestamp: at,
+    cwd,
+    sessionId: 'h1',
+  });
+}
+const directive =
+  'PUNI routes every request in this repository through its workflows.\nBefore any other action this turn, load the `puni` skill.';
+/** What the route hook prints in a records checkout that no system-state checkout registers. */
+const missingStateDirective = `PUNI routes every request in ${records} through its workflows, but no system-state checkout beside it registers it.\n- no puni.json beside it\nBefore acting on a request that changes anything, say so.`;
+
+/** A Codex rollout at `cwd` whose only hook output is `content`, as a developer message. */
+const codexHookRollout = (cwd: string, content: string) =>
+  lines(
+    JSON.stringify({ type: 'session_meta', payload: { id: 'ch', cli_version: '0.1', cwd } }),
+    JSON.stringify({
+      timestamp: '2026-11-22T09:30:00.000Z',
+      type: 'response_item',
+      payload: {
+        type: 'message',
+        role: 'developer',
+        content: [{ type: 'input_text', text: content }],
+      },
+    }),
+  );
+
+describe('[p20] burokrat assess outcomes tracks runs apart from what they deliver', () => {
+  test("a build's status move is linked to the build run its trailer names, not to the planning run its plan carries", async () => {
+    const deliveries = await readTracking();
+    expect(rowOf(deliveries, e6)?.link).toEqual({
+      kind: 'linked',
+      run: 'run-1',
+      workflow: 'build',
+      evidence: 'run-trailer',
+      records: [reportPaths.first],
+    });
+    expect(rowOf(deliveries, e6)?.subject).toBe(`Move ${planInProgress} to 030-in-progress`);
+    expect(rowOf(deliveries, c1)?.link).toMatchObject({ kind: 'linked', run: 'run-1' });
+  });
+
+  test('a trailer naming a run that only a local run store holds is unlinked with that store and without it', async () => {
+    const unfiled = {
+      kind: 'unlinked',
+      reason: 'trailer-run-unfiled',
+      runs: ['run-local'],
+    } as const;
+    const without = await readTracking();
+    expect(rowOf(without, e7)?.link).toEqual(unfiled);
+    const withStore = await readTracking(
+      { runStores: [runStore] },
+      { ...tree, [runStore]: 'sqlite' },
+      trackingOptions,
+      { [runStore]: [storedRun('run-local', 'record', '2026-11-22T22:30:00Z')] },
+    );
+    expect(rowOf(withStore, e7)?.link).toEqual(unfiled);
+    expect(withStore['rows']).toEqual(without['rows']);
+  });
+
+  test('hook firings, started runs and runs that delivered are counted apart', async () => {
+    const logged: PuniMemoryTree = {
+      ...tree,
+      [`${claudeProjects}/-w-demo/hooks.jsonl`]: lines(
+        hookLine(state, directive),
+        hookLine(state, directive, '2026-11-22T10:00:00.000Z'),
+        hookLine(records, directive),
+        hookLine(state, directive, '2026-11-21T10:00:00.000Z'),
+        hookLine(state, 'Another hook said something else.'),
+        hookLine(records, missingStateDirective, '2026-11-22T11:00:00.000Z'),
+      ),
+      [`${codexSessions}/2026/11/22/rollout-hook.jsonl`]: codexHookRollout(
+        records,
+        missingStateDirective,
+      ),
+      [runStore]: 'sqlite',
+    };
+    const deliveries = await readTracking({ runStores: [runStore] }, logged, trackingOptions, {
+      [runStore]: [storedRun('run-local', 'record', '2026-11-22T22:30:00Z')],
+    });
+    expect(deliveries['hookFirings']).toEqual([
+      {
+        harness: 'claude-code',
+        kind: 'observed',
+        roots: [
+          { root: state, firings: 2 },
+          { root: records, firings: 2 },
+        ],
+      },
+      { harness: 'codex', kind: 'observed', roots: [{ root: records, firings: 1 }] },
+    ]);
+    const claudeOnly = Object.fromEntries(
+      Object.entries(logged).filter(([path]) => !path.startsWith(codexSessions)),
+    );
+    const unhooked = await readTracking({}, { ...tree, ...claudeOnly });
+    expect((unhooked['hookFirings'] as readonly unknown[])[1]).toEqual({
+      harness: 'codex',
+      kind: 'not-observed',
+    });
+    expect(deliveries['runsStarted']).toMatchObject({
+      runs: [{ run: 'run-1' }, { run: 'run-2' }, { run: 'run-local' }],
+      workflows: { build: 2, record: 1 },
+      conflicting: [],
+      stores: [runStore],
+    });
+    expect(deliveries['runsDelivered']).toEqual({
+      runs: [
+        { run: 'run-1', workflow: 'build', deliveries: 3 },
+        { run: 'run-2', workflow: 'build', deliveries: 2 },
+      ],
+      workflows: { build: 2 },
+    });
+  });
+
+  test('refused attempts and stopped leaves are counted from leaf journals, naming each build whose journal is absent', async () => {
+    const journal = `${state}/journal-1/leaves.json`;
+    const ownerJournal = `${state}/journal-4/leaves.json`;
+    const fixture: PuniMemoryTree = {
+      ...tree,
+      [runStore]: 'sqlite',
+      [journal]: JSON.stringify({
+        '010': { state: 'done', failures: 1, delivery: 'merged' },
+        '020': { state: 'failed', failures: 1, reason: 'the gate failed', stops: ['gate'] },
+        '030': { state: 'failed', failures: 3, reason: 'the gate failed again' },
+      }),
+      [ownerJournal]: JSON.stringify({
+        '010': { state: 'failed', failures: 3, reason: 'the owner holds it' },
+      }),
+    };
+    const mixed = buildReport(
+      'run-1',
+      [c1, nestedContribution.slice(0, 12)],
+      [{ number: '020', cited: 'Puni-Run-Started: run-op plan 2026-11-22T09:00:00Z' }],
+    );
+    const mixedOptions: PuniMemoryHostOptions = {
+      ...trackingOptions,
+      commitHistory: {
+        ...trackingCommits,
+        [records]: {
+          [fetchedMain]: trackingCommits[records][fetchedMain].map((commit) => ({
+            ...commit,
+            changes: Object.fromEntries(
+              Object.entries(commit.changes).map(([path, text]) => [
+                path,
+                path === reportPaths.first ? mixed : text,
+              ]),
+            ),
+          })),
+        },
+      },
+    };
+    const deliveries = await readTracking({ runStores: [runStore] }, fixture, mixedOptions, {
+      [runStore]: [
+        storedRun('run-1', 'build', '2026-11-22T08:00:00Z', 'journal-1'),
+        storedRun('run-3', 'build', '2026-11-22T09:00:00Z', 'journal-3'),
+        storedRun('run-4', 'build', '2026-11-22T10:00:00Z', 'journal-4'),
+      ],
+    });
+    expect(deliveries['leafOutcomes']).toEqual({
+      merged: { count: 2, source: 'filed-build-reports' },
+      refusedAttempts: { count: 2, source: 'leaf-journals' },
+      stoppedLeaves: { count: 2, source: 'leaf-journals' },
+      indeterminateRefusals: [
+        { run: 'run-1', leaf: '030' },
+        { run: 'run-4', leaf: '010' },
+      ],
+      journals: [
+        { run: 'run-1', path: journal },
+        { run: 'run-4', path: ownerJournal },
+      ],
+      absentJournals: ['run-2', 'run-3'],
+    });
+    expect(deliveries['runsStarted']).toMatchObject({
+      runs: expect.arrayContaining([
+        expect.objectContaining({ run: 'run-op', workflow: 'plan' }),
+      ]) as unknown,
+    });
+  });
+
+  test('the delivery report gives counts and observed outcomes and no value field', async () => {
+    const deliveries = await readTracking();
+    expect(Object.keys(deliveries).sort()).toEqual([
+      'counts',
+      'hookFirings',
+      'leafOutcomes',
+      'rows',
+      'runsDelivered',
+      'runsStarted',
+    ]);
+    const keys = (value: unknown): readonly string[] =>
+      Array.isArray(value)
+        ? value.flatMap(keys)
+        : typeof value === 'object' && value !== null
+          ? Object.entries(value).flatMap(([key, inner]) => [key, ...keys(inner)])
+          : [];
+    expect(
+      keys(deliveries).filter((key) => /value|saving|attribut|micros|cost|price/iu.test(key)),
+    ).toEqual([]);
+    const run = await assess({}, tree, trackingOptions);
+    expect(run.stdout).not.toMatch(/deliveries:[\s\S]*(?:USD|saving|value|attribut)/iu);
+  });
+
+  test("a run a filed build report's citation names as started is counted once in its period, with no run store and beside a store that holds it", async () => {
+    const cited = 'bur/assessments/040-completed/2026-11-22-build-cited.md';
+    const citation = { kind: 'build-report-citation', record: cited, leaf: '010' } as const;
+    const report = JSON.stringify(
+      {
+        schema: 'puni.assessment/4',
+        plan: { path: 'nav/plans/040-completed/2026-11-21-ship-it.md', digest: 'd'.repeat(64) },
+        gate: { revision: c5, passed: true },
+        review: { record: 'bur/assessment-reviews/020-confirmed/2026-11-22-final-review.md' },
+        leaves: [
+          {
+            ...{ number: '010', tests: [], docs: [], scores: [90], points: [], docsNone: [] },
+            cited: [
+              'Started what the leaf asked.',
+              'Puni-Run-Started: run-a plan 2026-11-22T09:00:00Z',
+              'Puni-Run-Started: run-b review 2026-11-22T10:00:00Z',
+              'Puni-Run-Started: run-c plan 2026-11-20T10:00:00Z',
+            ].join('\n'),
+          },
+        ],
+        run: {
+          ...{ id: 'run-cite', workflow: 'build', definitionDigest: 'e'.repeat(64) },
+          startedAt: '2026-11-20T08:00:00Z',
+        },
+      },
+      null,
+      2,
+    );
+    const filing = `---\nkind: assessment\nstatus: 040-completed\n---\n\n# Build\n\n\`\`\`json puni-data\n${report}\n\`\`\`\n`;
+    const e8 = 'e8'.repeat(20);
+    const citing: PuniMemoryHostOptions = {
+      merges: deliveryMerges,
+      commitHistory: {
+        ...deliveryCommits,
+        [records]: {
+          [fetchedMain]: [
+            listed(e8, '2026-11-22T12:00:00Z', 'file a build report', [], { [cited]: filing }),
+          ],
+        },
+      },
+    };
+    const counted = { plan: 1, review: 1 };
+
+    const bare = await readTracking({}, tree, citing);
+    expect(bare['runsStarted']).toEqual({
+      runs: [
+        {
+          run: 'run-a',
+          workflow: 'plan',
+          startedAt: '2026-11-22T09:00:00.000Z',
+          sources: [citation],
+        },
+        {
+          run: 'run-b',
+          workflow: 'review',
+          startedAt: '2026-11-22T10:00:00.000Z',
+          sources: [citation],
+        },
+      ],
+      workflows: counted,
+      conflicting: [],
+      stores: [],
+    });
+
+    const store = { kind: 'run-store', path: runStore } as const;
+    const beside = await readTracking(
+      { runStores: [runStore] },
+      { ...tree, [runStore]: 'sqlite' },
+      citing,
+      { [runStore]: [storedRun('run-a', 'plan', '2026-11-22T09:00:00Z')] },
+    );
+    expect(beside['runsStarted']).toEqual({
+      runs: [
+        {
+          ...{ run: 'run-a', workflow: 'plan', startedAt: '2026-11-22T09:00:00.000Z' },
+          sources: [store, citation],
+        },
+        {
+          run: 'run-b',
+          workflow: 'review',
+          startedAt: '2026-11-22T10:00:00.000Z',
+          sources: [citation],
+        },
+      ],
+      workflows: counted,
+      conflicting: [],
+      stores: [runStore],
+    });
+  });
+});
+
+describe('[p30] burokrat assess outcomes leaves a run whose sources disagree out of dated counts', () => {
+  test.each([
+    [
+      'the citation starts it in the period and the store before it',
+      '2026-11-22T01:00:00Z',
+      '2026-11-21T23:00:00Z',
+    ],
+    [
+      'the store starts it in the period and the citation before it',
+      '2026-11-21T23:00:00Z',
+      '2026-11-22T01:00:00Z',
+    ],
+  ] as const)('%s', async (_name, citedStart, storedStart) => {
+    const cited = 'bur/assessments/040-completed/2026-11-22-build-x.md';
+    const report = JSON.stringify({
+      schema: 'puni.assessment/4',
+      plan: { path: 'nav/plans/040-completed/2026-11-21-ship-it.md', digest: 'd'.repeat(64) },
+      gate: { revision: c5, passed: true },
+      review: { record: 'bur/assessment-reviews/020-confirmed/2026-11-22-final-review.md' },
+      leaves: [
+        {
+          ...{ number: '010', tests: [], docs: [], scores: [90], points: [], docsNone: [] },
+          cited: `Puni-Run-Started: run-x plan ${citedStart}`,
+        },
+      ],
+      run: {
+        ...{ id: 'run-cite', workflow: 'build', definitionDigest: 'e'.repeat(64) },
+        startedAt: '2026-11-20T08:00:00Z',
+      },
+    });
+    const filing = `---\nkind: assessment\nstatus: 040-completed\n---\n\n# Build\n\n\`\`\`json puni-data\n${report}\n\`\`\`\n`;
+    const citing: PuniMemoryHostOptions = {
+      merges: deliveryMerges,
+      commitHistory: {
+        ...deliveryCommits,
+        [records]: {
+          [fetchedMain]: [
+            listed('e9'.repeat(20), '2026-11-22T12:00:00Z', 'file', [], { [cited]: filing }),
+          ],
+        },
+      },
+    };
+    const other = '/w/runs/other.sqlite';
+    const fixture = { ...tree, [runStore]: 'sqlite', [other]: 'sqlite' };
+    const held = {
+      [runStore]: [storedRun('run-x', 'plan', storedStart)],
+      [other]: [storedRun('run-y', 'plan', '2026-11-22T02:00:00Z')],
+    };
+    const claims = [
+      { source: { kind: 'run-store', path: runStore }, workflow: 'plan', startedAt: storedStart },
+      {
+        source: { kind: 'build-report-citation', record: cited, leaf: '010' },
+        workflow: 'plan',
+        startedAt: citedStart,
+      },
+    ];
+    for (const stores of [
+      [runStore, other],
+      [other, runStore],
+    ]) {
+      const started = (await readTracking({ runStores: stores }, fixture, citing, held))[
+        'runsStarted'
+      ] as Record<string, unknown>;
+      expect(started['conflicting']).toEqual([{ run: 'run-x', claims }]);
+      expect(started['runs']).toEqual([
+        {
+          ...{ run: 'run-y', workflow: 'plan', startedAt: '2026-11-22T02:00:00.000Z' },
+          sources: [{ kind: 'run-store', path: other }],
+        },
+      ]);
+      expect(started['workflows']).toEqual({ plan: 1 });
+    }
   });
 });
