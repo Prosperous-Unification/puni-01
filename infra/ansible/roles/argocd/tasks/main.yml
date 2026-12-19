@@ -56,6 +56,7 @@
           destination: '{{ argocd_destination }}'
           releases: '{{ argocd_releases }}'
           units: '{{ argocd_units }}'
+          account: '{{ argocd_platform_account }}'
         timeout: '{{ argocd_timeout }}'
       when: >-
         not (ansible_check_mode and (argocd_download is changed or argocd_download is skipped

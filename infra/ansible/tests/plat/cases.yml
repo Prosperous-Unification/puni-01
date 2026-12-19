@@ -297,6 +297,39 @@ cases:
       /usr/local/bin/k3s kubectl --namespace argocd patch appproject default --type merge
       -p '{"spec":{"sourceRepos":["*"]}}'
 
+  # Without impersonation Argo CD makes every object as its own controller, which may make anything:
+  # the account delivery of an app's namespace would then hold back nothing. The project platform
+  # names an account of cluster-admin, or the platform units would stop syncing.
+  - id: plat.argocd.impersonation
+    leaf: 'delivery:020.8'
+    claim: >-
+      Argo CD makes an Application's objects as the account its project names, never as itself, and the project
+      platform names the account of the platform units, bound to cluster-admin.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          set -o pipefail; [ -z "$1" ] || { echo "$1"; exit 0; };
+          k() { /usr/local/bin/k3s kubectl --namespace "$1" "${@:2}"; };
+          echo "impersonation=$(k "$2" get configmap argocd-cm -o 'jsonpath={.data.application\.sync\.impersonation\.enabled}')";
+          echo "platform as $(k "$2" get appproject platform -o 'jsonpath={.spec.destinationServiceAccounts[*].defaultServiceAccount}')";
+          { k "$2" auth can-i '*' '*' --all-namespaces --as "system:serviceaccount:$2:$3" || true; } | sed 's/^/platform may all: /'
+        - impersonation
+        - '{{ argocd_unheld_arg }}'
+        - '{{ argocd_namespace }}'
+        - '{{ argocd_platform_account }}'
+    expect:
+      exit: 0
+      stdout:
+        - '{{ argocd_unheld }}^impersonation=true$'
+        - '{{ argocd_unheld }}^platform as {{ argocd_namespace | regex_escape }}:{{ argocd_platform_account | regex_escape }}$'
+        - '{{ argocd_unheld }}^platform may all: yes$'
+    break: >-
+      /usr/local/bin/k3s kubectl --namespace argocd patch configmap argocd-cm --type json
+      -p '[{"op":"remove","path":"/data/application.sync.impersonation.enabled"}]'
+
   - id: plat.argocd.unexposed
     leaf: '020.2'
     claim: No Service or route publishes Argo CD outside the cluster.
@@ -422,6 +455,17 @@ scenarios:
       own route kinds, prod's priority class and a pod that does not select dev0's label, and takes each with its
       rule removed; a pod of one environment reaches no app, the server and Traefik reach each, and the internet
       answers.
+    args: ['{{ vm }}']
+  - path: tests/plat/delivery.ts
+    leaf: 'delivery:020.8'
+    claim: >-
+      The delivery unit, released by the set platform from a throwaway remote, runs the stand-in app released to
+      stag and prod from two commits, each with its own manifests and image; with no deploy branch yet stag and
+      dev0 run nothing, prod runs and the unit is healthy; a release to dev0 whose overlay asks for a claim and an
+      object in another namespace of dev0 is refused by the cluster to the account delivery, which Argo CD makes
+      it as; a release file of prod taken away leaves its
+      Application; each set of prod, stag and the platform, removed, leaves the app answering and, put back, takes
+      it over and changes nothing; with preserveResourcesOnDeletion off each removal takes what it deployed away.
     args: ['{{ vm }}']
   - path: tests/plat/k3s.ts
     leaf: 'delivery:020.1'

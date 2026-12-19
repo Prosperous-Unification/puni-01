@@ -1,0 +1,140 @@
+# One ApplicationSet per environment. Each makes an Application APP-ENVIRONMENT for each release
+# file APP.json it finds, which runs the manifests of the unit apps/APP/ENVIRONMENT at the file's
+# commit with the image at the file's digest, so settings and code move together. tests/
+# cluster-units.test.ts refuses a set without the settings below that keep an app running.
+#
+# preserveResourcesOnDeletion: an Application that goes, because its set was removed, Argo CD was
+# installed anew or moved, or a mistake was made, leaves what it deployed running. Put back, the
+# set makes the same Application, which takes the running app over. Off on dev0 alone, where
+# `deploy dev0 APP --off` takes the release file away for Argo CD to delete the app with it.
+#
+# applicationsSync create-update: the set never deletes an Application, so a release file taken
+# away from prod leaves its app running (taking an app off prod is a step by hand the owner
+# approves). On prod alone: stag and dev0 follow their branches, which CI writes.
+#
+# ignoreApplicationDifferences /spec/syncPolicy: `deploy rollback APP --now` turns automatic sync
+# off for one Application, and the set would turn it on again within minutes.
+#
+# A missing branch is nothing released: the set of stag or dev0 makes no Application until CI
+# makes deploy/stag or deploy/dev0, and prod's set does not read them. Argo CD calls a set whose
+# branch is missing Degraded, so those two sets leave the health of the unit's own Application
+# alone; what each set says of its branch stays in its own conditions.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: prod
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - git:
+        repoURL: units of values.yaml
+        revision: main
+        files:
+          - path: infra/cluster/releases/prod/*.json
+        values:
+          images: images of values.yaml
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  ignoreApplicationDifferences:
+    - jsonPointers: [/spec/syncPolicy]
+  template:
+    metadata:
+      name: '{{ trimSuffix ".json" .path.filename }}-prod'
+    spec:
+      project: prod
+      source:
+        repoURL: units of values.yaml
+        targetRevision: '{{ .commit }}'
+        path: 'infra/cluster/apps/{{ trimSuffix ".json" .path.filename }}/prod'
+        kustomize:
+          images:
+            - '{{ trimSuffix ".json" .path.filename }}={{ .values.images }}/{{ trimSuffix ".json" .path.filename }}@{{ .digest }}'
+      destination:
+        name: cluster of values.yaml
+        namespace: '{{ trimSuffix ".json" .path.filename }}-prod'
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: stag
+  annotations:
+    argocd.argoproj.io/ignore-healthcheck: 'true'
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - git:
+        repoURL: deployBranches of values.yaml
+        revision: deploy/stag
+        files:
+          - path: releases/*.json
+        values:
+          images: images of values.yaml
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  ignoreApplicationDifferences:
+    - jsonPointers: [/spec/syncPolicy]
+  template:
+    metadata:
+      name: '{{ trimSuffix ".json" .path.filename }}-stag'
+    spec:
+      project: stag
+      source:
+        repoURL: units of values.yaml
+        targetRevision: '{{ .commit }}'
+        path: 'infra/cluster/apps/{{ trimSuffix ".json" .path.filename }}/stag'
+        kustomize:
+          images:
+            - '{{ trimSuffix ".json" .path.filename }}={{ .values.images }}/{{ trimSuffix ".json" .path.filename }}@{{ .digest }}'
+      destination:
+        name: cluster of values.yaml
+        namespace: '{{ trimSuffix ".json" .path.filename }}-stag'
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: dev0
+  annotations:
+    argocd.argoproj.io/ignore-healthcheck: 'true'
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - git:
+        repoURL: deployBranches of values.yaml
+        revision: deploy/dev0
+        files:
+          - path: releases/*.json
+        values:
+          images: images of values.yaml
+  syncPolicy:
+    preserveResourcesOnDeletion: false
+  ignoreApplicationDifferences:
+    - jsonPointers: [/spec/syncPolicy]
+  template:
+    metadata:
+      name: '{{ trimSuffix ".json" .path.filename }}-dev0'
+    spec:
+      project: dev0
+      source:
+        repoURL: units of values.yaml
+        targetRevision: '{{ .commit }}'
+        path: 'infra/cluster/apps/{{ trimSuffix ".json" .path.filename }}/dev0'
+        kustomize:
+          # A branch's image is pushed to a repository of its own, which stag and prod refuse.
+          images:
+            - '{{ trimSuffix ".json" .path.filename }}={{ .values.images }}/{{ trimSuffix ".json" .path.filename }}-dev0@{{ .digest }}'
+      destination:
+        name: cluster of values.yaml
+        namespace: '{{ trimSuffix ".json" .path.filename }}-dev0'
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [ServerSideApply=true]

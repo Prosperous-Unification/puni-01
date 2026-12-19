@@ -1,0 +1,40 @@
+# The delivery unit: Argo CD's projects and ApplicationSets, which say what each environment
+# runs. A platform unit, released by hand by the set platform that the role argocd makes, after
+# the environments unit, whose namespaces the apps run in. It stands where Argo CD runs, apart
+# from the environments, which stand where the apps run, so either can move alone.
+#
+# Its namespace is the one Argo CD reads them from, the role argocd's argocd_namespace, which
+# tests/cluster-units.test.ts holds this to.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - values.yaml
+  - projects.yaml
+  - applicationsets.yaml
+# Each named value of values.yaml, put wherever it is needed, so a change of one is one line.
+replacements:
+  - source: { kind: ConfigMap, name: delivery-values, fieldPath: data.units }
+    targets:
+      - select: { kind: AppProject }
+        fieldPaths: [spec.sourceRepos.0]
+      - select: { kind: ApplicationSet }
+        fieldPaths: [spec.template.spec.source.repoURL]
+      - select: { kind: ApplicationSet, name: prod }
+        fieldPaths: [spec.generators.0.git.repoURL]
+  - source: { kind: ConfigMap, name: delivery-values, fieldPath: data.deployBranches }
+    targets:
+      - select: { kind: ApplicationSet, name: stag }
+        fieldPaths: [spec.generators.0.git.repoURL]
+      - select: { kind: ApplicationSet, name: dev0 }
+        fieldPaths: [spec.generators.0.git.repoURL]
+  - source: { kind: ConfigMap, name: delivery-values, fieldPath: data.cluster }
+    targets:
+      - select: { kind: AppProject }
+        fieldPaths: [spec.destinations.0.name]
+      - select: { kind: ApplicationSet }
+        fieldPaths: [spec.template.spec.destination.name]
+  - source: { kind: ConfigMap, name: delivery-values, fieldPath: data.images }
+    targets:
+      - select: { kind: ApplicationSet }
+        fieldPaths: [spec.generators.0.git.values.images]

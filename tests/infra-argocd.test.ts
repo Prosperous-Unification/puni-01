@@ -329,6 +329,7 @@ test('[p20] while no server holds the label delivery, each case of Argo CD finds
     'plat.argocd.healthy',
     'plat.argocd.viewer',
     'plat.argocd.default-project',
+    'plat.argocd.impersonation',
   ]);
   const unheldPattern = `^${note}$|`;
   const bash = Bun.which('bash');
@@ -366,14 +367,27 @@ test('[p20] while no server holds the label delivery, each case of Argo CD finds
   }
 });
 
-test('[p20] the project default reads no repository and delivers nowhere', () => {
-  const objects = callModule('platform_objects', 'argocd', {
+interface PlatformObject {
+  kind: string;
+  metadata: { name: string; namespace?: string };
+  spec?: Record<string, unknown>;
+  roleRef?: { name: string };
+  subjects?: unknown[];
+}
+
+/** The role's platform objects, as the module makes them for a repository of the test's own. */
+const platformObjects = (account = 'platform') =>
+  callModule('platform_objects', 'argocd', {
     repository: 'https://example.test/puni-01.git',
     revision: 'main',
     destination: 'https://kubernetes.default.svc',
     releases: 'infra/cluster/releases/platform',
     units: 'infra/cluster/platform',
-  }) as { kind: string; metadata: { name: string }; spec: Record<string, unknown> }[];
+    account,
+  }) as PlatformObject[];
+
+test('[p20] the project default reads no repository and delivers nowhere', () => {
+  const objects = platformObjects();
   const projects = objects.filter((object) => object.kind === 'AppProject');
   expect(projects.map((project) => project.metadata.name)).toEqual(['default', 'platform']);
   expect(projects[0]?.spec).toMatchObject({
@@ -381,5 +395,36 @@ test('[p20] the project default reads no repository and delivers nowhere', () =>
     destinations: [],
     clusterResourceWhitelist: [],
   });
-  expect(projects[1]?.spec['sourceRepos']).toEqual(['https://example.test/puni-01.git']);
+  expect(projects[1]?.spec?.['sourceRepos']).toEqual(['https://example.test/puni-01.git']);
+});
+
+test('[p20] Argo CD makes a platform unit as the account the project platform names, and nothing as itself', () => {
+  const constants = parse(readFileSync(`${role}vars/main.yml`, 'utf8')) as {
+    argocd_settings: Record<string, Record<string, string>>;
+    argocd_platform_account: string;
+  };
+  expect(constants.argocd_settings['argocd-cm']?.['application.sync.impersonation.enabled']).toBe(
+    'true',
+  );
+  const account = constants.argocd_platform_account;
+  const objects = platformObjects(account);
+  const platform = objects.find(
+    (one) => one.kind === 'AppProject' && one.metadata.name === 'platform',
+  );
+  expect(platform?.spec?.['destinationServiceAccounts']).toEqual([
+    {
+      server: 'https://kubernetes.default.svc',
+      namespace: '*',
+      defaultServiceAccount: `argocd:${account}`,
+    },
+  ]);
+  expect(objects.find((one) => one.kind === 'ServiceAccount')?.metadata).toEqual({
+    name: account,
+    namespace: 'argocd',
+  });
+  const binding = objects.find((one) => one.kind === 'ClusterRoleBinding');
+  expect(binding?.roleRef?.name).toBe('cluster-admin');
+  expect(binding?.subjects).toEqual([
+    { kind: 'ServiceAccount', name: account, namespace: 'argocd' },
+  ]);
 });

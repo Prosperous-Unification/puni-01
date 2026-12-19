@@ -6,7 +6,8 @@ import { testVmRoot } from '../vm-root';
 /**
  * What the scenarios on a plat test VM share: kubectl on the VM as root, a throwaway git remote
  * inside its cluster that serves infra/cluster of the tested commit on main, as the repository
- * Argo CD reads, units of the platform delivered from it, and the k3s server role's placement
+ * Argo CD reads, with the commits a scenario writes to it as merges would, units of the platform
+ * delivered from it, and the k3s server role's placement
  * labels set as an inventory would set them. `puni dash ops vm test` runs each scenario from a
  * tree of that commit holding infra/ansible and infra/cluster side by side.
  */
@@ -189,6 +190,28 @@ export async function throwawayRemote(vm: string): Promise<{ readonly close: () 
   return { close };
 }
 
+/** Runs `script` by sh in the remote's pod with `args` as its own, and GIT as git that commits. */
+export function onRemote(vm: string, script: string, args: readonly string[]): string {
+  const git = 'git -c user.name=puni -c user.email=puni@example.test';
+  const exec = `/usr/local/bin/k3s kubectl -n ${remoteNamespace} exec git -- sh -c "$1" remote`;
+  const run = `set -eu; GIT='${git}'; ${script}`;
+  return onVm(vm, ['bash', '-c', `${exec} "\${@:2}"`, 'remote', run, ...args]);
+}
+
+/** What git prints for `args` in the remote's repository, such as `show main:PATH`. */
+export const gitOnRemote = (vm: string, ...args: string[]): string =>
+  onRemote(vm, 'git -C "$HOME/puni-01" "$@"', args);
+
+/**
+ * Commits to the remote's main, as a merge would, what `script` changes at the root of a work tree
+ * of main, run with `args` as its own; the commit's id.
+ */
+export const commitOnRemote = (vm: string, message: string, script: string, ...args: string[]) => {
+  const commit = '$GIT commit -qm "$m" && git push -q "$HOME/puni-01" HEAD:main';
+  const run = `m=$1; shift; cd "$HOME/work"; ${script}\ngit add -A && ${commit} && git rev-parse HEAD`;
+  return onRemote(vm, run, [message, ...args]);
+};
+
 /** The placement labels, as infra/cluster/placement.json names them. */
 export interface Placement {
   readonly prefix: string;
@@ -317,16 +340,23 @@ export function deliverUnit(
   });
 }
 
+/** Waits up to `seconds` for the scenario's Application of `unit`, as {@link awaitApplication}. */
+export const awaitDelivery = (vm: string, unit: string, seconds: number): Promise<string> =>
+  awaitApplication(vm, scenarioApplication(unit), seconds);
+
 /**
- * Waits up to `seconds` for the scenario's Application of `unit` to be synced and healthy; empty
- * then, else what it says of its sync, health, last operation and conditions. Argo CD's first read
- * of a remote just made can outlast its deadline and is retried only minutes later, so it is asked
- * to refresh again each time it has taken the last ask, which it does by dropping the annotation.
+ * Waits up to `seconds` for the Application `name` to be there, synced and healthy; empty then,
+ * else what it says of its sync, health, last operation and conditions. Argo CD's first read of a
+ * remote just made can outlast its deadline and is retried only minutes later, so it is asked to
+ * refresh again each time it has taken the last ask, which it does by dropping the annotation.
  */
-export async function awaitDelivery(vm: string, unit: string, seconds: number): Promise<string> {
+export async function awaitApplication(vm: string, name: string, seconds: number): Promise<string> {
   const refresh = 'argocd.argoproj.io/refresh';
-  const application = () =>
-    jsonOnVm(vm, '--namespace', 'argocd', 'get', 'application', scenarioApplication(unit));
+  const get = ['-n', 'argocd', 'get', 'application', name, '--ignore-not-found', '-o', 'json'];
+  const application = () => {
+    const found = kubectl(vm, ...get);
+    return found === '' ? undefined : (JSON.parse(found) as unknown);
+  };
   const said = (found: unknown) => {
     const status = (...keys: string[]) => String(at(found, 'status', ...keys));
     const conditions = at(found, 'status', 'conditions');
@@ -341,11 +371,11 @@ export async function awaitDelivery(vm: string, unit: string, seconds: number): 
   let last = '';
   const synced = await until(seconds, () => {
     const found = application();
-    last = said(found);
+    last = found === undefined ? `no Application ${name}` : said(found);
     if (last.startsWith('Synced Healthy;')) return true;
-    if (at(found, 'metadata', 'annotations', refresh) === undefined) {
+    if (found !== undefined && at(found, 'metadata', 'annotations', refresh) === undefined) {
       kubectl(
-        ...[vm, '--namespace', 'argocd', 'annotate', 'application', scenarioApplication(unit)],
+        ...[vm, '--namespace', 'argocd', 'annotate', 'application', name],
         ...['--overwrite', `${refresh}=normal`],
       );
     }
