@@ -106,6 +106,11 @@
     - name: Restart the services whose settings changed
       ansible.builtin.meta: flush_handlers
   post_tasks:
+    # It starts no service, so it waits for no change of SSH or the firewall.
+    - name: Make CI's disk where the inventory gives the label ci, so CI can move to a server of any type
+      ansible.builtin.include_role:
+        name: ci_host
+      when: puni_only_roles is not defined or 'ci_host' in puni_only_roles
     - name: Check that Caddy serves every site
       ansible.builtin.include_role:
         name: caddy

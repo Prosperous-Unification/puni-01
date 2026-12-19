@@ -1,0 +1,177 @@
+---
+# CI's disk: one ext4 file system in a file allocated in full, mounted from boot. Nothing may
+# hand its blocks back to the server's disk, so neither mke2fs nor the weekly fstrim discards.
+- name: Refuse a size of CI's disk that is no whole number of GiB above 0
+  ansible.builtin.assert:
+    that: ci_host_disk_gib | string is match('^[1-9][0-9]*$')
+    fail_msg: ci_host_disk_gib is {{ ci_host_disk_gib }}; give CI's disk a whole number of GiB above 0
+    quiet: true
+
+- name: Read the image of CI's disk, if it is made
+  ansible.builtin.stat:
+    path: '{{ ci_host_disk_image }}'
+    get_checksum: false
+  register: ci_host_image
+
+# From the facts of the play, so that a preview refuses too: the mount that holds the image.
+- name: Read the size and free space of the server's disk
+  ansible.builtin.set_fact:
+    ci_host_server_bytes: >-
+      {% set found = namespace(mount=none) %}{% for mount in ansible_facts.mounts | default([])
+      if ((ci_host_disk_image | dirname) ~ '/').startswith(mount.mount.rstrip('/') ~ '/') and
+      (found.mount is none or mount.mount | length > found.mount.mount | length) %}{% set
+      found.mount = mount %}{% endfor %}{{ [] if found.mount is none else
+      [found.mount.size_total, found.mount.size_available] }}
+
+- name: Refuse a size of CI's disk that leaves the server less than half of its disk free
+  vars:
+    ci_host_held_bytes: '{{ ci_host_image.stat.size if ci_host_image.stat.exists else 0 }}'
+    ci_host_left_bytes: '{{ ci_host_server_bytes[1] + ci_host_held_bytes | int - ci_host_disk_gib | int * 1073741824 }}'
+  ansible.builtin.assert:
+    that:
+      - ci_host_server_bytes | length == 2
+      - ci_host_left_bytes | int * 2 >= ci_host_server_bytes[0]
+    fail_msg: >-
+      {% if ci_host_server_bytes | length != 2 %}the play's facts name no mount that holds
+      {{ ci_host_disk_image | dirname }}, so the free space of the server's disk is not known{% else
+      %}ci_host_disk_gib {{ ci_host_disk_gib }} would leave {{ inventory_hostname }}
+      {{ (ci_host_left_bytes | int / 1073741824) | round(1) }} GiB free of its
+      {{ (ci_host_server_bytes[0] / 1073741824) | round(1) }} GiB disk, less than half; give a smaller
+      ci_host_disk_gib{% endif %}
+    quiet: true
+
+- name: Refuse CI's disk made at another size
+  ansible.builtin.assert:
+    that: not ci_host_image.stat.exists or ci_host_image.stat.size == ci_host_disk_gib | int * 1073741824
+    fail_msg: >-
+      CI's disk on {{ inventory_hostname }} is {{ (ci_host_image.stat.size | default(0)) / 1073741824 }} GiB and
+      ci_host_disk_gib is {{ ci_host_disk_gib }}; to make it anew at the new size, take the label ci
+      off this server in the inventory, converge it, and give the label back
+    quiet: true
+
+- name: Allocate CI's disk in full
+  block:
+    - name: Allocate the image of CI's disk in full
+      ansible.builtin.command:
+        argv:
+          - fallocate
+          - --length
+          - '{{ ci_host_disk_gib | int * 1073741824 }}'
+          - '{{ ci_host_disk_image }}'
+        creates: '{{ ci_host_disk_image }}'
+      register: ci_host_allocated
+  rescue:
+    - name: Delete the image that could not be allocated in full
+      ansible.builtin.file:
+        path: '{{ ci_host_disk_image }}'
+        state: absent
+
+    - name: Refuse the size that could not be allocated
+      ansible.builtin.fail:
+        msg: >-
+          CI's disk of {{ ci_host_disk_gib }} GiB could not be allocated on {{ inventory_hostname }}:
+          {{ ci_host_allocated.stderr | default('') }}
+
+- name: Make the file system of CI's disk
+  when: not (ansible_check_mode and ci_host_allocated is changed)
+  block:
+    - name: Keep the image of CI's disk to root
+      ansible.builtin.file:
+        path: '{{ ci_host_disk_image }}'
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Make one ext4 file system on it, whole at once, with no blocks kept back and none discarded
+      community.general.filesystem:
+        fstype: ext4
+        dev: '{{ ci_host_disk_image }}'
+        opts: -m 0 -L puni-ci -E nodiscard,lazy_itable_init=0,lazy_journal_init=0
+
+    # mke2fs may zero a range of a file by punching a hole in it, which the server's disk would
+    # take back.
+    - name: Read how much of the image is allocated
+      ansible.builtin.stat:
+        path: '{{ ci_host_disk_image }}'
+        get_checksum: false
+      register: ci_host_image_made
+
+    - name: Allocate in full what is left of the image as holes, keeping what it holds
+      ansible.builtin.command:
+        argv:
+          - fallocate
+          - --length
+          - '{{ ci_host_disk_gib | int * 1073741824 }}'
+          - '{{ ci_host_disk_image }}'
+      when: ci_host_image_made.stat.blocks * 512 < ci_host_image_made.stat.size
+      # It runs only when a hole is there, which it fills.
+      changed_when: true
+
+    # X-fstrim.notrim keeps the weekly fstrim from punching holes in the image.
+    - name: Mount CI's disk from boot
+      ansible.posix.mount:
+        path: '{{ ci_host_disk_path }}'
+        src: '{{ ci_host_disk_image }}'
+        fstype: ext4
+        opts: loop,nodev,nosuid,noatime,X-fstrim.notrim
+        state: mounted
+      register: ci_host_mounted
+
+    # Through the loop device's own cache, what a pod writes on CI's disk is cached again as the
+    # image's pages and counted against that pod's memory, so on a slow disk a pod that writes
+    # without end is killed for want of memory before the disk is full. Direct I/O writes the
+    # image without that cache.
+    - name: Install what turns direct I/O on for CI's disk
+      ansible.builtin.copy:
+        src: ci-disk-direct-io.ts
+        dest: '{{ ci_host_disk_direct_io }}'
+        mode: '0755'
+      register: ci_host_direct_io_installed
+
+    - name: Write the unit that turns direct I/O on for CI's disk
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/{{ ci_host_disk_unit }}
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Direct I/O for CI's disk, written by puni
+          RequiresMountsFor={{ ci_host_disk_path }}
+          Before=k3s.service k3s-agent.service
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/local/bin/bun {{ ci_host_disk_direct_io }} on {{ ci_host_disk_image }}
+
+          [Install]
+          WantedBy=multi-user.target
+      register: ci_host_unit
+
+    # A command, so a preview skips it; a skipped command still has empty stdout_lines.
+    - name: Read whether the loop device of CI's disk has direct I/O on
+      ansible.builtin.command:
+        argv: [/usr/local/bin/bun, '{{ ci_host_disk_direct_io }}', read, '{{ ci_host_disk_image }}']
+      register: ci_host_direct_io
+      changed_when: false
+
+    # The unit runs once a boot, and a mount made anew, as after a break, has direct I/O off. A
+    # preview does not read it; there the case common.ci-host.disk-direct-io says it is off.
+    - name: Turn direct I/O on for CI's disk, now and at every boot
+      ansible.builtin.systemd:
+        name: '{{ ci_host_disk_unit }}'
+        enabled: true
+        daemon_reload: '{{ ci_host_unit is changed }}'
+        state: >-
+          {{ 'restarted' if ci_host_unit is changed or ci_host_direct_io_installed is changed or
+          (ci_host_direct_io is not skipped and ci_host_direct_io.stdout_lines != ['1'])
+          else 'started' }}
+      when: not (ansible_check_mode and (ci_host_unit is changed or ci_host_mounted is changed))
+
+    - name: Mark CI's disk as mounted, for CI's storage class
+      ansible.builtin.copy:
+        dest: '{{ ci_host_disk_path }}/{{ ci_host_disk_marker }}'
+        content: "Written by puni's ci_host role: CI's claims lie here.\n"
+        owner: root
+        group: root
+        mode: '0644'
+      when: not (ansible_check_mode and ci_host_mounted is changed)

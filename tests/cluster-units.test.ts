@@ -432,6 +432,108 @@ function placementProblems(
 /** The units of CI: their namespaces run the code of the repository's commits, or its engine. */
 const fencedUnits = new Set(['argo-workflows', 'ci']);
 
+/** The unit, and its namespace, whose pods run the code of the repository's commits. */
+const ciUnit = 'ci';
+
+/**
+ * The namespace the pod policy exempts, where a unit of the platform places what is made on the
+ * host's files, with the role of the unit's own namespaces: CI's alone, for the provisioner of
+ * CI's disk, which makes each claim a directory there.
+ */
+const hostNamespace = 'kube-system';
+const unitsOnTheHost = new Set([ciUnit]);
+
+/** The kinds of volume a CI pod holds beside its claims and sized emptyDirs: the kubelet fills them. */
+const filledVolumeKinds = ['secret', 'configMap', 'projected', 'downwardAPI'];
+
+/** What a CI pod may write outside a claim: in an emptyDir, and in a container's own files. */
+const smallFilesLimit = '1Gi';
+
+/**
+ * What an object in CI's namespace writes elsewhere than on CI's disk, whose storage classes are
+ * `classes`: a claim of another class or of none, which the server's default class takes, a
+ * volume of another kind, an emptyDir without a size or beyond the limit, and a container that
+ * does not limit what it writes outside a volume. A pod, a workflow or a template of one alike.
+ */
+function diskProblems(object: Fields, classes: readonly string[]): string[] {
+  const own = `CI's claims are of ${classes.join(', ') || 'a class CI does not have'}`;
+  const parts = objectsIn(object);
+  const claims = [
+    ...(object['kind'] === 'PersistentVolumeClaim' ? [object] : []),
+    ...parts
+      .flatMap((part) => [part['volumeClaimTemplate'], ...listOf(part['volumeClaimTemplates'])])
+      .filter(isFields),
+  ];
+  const ofClaims = claims.flatMap((claim) => {
+    const named = fieldOf(claim, 'spec', 'storageClassName');
+    if (typeof named === 'string' && classes.includes(named)) return [];
+    const of =
+      typeof named === 'string' ? `the storage class ${named}` : "the server's default class";
+    return [`claims a volume of ${of}: ${own}`];
+  });
+  const limit = quantityOf(smallFilesLimit) ?? 0;
+  const ofVolumes = parts
+    .flatMap((part) => listOf(part['volumes']))
+    .flatMap((volume) => {
+      const name = textOf(fieldOf(volume, 'name'));
+      if (!isFields(volume)) return [];
+      if ('emptyDir' in volume) {
+        const size = quantityOf(fieldOf(volume, 'emptyDir', 'sizeLimit'));
+        if (size === undefined) return [`has the volume ${name} without a size`];
+        return size > limit ? [`has the volume ${name} of more than ${smallFilesLimit}`] : [];
+      }
+      const kinds = ['persistentVolumeClaim', 'ephemeral', ...filledVolumeKinds];
+      return kinds.some((kind) => kind in volume)
+        ? []
+        : [`has the volume ${name}, which writes elsewhere than on CI's disk`];
+    });
+  const ofContainers = parts
+    .filter(({ image }) => typeof image === 'string')
+    .flatMap((container) => {
+      const named = textOf(container['name']) || 'its container';
+      const own = quantityOf(fieldOf(container, 'resources', 'limits', 'ephemeral-storage'));
+      if (own === undefined) return [`sets no limit on what ${named} writes outside a volume`];
+      return own > limit
+        ? [`lets ${named} write more than ${smallFilesLimit} outside a volume`]
+        : [];
+    });
+  return [...ofClaims, ...ofVolumes, ...ofContainers, ...keptProblems(object)];
+}
+
+/**
+ * What in CI's namespace would let a pod keep writing where the gate and the cluster look for a
+ * wall: a LimitRange that gives a container a limit on its own files, as Kubernetes makes its
+ * maximum a default too, so a container that names none passes; and a workflow that keeps its
+ * claims when it fails, which hold CI's disk until someone deletes it.
+ */
+function keptProblems(object: Fields): string[] {
+  const limits = object['kind'] === 'LimitRange' ? listOf(fieldOf(object, 'spec', 'limits')) : [];
+  const defaults = limits.some((limit) =>
+    ['max', 'default', 'defaultRequest'].some(
+      (key) => fieldOf(limit, key, 'ephemeral-storage') !== undefined,
+    ),
+  );
+  const keeps = objectsIn(object).some(
+    (part) =>
+      listOf(part['volumeClaimTemplates']).length > 0 &&
+      fieldOf(part, 'volumeClaimGC', 'strategy') !== 'OnWorkflowCompletion',
+  );
+  return [
+    ...(defaults
+      ? ['gives a container that names no limit on its own files one, so none is refused']
+      : []),
+    ...(keeps
+      ? ['keeps its claims when it fails: its volumeClaimGC.strategy must be OnWorkflowCompletion']
+      : []),
+  ];
+}
+
+/** The storage classes of CI's own disk, as CI's unit, rendered as `objects`, declares them. */
+const storageClassesIn = (objects: readonly Fields[]) =>
+  objects
+    .filter(({ kind }) => kind === 'StorageClass')
+    .map((storageClass) => textOf(fieldOf(storageClass, 'metadata', 'name')));
+
 const selectsEveryPod = (selector: unknown) =>
   isFields(selector) &&
   listOf(selector['matchExpressions']).length === 0 &&
@@ -482,6 +584,7 @@ function fenceProblems(objects: readonly Fields[], unit: Unit): string[] {
           fieldOf(account, 'metadata', 'name') === 'default' &&
           account['automountServiceAccountToken'] === false,
       );
+      const ownsDisk = name !== ciUnit || storageClassesIn(objects).length > 0;
       return [
         ...enclosureProblems(objects, name, quotaKeys),
         ...(tokenless
@@ -489,6 +592,9 @@ function fenceProblems(objects: readonly Fields[], unit: Unit): string[] {
           : [
               'gives its pods a token by default: its service account default must set automountServiceAccountToken false',
             ]),
+        ...(ownsDisk
+          ? []
+          : ["has no storage class of CI's disk: its claims would lie on the disk prod writes to"]),
       ].map((problem) => `Namespace ${name} ${problem}`);
     });
 }
@@ -510,7 +616,10 @@ function argocdNamespace(): string {
   return namespace;
 }
 
-/** The namespaces of a unit's objects, each with its role: its own, or delivery's for Argo CD's. */
+/**
+ * The namespaces of a unit's objects, each with its role: its own, delivery's for Argo CD's, and
+ * for a unit on the host's files, the host's namespace with the unit's one role.
+ */
 function namespacesOfUnit(
   objects: readonly Fields[],
   unit: Unit,
@@ -518,7 +627,11 @@ function namespacesOfUnit(
 ): ReadonlyMap<string, string> {
   if (unit.kind === 'app') return new Map([[`${unit.app}-${unit.environment}`, unit.environment]]);
   const made = rolesOfNamespaces(objects, placement);
-  return unit.name === deliveryUnit ? new Map([...made, [argocdNamespace(), deliveryUnit]]) : made;
+  if (unit.name === deliveryUnit) return new Map([...made, [argocdNamespace(), deliveryUnit]]);
+  const [role, ...others] = new Set(made.values());
+  return unitsOnTheHost.has(unit.name) && role !== undefined && others.length === 0
+    ? new Map([...made, [hostNamespace, role]])
+    : made;
 }
 
 /** What an ApplicationSet must do with what it made, by its name: an environment or the platform. */
@@ -665,11 +778,14 @@ function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): str
   const { objects } = rendered;
   const holdsSqlite = objects.flatMap(settingsOf).some(namesSqlite);
   const roles = namespacesOfUnit(objects, unit, placement);
+  const ofCi = unit.kind === 'platform' && unit.name === ciUnit;
+  const classes = ofCi ? storageClassesIn(objects) : [];
   const ofObjects = objects.flatMap((object) => {
     const kinds = kindProblems(object, unit);
     // The rest of a kind that is refused whole would only repeat it.
     if (kinds.length > 0) return kinds.map((problem) => `${nameOf(object)} ${problem}`);
-    const role = roles.get(textOf(fieldOf(object, 'metadata', 'namespace')));
+    const namespace = textOf(fieldOf(object, 'metadata', 'namespace'));
+    const role = roles.get(namespace);
     return [
       ...claimProblems(object, unit),
       ...imageProblems(object, unit),
@@ -682,6 +798,7 @@ function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): str
       ...namespaceProblems(object, [...roles.keys()]),
       ...deliveryProblems(object),
       ...(role === undefined ? [] : placementProblems(object, role, placement)),
+      ...(ofCi && namespace === ciUnit ? diskProblems(object, classes) : []),
     ].map((problem) => `${nameOf(object)} ${problem}`);
   });
   return [...ofObjects, ...fenceProblems(objects, unit)];
@@ -961,6 +1078,122 @@ test(
     const token = 'Namespace ci gives its pods a token by default';
     expect(changed(tokenOfDefault).join()).toStartWith(token);
     expect(changed(without('ServiceAccount default')).join()).toStartWith(token);
+  },
+  renderTimeout,
+);
+
+test(
+  "[p20] a CI pod that writes elsewhere than on CI's disk is refused",
+  async () => {
+    const placement = readPlacement();
+    const unit = { kind: 'platform', name: ciUnit } as const;
+    const rendered = await render(join(cluster, 'platform/ci'));
+    const objects = 'objects' in rendered ? rendered.objects : [];
+    const [disk = 'none', ...others] = storageClassesIn(objects);
+    expect([disk, ...others]).toEqual(['ci-disk']);
+    // The cluster refuses what the gate does, by the same class.
+    const policies = objects.filter(({ kind }) => kind === 'ValidatingAdmissionPolicy');
+    for (const name of ['ci-claims', 'ci-pods']) {
+      const policy = policies.find((object) => fieldOf(object, 'metadata', 'name') === name);
+      expect([name, JSON.stringify(policy ?? {}).includes(`'${disk}'`)]).toEqual([name, true]);
+    }
+    const template = objectOf(`
+      apiVersion: argoproj.io/v1alpha1
+      kind: WorkflowTemplate
+      metadata: { name: gate, namespace: ci }
+      spec:
+        volumeClaimGC: { strategy: OnWorkflowCompletion }
+        volumeClaimTemplates:
+          - metadata: { name: work }
+            spec:
+              storageClassName: ${disk}
+              accessModes: [ReadWriteOnce]
+              resources: { requests: { storage: 1Gi } }
+        volumes:
+          - { name: scratch, emptyDir: { sizeLimit: 256Mi } }
+          - { name: settings, configMap: { name: settings } }
+        templates:
+          - name: main
+            container:
+              image: docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+              resources: { limits: { cpu: 500m, memory: 256Mi, ephemeral-storage: 256Mi } }
+    `);
+    /** The unit's problems with the template as `change` gives it back. */
+    const changed = (change: (spec: Record<string, unknown>) => void) => {
+      const spec = structuredClone(fieldOf(template, 'spec')) as Record<string, unknown>;
+      change(spec);
+      return unitProblems({ objects: [...objects, { ...template, spec }] }, unit, placement);
+    };
+    const claim = (spec: Record<string, unknown>) =>
+      fieldOf(listOf(spec['volumeClaimTemplates'])[0], 'spec') as Record<string, unknown>;
+    const volume = (spec: Record<string, unknown>) =>
+      listOf(spec['volumes'])[0] as Record<string, unknown>;
+    expect(changed(() => undefined)).toEqual([]);
+    const own = "CI's claims are of ci-disk";
+    expect(
+      changed((spec) => Object.assign(claim(spec), { storageClassName: 'local-path' })),
+    ).toEqual([`WorkflowTemplate gate claims a volume of the storage class local-path: ${own}`]);
+    expect(changed((spec) => Object.assign(claim(spec), { storageClassName: undefined }))).toEqual([
+      `WorkflowTemplate gate claims a volume of the server's default class: ${own}`,
+    ]);
+    expect(changed((spec) => Object.assign(volume(spec), { emptyDir: {} }))).toEqual([
+      'WorkflowTemplate gate has the volume scratch without a size',
+    ]);
+    expect(
+      changed((spec) => Object.assign(volume(spec), { emptyDir: { sizeLimit: '2Gi' } })),
+    ).toEqual(['WorkflowTemplate gate has the volume scratch of more than 1Gi']);
+    expect(
+      changed((spec) =>
+        Object.assign(spec, { volumes: [{ name: 'host', hostPath: { path: '/' } }] }),
+      ),
+    ).toEqual([
+      "WorkflowTemplate gate has the volume host, which writes elsewhere than on CI's disk",
+    ]);
+    const ephemeral = {
+      name: 'cache',
+      ephemeral: { volumeClaimTemplate: { spec: { storageClassName: 'local-path' } } },
+    };
+    expect(changed((spec) => Object.assign(spec, { volumes: [ephemeral] }))).toEqual([
+      `WorkflowTemplate gate claims a volume of the storage class local-path: ${own}`,
+    ]);
+    const unlimited = (spec: Record<string, unknown>) => {
+      const container = fieldOf(listOf(spec['templates'])[0], 'container');
+      Object.assign(container as object, { resources: { limits: { cpu: '1', memory: '1Gi' } } });
+    };
+    expect(changed(unlimited)).toEqual([
+      'WorkflowTemplate gate sets no limit on what its container writes outside a volume',
+    ]);
+    const large = (spec: Record<string, unknown>) => {
+      const container = fieldOf(listOf(spec['templates'])[0], 'container');
+      const limits = { cpu: '1', memory: '1Gi', 'ephemeral-storage': '2Gi' };
+      Object.assign(container as object, { resources: { limits } });
+    };
+    expect(changed(large)).toEqual([
+      'WorkflowTemplate gate lets its container write more than 1Gi outside a volume',
+    ]);
+    expect(changed((spec) => Object.assign(spec, { volumeClaimGC: undefined }))).toEqual([
+      'WorkflowTemplate gate keeps its claims when it fails: its volumeClaimGC.strategy must be OnWorkflowCompletion',
+    ]);
+    const defaulting = objectOf(`
+      kind: LimitRange
+      metadata: { name: files, namespace: ci }
+      spec: { limits: [{ type: Container, max: { ephemeral-storage: 1Gi } }] }
+    `);
+    expect(unitProblems({ objects: [...objects, defaulting] }, unit, placement)).toEqual([
+      'LimitRange files gives a container that names no limit on its own files one, so none is refused',
+    ]);
+    const another = objectOf(`
+      kind: PersistentVolumeClaim
+      metadata: { name: other, namespace: ci }
+      spec: { storageClassName: local-path }
+    `);
+    expect(unitProblems({ objects: [...objects, another] }, unit, placement)).toEqual([
+      `PersistentVolumeClaim other claims a volume of the storage class local-path: ${own}`,
+    ]);
+    const withoutDisk = objects.filter(({ kind }) => kind !== 'StorageClass');
+    expect(unitProblems({ objects: withoutDisk }, unit, placement)).toEqual([
+      "Namespace ci has no storage class of CI's disk: its claims would lie on the disk prod writes to",
+    ]);
   },
   renderTimeout,
 );

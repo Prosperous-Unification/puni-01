@@ -1,5 +1,6 @@
 # What the cluster itself refuses in ci, whoever asks: a CI pod runs the repository's code, so it
-# holds no token, sees no other container's processes, comes last and runs where the label ci is.
+# holds no token, sees no other container's processes, comes last, runs where the label ci is and
+# writes on CI's disk alone, beside its small files of a limited size.
 # init and wait are the containers Argo's controller adds to each pod; they alone get the
 # executor's token, which may only report a step's result.
 apiVersion: admissionregistration.k8s.io/v1
@@ -42,6 +43,29 @@ spec:
     - expression: >-
         has(object.spec.nodeSelector) && object.spec.nodeSelector[?'puni.dev/capability-ci'].orValue('') == 'true'
       message: A CI pod selects the label ci, so it runs where the inventory puts CI.
+    # Argo's controller adds the containers init and wait and the volumes var-run-argo and
+    # tmp-dir-argo with neither a limit nor a size; a workflow gives them by its podSpecPatch. The
+    # namespace's LimitRange gives no limit on a container's own files, so none is here by default.
+    - expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([])).all(c,
+        'ephemeral-storage' in c.?resources.?limits.orValue({}) &&
+        quantity(string(c.resources.limits['ephemeral-storage'])).compareTo(quantity('1Gi')) <= 0)
+      message: >-
+        Every container of a CI pod limits what it writes outside a volume: resources.limits.ephemeral-storage,
+        of 1Gi at the most; Argo's init and wait take theirs from the workflow's podSpecPatch.
+    - expression: >-
+        object.spec.?volumes.orValue([]).all(v, !has(v.emptyDir) || (has(v.emptyDir.sizeLimit) &&
+        quantity(string(v.emptyDir.sizeLimit)).compareTo(quantity('1Gi')) <= 0))
+      message: >-
+        An emptyDir of a CI pod has a sizeLimit of 1Gi at the most; Argo's var-run-argo and tmp-dir-argo
+        take theirs from the workflow's podSpecPatch.
+    - expression: >-
+        object.spec.?volumes.orValue([]).all(v, has(v.emptyDir) || has(v.persistentVolumeClaim) ||
+        has(v.secret) || has(v.configMap) || has(v.projected) || has(v.downwardAPI) || (has(v.ephemeral) &&
+        v.ephemeral.volumeClaimTemplate.spec.?storageClassName.orValue('') == 'ci-disk'))
+      message: >-
+        A CI pod writes on CI's disk alone: its volumes are claims of the storage class ci-disk and
+        emptyDirs with a size, beside Secrets, ConfigMaps, projected and downward API volumes.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -49,6 +73,35 @@ metadata:
   name: ci-pods
 spec:
   policyName: ci-pods
+  validationActions: [Deny]
+---
+# Every claim in ci lies on CI's disk, of a fixed size where the label ci is: a claim of another
+# class, the server's default among them, would lie on the disk prod writes to.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ci-claims
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ci
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [persistentvolumeclaims]
+  validations:
+    - expression: object.spec.?storageClassName.orValue('') == 'ci-disk'
+      message: A claim in ci is of the storage class ci-disk, on CI's own disk of a fixed size.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ci-claims
+spec:
+  policyName: ci-claims
   validationActions: [Deny]
 ---
 # A workflow ends at its deadline, so one that hangs gives CI's share back: two hours at the most,

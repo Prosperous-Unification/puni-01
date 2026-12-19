@@ -31,7 +31,7 @@ import {
   PuniNodeTypeMissing,
 } from './failures';
 import { infraTestStampPath, stampRefusal } from './infra-tests';
-import { refuserOf } from './node-inventory.resource';
+import { ciHostRefusalAt, refuserOf } from './node-inventory.resource';
 import { nodeInventoryPath, puniCacheDirectory, testInventoryFile } from './nodes';
 import { clusterPlacementOf, placementFilePath, readPlacementFile } from './placement';
 import { readVars, scanPlaybooks } from './play-guards';
@@ -252,7 +252,9 @@ export function createConvergeController({
     const placement = readPlacementFile(git('show', `${commit}:${placementFilePath}`), (problem) =>
       refuse(`${placementFilePath} at ${commit.slice(0, 12)} ${problem}`),
     );
-    return clusterPlacementOf(nodes, placement, refuserOf(file, path));
+    const placed = clusterPlacementOf(nodes, placement, refuserOf(file, path));
+    const refusal = ciHostRefusalAt(nodes, git, commit);
+    return refusal === undefined ? placed : refuserOf(file, path)(refusal);
   };
 
   const varsOf = (target: PuniConvergeTarget) => {

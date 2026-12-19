@@ -27,6 +27,10 @@
       when: puni_only_roles is not defined or 'otel_collector' in puni_only_roles
     - role: k3s_server
       when: puni_only_roles is not defined or 'k3s_server' in puni_only_roles
+    # After k3s_server, which takes the label ci off first and refuses to while a claim of it
+    # remains; CI's storage class makes no claim until the disk is mounted.
+    - role: ci_host
+      when: puni_only_roles is not defined or 'ci_host' in puni_only_roles
     - role: caddy
       when: puni_only_roles is not defined or 'caddy' in puni_only_roles
     - role: argocd

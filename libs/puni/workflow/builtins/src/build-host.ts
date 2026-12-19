@@ -34,6 +34,7 @@ type ExpectedPull = Pick<Checked, 'pull' | 'checkedHead'> & { baseBranch: string
  * branch at the selected revision, its upstream, and clean paths for the status move.
  * Only an explicit transfer can admit a different store after terminal and receipt verification. Completion checks each captured PR against the forge and proving revision before publishing the handoff.
  * Each records commit, a status move or the completion, names the build's run for `git` to write.
+ * Leaf builds supply the immutable Git pair to each affected gate, including moved-base rechecks.
  */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: checkouts.PuniRepositoryRegistryResource;
@@ -70,7 +71,7 @@ export interface PuniBuildHostRequirements {
       },
   ) => {
     readonly work: Pick<plans.PuniLeafWorkers, 'perform' | 'release'>;
-    readonly checks: Omit<plans.PuniLeafChecks, 'score'>;
+    readonly checks: Omit<plans.PuniLeafBuildPorts['checks'], 'score'>;
     readonly deliveries: plans.PuniLeafDeliveries;
   };
 }
@@ -86,19 +87,55 @@ const reviewDispatch = type({
   },
 });
 
-export function gateCommand(base?: string): string[] {
+/**
+ * A leaf gate inherits NX_BASE and NX_HEAD from the delivery adapter for this invocation:
+ * the candidate pair, or the fetched tip and its tested merge. A candidate may reuse a static
+ * task only with a successful matching Nx profile, task report and resolved cache policy.
+ * The moved-base gate executes again. The final revision runs the full gate.
+ * The delivery adapter retains a JSONL log per gate under delivery-observations in host state.
+ * Its gate interval includes installation. Nx rows identify the selected tasks, their measured
+ * intervals and cache statuses. The Git diff read by Nx supplies the observed affected range.
+ * Only a matching range on the expected tree is comparable. Hosted rows join to the Actions
+ * run, attempt and matrix cell for queue and service initialization step times. Compare elapsed
+ * intervals separately from summed job time. A forge poll has no task or job execution.
+ * The gate-entry marker identifies the active command lease. Time before entry includes wrapper
+ * setup and process launch. A missing lease marker supplies no lease measurement.
+ *
+ * To reproduce the control, apply the single-parent diff of
+ * 8003b466e771f166b0b2ca4cdb6639bc7a4e466f to 1e5f7b3f709acaab48cb818ae7338cb1e9e9a153
+ * (the parent before selector delivery) with Git's three-way apply. Resolve the adapter import
+ * conflict with the parent's ports and selector imports and the patch's checked-environment
+ * and gate-command imports. The resulting tree is
+ * f2b57f0818a23e86b8ae05c572ffdef48b48000b. Use that tree and parent with author and committer
+ * "puni <control@puni.invalid> 0 +0000" and the message "Delivery observation control" plus LF.
+ * The pinned commit is de1482a2ccb25b02cceb5289ba91a3da44d451ac.
+ * The control.bundle ref refs/controls/030 carries that commit. Its parent-to-control
+ * `git diff --full-index --binary` has SHA-256
+ * d5a6847978afd73d8245d00eaa7821066445e11d6eb8764fece479e2cc5ffba5.
+ * The original containing source in source.bundle is 57a45e966f559d917efa38bebb932262117ea4b0,
+ * which has the same parent and tree as 8003b466e771f166b0b2ca4cdb6639bc7a4e466f.
+ * To repeat the measured selection, check out the control, set NX_BASE and NX_HEAD to its
+ * parent and commit, set PUNI_GATE_BASE and PUNI_GATE_HEAD to the same pair and point
+ * PUNI_GATE_OBSERVATIONS outside the checkout. Run
+ * `bun scripts/workspace.ts gate gate:build:affected` with the pinned Bun and an empty Nx cache,
+ * then repeat with that cache. The retained control.jsonl and warm.jsonl identify every
+ * selected task, completion status and interval. pin.json indexes those logs and both trees.
+ * Apply the saved control patch to the comparison's provider-only base to match provider versions.
+ */
+export function gateCommand(scope: 'full' | 'affected' = 'full'): string[] {
   return [
     'bun',
     '-e',
-    `const base: string | undefined = ${base === undefined ? 'undefined' : JSON.stringify(base)};
+    `const scope = ${JSON.stringify(scope)};
+const setupStarted = Date.now(), log = Bun.env.PUNI_GATE_OBSERVATIONS;
 const install = Bun.spawnSync(['bun', 'install', '--frozen-lockfile'], { stdout: 'ignore', stderr: 'inherit' });
-if (install.exitCode !== 0) {
-  process.exitCode = install.exitCode ?? 1;
-} else {
-  const affected = base !== undefined && typeof (await Bun.file('package.json').json()).scripts?.['gate:affected'] === 'string';
+if (log) require('node:fs').appendFileSync(log, JSON.stringify({ kind: 'install', started: setupStarted, ended: Date.now(), code: install.exitCode }) + '\\n', { mode: 0o600 });
+if (install.exitCode !== 0) process.exitCode = install.exitCode ?? 1;
+else {
+  if (scope === 'affected' && (!Bun.env.NX_BASE || !Bun.env.NX_HEAD)) throw new Error('affected gate requires NX_BASE and NX_HEAD');
+  const affected = scope === 'affected' && typeof (await Bun.file('package.json').json()).scripts?.['gate:affected'] === 'string';
   const run = Bun.spawnSync(['bun', 'run', affected ? 'gate:affected' : 'gate'], {
     stdout: 'inherit', stderr: 'inherit',
-    env: affected ? { ...Bun.env, NX_BASE: base } : Bun.env,
   });
   process.exitCode = run.exitCode ?? 1;
 }`,
@@ -347,7 +384,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           execution.signal?.throwIfAborted();
           return 'failure' in round ? round : round.reply;
         },
-        gateCommand: gateCommand(`origin/${branch}`),
+        gateCommand: gateCommand('affected'),
       });
       const scoreLeaf: plans.PuniLeafChecks['score'] = async (leaf, candidate, review) => {
         const round = await rounds.perform({

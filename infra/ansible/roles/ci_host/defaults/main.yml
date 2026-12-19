@@ -1,0 +1,17 @@
+---
+# The size in GiB of CI's own disk, on a server where the inventory gives the label ci.
+#
+# What CI writes (its claims: a gate's workspace, BuildKit's state, an image's archive) lies on a
+# file system of this size, made for CI alone and taken in full when it is made, and not on the
+# server's own disk, which prod writes to. Neither a claim on the server's disk nor a size written
+# on a pod's volume is a wall: the first has no limit, and the kubelet looks at the second only now
+# and then, so a fast build could fill prod's disk between two looks. A file system of its own is
+# full when it is full, whatever writes; a build that fills it may fail the checks running beside
+# it, which are judged again.
+#
+# The role refuses a size that would leave the server less than half of its disk free.
+ci_host_disk_gib: 20
+# The labels a test VM gives itself, from the test vars of its type: a plat VM's are those it gives
+# k3s, and any other type's give it ci, so that its cases are broken there too. A real node takes
+# its labels from its line in the inventory alone, and refuses these.
+ci_host_test_labels: '{{ k3s_server_test_labels | default([]) }}'

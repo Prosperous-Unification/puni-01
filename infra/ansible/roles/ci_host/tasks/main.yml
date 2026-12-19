@@ -1,0 +1,28 @@
+---
+# CI's disk where the inventory gives the label ci, and nothing where it does not: there the role
+# only takes away what it made, so CI moves to another server by a line of the inventory and a
+# converge of both.
+- name: Refuse a play that puni handed no placement labels
+  ansible.builtin.assert:
+    that: puni_placement is defined
+    fail_msg: >-
+      converge hands the placement labels of every server in the cluster as puni_placement, read
+      from the inventory and infra/cluster/placement.json; this play has none, so converge the node
+      with puni dash ops node converge
+    quiet: true
+
+- name: Refuse test labels on a real node
+  ansible.builtin.assert:
+    that: puni_test_machine | default(false) or ci_host_test_labels | length == 0
+    fail_msg: >-
+      ci_host_test_labels gives a test VM the label ci; a real node takes its placement labels from
+      its line in the inventory alone
+    quiet: true
+
+- name: Make CI's disk, as the inventory gives this server the label ci
+  ansible.builtin.include_tasks: present.yml
+  when: ci_host_labelled | bool
+
+- name: Take CI's disk away, as the inventory gives this server no label ci
+  ansible.builtin.include_tasks: absent.yml
+  when: not (ci_host_labelled | bool)

@@ -32,6 +32,7 @@ roles:
     ]
   otel_collector: [common.collector]
   tools: [common.tools]
+  ci_host: [common.ci-host]
 cases:
   - id: common.ssh.key-only
     leaf: '040.2'
@@ -326,6 +327,57 @@ cases:
     expect: { exists: true, mode: '0640', owner: root, group: otelcol-contrib }
     break: 'chmod 0644 /etc/otelcol-contrib/config.yaml'
 
+  # CI's disk where the inventory gives the label ci, and none where it does not. The test vars of
+  # every type give its test VM the label, so the case is broken on each.
+  - id: common.ci-host.disk
+    leaf: 'delivery:040.8'
+    claim: CI's disk has its size, is allocated in full and is mounted from its image exactly where the label ci is.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          if [[ -e $2 ]]; then size=$(stat -c %s "$2"); held=$(( $(stat -c '%b*%B' "$2") ));
+          if (( held >= size )); then held=full; else held=sparse; fi; else size=none; held=-; fi;
+          source=$(findmnt -no SOURCE --mountpoint "$1" || true); back=;
+          if [[ $source == /dev/loop* ]]; then read -r back < <(losetup -nO BACK-FILE "$source"); fi;
+          if [[ -z $source ]]; then mounted=unmounted; elif [[ $back == "$2" ]]; then mounted=mounted;
+          else mounted=other; fi; echo "disk $size $held $mounted"
+        - disk
+        - '{{ ci_host_disk_path }}'
+        - '{{ ci_host_disk_image }}'
+    expect:
+      exit: 0
+      stdout:
+        - "^disk {{ (ci_host_disk_gib | int * 1073741824) ~ ' full mounted' if ci_host_labelled | bool else 'none - unmounted' }}$"
+    break: umount /var/lib/puni/ci-disk
+
+  # Without it a pod that writes without end on a slow disk is killed for want of memory, as the
+  # loop device caches the image's pages against it, before the disk is full.
+  - id: common.ci-host.disk-direct-io
+    leaf: 'delivery:040.8'
+    claim: CI's disk writes its image with direct I/O, and its unit turns that on at boot, exactly where the label ci is.
+    # Read from sysfs and the unit's link: verify's sandbox has no devices and no systemd bus.
+    probe:
+      kind: command
+      argv:
+        - bash
+        - -c
+        - >-
+          dio=; for back in /sys/block/loop*/loop/backing_file; do
+          if [[ -r $back && $(<"$back") == "$1" ]]; then dio+=$(<"${back%backing_file}dio"); fi; done;
+          unit=absent; if [[ -L /etc/systemd/system/multi-user.target.wants/$2 ]]; then unit=enabled; fi;
+          echo "direct-io ${dio:-none} $unit"
+        - direct-io
+        - '{{ ci_host_disk_image }}'
+        - '{{ ci_host_disk_unit }}'
+    expect:
+      exit: 0
+      stdout:
+        - "^direct-io {{ '1 enabled' if ci_host_labelled | bool else 'none absent' }}$"
+    break: losetup --direct-io=off "$(losetup -nO NAME -j /var/lib/puni/ci-disk.img)"
+
 inventory:
   listening:
     # The collector's own ports, on loopback: OTLP, its health check and its metrics.
@@ -342,6 +394,8 @@ inventory:
     # The provider's cloud-init installs and runs its QEMU guest agent on every real node, for the
     # provider to manage the VM; the owner keeps it. A test VM has none.
     - qemu-guest-agent.service
+    # The oneshot that turns direct I/O on for CI's disk, where the label ci is.
+    - '{{ [ci_host_disk_unit] if ci_host_labelled | bool else [] }}'
   # The test VMs' own login user, which puni dash ops vm up makes, on a test machine alone.
   users: ["{{ ['ops'] if puni_test_machine else [] }}"]
   authorized_keys:
