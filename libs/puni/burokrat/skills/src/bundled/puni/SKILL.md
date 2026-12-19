@@ -106,6 +106,23 @@ For “ask me about substantive decisions too”, also set `points.settle` to `o
 requested review. A runtime request can strengthen committed policy. Required platform approvals
 still apply at every level.
 
+To adopt a queued source plan, take its confirmed path and `ref.digest` from
+`puni burokrat record list --kind plan --current --json`. Start `plan` with that path in
+`supersedes`, the digest in `adopt-digest`, and the accepted goal copied verbatim.
+For the read ticket, serialize the body from the indicated records commit, including its
+leading and trailing newlines. The successor keeps the accepted scope, work numbers and decisions.
+
+A documented fallback allows the current scoped grant to apply. For a personal hold or an
+unexplained historical false flag, the owner answers the personal ticket for the named work.
+Their reply includes the predecessor's `digest`, `merges.by` (`puni` to release or `person`
+to keep the hold), and their own instruction in `merges.words`.
+
+Retry the same request to recover its linked successor. PUNI checks the accepted work, decision
+rounds, goal, size, target and effective settings. If the records revision moved during filing,
+check the confirmed path and digest again before restarting. To claim the plan, check out the
+records default branch at the selected revision with its upstream configured. Keep both paths
+of the status move clear of local changes so the checkout can fast-forward.
+
 Group answerable owner decisions in the first applicable planning ticket. Include the goal and
 scope for merge authority and the options, evidence and required-by stage for open choices.
 To authorize this plan's merge before acceptance, the owner can reply to its planning ticket
