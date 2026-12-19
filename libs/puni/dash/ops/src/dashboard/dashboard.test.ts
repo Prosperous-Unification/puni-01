@@ -230,7 +230,7 @@ test('[p20] the Argo Workflows dashboard is said by name to be missing where it 
   expect(open.openDashboard(cwd, { dashboard: 'workflows', port: freePort() })).toEqual({
     kind: 'refused',
     reason:
-      'Argo Workflows is not installed on alpha: the namespace argo has no service argo-server',
+      'Argo Workflows is not installed on alpha: the namespace argo-workflows has no service argo-server',
   });
   expect(ssh.calls()).toEqual([
     [
@@ -239,7 +239,7 @@ test('[p20] the Argo Workflows dashboard is said by name to be missing where it 
       "'k3s'",
       "'kubectl'",
       "'--namespace'",
-      "'argo'",
+      "'argo-workflows'",
       "'get'",
       "'service'",
       "'argo-server'",
@@ -264,7 +264,7 @@ test('[p20] the Argo Workflows dashboard forwards its server and makes a read-on
   ]);
   expect(ssh.calls()[0]?.slice(0, 3)).toEqual(['-F', '/w/vms/ssh_config', 't1plat1']);
   expect(forward.at(-1)).toContain(
-    "token=$(k3s kubectl --namespace '\\''argo'\\'' create token '\\''dashboard-viewer'\\'' --duration 8h)",
+    "token=$(k3s kubectl --namespace '\\''argo-workflows'\\'' create token '\\''dashboard-viewer'\\'' --duration 8h)",
   );
 });
 

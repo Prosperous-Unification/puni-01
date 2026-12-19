@@ -143,12 +143,12 @@ describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fak
       code: 2,
       stdout: '',
       stderr:
-        'error: Argo Workflows is not installed on alpha: the namespace argo has no service argo-server\n',
+        'error: Argo Workflows is not installed on alpha: the namespace argo-workflows has no service argo-server\n',
     });
     expect(readArguments()).toEqual([
       'alpha-alias',
       '--',
-      ...['k3s', 'kubectl', '--namespace', 'argo', 'get', 'service', 'argo-server'].map(
+      ...['k3s', 'kubectl', '--namespace', 'argo-workflows', 'get', 'service', 'argo-server'].map(
         (word) => `'${word}'`,
       ),
       "'-o'",

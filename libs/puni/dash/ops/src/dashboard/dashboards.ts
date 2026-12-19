@@ -23,10 +23,10 @@ export interface PuniDashboardPlace {
 
 export const argoCdSettingsPath = 'infra/ansible/roles/argocd/vars/main.yml';
 
-/** Argo Workflows' server (its makers' argo/argo-server on 2746) and the read-only account its unit makes. */
+/** Argo Workflows' server on 2746, in the namespace infra/cluster/platform/argo-workflows sets, and the read-only account its unit makes. */
 export const argoWorkflowsPlace: PuniDashboardPlace = {
   product: 'Argo Workflows',
-  namespace: 'argo',
+  namespace: 'argo-workflows',
   service: 'argo-server',
   servicePort: 2746,
   localPort: 2746,
