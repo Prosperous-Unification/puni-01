@@ -67,6 +67,10 @@ export function openAuthCommand(script: PuniTestAuthScript) {
         seen.keys.push(path);
         return Promise.resolve({ signer: keyHandle, reference: path });
       },
+      openExistingKey: (path) => {
+        seen.keys.push(path);
+        return Promise.resolve({ signer: keyHandle, reference: path });
+      },
     },
     authCredentialFiles: {
       defaultDirectory: () => defaultDirectory,
