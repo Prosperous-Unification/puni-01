@@ -368,9 +368,10 @@ function readObject(value: unknown, key: string): Readonly<Record<string, unknow
 }
 
 /**
- * What the kit's `test-browser` target runs for `project`, as Nx merges it: the kit's own options
- * over nx.json's target default, the command's words with `{projectName}` filled in and `bun` this
- * Bun, and its variables. It runs from the workspace's root, since neither names a directory.
+ * What the kit's `test-browser` target runs for `project` with PUNI_TEST_SERVICES_TARGET unset, as
+ * Nx merges it: the kit's own options over nx.json's target default, the words the test-target task
+ * runs in `.` with `{projectName}` filled in and `bun` this Bun, and its variables. It runs from
+ * the workspace's root, since neither names a directory.
  */
 function readKitBrowserTarget(project: string) {
   const targets = readObject(readJson(`${kit}/project.json`), 'targets');
@@ -383,7 +384,16 @@ function readKitBrowserTarget(project: string) {
   if (typeof options['command'] !== 'string' || options['cwd'] !== undefined) {
     throw new Error(`the kit's test-browser target runs ${JSON.stringify(options)}`);
   }
-  const [program, ...args] = options['command'].replaceAll('{projectName}', project).split(' ');
+  const task = 'bun scripts/workspace.ts test-target . ';
+  if (!options['command'].startsWith(task)) {
+    throw new Error(
+      `the kit's test-browser target does not run ${task}<command>: ${options['command']}`,
+    );
+  }
+  const [program, ...args] = options['command']
+    .slice(task.length)
+    .replaceAll('{projectName}', project)
+    .split(' ');
   return {
     command: [program === 'bun' ? process.execPath : String(program), ...args],
     env: readObject(options, 'env') as Readonly<Record<string, string>>,

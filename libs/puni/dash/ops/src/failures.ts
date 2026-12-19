@@ -328,6 +328,26 @@ export const PuniServiceNotAnswering = defineException({
     `${service} of the service target ${target} is up by its state but does not answer at 127.0.0.1:${String(port)}: ${reason}; start it with puni dash ops services up ${service} --target ${target}`,
 });
 
+/**
+ * A nested services run under the marker of its own target whose inherited fingerprint is not the
+ * one its fresh probe gives: Nx keyed the run on services that have since changed.
+ */
+export const PuniServicesChangedAfterKeying = defineException({
+  tag: 'puni/dash-ops/ServicesChangedAfterKeying',
+  message: ({ target, inherited, fresh }: { target: string; inherited: string; fresh: string }) =>
+    `PUNI_TEST_SERVICES_FINGERPRINT is ${inherited}, but the services of the service target ${target} now give ${fresh}: they changed after Nx keyed this run on them. Retry the outer gate with PUNI_TEST_SERVICES_TARGET kept and PUNI_TEST_SERVICES_FINGERPRINT unset, as env -u PUNI_TEST_SERVICES_FINGERPRINT bun run gate, so the gate probes them again before Nx keys its targets; a plain retry in the same marked session hands Nx the stale fingerprint again`,
+});
+
+/**
+ * A services run of a target with no service up under the marker of another target: its command
+ * would reach Nx with the marker of one target and the fingerprint of the other.
+ */
+export const PuniServicesRunTargetMismatch = defineException({
+  tag: 'puni/dash-ops/ServicesRunTargetMismatch',
+  message: ({ requested, inherited }: { requested: string; inherited: string }) =>
+    `PUNI_TEST_SERVICES_TARGET names the service target ${inherited}, but services run was asked for ${requested}, which has no service up, so its command would carry the marker of ${inherited} and the fingerprint of ${requested}; run it with --target ${inherited}, or start the services of ${requested} with puni dash ops services up --target ${requested}`,
+});
+
 /** services run given no command to run. */
 export const PuniServicesRunCommandMissing = defineException({
   tag: 'puni/dash-ops/ServicesRunCommandMissing',

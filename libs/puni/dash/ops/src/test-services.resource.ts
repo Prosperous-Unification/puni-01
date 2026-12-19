@@ -1,5 +1,6 @@
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
+  PuniAmbientEnvironment,
   PuniAttachedSessions,
   PuniClock,
   PuniFileSystem,
@@ -72,6 +73,8 @@ export interface PuniTestServicesRequirements {
   readonly hostMemory: PuniHostMemoryResource;
   /** Runs the command of services run in this terminal. */
   readonly attachedSessions: PuniAttachedSessions;
+  /** What the command of services run would inherit: the marker and fingerprint it checks. */
+  readonly ambientEnvironment: PuniAmbientEnvironment;
 }
 
 const kiBPerGiB = 1024 * 1024;
@@ -113,6 +116,7 @@ export function createTestServices({
   testServicesNamespace: namespace,
   hostMemory,
   attachedSessions,
+  ambientEnvironment,
 }: PuniTestServicesRequirements): PuniTestServicesResource {
   const pause = (ms: number) =>
     new Promise<void>((resolve) => {
@@ -121,7 +125,7 @@ export function createTestServices({
   const waitedSince = (started: number) => clock.now().getTime() - started;
   const handoutPorts = {
     ...{ processRunner, fileSystem, clock, timers, ids, checkoutRegistry },
-    ...{ testServiceHost, attachedSessions, namespace },
+    ...{ testServiceHost, attachedSessions, namespace, ambientEnvironment },
   };
   const removePostgresHoldingLeases = (
     target: PuniServiceTarget,

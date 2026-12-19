@@ -5,9 +5,11 @@
  * target's owner-only state with its generated credentials, the lock that serialises the
  * commands that change a target, the one docker runner, how a service's container is run,
  * labelled and read back, and the Postgres leases (a database per consumer, recorded in the
- * server) with the lock session that holds lease takes off while Postgres is removed; and the
+ * server) with the lock session that holds lease takes off while Postgres is removed; the
  * port and directory of the bun shim that gives each direct `bun test` under the marker a nested
- * lease of its own. Each function reads only through the ports it is given.
+ * lease of its own; and what an Nx test target and the marked gate run, under services run when
+ * PUNI_TEST_SERVICES_TARGET is set, with the fingerprint of the service set a cache entry is
+ * keyed on. Each function reads only through the ports it is given.
  */
 export { bunShimDirectoryIn, type PuniBunShimSource, type PuniBunShims } from './bun-shim';
 export {
@@ -47,6 +49,8 @@ export {
   PuniServiceTargetNameRefused,
   PuniServiceTargetsRefused,
   PuniServiceTargetUnknown,
+  PuniTestTargetCommandMissing,
+  PuniTestServicesFingerprintMissing,
 } from './failures';
 export {
   releaseLock,
@@ -114,6 +118,12 @@ export {
   type PuniServiceTarget,
   type PuniServiceTargets,
 } from './target';
+export {
+  gateRunOf,
+  serviceSetFingerprint,
+  testTargetRunOf,
+  type PuniTestTargetRun,
+} from './test-target';
 export type {
   PuniClock,
   PuniFileSystem,

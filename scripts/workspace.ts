@@ -126,6 +126,27 @@ function withRemedy(args: string[], remedy: string): number {
   return code;
 }
 
+/** This checkout's root, where the gate starts the parts it runs. */
+const workspaceRoot = join(import.meta.dir, '..');
+
+/** The puni CLI's entry point in this checkout, as a decoded path, so one with a space starts. */
+const cliEntrypoint = join(workspaceRoot, 'apps', 'puni', 'cli', 'src', 'entrypoint.ts');
+
+/**
+ * The shared test services library, which only test-target and a gate under the marker without its
+ * fingerprint load: the Git hooks and the other tasks run on node built-ins alone.
+ */
+async function loadTestServices() {
+  // eslint-disable-next-line no-restricted-syntax -- the Git hooks and the other workspace tasks run without installed dependencies, so only test-target and the marked gate without a fingerprint may load a workspace package
+  return import('@puni-monorepo/shared-test-services');
+}
+
+/** The value of `name` in this process's environment, an empty one counting as unset. */
+function readSetVariable(name: string): string | undefined {
+  const value = Bun.env[name];
+  return value === undefined || value === '' ? undefined : value;
+}
+
 const dialects: readonly string[] = ['sqlite', 'postgres'];
 
 /**
@@ -202,22 +223,42 @@ function bunVersion(): string {
 async function dispatch(): Promise<number> {
   const [, , task = '(missing)', ...args] = Bun.argv;
   switch (task) {
-    case 'gate':
+    case 'gate': {
       if (args.length === 0) throw new Error('name the gate parts to run');
-      {
-        // A part may itself be a gate; only the outermost prints the remedies, once.
-        const outermost = Bun.env['PUNI_GATE_NESTED'] !== '1';
-        process.env['PUNI_GATE_NESTED'] = '1';
-        for (const part of args) {
-          if (Bun.env['PUNI_GATE_CAPTURE'] === '1') console.log(`gate: starting ${part}`);
-          const code = run(['bun', 'run', part]);
-          if (code !== 0) {
-            if (outermost) console.error(gateFailed(part));
-            return code;
-          }
+      const marker = readSetVariable('PUNI_TEST_SERVICES_TARGET');
+      const fingerprint = readSetVariable('PUNI_TEST_SERVICES_FINGERPRINT');
+      if (marker !== undefined && fingerprint === undefined) {
+        // Under the marker, services run sets the fingerprint before any part starts Nx, so each
+        // cached test target is keyed on the services it uses; it runs this gate again, outermost.
+        const testServices = await loadTestServices();
+        const argv = testServices.gateRunOf({
+          parts: args,
+          marker,
+          fingerprint,
+          entrypoint: cliEntrypoint,
+        });
+        if (argv !== undefined) return run([...argv], { cwd: workspaceRoot });
+      }
+      // A part may itself be a gate; only the outermost prints the remedies, once. Under the
+      // marker the parts get the lease scope session, whatever scope this gate inherited (services
+      // run gives its command the scope command), so a direct bun test among them takes a nested
+      // lease of its own through the bun shim instead of using the gate's. Bun starts a child with
+      // the environment this process started with, so the parts are given theirs.
+      const outermost = Bun.env['PUNI_GATE_NESTED'] !== '1';
+      const partVariables = {
+        PUNI_GATE_NESTED: '1',
+        ...(marker === undefined ? {} : { PUNI_TEST_LEASE_SCOPE: 'session' }),
+      };
+      for (const part of args) {
+        if (Bun.env['PUNI_GATE_CAPTURE'] === '1') console.log(`gate: starting ${part}`);
+        const code = run(['bun', 'run', part], { env: partVariables });
+        if (code !== 0) {
+          if (outermost) console.error(gateFailed(part));
+          return code;
         }
       }
       return 0;
+    }
     case 'bun-check':
       await checkBun(bunVersion());
       return 0;
@@ -276,6 +317,20 @@ async function dispatch(): Promise<number> {
       ]);
     case 'gate:integration':
       return testIntegration(args);
+    case 'test-target': {
+      // Every Nx test, test-integration and test-browser command: its words in its directory,
+      // under services run when PUNI_TEST_SERVICES_TARGET is set, so each holds its own lease.
+      const [directory, ...words] = args;
+      const testServices = await loadTestServices();
+      const { cwd, argv } = testServices.testTargetRunOf({
+        directory,
+        words,
+        marker: Bun.env[testServices.servicesRunVariables.target],
+        fingerprint: Bun.env[testServices.servicesRunVariables.fingerprint],
+        entrypoint: cliEntrypoint,
+      });
+      return run([...argv], { cwd });
+    }
     case 'records-hook': {
       const done = installRecordsHook();
       if ('skipped' in done) throw new Error(done.skipped);

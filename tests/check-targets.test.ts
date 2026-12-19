@@ -5,11 +5,17 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { smokeTests } from '@puni-monorepo/burokrat-check';
-import { readPinnedService, serviceVariables } from '@puni-monorepo/shared-test-services';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- scripts/workspace.ts loads this library lazily only so that its other tasks run without installed dependencies; these tests run with them installed
+import {
+  readPinnedService,
+  serviceVariables,
+  servicesRunVariables,
+} from '@puni-monorepo/shared-test-services';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -1115,7 +1121,8 @@ test("[p20] the integration job runs the kit's browser tests in an installed Chr
   const kit = 'libs/puni/ui/kit/project.json';
   expect([kit, field(readJson(kit), 'targets', 'test-browser')]).toEqual([kit, {}]);
   expect(field(nx, 'targetDefaults', 'test-browser', 'options')).toEqual({
-    command: 'bun apps/puni/cli/src/entrypoint.ts dash ui test-browser {projectName}',
+    command:
+      'bun scripts/workspace.ts test-target . bun apps/puni/cli/src/entrypoint.ts dash ui test-browser {projectName}',
     env: { CLAUDECODE: '0', AGENT: '0' },
   });
 
@@ -1274,6 +1281,560 @@ describe('[p20] integration and browser tests', () => {
       `${file}: the test-1 target of ${fe} does not leave it out`,
     ]);
     expect(judgeSeparateTests([file], [])).toEqual([`${file}: no project holds it`]);
+  });
+});
+
+/**
+ * Every Nx `test`, `test-integration` and `test-browser` command, in nx.json's defaults and in each
+ * project that declares its own, and puni-cli's shards, is `bun scripts/workspace.ts test-target
+ * <directory> <today's command>`. Nx runs test targets in parallel and several suites empty the
+ * same schemas, so with PUNI_TEST_SERVICES_TARGET set each target process runs under
+ * `puni dash ops services run` and holds a lease of its own; with it unset or empty the target
+ * runs exactly today's command, so the gate and CI are unchanged.
+ */
+describe('Nx test targets and the services marker', () => {
+  const taskPrefix = 'bun scripts/workspace.ts test-target';
+  const entrypoint = join(root, 'apps/puni/cli/src/entrypoint.ts');
+  const testDefault =
+    "bun test src --timeout=20000 --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/*.browser.test.ts'";
+  const ownLibraryTest = 'bun test src --timeout=20000 --pass-with-no-tests';
+  /** What `gate:smoke` has Nx append to each test command, and the words a shell makes of it. */
+  const appended = "--test-name-pattern='\\[smoke\\] ' --pass-with-no-tests";
+  const appendedWords: Readonly<Record<string, readonly string[]>> = {
+    '': [],
+    [appended]: ['--test-name-pattern=\\[smoke\\] ', '--pass-with-no-tests'],
+  };
+
+  interface PinnedCommand {
+    /** Where the command is configured: a file, its target and the configuration, if any. */
+    readonly at: string;
+    readonly configured: unknown;
+    /** `{projectRoot}` or `.`, the directory the task runs today's command in. */
+    readonly directory: string;
+    readonly today: string;
+    /** The project whose root and name Nx fills in. */
+    readonly project: { readonly root: string; readonly name: string };
+  }
+
+  const anyLibrary = { root: 'libs/puni/shared/test-services', name: 'puni-shared-test-services' };
+  const cliProject = { root: 'apps/puni/cli', name: 'puni-cli' };
+  const cli = readJson('apps/puni/cli/project.json');
+  const ownCommand = (path: string, target: string) =>
+    field(readJson(path), 'targets', target, 'options', 'command');
+
+  const pinned: readonly PinnedCommand[] = [
+    {
+      at: 'nx.json test',
+      configured: field(nx, 'targetDefaults', 'test', 'options', 'command'),
+      directory: '{projectRoot}',
+      today: testDefault,
+      project: anyLibrary,
+    },
+    {
+      at: 'nx.json test-integration',
+      configured: field(nx, 'targetDefaults', 'test-integration', 'options', 'command'),
+      directory: '{projectRoot}',
+      today: 'bun test .integration.test.ts --timeout=60000',
+      project: anyLibrary,
+    },
+    {
+      at: 'nx.json test-browser',
+      configured: field(nx, 'targetDefaults', 'test-browser', 'options', 'command'),
+      directory: '.',
+      today: 'bun apps/puni/cli/src/entrypoint.ts dash ui test-browser {projectName}',
+      project: { root: 'libs/puni/ui/kit', name: 'puni-ui-kit' },
+    },
+    {
+      at: 'project.json test',
+      configured: ownCommand('project.json', 'test'),
+      directory: '.',
+      today: "bun test tests --timeout=20000 --path-ignore-patterns='**/ui-workspace.test.ts'",
+      project: { root: '.', name: 'workspace' },
+    },
+    {
+      at: 'apps/puni/cli/project.json test',
+      configured: field(cli, 'targets', 'test', 'options', 'command'),
+      directory: '{projectRoot}',
+      today: 'bun test src --timeout=20000 --parallel=2',
+      project: cliProject,
+    },
+    {
+      at: 'apps/puni/cli/project.json test smoke',
+      configured: field(cli, 'targets', 'test', 'configurations', 'smoke', 'command'),
+      directory: '{projectRoot}',
+      today: 'bun test src --timeout=20000',
+      project: cliProject,
+    },
+    ...[1, 2].map((part) => ({
+      at: `apps/puni/cli/project.json test-${String(part)}`,
+      configured: field(cli, 'targets', `test-${String(part)}`, 'options', 'command'),
+      directory: '{projectRoot}',
+      today: `bun test src --timeout=20000 --parallel=2 --shard=${String(part)}/2`,
+      project: cliProject,
+    })),
+    ...[
+      'libs/puni/user-platform/ports',
+      'libs/puni/shared/ports',
+      'libs/puni/shared/auth-client',
+      'libs/puni/shared/converge',
+    ].map((library) => ({
+      at: `${library}/project.json test`,
+      configured: ownCommand(`${library}/project.json`, 'test'),
+      directory: '{projectRoot}',
+      today: ownLibraryTest,
+      project: { root: library, name: String(field(readJson(`${library}/project.json`), 'name')) },
+    })),
+  ];
+
+  /** `text` with the project's root and name filled in, as Nx fills them in. */
+  const fillIn = (text: string, { root: projectRoot, name }: PinnedCommand['project']) =>
+    text.replaceAll('{projectRoot}', projectRoot).replaceAll('{projectName}', name);
+
+  /** The words a shell makes of `line`, whose quoted words hold no space. */
+  const shellWords = (line: string) =>
+    line
+      .split(' ')
+      .filter((word) => word !== '')
+      .map((word) => word.replaceAll("'", ''));
+
+  interface PuniRecordedStart {
+    readonly args: readonly string[];
+    readonly cwd: string;
+    readonly marker: string | null;
+    readonly scope: string | null;
+  }
+
+  /**
+   * A stub bun, to go first on PATH: it passes the workspace task to this Bun and records every
+   * other start's argv, directory, marker and lease scope, then exits with `exitCode`.
+   */
+  function makeRecordingBun({ exitCode }: { readonly exitCode: number }) {
+    const bin = scratchDirectories.createDirectory('puni-test-target-');
+    const calls = join(bin, 'calls');
+    writeFileSync(calls, '');
+    writeBunStub(
+      join(bin, 'bun'),
+      `import { appendFileSync } from 'node:fs';
+const args = Bun.argv.slice(2);
+if (args[0] === 'scripts/workspace.ts') {
+  const task = Bun.spawnSync([process.execPath, ...args], { stdio: ['inherit', 'inherit', 'inherit'] });
+  process.exit(task.signalCode ? 1 : task.exitCode);
+}
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify({
+  args, cwd: process.cwd(), marker: Bun.env.PUNI_TEST_SERVICES_TARGET ?? null,
+  scope: Bun.env.PUNI_TEST_LEASE_SCOPE ?? null,
+}) + '\\n');
+process.exit(${String(exitCode)});`,
+    );
+    const readCalls = (): readonly PuniRecordedStart[] =>
+      readFileSync(calls, 'utf8')
+        .split('\n')
+        .filter((recorded) => recorded !== '')
+        .map((recorded) => JSON.parse(recorded) as PuniRecordedStart);
+    return { path: `${bin}:${process.env['PATH'] ?? ''}`, readCalls };
+  }
+
+  /**
+   * Runs `command`, filled in, with `extra` appended, through a shell from the workspace root as
+   * Nx does, with a recording bun first on PATH. Answers each start's argv, directory and marker.
+   */
+  function runWithStubBun(
+    pin: PinnedCommand,
+    marker: string | undefined,
+    extra: string,
+  ): readonly unknown[] {
+    const bun = makeRecordingBun({ exitCode: 0 });
+    const line = `${fillIn(String(pin.configured), pin.project)}${extra === '' ? '' : ` ${extra}`}`;
+    const child = Bun.spawnSync(['sh', '-c', line], {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: bun.path,
+        PUNI_TEST_SERVICES_TARGET: marker,
+        // services run, or a gate under the marker, sets the fingerprint beside it.
+        PUNI_TEST_SERVICES_FINGERPRINT: marker === undefined || marker === '' ? undefined : 'fp',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    expect([pin.at, child.exitCode, child.stderr.toString()]).toEqual([pin.at, 0, '']);
+    return bun.readCalls().map(({ args, cwd, marker: seen }) => ({ args, cwd, marker: seen }));
+  }
+
+  /** The workspace root as a process started there names its directory. */
+  const workspaceRoot = root.replace(/\/$/u, '');
+
+  /**
+   * Runs `bun scripts/workspace.ts gate parts...` from the workspace root as the outermost gate,
+   * with `variables` over this process's PUNI_TEST_* variables, which it leaves out.
+   */
+  function runGate(
+    parts: readonly string[],
+    variables: Readonly<Record<string, string>>,
+    path: string,
+  ) {
+    const outer = Object.entries(process.env).filter(
+      ([name]) => !name.startsWith('PUNI_TEST_') && name !== 'PUNI_GATE_NESTED',
+    );
+    const child = Bun.spawnSync([process.execPath, 'scripts/workspace.ts', 'gate', ...parts], {
+      cwd: root,
+      env: { ...Object.fromEntries(outer), ...variables, PATH: path },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    return { exitCode: child.exitCode, stderr: child.stderr.toString() };
+  }
+
+  test('[p20] test-target starts the CLI by its decoded path from a checkout whose path holds a space', () => {
+    const checkout = join(scratchDirectories.createDirectory('puni-test-target-'), 'a checkout');
+    mkdirSync(join(checkout, 'scripts'), { recursive: true });
+    // A copy, not a link, which Bun would run from its real place.
+    for (const file of ['scripts/workspace.ts', 'scripts/tsconfig.json']) {
+      copyFileSync(join(root, file), join(checkout, file));
+    }
+    // What the task's import of the test services library resolves through.
+    symlinkSync(join(root, 'tsconfig.base.json'), join(checkout, 'tsconfig.base.json'));
+    symlinkSync(join(root, 'node_modules'), join(checkout, 'node_modules'));
+    mkdirSync(join(checkout, 'libs/puni/shared'), { recursive: true });
+    const library = 'libs/puni/shared/test-services';
+    symlinkSync(join(root, library), join(checkout, library), 'dir');
+    const bun = makeRecordingBun({ exitCode: 0 });
+    const child = Bun.spawnSync(
+      [process.execPath, 'scripts/workspace.ts', 'test-target', '.', 'bun', 'test', 'src'],
+      {
+        cwd: checkout,
+        env: {
+          ...process.env,
+          PATH: bun.path,
+          PUNI_TEST_SERVICES_TARGET: 'scratch',
+          PUNI_TEST_SERVICES_FINGERPRINT: 'fp',
+        },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
+    );
+    expect([child.exitCode, child.stderr.toString()]).toEqual([0, '']);
+    expect(bun.readCalls().map(({ args, cwd }) => ({ args, cwd }))).toEqual([
+      {
+        args: [
+          join(checkout, 'apps/puni/cli/src/entrypoint.ts'),
+          'dash',
+          'ops',
+          'services',
+          'run',
+          '--target',
+          'scratch',
+          '--',
+          'bun',
+          'test',
+          'src',
+        ],
+        cwd: checkout,
+      },
+    ]);
+  }, 30_000);
+
+  test('[p20] a gate under the marker without its fingerprint first runs itself under services run', () => {
+    const bun = makeRecordingBun({ exitCode: 7 });
+    const parts = ['gate:checks', 'gate:lint:rest'];
+    const gate = runGate(parts, { PUNI_TEST_SERVICES_TARGET: 'scratch' }, bun.path);
+    // Its first and only start is services run, so no part starts Nx before the fingerprint is set.
+    expect(bun.readCalls()).toEqual([
+      {
+        args: [
+          entrypoint,
+          'dash',
+          'ops',
+          'services',
+          'run',
+          '--target',
+          'scratch',
+          '--',
+          'bun',
+          'scripts/workspace.ts',
+          'gate',
+          ...parts,
+        ],
+        cwd: workspaceRoot,
+        marker: 'scratch',
+        scope: null,
+      },
+    ]);
+    expect(gate.exitCode).toBe(7);
+  }, 30_000);
+
+  test('[p20] a gate under the marker runs its parts under the lease scope session', () => {
+    const parts = ['gate:checks', 'gate:lint:rest'];
+    const firstPart = (variables: Readonly<Record<string, string>>) => {
+      const bun = makeRecordingBun({ exitCode: 3 });
+      const gate = runGate(parts, variables, bun.path);
+      expect(gate.exitCode).toBe(3);
+      return bun.readCalls();
+    };
+    const fromServicesRun = {
+      PUNI_TEST_SERVICES_TARGET: 'scratch',
+      PUNI_TEST_SERVICES_FINGERPRINT: 'fp',
+      PUNI_TEST_LEASE_SCOPE: 'command',
+    };
+    expect(firstPart(fromServicesRun)).toEqual([
+      { args: ['run', 'gate:checks'], cwd: workspaceRoot, marker: 'scratch', scope: 'session' },
+    ]);
+    // With the marker unset the gate sets no scope.
+    expect(firstPart({ PUNI_TEST_LEASE_SCOPE: 'command' })).toEqual([
+      { args: ['run', 'gate:checks'], cwd: workspaceRoot, marker: null, scope: 'command' },
+    ]);
+  }, 30_000);
+
+  /** Where the pinned command's task runs today's command. */
+  const directoryOf = (pin: PinnedCommand) =>
+    join(root, fillIn(pin.directory, pin.project)).replace(/\/$/u, '');
+
+  /** Today's words after `bun`, filled in, then `extra`'s. */
+  const todayArgs = (pin: PinnedCommand, extra: string) => [
+    ...shellWords(fillIn(pin.today, pin.project)).slice(1),
+    ...(appendedWords[extra] ?? []),
+  ];
+
+  test("[p10] each test command is the test-target task over its directory and today's command", () => {
+    for (const pin of pinned) {
+      expect([pin.at, pin.configured]).toEqual([
+        pin.at,
+        `${taskPrefix} ${pin.directory} ${pin.today}`,
+      ]);
+    }
+  });
+
+  test("[p10] with the marker unset each Nx test target runs today's command", () => {
+    for (const pin of pinned) {
+      expect([pin.at, runWithStubBun(pin, undefined, '')]).toEqual([
+        pin.at,
+        [{ args: todayArgs(pin, ''), cwd: directoryOf(pin), marker: null }],
+      ]);
+      // Empty is unset, and what Nx appends, as gate:smoke's --args, follows today's words.
+      expect([pin.at, runWithStubBun(pin, '', appended)]).toEqual([
+        pin.at,
+        [{ args: todayArgs(pin, appended), cwd: directoryOf(pin), marker: '' }],
+      ]);
+    }
+  }, 120_000);
+
+  test('[p10] with the marker set each Nx test target runs through services run', () => {
+    for (const pin of pinned) {
+      for (const extra of ['', appended]) {
+        expect([pin.at, extra, runWithStubBun(pin, 'scratch', extra)]).toEqual([
+          pin.at,
+          extra,
+          [
+            {
+              args: [
+                entrypoint,
+                'dash',
+                'ops',
+                'services',
+                'run',
+                '--target',
+                'scratch',
+                '--',
+                'bun',
+                ...todayArgs(pin, extra),
+              ],
+              cwd: directoryOf(pin),
+              marker: 'scratch',
+            },
+          ],
+        ]);
+      }
+    }
+  }, 120_000);
+
+  test("[p10] the test target's cache inputs include the service-set fingerprint", () => {
+    const fingerprint = { env: servicesRunVariables.fingerprint };
+    expect(fingerprint).toEqual({ env: 'PUNI_TEST_SERVICES_FINGERPRINT' });
+    const marker = { env: servicesRunVariables.target };
+    expect(marker).toEqual({ env: 'PUNI_TEST_SERVICES_TARGET' });
+    const inputs = ['default', '^production', fingerprint, marker];
+    expect(field(nx, 'targetDefaults', 'test', 'cache')).toBe(true);
+    expect(field(nx, 'targetDefaults', 'test', 'inputs')).toEqual(inputs);
+    for (const shard of ['test-1', 'test-2']) {
+      expect([shard, field(cli, 'targets', shard, 'inputs')]).toEqual([shard, inputs]);
+    }
+    for (const uncached of ['test-integration', 'test-browser']) {
+      expect([uncached, field(nx, 'targetDefaults', uncached, 'cache')]).toEqual([uncached, false]);
+    }
+    // A project that declares its own inputs for a test target replaces the default's, so a
+    // result cached without the marker or the services would be reused under them, skipping the
+    // wrapper and its lease.
+    const missing = listProjectFiles().flatMap((path) =>
+      Object.entries(field(readJson(path), 'targets') ?? {}).flatMap(
+        ([name, target]: [string, unknown]) => {
+          const own = field(target, 'inputs');
+          if (!testTargetName.test(name) || own === undefined) return [];
+          return [fingerprint, marker].flatMap((input) =>
+            Array.isArray(own) && own.some((entry) => Bun.deepEquals(entry, input))
+              ? []
+              : [`${path} ${name} lacks ${input.env}`],
+          );
+        },
+      ),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  /** The test targets whose command the marker must reach, by name. */
+  const testTargetName = /^test(?:-integration|-browser|-\d+)?$/u;
+
+  /** Each command `target` declares, where Nx reads one, named by where it is. */
+  function listDeclaredCommands(
+    path: string,
+    name: string,
+    target: unknown,
+  ): readonly { readonly at: string; readonly command: unknown }[] {
+    const own = [
+      { at: `${path} ${name}`, command: field(target, 'command') },
+      { at: `${path} ${name}`, command: field(target, 'options', 'command') },
+      { at: `${path} ${name}`, command: field(target, 'options', 'commands') },
+    ];
+    const configured = Object.entries(field(target, 'configurations') ?? {}).flatMap(
+      ([configuration, options]: [string, unknown]) => [
+        { at: `${path} ${name} ${configuration}`, command: field(options, 'command') },
+        { at: `${path} ${name} ${configuration}`, command: field(options, 'commands') },
+      ],
+    );
+    return [...own, ...configured].filter(({ command }) => command !== undefined);
+  }
+
+  test('[p10] every project-specific test command has the marked form', () => {
+    const declared = listProjectFiles().flatMap((path) =>
+      Object.entries(field(readJson(path), 'targets') ?? {})
+        .filter(([name]) => testTargetName.test(name))
+        .flatMap(([name, target]: [string, unknown]) => listDeclaredCommands(path, name, target)),
+    );
+    const unmarked = declared.filter(
+      ({ command }) =>
+        typeof command !== 'string' ||
+        !/^bun scripts\/workspace\.ts test-target (?:\{projectRoot\}|\.) \S/u.test(command),
+    );
+    expect(unmarked.map(({ at, command }) => `${at} runs ${JSON.stringify(command)}`)).toEqual([]);
+    // Each is pinned above, so both of its forms are run.
+    expect(declared.map(({ at }) => at).sort()).toEqual(
+      pinned
+        .map(({ at }) => at)
+        .filter((at) => !at.startsWith('nx.json '))
+        .sort(),
+    );
+  });
+
+  interface ProjectFiles {
+    readonly nx: unknown;
+    readonly projects: readonly { readonly path: string; readonly json: unknown }[];
+    /** Every file of the workspace by its path, and a reader of its text. */
+    readonly files: readonly string[];
+    readonly readText: (path: string) => string;
+  }
+
+  /** The words the test-target task of `command` runs: those after its directory. */
+  function taskWordsOf(command: string): readonly string[] | undefined {
+    const words = /^bun scripts\/workspace\.ts test-target \S+ (.+)$/u.exec(command)?.[1];
+    return words === undefined ? undefined : shellWords(words);
+  }
+
+  /**
+   * The projects among `workspace`'s whose sources read PUNI_TEST_POSTGRES_URL and whose `test`
+   * command, its own or nx.json's, runs bun test with --parallel: its workers would share the one
+   * lease the target holds and empty one another's schemas. A command not run by the test-target
+   * task is named too, since its words under services run are not known.
+   */
+  function findParallelPostgresProjects(workspace: ProjectFiles): readonly string[] {
+    const directories = workspace.projects.map(({ path }) => dirname(path));
+    const ownerOf = (file: string) =>
+      directories
+        .filter((directory) => directory === '.' || file.startsWith(`${directory}/`))
+        .sort((left, right) => right.length - left.length)[0];
+    const readsPostgres = new Set(
+      workspace.files
+        .filter((file) => /\.tsx?$/u.test(file))
+        .filter((file) => {
+          const text = workspace.readText(file);
+          return (
+            text.includes(serviceVariables.postgres) || text.includes('serviceVariables.postgres')
+          );
+        })
+        .map(ownerOf),
+    );
+    const fallback = field(workspace.nx, 'targetDefaults', 'test');
+    return workspace.projects.flatMap(({ path, json }) => {
+      if (!readsPostgres.has(dirname(path))) return [];
+      const target = field(json, 'targets', 'test');
+      if (target === undefined) return [];
+      const declared = listDeclaredCommands(path, 'test', target);
+      const commands =
+        declared.length > 0
+          ? declared
+          : listDeclaredCommands(path, "test, by nx.json's default,", fallback);
+      return commands.flatMap(({ at, command }) => {
+        const words = typeof command === 'string' ? taskWordsOf(command) : undefined;
+        if (words === undefined) {
+          return [`${at}: ${JSON.stringify(command)} is not run by the test-target task`];
+        }
+        const isBunTest = words[0] === 'bun' && words[1] === 'test';
+        return isBunTest && words.some((word) => /^--parallel(?:=|$)/u.test(word))
+          ? [
+              `${at}: ${dirname(path)} reads ${serviceVariables.postgres} and runs bun test with --parallel`,
+            ]
+          : [];
+      });
+    });
+  }
+
+  test('[p20] no Postgres-using project runs bun test with --parallel', () => {
+    const wrapped = (words: string) => `${taskPrefix} {projectRoot} ${words}`;
+    const reading = "const url = process.env['PUNI_TEST_POSTGRES_URL'];\n";
+    const scratch: Readonly<Record<string, string>> = {
+      'libs/a/src/a.test.ts': reading,
+      'libs/b/src/b.test.ts': 'export {};\n',
+      'libs/c/src/c.test.ts': reading,
+      'libs/d/src/d.test.ts': 'const url = serviceVariables.postgres;\n',
+    };
+    const project = (test: unknown) => ({ targets: { test } });
+    const scratchWorkspace: ProjectFiles = {
+      nx: { targetDefaults: { test: { options: { command: wrapped('bun test src') } } } },
+      projects: [
+        {
+          path: 'libs/a/project.json',
+          json: project({ options: { command: wrapped('bun test src --parallel=2') } }),
+        },
+        {
+          path: 'libs/b/project.json',
+          json: project({ options: { command: wrapped('bun test src --parallel') } }),
+        },
+        { path: 'libs/c/project.json', json: project({}) },
+        {
+          path: 'libs/d/project.json',
+          json: project({
+            configurations: { smoke: { command: wrapped('bun test src --parallel') } },
+          }),
+        },
+      ],
+      files: Object.keys(scratch),
+      readText: (path) => scratch[path] ?? '',
+    };
+    expect(findParallelPostgresProjects(scratchWorkspace)).toEqual([
+      `libs/a/project.json test: libs/a reads ${serviceVariables.postgres} and runs bun test with --parallel`,
+      `libs/d/project.json test smoke: libs/d reads ${serviceVariables.postgres} and runs bun test with --parallel`,
+    ]);
+
+    const listed = Bun.spawnSync(['git', 'ls-files', '-co', '--exclude-standard'], { cwd: root });
+    if (listed.exitCode !== 0) throw new Error(`git ls-files failed: ${listed.stderr.toString()}`);
+    const thisWorkspace: ProjectFiles = {
+      nx,
+      projects: listProjectFiles().map((path) => ({ path, json: readJson(path) })),
+      files: listed.stdout
+        .toString()
+        .split('\n')
+        .filter((path) => path !== '' && existsSync(join(root, path))),
+      readText: (path) => readFileSync(join(root, path), 'utf8'),
+    };
+    expect(findParallelPostgresProjects(thisWorkspace)).toEqual([]);
   });
 });
 

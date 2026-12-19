@@ -72,6 +72,7 @@ function servicesWithFree(freeKiB: number) {
     testServiceHost: {
       releaseWithThisProcess: () => undefined,
       ask: () => Promise.resolve({ kind: 'answered' }),
+      digest: (text) => text,
     },
     testServicesNamespace: servicesNamespaceIn(join(root, 'state')),
     hostMemory: {
@@ -80,6 +81,7 @@ function servicesWithFree(freeKiB: number) {
       runHoldingLock: async (work) => work(),
     },
     attachedSessions: noAttachedSessions(),
+    ambientEnvironment: { variables: () => ({}) },
   });
   const dockerRuns = () =>
     readFileSync(log, 'utf8')

@@ -1,7 +1,12 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { removeScratchDirectoriesAfterAll, runGit } from '@puni-monorepo/shared-testing';
+import {
+  nodeHostModule,
+  removeScratchDirectoriesAfterAll,
+  runGit,
+} from '@puni-monorepo/shared-testing';
+import { DiBag } from 'di-bag';
 
 const root = new URL('../', import.meta.url).pathname;
 const scratchDirectories = removeScratchDirectoriesAfterAll();
@@ -20,8 +25,11 @@ test(${JSON.stringify(name)}, () => {
 
 /**
  * An Nx workspace under this repository's own `nx.json` with the projects `files` writes. It holds
- * what the `test-browser` default's puni command needs: puni.json, the CLI linked in where the
- * command names it, and a Git repository, whose files the command lists.
+ * what the test defaults' commands need: a copy of scripts/workspace.ts, so its tasks take this
+ * workspace for their root, beside a tsconfig.json that resolves the workspace packages its
+ * test-target task loads from this repository; and for the `test-browser` default's puni command,
+ * puni.json, the CLI linked in where the command names it, and a Git repository, whose files the
+ * command lists.
  */
 function createWorkspace(files: (log: string) => Readonly<Record<string, string>>) {
   const directory = scratchDirectories.createDirectory('puni-gate-integration-');
@@ -32,6 +40,12 @@ function createWorkspace(files: (log: string) => Readonly<Record<string, string>
   symlinkSync(join(root, 'node_modules'), join(directory, 'node_modules'));
   mkdirSync(join(directory, 'apps/puni'), { recursive: true });
   symlinkSync(join(root, 'apps/puni/cli'), join(directory, 'apps/puni/cli'), 'dir');
+  mkdirSync(join(directory, 'scripts'));
+  copyFileSync(join(root, 'scripts/workspace.ts'), join(directory, 'scripts/workspace.ts'));
+  writeFileSync(
+    join(directory, 'scripts/tsconfig.json'),
+    JSON.stringify({ extends: join(root, 'tsconfig.base.json'), include: ['**/*.ts'] }),
+  );
   for (const [path, text] of Object.entries(files(log))) {
     mkdirSync(dirname(join(directory, path)), { recursive: true });
     writeFileSync(join(directory, path), text);
@@ -328,4 +342,219 @@ process.exit(child.signalCode ? 1 : child.exitCode);
       expect(rest.exitCode).not.toBe(0);
     }
   }, 60_000);
+});
+
+/** A fake Postgres on loopback that admits any login, as the services tests serve one. */
+function serveFakePostgres() {
+  const message = (type: string, body: readonly number[]) => {
+    const bytes = new Uint8Array(5 + body.length);
+    bytes[0] = type.charCodeAt(0);
+    new DataView(bytes.buffer).setInt32(1, 4 + body.length);
+    bytes.set(body, 5);
+    return bytes;
+  };
+  const sslRequest = 80_877_103;
+  return Bun.listen({
+    hostname: '127.0.0.1',
+    port: 0,
+    socket: {
+      // eslint-disable-next-line id-denylist -- Bun.listen names the socket's handler for bytes data
+      data(socket, received) {
+        if (
+          received.length === 8 &&
+          new DataView(received.buffer, received.byteOffset).getInt32(4) === sslRequest
+        ) {
+          socket.write('N');
+          return;
+        }
+        // AuthenticationOk, then ReadyForQuery: a connection made.
+        socket.write(new Uint8Array([...message('R', [0, 0, 0, 0]), ...message('Z', [73])]));
+      },
+    },
+  });
+}
+
+describe('[p10] a gate retried under the marker from a session with the bun shim', () => {
+  const stubDocker = join(root, 'libs/puni/dash/ops/src/services-docker.test-host.ts');
+  const cliEntrypoint = join(root, 'apps/puni/cli/src/entrypoint.ts');
+  const password = 'a'.repeat(32);
+  const pin = `postgres:16-alpine@sha256:${'0'.repeat(64)}`;
+  let postgres: ReturnType<typeof serveFakePostgres>;
+  beforeAll(() => {
+    postgres = serveFakePostgres();
+  });
+  afterAll(() => {
+    postgres.stop(true);
+  });
+
+  /**
+   * A scratch workspace whose gate runs `part:test`, a direct bun test of a file that logs the
+   * Postgres URL it sees, and `part:plain`, a command that is not bun test and logs the gate's;
+   * the target local's state calls Postgres up, served by the stub docker and the fake, and the
+   * bun shim that bun-shim.repository.ts writes is written under a state directory of its own.
+   */
+  function createShimWorkspace() {
+    const workspace = createWorkspace((log) => ({
+      'package.json': JSON.stringify({
+        name: 'scratch',
+        private: true,
+        scripts: {
+          'part:test': 'bun test ./probe.test.ts',
+          'part:plain': `sh -c 'echo "gate $PUNI_TEST_POSTGRES_URL" >> ${log}'`,
+        },
+      }),
+      'probe.test.ts': `import { test } from 'bun:test';
+import { appendFileSync } from 'node:fs';
+test('logs its database', () => {
+  appendFileSync(${JSON.stringify(log)}, 'test ' + process.env['PUNI_TEST_POSTGRES_URL'] + '\\n');
+});
+`,
+    }));
+    const { directory } = workspace;
+    const bin = join(directory, 'bin');
+    const state = join(directory, 'state');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'docker'),
+      `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(stubDocker)} "$@"\n`,
+      { mode: 0o755 },
+    );
+    const world = join(directory, 'world.json');
+    const dockerLog = join(directory, 'docker.log');
+    writeFileSync(dockerLog, '');
+    writeFileSync(
+      world,
+      JSON.stringify({
+        ports: { postgres: postgres.port, keycloak: 0 },
+        containers: {
+          'puni-services-local-postgres': {
+            image: pin,
+            running: true,
+            health: 'healthy',
+            env: [`POSTGRES_PASSWORD=${password}`],
+            labels: {
+              'puni.services': 'puni-services',
+              'puni.services.target': 'local',
+              'puni.services.service': 'postgres',
+            },
+          },
+        },
+        leases: [],
+      }),
+    );
+    mkdirSync(join(state, 'puni-services'), { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(state, 'puni-services', 'test-services-local.json'),
+      JSON.stringify({
+        target: 'local',
+        credentials: { postgresPassword: password, keycloakAdminPassword: 'b'.repeat(32) },
+        services: { postgres: { pin, port: postgres.port } },
+      }),
+      { mode: 0o600 },
+    );
+    const shimState = join(directory, 'shim-state');
+    const shims = DiBag.createBuilder()
+      .withInstalledModules([nodeHostModule])
+      .withReplacedService(
+        'hostState',
+        DiBag.providerWithLifetime({
+          provider: () => ({ directory: () => shimState }),
+          lifetime: 'singleton:one-per-container-tree',
+        }),
+      )
+      .buildContainer()
+      .resolve('bunShims');
+    const shim = shims.writeBunShim({ realBun: process.execPath, cliEntrypoint });
+    const config = join(directory, 'config');
+    mkdirSync(config);
+    return { ...workspace, bin, state, config, world, dockerLog, shim };
+  }
+
+  /**
+   * Retries the gate as an agent session does after a services change: `bun scripts/workspace.ts
+   * gate`, the marker kept, PUNI_TEST_SERVICES_FINGERPRINT unset and the scope session, with the
+   * shim first on PATH when `withShim`. Answers its exit, the log and the docker calls.
+   */
+  async function retryGate(
+    workspace: ReturnType<typeof createShimWorkspace>,
+    { withShim }: { readonly withShim: boolean },
+  ) {
+    const outer = Object.entries(process.env).filter(
+      ([name]) =>
+        !name.startsWith('NX_') && !name.startsWith('PUNI_') && !name.startsWith('XDG_STATE'),
+    );
+    writeFileSync(workspace.log, '');
+    writeFileSync(workspace.dockerLog, '');
+    const path = [...(withShim ? [workspace.shim] : []), workspace.bin, process.env['PATH'] ?? ''];
+    const child = Bun.spawn(
+      [process.execPath, 'scripts/workspace.ts', 'gate', 'part:test', 'part:plain'],
+      {
+        cwd: workspace.directory,
+        env: {
+          ...Object.fromEntries(outer),
+          CLAUDECODE: '0',
+          AGENT: '0',
+          PATH: path.join(':'),
+          PUNI_STATE_HOME: workspace.state,
+          PUNI_CONFIG_HOME: workspace.config,
+          PUNI_STUB_DOCKER_WORLD: workspace.world,
+          PUNI_STUB_DOCKER_LOG: workspace.dockerLog,
+          PUNI_TEST_SERVICES_TARGET: 'local',
+          PUNI_TEST_LEASE_SCOPE: 'session',
+        },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
+    );
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    const logged = readFileSync(workspace.log, 'utf8').split('\n').filter(Boolean);
+    /** The database in the URL the part `who` logged. */
+    const databaseOf = (who: 'test' | 'gate') =>
+      logged
+        .find((line) => line.startsWith(`${who} `))
+        ?.split('/')
+        .at(-1);
+    const created = readFileSync(workspace.dockerLog, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .flatMap((line) =>
+        (JSON.parse(line) as string[]).flatMap(
+          (arg) => /^--command=CREATE DATABASE (\w+)$/u.exec(arg)?.[1] ?? [],
+        ),
+      );
+    const leftOver = (
+      JSON.parse(readFileSync(workspace.world, 'utf8')) as { leases: readonly unknown[] }
+    ).leases;
+    return {
+      exitCode,
+      output: `${stdout}${stderr}`,
+      tested: databaseOf('test'),
+      gate: databaseOf('gate'),
+      created,
+      leftOver,
+    };
+  }
+
+  test('a direct bun test among its parts takes a database of its own, released after', async () => {
+    const workspace = createShimWorkspace();
+    const retried = await retryGate(workspace, { withShim: true });
+    expect(retried.exitCode, retried.output).toBe(0);
+    const { tested, gate } = retried;
+    // The gate ran itself again under services run, which leased its database.
+    expect(gate).toMatch(/^puni_lease_[\da-f]{32}$/u);
+    expect(tested).toMatch(/^puni_lease_[\da-f]{32}$/u);
+    expect(tested).not.toBe(gate);
+    expect(retried.created.toSorted()).toEqual([String(gate), String(tested)].toSorted());
+    expect(retried.leftOver).toEqual([]);
+
+    // Without the shim the direct bun test uses the gate's database, which this case refuses.
+    const bypassed = await retryGate(workspace, { withShim: false });
+    expect(bypassed.exitCode, bypassed.output).toBe(0);
+    expect(bypassed.tested).toBe(String(bypassed.gate));
+    expect(bypassed.created).toEqual([String(bypassed.gate)]);
+  }, 120_000);
 });
