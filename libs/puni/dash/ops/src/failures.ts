@@ -362,3 +362,10 @@ export const PuniFixtureDockerExit = defineException({
   message: ({ message, code }: { message: string; code: number }) =>
     `the stub docker exited with ${String(code)}: ${message}`,
 });
+
+/** The argocd role's constants, where `puni dash ops dashboard argocd` finds Argo CD and its viewer. */
+export const PuniDashboardSettingsUnread = defineException({
+  tag: 'puni/dash-ops/DashboardSettingsUnread',
+  message: ({ path, problem }: { readonly path: string; readonly problem: string }) =>
+    `${path} ${problem}, and puni dash ops dashboard argocd reads Argo CD's namespace and viewer there`,
+});

@@ -60,6 +60,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
         },
         k3s: bind('dash ops k3s'),
         k9s: bind('dash ops k9s'),
+        dashboard: bind('dash ops dashboard'),
         vm: {
           up: bind('dash ops vm up'),
           down: bind('dash ops vm down'),

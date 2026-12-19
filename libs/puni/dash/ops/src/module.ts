@@ -2,6 +2,8 @@ import { DiBag } from 'di-bag';
 import { createCertificates } from './certificates.resource';
 import { createConvergeController } from './converge-controller.resource';
 import { createConvergeHost } from './converge.feature';
+import { createDashOpsServices, createDashboards } from './dashboard/dashboard.feature';
+import { createDashboardReach } from './dashboard/dashboard-reach.resource';
 import { createHostMemory } from './host-memory.resource';
 import { createInfraTestRecords } from './infra-test-records.resource';
 import { createK9sSession } from './k9s/k9s-session.resource';
@@ -23,6 +25,7 @@ export const dashOpsModule = DiBag.createBuilder()
     testServices: createTestServices,
     certificates: createCertificates,
     infraTestRecords: createInfraTestRecords,
+    dashboardReach: createDashboardReach,
     k9sSession: createK9sSession,
   })
   .withServices({ convergeController: createConvergeController })
@@ -31,8 +34,10 @@ export const dashOpsModule = DiBag.createBuilder()
     dashOpsConvergeHost: createConvergeHost,
     k9sSessions: createK9sSessions,
     testServicesCommands: createTestServicesCommands,
+    dashboards: createDashboards,
   })
-  .withServices({ dashOpsServices: createOpsServices })
+  .withServices({ opsServices: createOpsServices })
+  .withServices({ dashOpsServices: createDashOpsServices })
   .buildModule({
     exportedServiceKeys: ['dashOpsServices', 'dashOpsConvergeHost'],
     moduleLabel: 'puni-dash-ops',

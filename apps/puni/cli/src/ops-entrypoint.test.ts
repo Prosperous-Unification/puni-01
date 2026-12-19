@@ -121,6 +121,42 @@ describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fak
     });
   });
 
+  test('dashboard workflows where Argo Workflows is not installed is exit 2 naming it, and nothing is forwarded', () => {
+    writeFileSync(
+      join(bin, 'ssh'),
+      [
+        '#!/bin/sh',
+        'printf \'%s\\0\' "$@" > "$PUNI_FAKE_SSH_LOG"',
+        'echo \'Error from server (NotFound): services "argo-server" not found\' >&2',
+        'exit 1',
+        '',
+      ].join('\n'),
+    );
+    const probe = Bun.listen({
+      hostname: '127.0.0.1',
+      port: 0,
+      socket: { drain: () => undefined },
+    });
+    const port = String(probe.port);
+    probe.stop(true);
+    expect(runPuni(['d', 'ops', 'dashboard', 'workflows', '--port', port])).toEqual({
+      code: 2,
+      stdout: '',
+      stderr:
+        'error: Argo Workflows is not installed on alpha: the namespace argo-workflows has no service argo-server\n',
+    });
+    expect(readArguments()).toEqual([
+      'alpha-alias',
+      '--',
+      ...[
+        ...['sudo', '-n', 'k3s', 'kubectl', '--namespace', 'argo-workflows'],
+        ...['get', 'service', 'argo-server'],
+      ].map((word) => `'${word}'`),
+      "'-o'",
+      "'jsonpath={.spec.clusterIP}'",
+    ]);
+  });
+
   test('an ssh missing from PATH is one error line and exit 12, a tool unusable', () => {
     const run = runPuni(['d', 'ops', 'node', 'ssh', 'alpha'], 0, join(dirname(state), 'empty'));
     expect([run.code, run.stdout]).toEqual([12, '']);

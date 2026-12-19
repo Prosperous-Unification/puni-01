@@ -147,6 +147,11 @@ describe('readInvocation', () => {
       },
     ],
     [
+      'd ops dashboard argocd',
+      'dash',
+      { kind: 'dash ops dashboard', dashboard: 'argocd', port: undefined, testVm: undefined },
+    ],
+    [
       'n plan add --title T --topics a --summary S',
       'navigator',
       {
@@ -167,7 +172,7 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops', ['node', 'k3s', 'k9s', 'vm', 'services', 'certs']],
+    ['d ops', ['node', 'k3s', 'k9s', 'vm', 'services', 'certs', 'dashboard']],
     ['d ops node', ['list', 'ssh', 'converge', 'verify']],
     ['d ops vm', ['up', 'down', 'test']],
     ['d ui', ['add', 'test-browser', 'design-system', 'design-check']],
@@ -280,6 +285,7 @@ describe('readInvocation', () => {
     ['b check --project', '`--project` requires `NAME`.'],
     ['d ops k3s', 'Expected a `KUBECTL_ARG`, but too few arguments.'],
     ['d ops node ssh', 'Expected a `NODE`, but too few arguments.'],
+    ['d ops dashboard', 'Expected a `DASHBOARD`, but too few arguments.'],
     [
       'completion',
       'Missing shell name for completion. Generate shell completion script or provide completions.',
@@ -424,6 +430,11 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni dash ops certs issue',
         brief: "Issue a node's or a collector's certificate, signed by an authority.",
+      },
+      {
+        path: 'puni dash ops dashboard',
+        brief:
+          "Open Argo CD's or Argo Workflows' dashboard on this machine, read-only, until Ctrl-C.",
       },
       { path: 'puni dash run', brief: 'Record runs and their outcomes.' },
       {
