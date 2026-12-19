@@ -118,3 +118,9 @@ export const PuniRunLinkMissing = defineException({
   tag: 'puni/shared-records/RunLinkMissing',
   message: ({ reason }: { reason: string }) => reason,
 });
+
+/** A versioned handoff cannot substitute a different check receipt, leaf or plan digest. */
+export const PuniReportEvidenceInvalid = defineException({
+  tag: 'puni/shared-records/ReportEvidenceInvalid',
+  message: ({ reason }: { readonly reason: string }) => reason,
+});

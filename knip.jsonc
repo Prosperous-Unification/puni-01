@@ -18,9 +18,10 @@
     "apps/puni/user-platform/fe/src/styles.css",
     // The canary, which its image starts by path.
     "apps/puni/canary/src/main.ts",
-    // The design app's program, which `puni dash ui design-system` starts by path, and the entries
-    // of the classic scripts it bundles, react19.js and bundle.js.
+    // The design app's programs, which `puni dash ui design-system` and `design-check` start by
+    // path, and the entries of the classic scripts it bundles, react19.js and bundle.js.
     "apps/puni/ui/design/src/main.ts",
+    "apps/puni/ui/design/src/design-check.ts",
     "apps/puni/ui/design/src/react19.ts",
     "apps/puni/ui/design/src/bundle-entry.ts",
     "{apps,libs,tests}/**/*.test.{ts,tsx}",

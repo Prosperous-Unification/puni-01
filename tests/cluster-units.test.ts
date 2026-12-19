@@ -32,6 +32,12 @@ function fieldOf(value: unknown, ...keys: readonly string[]): unknown {
   return keys.reduce<unknown>((at, key) => (isFields(at) ? at[key] : undefined), value);
 }
 
+/** The object at `keys` of `value`, or an empty one where none is there. */
+function fieldsOf(value: unknown, ...keys: readonly string[]): Fields {
+  const found = fieldOf(value, ...keys);
+  return isFields(found) ? found : {};
+}
+
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
 function textOf(value: unknown): string {
@@ -437,20 +443,6 @@ const ciUnit = 'ci';
 const hostNamespace = 'kube-system';
 const unitsOnTheHost = new Set([ciUnit]);
 
-/** The namespaces of a unit, each with its role: an app's own, or those a unit of the platform makes. */
-function rolesOfUnit(
-  objects: readonly Fields[],
-  unit: Unit,
-  placement: Placement,
-): ReadonlyMap<string, string> {
-  if (unit.kind === 'app') return new Map([[`${unit.app}-${unit.environment}`, unit.environment]]);
-  const made = rolesOfNamespaces(objects, placement);
-  const [role, ...others] = new Set(made.values());
-  return unitsOnTheHost.has(unit.name) && role !== undefined && others.length === 0
-    ? new Map([...made, [hostNamespace, role]])
-    : made;
-}
-
 /** The kinds of volume a CI pod holds beside its claims and sized emptyDirs: the kubelet fills them. */
 const filledVolumeKinds = ['secret', 'configMap', 'projected', 'downwardAPI'];
 
@@ -610,6 +602,123 @@ function fenceProblems(objects: readonly Fields[], unit: Unit): string[] {
 /** The unit of the platform that makes the namespaces of the apps' environments. */
 const environmentsUnit = 'environments';
 
+/** The unit of the platform that tells Argo CD what each environment runs. */
+const deliveryUnit = 'delivery';
+
+/**
+ * Argo CD's namespace, which the role argocd makes and reads projects and ApplicationSets from
+ * alone: the delivery unit's, though the unit does not make it.
+ */
+function argocdNamespace(): string {
+  const file = new URL('../infra/ansible/roles/argocd/vars/main.yml', import.meta.url).pathname;
+  const namespace = fieldOf(parseDocument(readFileSync(file, 'utf8')).toJS(), 'argocd_namespace');
+  if (typeof namespace !== 'string') throw new Error(`${file} gives no argocd_namespace`);
+  return namespace;
+}
+
+/**
+ * The namespaces of a unit's objects, each with its role: its own, delivery's for Argo CD's, and
+ * for a unit on the host's files, the host's namespace with the unit's one role.
+ */
+function namespacesOfUnit(
+  objects: readonly Fields[],
+  unit: Unit,
+  placement: Placement,
+): ReadonlyMap<string, string> {
+  if (unit.kind === 'app') return new Map([[`${unit.app}-${unit.environment}`, unit.environment]]);
+  const made = rolesOfNamespaces(objects, placement);
+  if (unit.name === deliveryUnit) return new Map([...made, [argocdNamespace(), deliveryUnit]]);
+  const [role, ...others] = new Set(made.values());
+  return unitsOnTheHost.has(unit.name) && role !== undefined && others.length === 0
+    ? new Map([...made, [hostNamespace, role]])
+    : made;
+}
+
+/** What an ApplicationSet must do with what it made, by its name: an environment or the platform. */
+interface Keeping {
+  /** Its syncPolicy sets preserveResourcesOnDeletion: an Application that goes leaves its app. */
+  readonly keepsWhatItDeployed: boolean;
+  /** Its syncPolicy may let it delete an Application whose release file is gone. */
+  readonly mayDeleteApplications: boolean;
+}
+
+/**
+ * dev0 alone gives up what it deployed, as `deploy dev0 --off` takes its release file away for
+ * Argo CD to delete the app. prod and the platform change only by the owner's approval, so their
+ * sets never delete an Application, also when a release file is taken away.
+ */
+const keepingOfSets: Readonly<Record<string, Keeping>> = {
+  prod: { keepsWhatItDeployed: true, mayDeleteApplications: false },
+  stag: { keepsWhatItDeployed: true, mayDeleteApplications: true },
+  dev0: { keepsWhatItDeployed: false, mayDeleteApplications: true },
+  platform: { keepsWhatItDeployed: true, mayDeleteApplications: false },
+};
+
+/** The policies of an ApplicationSet under which it never deletes an Application. */
+const neverDeleting = new Set(['create-only', 'create-update']);
+
+/** Whether the set leaves a change of its Applications' syncPolicy as it is. */
+const ignoresSyncPolicy = (set: Fields) =>
+  listOf(fieldOf(set, 'spec', 'ignoreApplicationDifferences')).some(
+    (ignored) =>
+      listOf(fieldOf(ignored, 'jsonPointers')).includes('/spec/syncPolicy') ||
+      listOf(fieldOf(ignored, 'jqPathExpressions')).includes('.spec.syncPolicy'),
+  );
+
+/** What is wrong with a destination: a cluster written out by its address instead of named. */
+function destinationProblems(destination: unknown): string[] {
+  return fieldOf(destination, 'server') === undefined && textOf(fieldOf(destination, 'name')) !== ''
+    ? []
+    : [
+        'writes out the cluster it delivers to: it names it, by the one named value of its unit, so another cluster is a changed line',
+      ];
+}
+
+/**
+ * What an ApplicationSet or project lacks that keeps an app running whatever befalls Argo CD:
+ * a set that keeps what it deployed, never deletes an Application where its environment changes
+ * only by approval, leaves the hold of `deploy rollback --now` alone, and names its cluster.
+ */
+function deliveryProblems(object: Fields): string[] {
+  if (object['kind'] === 'AppProject') {
+    return listOf(fieldOf(object, 'spec', 'destinations')).flatMap(destinationProblems);
+  }
+  if (object['kind'] !== 'ApplicationSet') return [];
+  const name = textOf(fieldOf(object, 'metadata', 'name'));
+  const keeping = keepingOfSets[name];
+  if (keeping === undefined) {
+    return [
+      `delivers to no environment the gate knows: a set is named one of ${Object.keys(keepingOfSets).join(', ')}`,
+    ];
+  }
+  const policy = fieldOf(object, 'spec', 'syncPolicy');
+  const keeps = fieldOf(policy, 'preserveResourcesOnDeletion') === true;
+  const deletes = !neverDeleting.has(textOf(fieldOf(policy, 'applicationsSync')));
+  return [
+    ...(keeping.keepsWhatItDeployed && !keeps
+      ? [
+          'does not keep what it deployed: its syncPolicy sets preserveResourcesOnDeletion, so no mistake, move or reinstall of Argo CD stops what runs',
+        ]
+      : []),
+    ...(!keeping.keepsWhatItDeployed && keeps
+      ? [
+          'keeps what it deployed, which deploy dev0 --off relies on deleting: its syncPolicy leaves preserveResourcesOnDeletion off',
+        ]
+      : []),
+    ...(!keeping.mayDeleteApplications && deletes
+      ? [
+          'may delete an Application, so a release file taken away stops its app: its syncPolicy sets applicationsSync create-update',
+        ]
+      : []),
+    ...(ignoresSyncPolicy(object)
+      ? []
+      : [
+          'would undo the hold of deploy rollback --now: its ignoreApplicationDifferences names /spec/syncPolicy',
+        ]),
+    ...destinationProblems(fieldOf(object, 'spec', 'template', 'spec', 'destination')),
+  ];
+}
+
 /** An environment of an app that `source`, an overlay or a release file, names. */
 interface AppEnvironment {
   readonly source: string;
@@ -668,7 +777,7 @@ function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): str
   }
   const { objects } = rendered;
   const holdsSqlite = objects.flatMap(settingsOf).some(namesSqlite);
-  const roles = rolesOfUnit(objects, unit, placement);
+  const roles = namespacesOfUnit(objects, unit, placement);
   const ofCi = unit.kind === 'platform' && unit.name === ciUnit;
   const classes = ofCi ? storageClassesIn(objects) : [];
   const ofObjects = objects.flatMap((object) => {
@@ -687,6 +796,7 @@ function unitProblems(rendered: Rendered, unit: Unit, placement: Placement): str
       ...copyProblems(object, holdsSqlite),
       ...roleProblems(object, placement),
       ...namespaceProblems(object, [...roles.keys()]),
+      ...deliveryProblems(object),
       ...(role === undefined ? [] : placementProblems(object, role, placement)),
       ...(ofCi && namespace === ciUnit ? diskProblems(object, classes) : []),
     ].map((problem) => `${nameOf(object)} ${problem}`);
@@ -1083,6 +1193,103 @@ test(
     const withoutDisk = objects.filter(({ kind }) => kind !== 'StorageClass');
     expect(unitProblems({ objects: withoutDisk }, unit, placement)).toEqual([
       "Namespace ci has no storage class of CI's disk: its claims would lie on the disk prod writes to",
+    ]);
+  },
+  renderTimeout,
+);
+
+test(
+  '[p20] the delivery unit keeps what it deployed everywhere but on dev0',
+  async () => {
+    const placement = readPlacement();
+    const unit = { kind: 'platform', name: deliveryUnit } as const;
+    const rendered = await render(join(cluster, 'platform', deliveryUnit));
+    expect(unitProblems(rendered, unit, placement)).toEqual([]);
+    const objects = 'objects' in rendered ? rendered.objects : [];
+    const sets = new Map(
+      objects
+        .filter(({ kind }) => kind === 'ApplicationSet')
+        .map((set) => [textOf(fieldOf(set, 'metadata', 'name')), set]),
+    );
+    expect([...sets.keys()].sort()).toEqual([...environments].sort());
+    /**
+     * The unit's set named `name` as `changes` leave it; prod's under another name, such as the
+     * platform, whose set the role argocd makes with prod's settings.
+     */
+    const setOf = (name: string, ...changes: readonly ((spec: Fields) => Fields)[]): Fields => {
+      const set = sets.get(name) ?? sets.get('prod') ?? {};
+      return {
+        ...set,
+        metadata: { name, namespace: argocdNamespace() },
+        spec: changes.reduce((changed, change) => change(changed), fieldsOf(set, 'spec')),
+      };
+    };
+    const withSyncPolicy =
+      (policy: Fields) =>
+      (spec: Fields): Fields => ({
+        ...spec,
+        syncPolicy: { ...fieldsOf(spec, 'syncPolicy'), ...policy },
+      });
+    const withoutIgnored = (spec: Fields): Fields =>
+      Object.fromEntries(
+        Object.entries(spec).filter(([key]) => key !== 'ignoreApplicationDifferences'),
+      );
+    const writtenOut = (spec: Fields): Fields => ({
+      ...spec,
+      template: {
+        ...fieldsOf(spec, 'template'),
+        spec: {
+          ...fieldsOf(spec, 'template', 'spec'),
+          destination: { server: 'https://kubernetes.default.svc', namespace: 'canary-prod' },
+        },
+      },
+    });
+    const problemsOf = (set: Fields) =>
+      unitProblems({ objects: [set] }, unit, placement).map((problem) =>
+        problem.replace(/:.*$/u, ''),
+      );
+    const unkept = 'does not keep what it deployed';
+    const deleting = 'may delete an Application, so a release file taken away stops its app';
+    const unheld = 'would undo the hold of deploy rollback --now';
+    const named = 'writes out the cluster it delivers to';
+    expect(problemsOf(setOf('platform'))).toEqual([]);
+    for (const name of ['prod', 'stag', 'platform']) {
+      const set = setOf(name, withSyncPolicy({ preserveResourcesOnDeletion: false }));
+      expect([name, problemsOf(set)]).toEqual([name, [`ApplicationSet ${name} ${unkept}`]]);
+    }
+    for (const name of ['prod', 'platform']) {
+      for (const applicationsSync of [undefined, 'sync']) {
+        const set = setOf(name, withSyncPolicy({ applicationsSync }));
+        expect([name, problemsOf(set)]).toEqual([name, [`ApplicationSet ${name} ${deleting}`]]);
+      }
+    }
+    expect(problemsOf(setOf('stag', withSyncPolicy({ applicationsSync: 'sync' })))).toEqual([]);
+    for (const name of [...environments, 'platform']) {
+      expect([name, problemsOf(setOf(name, withoutIgnored))]).toEqual([
+        name,
+        [`ApplicationSet ${name} ${unheld}`],
+      ]);
+      expect([name, problemsOf(setOf(name, writtenOut))]).toEqual([
+        name,
+        [`ApplicationSet ${name} ${named}`],
+      ]);
+    }
+    expect(
+      problemsOf(setOf('dev0', withSyncPolicy({ preserveResourcesOnDeletion: true }))),
+    ).toEqual([
+      'ApplicationSet dev0 keeps what it deployed, which deploy dev0 --off relies on deleting',
+    ]);
+    const project = objects.find((object) => nameOf(object) === 'AppProject prod') ?? {};
+    const projectWrittenOut = {
+      ...project,
+      spec: {
+        ...fieldsOf(project, 'spec'),
+        destinations: [{ server: 'https://kubernetes.default.svc', namespace: '*-prod' }],
+      },
+    };
+    expect(problemsOf(projectWrittenOut)).toEqual([`AppProject prod ${named}`]);
+    expect(problemsOf(setOf('qa'))).toEqual([
+      'ApplicationSet qa delivers to no environment the gate knows',
     ]);
   },
   renderTimeout,
