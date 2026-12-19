@@ -6,9 +6,15 @@ export interface PuniKeyFile {
   readonly reference: string;
 }
 
+/**
+ * Each method fails with PuniKeyFileExposed where others may read the file, and with
+ * PuniKeyFileUnreadable where it holds no private P-256 JWK.
+ */
 export interface PuniKeyFiles {
-  /** Makes the key where the file is missing. */
+  /** Makes the key where the file is missing: for a sign-in, which starts a key's life. */
   openKey(path: string): Promise<PuniKeyFile>;
+  /** Opens only a key that is there; fails with PuniKeyFileMissing where the file is missing. */
+  openExistingKey(path: string): Promise<PuniKeyFile>;
 }
 
 /** All a credential file holds: never a person token, a refresh token or the private key. */
@@ -20,7 +26,7 @@ export interface PuniAgentCredential {
 export interface PuniCredentialFiles {
   defaultDirectory(): string;
   writeCredential(path: string, credential: PuniAgentCredential): Promise<void>;
-  /** Undefined where no file is. */
+  /** Undefined where no file is; fails with PuniCredentialFileUnreadable where puni wrote no such file. */
   credentialAt(path: string): Promise<PuniAgentCredential | undefined>;
 }
 
@@ -50,7 +56,8 @@ export interface PuniDeviceCode {
 export interface PuniAgentToken {
   readonly accessToken: string;
   readonly tokenType: string;
-  readonly expiresInSeconds: number;
+  /** Undefined where auth names none: RFC 6749 5.1 recommends `expires_in` but does not require it. */
+  readonly expiresInSeconds?: number | undefined;
   readonly scope?: string | undefined;
 }
 
@@ -60,10 +67,21 @@ export interface PuniOAuthRefusal {
   readonly description: string;
 }
 
+/**
+ * What a request to auth or a resource came to: its value, an OAuth refusal, or no usable answer,
+ * which says whether anything answered at all.
+ */
 export type PuniAuthAnswer<Value> =
   | { readonly value: Value }
   | { readonly refusal: PuniOAuthRefusal }
-  | { readonly unanswered: string };
+  | {
+      readonly unanswered: string;
+      /**
+       * True where nothing answered at all (a network failure or a timeout), which a poll asks
+       * again; absent where an answer came that is not the one asked for.
+       */
+      readonly unreached?: true;
+    };
 
 export interface PuniResourceAnswer {
   readonly status: number;

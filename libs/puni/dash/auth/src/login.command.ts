@@ -53,7 +53,7 @@ export const authLoginParser = map(
     ),
     directory: optional(
       option('--directory', string({ metavar: 'DIRECTORY' }), {
-        description: message`Where the key and the credential are kept; puni/auth under XDG_CONFIG_HOME, or ~/.config/puni/auth, by default.`,
+        description: message`Where the key and the credential are kept, from the working directory where relative; puni/auth under an absolute XDG_CONFIG_HOME, or ~/.config/puni/auth, by default.`,
       }),
     ),
   }),
@@ -79,9 +79,11 @@ export const authLoginCommandBinding: PuniDashAuthCommandBindings['dash auth log
     directory: request.directory,
   }),
   print({ resource, credentialPath, expiresInSeconds }, io) {
-    io.stdout(
-      `Stored the agent token for ${resource} in ${credentialPath}; it expires in ${String(expiresInSeconds)} seconds.\n`,
-    );
+    const lifetime =
+      expiresInSeconds === undefined
+        ? 'auth named no lifetime for it'
+        : `it expires in ${String(expiresInSeconds)} seconds`;
+    io.stdout(`Stored the agent token for ${resource} in ${credentialPath}; ${lifetime}.\n`);
     return puniExitCodes.done.code;
   },
 };

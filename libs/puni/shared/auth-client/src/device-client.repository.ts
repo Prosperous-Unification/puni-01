@@ -1,5 +1,5 @@
 import { hostname } from 'node:os';
-import { type } from 'arktype';
+import { type ArkErrors, type } from 'arktype';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type {
   PuniAgentToken,
@@ -26,16 +26,18 @@ const deviceAnswer = type({
   expires_in: 'number > 0',
   'interval?': 'number > 0',
 });
+// RFC 6749 5.1: expires_in is recommended, not required.
 const tokenAnswer = type({
   access_token: 'string > 0',
   token_type: 'string',
-  expires_in: 'number',
+  'expires_in?': 'number',
   'scope?': 'string',
 });
 const errorAnswer = type({ error: 'string', 'error_description?': 'string' });
 
 type PuniSent =
-  { readonly answer: Response; readonly text: string } | { readonly unanswered: string };
+  | { readonly answer: Response; readonly text: string }
+  | { readonly unanswered: string; readonly unreached: true };
 
 async function send(address: string, init: RequestInit): Promise<PuniSent> {
   try {
@@ -46,7 +48,10 @@ async function send(address: string, init: RequestInit): Promise<PuniSent> {
     });
     return { answer, text: await answer.text() };
   } catch (cause) {
-    return { unanswered: `${address} could not be reached: ${describeCause(cause)}` };
+    return {
+      unanswered: `${address} could not be reached: ${describeCause(cause)}`,
+      unreached: true,
+    };
   }
 }
 
@@ -57,22 +62,36 @@ function jsonOf(text: string): unknown {
   return parsed instanceof type.errors ? undefined : parsed;
 }
 
-/** The OAuth answer of `sent`: its value where `read` takes it, its refusal where it is one. */
+/**
+ * The OAuth answer of `sent`: its value where `read` takes it, its refusal where it is one. A
+ * successful answer `read` does not take is told by the members it got wrong, never by its body,
+ * which may carry a token.
+ */
 function answerOf<Value>(
   address: string,
   sent: PuniSent,
-  read: (body: unknown) => Value | undefined,
+  read: (body: unknown) => Value | ArkErrors,
 ): PuniAuthAnswer<Value> {
   if ('unanswered' in sent) return sent;
   const body = jsonOf(sent.text);
-  const refusal = errorAnswer(body);
-  if (!sent.answer.ok && !(refusal instanceof type.errors)) {
-    return { refusal: { error: refusal.error, description: refusal.error_description ?? '' } };
-  }
-  const value = sent.answer.ok ? read(body) : undefined;
-  if (value !== undefined) return { value };
   const status = String(sent.answer.status);
-  return { unanswered: `${address} answered ${status} with no OAuth answer: ${sent.text}` };
+  if (!sent.answer.ok) {
+    const refusal = errorAnswer(body);
+    if (!(refusal instanceof type.errors)) {
+      return { refusal: { error: refusal.error, description: refusal.error_description ?? '' } };
+    }
+    return { unanswered: `${address} answered ${status} with no OAuth answer: ${sent.text}` };
+  }
+  const value = read(body);
+  if (!(value instanceof type.errors)) return { value };
+  const wrong = [
+    ...new Set(
+      value.issues.map(({ path }) => (path.length === 0 ? 'the body' : path.map(String).join('.'))),
+    ),
+  ];
+  return {
+    unanswered: `${address} answered ${status} with no OAuth answer: wrong or missing ${wrong.join(', ')}`,
+  };
 }
 
 function postForm(address: string, fields: Readonly<Record<string, string>>, proof?: string) {
@@ -99,10 +118,7 @@ function proofOf(key: PuniKeyHandle, method: string, address: string, token?: st
 
 async function endpointsOf(authUrl: string) {
   const address = `${authUrl}/.well-known/oauth-authorization-server`;
-  return answerOf(address, await send(address, { method: 'GET' }), (body) => {
-    const read = metadata(body);
-    return read instanceof type.errors ? undefined : read;
-  });
+  return answerOf(address, await send(address, { method: 'GET' }), (body) => metadata(body));
 }
 
 /**
@@ -136,7 +152,7 @@ async function requestDeviceCode(
   };
   return answerOf(address, await postForm(address, fields), (body) => {
     const read = deviceAnswer(body);
-    if (read instanceof type.errors) return undefined;
+    if (read instanceof type.errors) return read;
     return {
       deviceCode: read.device_code,
       userCode: read.user_code,
@@ -163,7 +179,7 @@ async function redeemDeviceCode(
   const proof = await proofOf(key, 'POST', address);
   return answerOf(address, await postForm(address, fields, proof), (body) => {
     const read = tokenAnswer(body);
-    if (read instanceof type.errors) return undefined;
+    if (read instanceof type.errors) return read;
     return {
       accessToken: read.access_token,
       tokenType: read.token_type,

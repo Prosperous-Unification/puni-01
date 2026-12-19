@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { type } from 'arktype';
 import { isMissingPath } from '@puni-monorepo/shared-failures';
 import type { PuniAgentCredential, PuniCredentialFiles } from './contract';
@@ -36,10 +36,13 @@ async function credentialAt(path: string): Promise<PuniAgentCredential | undefin
   return read;
 }
 
-/** Under XDG_CONFIG_HOME where it is set, as the XDG base directory specification has it. */
+/**
+ * Under XDG_CONFIG_HOME where it is set to an absolute path, as the XDG base directory
+ * specification has it: a relative one is ignored.
+ */
 function defaultDirectory(): string {
   const named = process.env['XDG_CONFIG_HOME'];
-  const configHome = named === undefined || named === '' ? join(homedir(), '.config') : named;
+  const configHome = named === undefined || !isAbsolute(named) ? join(homedir(), '.config') : named;
   return join(configHome, 'puni', 'auth');
 }
 

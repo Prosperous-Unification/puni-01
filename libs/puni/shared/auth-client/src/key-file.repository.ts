@@ -4,7 +4,7 @@ import { type } from 'arktype';
 import { calculateJwkThumbprint } from 'jose';
 import { errnoOf, isMissingPath } from '@puni-monorepo/shared-failures';
 import type { PuniKeyFile, PuniKeyFiles } from './contract';
-import { PuniKeyFileExposed, PuniKeyFileUnreadable } from './failures';
+import { PuniKeyFileExposed, PuniKeyFileMissing, PuniKeyFileUnreadable } from './failures';
 import type { PuniKeyHandle } from './key-handle';
 
 const ecdsa = { name: 'ECDSA', namedCurve: 'P-256' } as const;
@@ -37,7 +37,7 @@ async function makeKeyFile(path: string): Promise<void> {
   }
 }
 
-async function readKeyText(path: string): Promise<string> {
+async function readOrMakeKeyText(path: string): Promise<string> {
   try {
     return await readFile(path, 'utf8');
   } catch (cause) {
@@ -47,9 +47,17 @@ async function readKeyText(path: string): Promise<string> {
   }
 }
 
+async function readExistingKeyText(path: string): Promise<string> {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (cause) {
+    if (isMissingPath(cause)) throw new PuniKeyFileMissing({ details: { path }, cause });
+    throw cause;
+  }
+}
+
 /** The key's private half is imported once, not extractable, and read by no method. */
-async function openKey(path: string): Promise<PuniKeyFile> {
-  const text = await readKeyText(path);
+async function keyIn(path: string, text: string): Promise<PuniKeyFile> {
   const { mode } = await stat(path);
   if ((mode & othersBits) !== 0) {
     throw new PuniKeyFileExposed({ details: { path, mode: (mode & 0o777).toString(8) } });
@@ -77,5 +85,8 @@ async function openKey(path: string): Promise<PuniKeyFile> {
 }
 
 export function createKeyFiles(): PuniKeyFiles {
-  return { openKey };
+  return {
+    openKey: async (path) => keyIn(path, await readOrMakeKeyText(path)),
+    openExistingKey: async (path) => keyIn(path, await readExistingKeyText(path)),
+  };
 }
