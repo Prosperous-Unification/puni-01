@@ -1,14 +1,6 @@
 import { nxEvidence, recordObservation, selectionOf } from './ci';
 import { tmpdir } from 'node:os';
-import {
-  mkdtempSync,
-  rmSync,
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import * as fs from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 
 const gitValue = (args: string[], env = Bun.env) => {
@@ -22,7 +14,7 @@ function effectiveTree(scratch: string) {
   const objects = gitValue(['rev-parse', '--path-format=absolute', '--git-path', 'objects']);
   if (!objects) return undefined;
   const privateObjects = join(scratch, 'objects');
-  mkdirSync(privateObjects, { recursive: true });
+  fs.mkdirSync(privateObjects, { recursive: true });
   const env = {
     ...Bun.env,
     GIT_INDEX_FILE: join(scratch, 'index'),
@@ -39,89 +31,112 @@ function effectiveTree(scratch: string) {
 
 /** Run the existing command once. A fresh Nx profile counts completions even under static-failures-only output. */
 export function runObserved(args: string[], selection: string, env: Record<string, string> = {}) {
-  const log = Bun.env['PUNI_GATE_OBSERVATIONS'];
   const hostedRunId = Bun.env['GITHUB_RUN_ID'];
   const runsNx = /^(?:nx (?:affected|run|run-many) |bunx --no-install nx )/u.test(selection);
   const root = Bun.env['PUNI_GATE_ROOT'] ?? Bun.env['GITHUB_WORKSPACE'];
-  const shouldObserve = Boolean(log || hostedRunId) && runsNx && (!root || root === process.cwd());
-  const scratch = shouldObserve ? mkdtempSync(join(tmpdir(), 'puni-nx-')) : undefined;
+  const observing = Bun.env['PUNI_GATE_OBSERVATIONS'] || hostedRunId;
+  if (!observing || !runsNx || (root && root !== process.cwd())) return run(args, { env });
+  const scratch = fs.mkdtempSync(join(tmpdir(), 'puni-nx-'));
   try {
-    const trace = scratch && join(scratch, 'git.jsonl');
-    const profile = scratch && join(scratch, 'profile.json');
-    const tree = scratch && effectiveTree(scratch);
-    const head = scratch && gitValue(['rev-parse', 'HEAD']);
+    const trace = join(scratch, 'git.jsonl');
+    const profile = join(scratch, 'profile.json');
+    const tree = effectiveTree(scratch);
+    const headOf = (ref: string) => gitValue(['rev-parse', ref]);
+    const head = headOf('HEAD');
+    const isCommittedTree = !!tree && tree === headOf('HEAD^{tree}');
+    const stage = Bun.env['PUNI_GATE_STAGE'];
+    const actual = { ...Bun.env, ...env };
+    const { NX_BASE: nxBase, NX_HEAD: nxHead } = actual;
+    const isPinned = isCommittedTree && head === nxHead && nxBase === actual['PUNI_GATE_BASE'];
+    const hasServices = Object.keys(actual).some((name) => name.startsWith('PUNI_TEST_'));
+    const staticTask = /^nx affected -t(?: (?:lint|typecheck|build))+$/u;
+    const canReuse =
+      stage === 'candidate' && isPinned && !hasServices && staticTask.test(selection);
+    delete actual['PUNI_GATE_OBSERVATIONS'];
+    const location =
+      /^(PWD|PATH|INIT_CWD|npm_config_local_prefix|npm_package_json|PUNI_GATE_ROOT)$/u;
+    const normalized = Object.entries(actual).map(([name, value]) => [
+      name,
+      location.test(name) ? value?.split(dirname(process.cwd())) : value,
+    ]);
+    const proofKey = canReuse
+      ? Bun.SHA256.hash(JSON.stringify([selection, args, tree, normalized]), 'hex')
+      : undefined;
+    const local = '.nx/delivery/' + (proofKey ?? 'uncached');
     const started = Date.now();
     const code = run(args, {
       env: {
         ...env,
-        ...(profile && { NX_PROFILE: relative(process.cwd(), profile) }),
-        ...(trace && selection.startsWith('nx affected ') && { GIT_TRACE2_EVENT: trace }),
+        ...(stage && {
+          NX_SKIP_NX_CACHE: proofKey ? (actual['NX_SKIP_NX_CACHE'] ?? 'false') : 'true',
+          NX_DAEMON: 'false',
+          NX_DISABLE_REMOTE_CACHE: 'true',
+          NX_CACHE_DIRECTORY: local + '/cache',
+          NX_WORKSPACE_DATA_DIRECTORY: local + '/data',
+        }),
+        NX_PROFILE: relative(process.cwd(), profile),
+        ...(selection.startsWith('nx affected ') && { GIT_TRACE2_EVENT: trace }),
       },
     });
     const ended = Date.now();
-    if (profile && trace) {
-      const { base, selectedHead, ranges, tasks } = nxEvidence(profile, trace, head);
-      const expectedBase = Bun.env['PUNI_GATE_BASE'] ?? Bun.env['NX_BASE'];
-      const expectedHead = Bun.env['PUNI_GATE_HEAD'] ?? Bun.env['GITHUB_SHA'];
-      const row = {
-        kind: 'nx',
-        selection,
-        command: args,
-        expectedBase,
-        expectedHead,
-        base,
-        selectedHead,
-        head,
-        tree,
-        ranges,
-        rangeMatches:
-          tasks !== undefined &&
-          !!expectedHead &&
-          !!base &&
-          base === expectedBase &&
-          selectedHead === expectedHead &&
-          head === expectedHead &&
-          tree !== undefined &&
-          tree === gitValue(['rev-parse', 'HEAD^{tree}']) &&
-          gitValue(['status', '--porcelain', '--untracked-files=all']) === '' &&
-          head === gitValue(['rev-parse', 'HEAD']),
-        run: hostedRunId,
-        attempt: Bun.env['GITHUB_RUN_ATTEMPT'],
-        job: Bun.env['GITHUB_JOB'],
-        part: Bun.env['GATE_PART'],
-        leaseScope: Bun.env['PUNI_TEST_LEASE_SCOPE'] ?? null,
-        coordinate: env['PUNI_GATE_COORDINATE'],
-        started,
-        ended,
-        tasks,
-        executions: tasks?.filter((task) => task.status === 'success' || task.status === 'failure')
-          .length,
-      };
-      recordObservation(row);
-    }
+    const evidence = nxEvidence(profile, trace, head);
+    const { base, selectedHead, tasks } = evidence;
+    const expectedBase = Bun.env['PUNI_GATE_BASE'] ?? Bun.env['NX_BASE'];
+    const expectedHead = Bun.env['PUNI_GATE_HEAD'] ?? Bun.env['GITHUB_SHA'];
+    recordObservation({
+      kind: 'nx',
+      selection,
+      command: args,
+      nxBase,
+      nxHead,
+      proofKey,
+      code,
+      expectedBase,
+      expectedHead,
+      ...evidence,
+      head,
+      tree,
+      rangeMatches:
+        tasks !== undefined &&
+        !!expectedHead &&
+        !!base &&
+        base === expectedBase &&
+        selectedHead === expectedHead &&
+        head === expectedHead &&
+        isCommittedTree &&
+        gitValue(['status', '--porcelain', '--untracked-files=all']) === '' &&
+        head === headOf('HEAD'),
+      run: hostedRunId,
+      attempt: Bun.env['GITHUB_RUN_ATTEMPT'],
+      job: Bun.env['GITHUB_JOB'],
+      part: Bun.env['GATE_PART'],
+      leaseScope: Bun.env['PUNI_TEST_LEASE_SCOPE'] ?? null,
+      coordinate: env['PUNI_GATE_COORDINATE'],
+      started,
+      ended,
+      executions: tasks?.filter((task) => task.status === 'success' || task.status === 'failure')
+        .length,
+    });
     return code;
   } finally {
-    if (scratch) rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
 /** Resolve the package command at the same cwd Bun uses, including gates composed of other parts. */
 export function runGatePart(part: string) {
-  const args = ['bun', 'run', part];
   const hasObservationLog = Boolean(Bun.env['PUNI_GATE_OBSERVATIONS'] || Bun.env['GITHUB_RUN_ID']);
-  return runObserved(args, hasObservationLog ? selectionOf(part) : part);
+  return runObserved(['bun', 'run', part], hasObservationLog ? selectionOf(part) : part);
 }
 
 function run(
   args: string[],
-  { cwd, env }: { readonly cwd?: string; readonly env?: Readonly<Record<string, string>> } = {},
+  options: { readonly cwd?: string; readonly env?: Readonly<Record<string, string>> } = {},
 ): number {
   const child = Bun.spawnSync(args, {
-    ...(cwd === undefined ? {} : { cwd }),
-    ...(env === undefined ? {} : { env: { ...process.env, ...env } }),
-    stdin: 'inherit',
-    stdout: 'inherit',
-    stderr: 'inherit',
+    ...options,
+    env: { ...process.env, ...options.env },
+    stdio: ['inherit', 'inherit', 'inherit'],
   });
   return child.signalCode ? 1 : child.exitCode;
 }
@@ -165,38 +180,30 @@ function recordsHooksOf(state: string): Readonly<Record<string, string>> {
 // Writes the records clone's hooks; skipped, naming why, with no records clone beside the state
 // repository or a hook of that name puni did not write.
 function installRecordsHook(): { readonly installed: string } | { readonly skipped: string } {
-  const state = dirname(
-    capture(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']),
-  );
-  const registry: unknown = JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'));
+  const absolutePath = ['rev-parse', '--path-format=absolute'];
+  const state = dirname(capture(['git', ...absolutePath, '--git-common-dir']));
+  const registry: unknown = JSON.parse(fs.readFileSync(join(state, 'puni.json'), 'utf8'));
   const remote = recordsRemoteOf(registry);
   const records = join(dirname(state), basename(remote).replace(/\.git$/u, ''));
-  if (!existsSync(join(records, '.git'))) {
+  if (!fs.existsSync(join(records, '.git'))) {
     return { skipped: `${records}: clone ${remote} there, beside ${state}, then rerun` };
   }
-  const hooks = capture([
-    'git',
-    '-C',
-    records,
-    'rev-parse',
-    '--path-format=absolute',
-    '--git-path',
-    'hooks',
-  ]);
+  const hooks = capture(['git', '-C', records, ...absolutePath, '--git-path', 'hooks']);
   const scripts = Object.entries(recordsHooksOf(state));
   for (const [name] of scripts) {
     const hook = join(hooks, name);
-    if (existsSync(hook) && !readFileSync(hook, 'utf8').includes('bun run records:hook')) {
+    if (fs.existsSync(hook) && !fs.readFileSync(hook, 'utf8').includes('bun run records:hook')) {
       return {
         skipped: `${hook}: a ${name} hook puni did not write is there; merge its commands into it by hand`,
       };
     }
   }
-  mkdirSync(hooks, { recursive: true });
+  fs.mkdirSync(hooks, { recursive: true });
   for (const [name, script] of scripts) {
     const hook = join(hooks, name);
-    if (!existsSync(hook) || readFileSync(hook, 'utf8') !== script) writeFileSync(hook, script);
-    chmodSync(hook, 0o755);
+    if (!fs.existsSync(hook) || fs.readFileSync(hook, 'utf8') !== script)
+      fs.writeFileSync(hook, script);
+    fs.chmodSync(hook, 0o755);
   }
   return { installed: hooks };
 }
@@ -270,9 +277,8 @@ function testIntegration(named: readonly string[]): number {
 
 async function checkBun(version: string): Promise<void> {
   const pinFile = Bun.file('.bun-version');
-  if (!(await pinFile.exists())) {
+  if (!(await pinFile.exists()))
     throw new Error('.bun-version is missing; bun run bun:pin writes this Bun into it');
-  }
   const pin = (await pinFile.text()).trim();
   const order = Bun.semver.order(version, pin);
   if (order < 0) {
@@ -297,7 +303,7 @@ function pinBun(version: string): number {
   }
   const code = run(['bun', 'add', '--exact', `bun-types@${version}`]);
   if (code !== 0) return code;
-  writeFileSync('.bun-version', `${version}\n`);
+  fs.writeFileSync('.bun-version', `${version}\n`);
   console.log(`bun:pin: .bun-version and bun-types are now Bun ${version}`);
   console.log(
     `bun:pin: the nodes run the same Bun: set bun in infra/ansible/versions.json to ${version}, with the checksum of bun-linux-x64.zip from the release's SHASUMS256.txt`,
@@ -305,10 +311,7 @@ function pinBun(version: string): number {
   return 0;
 }
 
-function bunVersion(): string {
-  const revision = capture(['bun', '--revision']);
-  return revision.replace(/\+.*$/u, '');
-}
+const bunVersion = () => capture(['bun', '--revision']).replace(/\+.*$/u, '');
 
 async function dispatch(): Promise<number> {
   const [, , task = '(missing)', ...args] = Bun.argv;
@@ -411,7 +414,7 @@ async function dispatch(): Promise<number> {
         stderr: 'inherit',
       });
       if (child.exitCode !== 0) return child.signalCode ? 1 : child.exitCode;
-      writeFileSync(path, child.stdout);
+      fs.writeFileSync(path, child.stdout);
       return run(['bun', 'fmt', path]);
     }
     case 'infra-lint': {

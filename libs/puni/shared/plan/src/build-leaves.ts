@@ -62,13 +62,19 @@ interface PuniTakenLeaves {
   write(leaf: PuniTakenLeaf): Promise<void>;
 }
 
-/** Candidate review and moved-base delivery share a gate. The delivery recheck identifies its stage so each execution is attributed to the revision it checked. */
+/** Candidate review and moved-base delivery share a gate. The moved-base recheck carries the original candidate pair alongside the fetched tip and merge commit. */
 export interface PuniLeafBuildPorts {
   readonly work: PuniLeafWorkers;
   readonly checks: Omit<PuniLeafChecks, 'gate'> & {
     gate(
       candidate: PuniLeafCandidate,
-      context?: { readonly stage: 'moved-base' },
+      context?:
+        | Parameters<PuniLeafChecks['gate']>[1]
+        | {
+            readonly stage: 'moved-base';
+            readonly candidateBase: string;
+            readonly candidateHead: string;
+          },
     ): Promise<string | undefined>;
   };
   readonly deliveries: PuniLeafDeliveries;
@@ -102,7 +108,7 @@ export async function buildLeaves(
     return next;
   };
   const proofOf = (leaf: PuniPlannedLeaf, candidate: PuniLeafCandidate, accepted: PuniTakenLeaf) =>
-    digestOfDraft([leaf, candidate, accepted]);
+    digestOfDraft(['pinned-nx-range/1', leaf, candidate, accepted]);
   const outcomeOf = async (
     leaf: PuniPlannedLeaf,
     verdict: PuniLeafVerdict,
@@ -132,7 +138,13 @@ export async function buildLeaves(
     const delivery = await oneAtATime(
       async () =>
         stoppedFor(leaf) ??
-        deliveries.deliver(leaf, candidate, (moved) => checks.gate(moved, { stage: 'moved-base' })),
+        deliveries.deliver(leaf, candidate, (moved) =>
+          checks.gate(moved, {
+            stage: 'moved-base',
+            candidateBase: candidate.base,
+            candidateHead: candidate.commit,
+          }),
+        ),
     );
     if ('delivered' in delivery) {
       await taken.write({ ...verdict.taken, commits: [delivery.delivered] });
