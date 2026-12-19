@@ -148,9 +148,10 @@ describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fak
     expect(readArguments()).toEqual([
       'alpha-alias',
       '--',
-      ...['k3s', 'kubectl', '--namespace', 'argo-workflows', 'get', 'service', 'argo-server'].map(
-        (word) => `'${word}'`,
-      ),
+      ...[
+        ...['sudo', '-n', 'k3s', 'kubectl', '--namespace', 'argo-workflows'],
+        ...['get', 'service', 'argo-server'],
+      ].map((word) => `'${word}'`),
       "'-o'",
       "'jsonpath={.spec.clusterIP}'",
     ]);

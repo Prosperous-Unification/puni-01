@@ -172,7 +172,7 @@ test('[p20] a dashboard is forwarded on loopback alone, and the forward ends wit
     exitCode: 0,
   });
   const [read, forward] = ssh.calls();
-  expect(read?.slice(0, 3)).toEqual(['alpha-alias', '--', "'k3s'"]);
+  expect(read?.slice(0, 5)).toEqual(['alpha-alias', '--', "'sudo'", "'-n'", "'k3s'"]);
   const at = forward?.indexOf('-L') ?? -1;
   expect(forward?.[at + 1]).toBe(`127.0.0.1:${String(port)}:192.0.2.9:443`);
   expect(forward).toContain('ExitOnForwardFailure=yes');
@@ -193,6 +193,8 @@ test('[p20] the session on the node ends with 0 on a hang-up, after saying where
     `#!/bin/sh\necho "$*" >> "${directory}/k3s.log"\nprintf %s czNjcmV0\n`,
   );
   chmodSync(join(directory, 'k3s'), 0o755);
+  writeFileSync(join(directory, 'sudo'), '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n');
+  chmodSync(join(directory, 'sudo'), 0o755);
   const session = Bun.spawn(['sh', '-c', loginScript(read.place, 8443)], {
     env: { ...process.env, PATH: `${directory}:${process.env['PATH'] ?? ''}` },
     stdout: 'pipe',
@@ -236,6 +238,8 @@ test('[p20] the Argo Workflows dashboard is said by name to be missing where it 
     [
       'alpha-alias',
       '--',
+      "'sudo'",
+      "'-n'",
       "'k3s'",
       "'kubectl'",
       "'--namespace'",
@@ -264,7 +268,7 @@ test('[p20] the Argo Workflows dashboard forwards its server and makes a read-on
   ]);
   expect(ssh.calls()[0]?.slice(0, 3)).toEqual(['-F', '/w/vms/ssh_config', 't1plat1']);
   expect(forward.at(-1)).toContain(
-    "token=$(k3s kubectl --namespace '\\''argo-workflows'\\'' create token '\\''dashboard-viewer'\\'' --duration 8h)",
+    "token=$(sudo -n k3s kubectl --namespace '\\''argo-workflows'\\'' create token '\\''dashboard-viewer'\\'' --duration 8h)",
   );
 });
 
@@ -281,6 +285,14 @@ test('[p20] a service with no cluster address, and kubectl failing otherwise, ar
     kind: 'defective',
     reason:
       'kubectl on alpha exited 1 reading the service argocd-server: The connection to the server was refused',
+  });
+  // A kubectl with no kubeconfig asks another server, whose NotFound names no service.
+  const elsewhere =
+    'Error from server (NotFound): the server could not find the requested resource';
+  const astray = await dashboards(fakeSsh({ stdout: '', stderr: `${elsewhere}\n`, code: 1 }));
+  expect(astray.openDashboard(cwd, { dashboard: 'argocd', port: freePort() })).toEqual({
+    kind: 'defective',
+    reason: `kubectl on alpha exited 1 reading the service argocd-server: ${elsewhere}`,
   });
 });
 

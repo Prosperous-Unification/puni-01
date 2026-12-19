@@ -74,6 +74,8 @@ export function argoCdPlaceOf(
 
 export function clusterAddressCommand(place: PuniDashboardPlace): readonly string[] {
   return [
+    'sudo',
+    '-n',
     'k3s',
     'kubectl',
     '--namespace',
@@ -104,7 +106,7 @@ export function clusterAddressOf(
   | { readonly kind: 'not installed'; readonly reason: string }
   | { readonly kind: 'unread'; readonly reason: string } {
   if (answer.exitCode !== 0) {
-    if (/\(NotFound\)/u.test(answer.stderr)) {
+    if (/\(NotFound\): services "/u.test(answer.stderr)) {
       return {
         kind: 'not installed',
         reason: `${place.product} is not installed on ${node}: the namespace ${place.namespace} has no service ${place.service}`,
@@ -129,9 +131,9 @@ export function localAddressOf(port: number): string {
   return `https://127.0.0.1:${String(port)}`;
 }
 
-/** Run on the node as root: prints where and how to log in, then waits; Ctrl-C or a hang-up ends it with 0. */
+/** Run on the node as the SSH user, who reads the cluster by passwordless sudo: prints where and how to log in, then waits; Ctrl-C or a hang-up ends it with 0. */
 export function loginScript(place: PuniDashboardPlace, port: number): string {
-  const kubectl = `k3s kubectl --namespace ${quoteForPosixShell(place.namespace)}`;
+  const kubectl = `sudo -n k3s kubectl --namespace ${quoteForPosixShell(place.namespace)}`;
   const where = `${place.product} answers at ${localAddressOf(port)}; its certificate is its own, so the browser asks once.`;
   const reading =
     place.login.kind === 'password'
