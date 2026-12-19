@@ -15,4 +15,6 @@ export interface PuniTestServiceHost {
    * answers, as the Postgres image's does on the set-up server it runs before it listens on TCP.
    */
   ask(service: 'postgres' | 'keycloak', url: URL): Promise<PuniServiceAnswer>;
+  /** The SHA-256 of `text`'s UTF-8 bytes, as 64 lowercase hex digits. */
+  digest(text: string): string;
 }

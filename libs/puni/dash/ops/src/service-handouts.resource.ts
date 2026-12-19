@@ -1,6 +1,7 @@
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type {
+  PuniAmbientEnvironment,
   PuniAttachedSessions,
   PuniClock,
   PuniFileSystem,
@@ -18,17 +19,23 @@ import {
   releaseLease,
   releaseLeaseWithThisProcess,
   renewLease,
+  serviceSetFingerprint,
   serviceUrlOf,
   serviceVariables,
   servicesRunVariables,
   takeLease,
+  testServices,
   type PuniLeaseServer,
   type PuniServiceLease,
   type PuniServicesNamespace,
   type PuniServiceTarget,
   type PuniTestService,
 } from '@puni-monorepo/shared-test-services';
-import { PuniServiceNotAnswering } from './failures';
+import {
+  PuniServiceNotAnswering,
+  PuniServicesChangedAfterKeying,
+  PuniServicesRunTargetMismatch,
+} from './failures';
 import { quoteForPosixShell } from './nodes';
 import type { PuniOpsServicesEnvOutcome, PuniOpsServicesRunOutcome } from './test-services';
 
@@ -43,12 +50,18 @@ export interface PuniServiceHandoutPorts {
   readonly testServiceHost: PuniTestServiceHost;
   readonly attachedSessions: PuniAttachedSessions;
   readonly namespace: PuniServicesNamespace;
+  /** The variables the command of services run would inherit. */
+  readonly ambientEnvironment: PuniAmbientEnvironment;
 }
 
-/** The services a target's state calls up that answered: Keycloak by its URL, Postgres's server. */
+/**
+ * The services a target's state calls up that answered: Keycloak by its URL, Postgres's server,
+ * and the image pin each answering one was started from.
+ */
 interface PuniAnswering {
   readonly keycloak?: URL | undefined;
   readonly postgres?: PuniLeaseServer | undefined;
+  readonly pins: Readonly<Partial<Record<PuniTestService, string>>>;
 }
 
 /** How long services run gives its command to end, once a signal stopped run, before killing it. */
@@ -99,7 +112,14 @@ async function answeringOf(
     return url;
   };
   const [postgres, keycloak] = await Promise.all([askPostgres(), askKeycloak()]);
-  return { postgres, keycloak };
+  const pins: Partial<Record<PuniTestService, string>> = {};
+  if (postgres !== undefined && state?.services.postgres !== undefined) {
+    pins.postgres = state.services.postgres.pin;
+  }
+  if (keycloak !== undefined && state?.services.keycloak !== undefined) {
+    pins.keycloak = state.services.keycloak.pin;
+  }
+  return { postgres, keycloak, pins };
 }
 
 /**
@@ -127,14 +147,17 @@ async function attend(
 }
 
 /**
- * Runs `command` with `variables` set, written to a private file its shell sources and removes,
- * so no credential is on a command line.
+ * Runs `command` with `variables` set and the variables named in `removed` unset, written to a
+ * private file its shell sources and removes, so no credential is on a command line.
  */
 async function attendWith(
   ports: PuniServiceHandoutPorts,
   command: readonly string[],
   cwd: string,
-  variables: Readonly<Record<string, string>>,
+  {
+    variables,
+    removed,
+  }: { variables: Readonly<Record<string, string>>; removed: readonly string[] },
 ): Promise<PuniOpsServicesRunOutcome['command']> {
   const { attachedSessions } = ports;
   const directory = attachedSessions.makePrivateDirectory(attachedSessions.temporaryBase({}));
@@ -142,9 +165,12 @@ async function attendWith(
     const file = `${directory}/variables.sh`;
     attachedSessions.writePrivateFile(
       file,
-      Object.entries(variables)
-        .map(([name, value]) => `export ${name}=${quoteForPosixShell(value)}\n`)
-        .join(''),
+      [
+        ...removed.map((name) => `unset ${name}\n`),
+        ...Object.entries(variables).map(
+          ([name, value]) => `export ${name}=${quoteForPosixShell(value)}\n`,
+        ),
+      ].join(''),
     );
     const argv = ['sh', '-c', sourceThenRun, 'puni-services-run', file, ...command];
     return await attend(ports, argv, cwd, command[0] ?? '');
@@ -200,28 +226,70 @@ export async function servicesEnvOf(
   return { target: target.name, keycloakUrl: keycloak?.href, isPostgresUp: postgres !== undefined };
 }
 
+/** The value of `name` the command of services run would inherit, an empty one counting as unset. */
+function inheritedOf({ ambientEnvironment }: PuniServiceHandoutPorts, name: string) {
+  const value = ambientEnvironment.variables()[name];
+  return value === undefined || value === '' ? undefined : value;
+}
+
+/**
+ * Refuses, before any lease is taken or the command starts, a run whose command would reach Nx
+ * under a cache key its services do not match: under the marker of `target` with an inherited
+ * fingerprint other than `fingerprint`, the one its fresh probe gives, the services changed after
+ * an outer gate keyed its targets; with no service of `target` up under the marker of another
+ * target, the command would carry that target's marker beside the fingerprint of this one.
+ */
+function refuseMismatchedKey(
+  ports: PuniServiceHandoutPorts,
+  { target, fingerprint, isAnyUp }: { target: string; fingerprint: string; isAnyUp: boolean },
+): void {
+  const marker = inheritedOf(ports, servicesRunVariables.target);
+  const inherited = inheritedOf(ports, servicesRunVariables.fingerprint);
+  if (marker === target && inherited !== undefined && inherited !== fingerprint) {
+    throw new PuniServicesChangedAfterKeying({
+      details: { target, inherited, fresh: fingerprint },
+    });
+  }
+  if (!isAnyUp && marker !== undefined && marker !== target) {
+    throw new PuniServicesRunTargetMismatch({ details: { requested: target, inherited: marker } });
+  }
+}
+
 /**
  * Runs `command` in `cwd` with the services of `target` that are up: Keycloak's URL, a Postgres
  * lease of its own (renewed while it runs, dropped by the exit helper should this process die, and
- * released when it ends), the target and the scope `command`. With none up it runs unchanged. A
- * failed release is answered beside the command's exit, never in its place.
+ * released when it ends), the target and the scope `command`; and, whatever is up, none included,
+ * PUNI_TEST_SERVICES_FINGERPRINT, the fingerprint of the services that answered, replacing any the
+ * command would inherit, so a gate or test target under PUNI_TEST_SERVICES_TARGET finds it set and
+ * Nx keys each cached test target on the services it uses. The command never inherits the URL of
+ * a service `target` does not have up, so it uses no database or Keycloak outside the set its
+ * fingerprint names; with none up it gets only that fingerprint. Before it takes a lease, it
+ * refuses an inherited fingerprint of its own target's marker that its fresh probe does not give,
+ * and a target with none up under another target's marker (see refuseMismatchedKey). A failed
+ * release is answered beside the command's exit, never in its place.
  */
 export async function runWithServices(
   ports: PuniServiceHandoutPorts,
   { cwd, target, command }: { cwd: string; target: PuniServiceTarget; command: readonly string[] },
 ): Promise<PuniOpsServicesRunOutcome> {
-  const { keycloak, postgres } = await answeringOf(ports, cwd, target);
-  if (keycloak === undefined && postgres === undefined) {
-    // None is up: the command runs as it would without services run.
-    return { command: await attend(ports, command, cwd, command[0] ?? '') };
+  const { keycloak, postgres, pins } = await answeringOf(ports, cwd, target);
+  const fingerprint = serviceSetFingerprint(ports.testServiceHost, { target: target.name, pins });
+  const isAnyUp = keycloak !== undefined || postgres !== undefined;
+  refuseMismatchedKey(ports, { target: target.name, fingerprint, isAnyUp });
+  const up = { postgres: postgres !== undefined, keycloak: keycloak !== undefined };
+  const removed = testServices
+    .filter((service) => !up[service])
+    .map((service) => serviceVariables[service]);
+  const variables: Record<string, string> = { [servicesRunVariables.fingerprint]: fingerprint };
+  if (!isAnyUp) {
+    // None is up: the command runs keyed on no services, with no service's URL.
+    return { command: await attendWith(ports, command, cwd, { variables, removed }) };
   }
-  const variables: Record<string, string> = {
-    [servicesRunVariables.target]: target.name,
-    [servicesRunVariables.leaseScope]: 'command',
-  };
+  variables[servicesRunVariables.target] = target.name;
+  variables[servicesRunVariables.leaseScope] = 'command';
   if (keycloak !== undefined) variables[serviceVariables.keycloak] = keycloak.href;
   if (postgres === undefined) {
-    return { command: await attendWith(ports, command, cwd, variables) };
+    return { command: await attendWith(ports, command, cwd, { variables, removed }) };
   }
   const { processRunner, clock, ids, fileSystem } = ports;
   const lease = await takeLease(
@@ -234,7 +302,7 @@ export async function runWithServices(
   const renewal = keepRenewing(ports, postgres, lease);
   let ended: PuniOpsServicesRunOutcome['command'];
   try {
-    ended = await attendWith(ports, command, cwd, variables);
+    ended = await attendWith(ports, command, cwd, { variables, removed });
   } finally {
     await renewal.stop();
   }

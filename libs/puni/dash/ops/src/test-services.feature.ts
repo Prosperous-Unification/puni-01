@@ -16,7 +16,9 @@ import {
   PuniServiceLeasesLive,
   PuniServiceNotAnswering,
   PuniServicePostgresStopped,
+  PuniServicesChangedAfterKeying,
   PuniServicesRunCommandMissing,
+  PuniServicesRunTargetMismatch,
   PuniServicesMemoryShort,
   PuniServiceTargetLockHeld,
   PuniServiceTargetRemote,
@@ -26,7 +28,8 @@ import {
 /**
  * Refused: what the person can change (the target asked for, drift from the pin, a container with
  * no health check, free memory, live leases, a stopped Postgres, a lock another command holds, a
- * service up by its state that does not answer, a run with no command).
+ * service up by its state that does not answer, a run with no command, a run whose services changed
+ * after Nx keyed it, a run of a target with nothing up under another target's marker).
  * Any other failure is a defect of the host.
  */
 async function servicing<Output>(work: () => Promise<Output>): Promise<Output> {
@@ -45,6 +48,8 @@ async function servicing<Output>(work: () => Promise<Output>): Promise<Output> {
       caught instanceof PuniServicePostgresStopped ||
       caught instanceof PuniServiceNotAnswering ||
       caught instanceof PuniServicesRunCommandMissing ||
+      caught instanceof PuniServicesChangedAfterKeying ||
+      caught instanceof PuniServicesRunTargetMismatch ||
       caught instanceof PuniServiceTargetLockHeld ||
       caught instanceof PuniHostMemoryLockHeld ||
       caught instanceof PuniLeaseServerDown

@@ -43,6 +43,20 @@ export const PuniBunShimRefused = defineException({
     `the bun shim cannot be written with ${JSON.stringify(path)}: ${problem}`,
 });
 
+/** test-target given no directory or no command to run in it. */
+export const PuniTestTargetCommandMissing = defineException({
+  tag: 'puni/shared-test-services/TestTargetCommandMissing',
+  message: ({ given }: { given: readonly string[] }) =>
+    `test-target was given ${given.length === 0 ? 'nothing' : JSON.stringify(given)}: name a directory and the command to run in it, as bun scripts/workspace.ts test-target <directory> <command>`,
+});
+
+/** A test target under the marker whose cache Nx keyed without the services it would use. */
+export const PuniTestServicesFingerprintMissing = defineException({
+  tag: 'puni/shared-test-services/TestServicesFingerprintMissing',
+  message: ({ marker, command }: { marker: string; command: string }) =>
+    `PUNI_TEST_SERVICES_TARGET is ${marker} but PUNI_TEST_SERVICES_FINGERPRINT is unset, so Nx keyed this test target's cache without the services it would use: run it as puni dash ops services run --target ${marker} -- ${command}, or through bun run gate, which sets both before Nx starts`,
+});
+
 export const PuniDockerUnstarted = defineException({
   tag: 'puni/shared-test-services/DockerUnstarted',
   message: ({ reason }: { reason: string }) => `docker could not be started: ${reason}`,

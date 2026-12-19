@@ -10,13 +10,20 @@ export const serviceVariables = {
 export type PuniTestService = keyof typeof serviceVariables;
 
 /**
- * What services run sets beside the services' variables when any service is up: the target in
+ * What services run sets beside the services' variables. When any service is up: the target in
  * use, so the Nx test targets of its command lease their own databases, and the scope `command`,
- * which tells a bun shim under it that the command already holds its lease.
+ * which tells a bun shim under it that the command already holds its lease. Always, none up
+ * included: the fingerprint of the services that answered, an input of every cached Nx test
+ * target, replacing any its command would inherit, while it removes the URL of each service the
+ * target does not have up. A nested run under its own target's marker whose inherited fingerprint
+ * its fresh probe does not give refuses, as the services changed after Nx keyed the run; one of a
+ * target with none up under another target's marker refuses too. A gate under the marker sets the
+ * scope `session` for its parts, so a direct `bun test` among them takes a nested lease of its own.
  */
 export const servicesRunVariables = {
   target: 'PUNI_TEST_SERVICES_TARGET',
   leaseScope: 'PUNI_TEST_LEASE_SCOPE',
+  fingerprint: 'PUNI_TEST_SERVICES_FINGERPRINT',
 } as const;
 
 /** Every shared service, in the order up starts them: Postgres, then Keycloak. */

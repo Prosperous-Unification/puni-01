@@ -44,10 +44,14 @@
     "test": {
       "cache": true,
       "executor": "nx:run-commands",
-      "inputs": ["default", "^production"],
+      "inputs": [
+        "default",
+        "^production",
+        { "env": "PUNI_TEST_SERVICES_FINGERPRINT" },
+        { "env": "PUNI_TEST_SERVICES_TARGET" }
+      ],
       "options": {
-        "command": "bun test src --timeout=20000 --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/*.browser.test.ts'",
-        "cwd": "{projectRoot}",
+        "command": "bun scripts/workspace.ts test-target {projectRoot} bun test src --timeout=20000 --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/*.browser.test.ts'",
         "env": {
           "CLAUDECODE": "0",
           "AGENT": "0"
@@ -59,8 +63,7 @@
       "executor": "nx:run-commands",
       "inputs": ["default", "^production", "integrationGate"],
       "options": {
-        "command": "bun test .integration.test.ts --timeout=60000",
-        "cwd": "{projectRoot}",
+        "command": "bun scripts/workspace.ts test-target {projectRoot} bun test .integration.test.ts --timeout=60000",
         "env": {
           "CLAUDECODE": "0",
           "AGENT": "0"
@@ -72,7 +75,7 @@
       "executor": "nx:run-commands",
       "inputs": ["default", "^production", "integrationGate"],
       "options": {
-        "command": "bun apps/puni/cli/src/entrypoint.ts dash ui test-browser {projectName}",
+        "command": "bun scripts/workspace.ts test-target . bun apps/puni/cli/src/entrypoint.ts dash ui test-browser {projectName}",
         "env": {
           "CLAUDECODE": "0",
           "AGENT": "0"
