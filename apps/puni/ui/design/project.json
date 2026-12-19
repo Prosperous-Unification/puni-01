@@ -4,7 +4,7 @@
   "projectType": "application",
   "tags": ["scope:ui", "type:app"],
   "metadata": {
-    "readWhen": "changing the Design System tree for Claude Design: react19.js, bundle.js or bundle.css",
+    "readWhen": "changing the Design System tree for Claude Design: react19.js, bundle.js or bundle.css, or the design check of a canvas",
     "readFirst": "src/main.ts"
   },
   "sourceRoot": "apps/puni/ui/design/src",

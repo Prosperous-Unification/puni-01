@@ -594,6 +594,10 @@ describe('[p20] dashParser', () => {
       'ui design-system --title T --out tree',
       { kind: 'dash ui design-system', title: 'T', out: 'tree' },
     ],
+    [
+      'ui design-check canvas/Probe.dc.html canvas',
+      { kind: 'dash ui design-check', paths: ['canvas/Probe.dc.html', 'canvas'] },
+    ],
   ] as const)('%j parses to %j', (line, value) => {
     expect(parse(dashParser, line.split(' ').filter(Boolean))).toEqual({ success: true, value });
   });
@@ -643,6 +647,7 @@ describe('[p20] dashParser', () => {
     'ui add',
     'ui test-browser',
     'ui design-system tree',
+    'ui design-check',
   ])('%s is refused', (line) => {
     expect(parse(dashParser, line.split(' ')).success).toBe(false);
   });
