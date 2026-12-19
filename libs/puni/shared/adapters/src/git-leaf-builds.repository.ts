@@ -3,8 +3,8 @@ import * as forge from './build-git.repository';
 import * as worktrees from './run-sandboxes.repository';
 import * as stores from './run-stores.repository';
 import * as failures from '@puni-monorepo/shared-failures';
-import type * as ports from '@puni-monorepo/shared-ports';
-import { createGitTestRuns, isTestFile } from './git-test-runs.repository';
+import * as ports from '@puni-monorepo/shared-ports';
+import { createGitTestRuns, testRunOf } from './git-test-runs.repository';
 import { commandTimeLimit, runGate } from './leaf-commands.repository';
 import { pollUntilAnswered } from './poll-until-answered.repository';
 import * as commands from './bun-git-run.repository';
@@ -75,22 +75,6 @@ const git = (directory: string, args: readonly string[]): Promise<PuniProcessExi
 
 const gitText = (directory: string, args: readonly string[]) =>
   worktrees.gitText(directory, args, commands.gitTimeLimit);
-
-function selectorOf(name: string): ports.PuniTestSelector {
-  const split = name.indexOf(' > ');
-  if (split === -1) return { kind: 'file', file: name };
-  return { kind: 'case', file: name.slice(0, split), title: name.slice(split + 3) };
-}
-
-// A case selector's run fails only if its named case did: a sibling its title also selected may fail alone.
-function testRunOf(
-  outcome: ports.PuniTestOutcome,
-  selector: ports.PuniTestSelector,
-): ports.PuniTestRun {
-  if (outcome.kind !== 'failed') return outcome;
-  const failedItself = selector.kind === 'file' || outcome.cases.some(({ named }) => named);
-  return failedItself ? { kind: 'failed' } : { kind: 'passed' };
-}
 
 async function changedPaths(directory: string, base: string, commit: string): Promise<string[]> {
   // Listing a rename as delete and add keeps both paths inside the checked bounds.
@@ -195,21 +179,32 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
   const checks = {
     async runTest(
       candidate: ports.PuniLeafCandidate,
-      name: string,
+      test: string | ports.PuniTestReference,
       side: 'with' | 'without',
     ): Promise<ports.PuniTestRun> {
       await dispatch();
+      const reference = ports.testReferenceOf(typeof test === 'string' ? { name: test } : test);
+      if ('problem' in reference) return { kind: 'broken', why: reference.problem };
+      const selector = ports.testSelectorOf(reference);
+      if ('problem' in selector) return { kind: 'broken', why: selector.problem };
       const files: { path: string; content: string }[] = [];
       if (side === 'without') {
-        for (const path of candidate.paths.filter(isTestFile)) {
+        for (const path of candidate.paths.filter(ports.isTestFile)) {
           const held = await git(root, ['cat-file', '-e', `${candidate.commit}:${path}`]);
           if (held.code !== 0) continue;
           files.push({ path, content: await forge.committedText(root, candidate.commit, path) });
         }
       }
       const commit = side === 'with' ? candidate.commit : candidate.base;
-      const selector = selectorOf(name);
-      return testRunOf(await testRuns.run({ source: { root, commit }, selector, files }), selector);
+      const { expect, expectedCase } = reference;
+      const outcome = await testRuns.run({
+        source: { root, commit },
+        selector,
+        files,
+        ...(expect === undefined ? {} : { expect }),
+        ...(expectedCase === undefined ? {} : { expectedCase }),
+      });
+      return testRunOf(outcome, selector, reference, side);
     },
     async gate(candidate: ports.PuniLeafCandidate): Promise<string | undefined> {
       await dispatch();

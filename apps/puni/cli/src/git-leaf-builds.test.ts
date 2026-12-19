@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   buildLeaves,
+  takeLeaf,
   type PuniLeafJournalEntry,
   type PuniPlannedLeaf,
   type PuniSchedulablePlan,
@@ -722,3 +723,76 @@ test('[p20] recovery reconciles a candidate and a pushed delivery before repeati
   expect(forge.merged).toEqual([head]);
   expect(git(join(scratch, 'remote.git'), ['rev-parse', head]).out).toBe(pushed);
 }, 30000);
+
+test('[p20] the build interprets verified selectors and refuses malformed references', async () => {
+  const root = scratch;
+  expect(git(root, ['init', '-q', '-b', 'main']).code).toBe(0);
+  expect(git(root, ['commit', '--allow-empty', '-qm', 'base']).code).toBe(0);
+  const file = 'libs/010/a.test.ts';
+  const base = git(root, ['rev-parse', 'HEAD']).out;
+  const checks = builds(root, honest(0), { testRuns: createGitTestRuns() }).checks;
+  const pouringLeaf = { ...leaf('010'), docs: { none: 'fixture' } };
+  const sources = {
+    [file]: [
+      "import { test } from 'bun:test';",
+      "import { existsSync } from 'node:fs';",
+      "test('pours', () => { if (!existsSync('libs/010/a.ts')) throw new Error('empty cup'); });",
+      "test('pours slowly', () => { if (!existsSync('libs/010/a.ts')) throw new Error('wrong temperature'); });",
+    ].join('\n'),
+    'libs/010/a.ts': 'export {};',
+  };
+  const workspace = { directory: root, environment: {} };
+  commitFiles(workspace, sources, 'pour');
+  const verdict = (test: { name: string; expect?: string; expectedCase?: string }) =>
+    takeLeaf(
+      { ...pouringLeaf, tests: [{ ...test, proves: 'fills a cup' }] },
+      {
+        base,
+        commit: git(root, ['rev-parse', 'HEAD']).out,
+        paths: Object.keys(sources),
+        commits: [],
+        pushes: [],
+        docsNone: [],
+        points: [],
+      },
+      checks,
+    );
+  const refusal = async (proof: Parameters<typeof verdict>[0]) => {
+    const judged = await verdict(proof);
+    return 'refused' in judged ? judged.refused : undefined;
+  };
+  const whole = { name: file, expectedCase: 'pours', expect: 'empty cup' };
+  const one = { name: `${file} > pours`, expect: 'empty cup' };
+  expect(await verdict(whole)).toHaveProperty('taken');
+  expect(await verdict(one)).toHaveProperty('taken');
+  for (const proof of [whole, one]) {
+    expect(await refusal({ ...proof, expect: 'wrong temperature' })).toContain(
+      'declared diagnostic',
+    );
+  }
+  expect(await verdict({ name: 'expect> ' + JSON.stringify(whole) })).toMatchObject({
+    taken: { tests: [file] },
+  });
+  expect(await refusal({ name: `${file}>pours` })).toContain('PATH > TITLE');
+  commitFiles(
+    workspace,
+    { [file]: sources[file] + "\ntest('unrelated', () => { throw new Error('still broken'); });" },
+    'fail outside the title filter',
+  );
+  expect(await refusal(whole)).toContain('fails with the change');
+  expect(await verdict(one)).toHaveProperty('taken');
+  commitFiles(
+    workspace,
+    {
+      [file]: sources[file] + "\ntest('pours twice', () => { throw new Error('still broken'); });",
+    },
+    'fail a sibling',
+  );
+  for (const proof of [whole, one]) {
+    expect(await refusal(proof)).toContain('fails with the change');
+  }
+  commitFiles(workspace, { [file]: "throw new Error('empty cup');" }, 'break setup');
+  for (const proof of [whole, one]) {
+    expect(await refusal(proof)).toContain('did not run without the change');
+  }
+}, 30_000);

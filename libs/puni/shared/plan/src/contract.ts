@@ -1,3 +1,4 @@
+export { repositoryPathOf, testReferenceOf, testSelectorOf } from '@puni-monorepo/shared-ports';
 export type {
   PuniBindWorktree,
   PuniBoundWorktree,
@@ -5,6 +6,7 @@ export type {
   PuniLeafCandidate,
   PuniLeafExecution,
   PuniLeafOrigin,
+  PuniTestReference,
   PuniTestRun,
   PuniUnplannedDecision,
 } from '@puni-monorepo/shared-ports';

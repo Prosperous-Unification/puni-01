@@ -8,7 +8,8 @@ import {
   discoverValidateAndCaptureDag,
   materializeMultiEntryDagInputFromRecordCatalog,
 } from 'configurable-tree-traversal';
-import { posix } from 'node:path';
+import { repositoryPathOf } from './contract';
+export { repositoryPathOf } from './contract';
 import { PuniLeafScheduleRefused } from './failures';
 import { legacyLeafTries } from './legacy-leaf-outcomes';
 
@@ -60,17 +61,6 @@ const refuse = (reason: string): never => {
   throw new PuniLeafScheduleRefused({ details: { reason } });
 };
 
-/** The normalized touch for both merge authority and scheduling, or why it cannot bound work. */
-export function repositoryPathOf(path: string): { path: string } | { problem: string } {
-  if (posix.isAbsolute(path))
-    return { problem: `the path ${path} is absolute, not in the repository` };
-  if (/[*?[\]]/u.test(path)) return { problem: `the path ${path} is a glob, not a path` };
-  const normal = posix.normalize(path).replace(/\/+$/u, '');
-  if (normal === '..' || normal.startsWith('../'))
-    return { problem: `the path ${path} leaves the repository` };
-  return { path: normal === '' ? '.' : normal };
-}
-
 /** Normalizes a scheduled touch with the same path rules used to assess merge authority.
  * @throws PuniLeafScheduleRefused for an absolute path, one that leaves the repository, or a glob.
  */
@@ -85,6 +75,35 @@ export function isWithin(path: string, outer: string): boolean {
 }
 
 export const homePath = (home: string): string => home.split('#')[0] ?? home;
+
+export function leafPathProblems(leaf: PuniPlannedLeaf): readonly string[] {
+  const problems: string[] = [];
+  const touches = leaf.touches.filter((path, index) => {
+    const normalized = repositoryPathOf(path);
+    if ('path' in normalized) return true;
+    problems.push(
+      `${leaf.number} touches[${String(index)}]: ${normalized.problem}. Give a repository-relative path`,
+    );
+    return false;
+  });
+  if (leaf.docs === undefined || 'none' in leaf.docs) return problems;
+  leaf.docs.forEach((home, index) => {
+    const path = homePath(home);
+    const field = `${leaf.number} docs[${String(index)}]`;
+    const normalized = repositoryPathOf(path);
+    const symbol = home.slice(path.length + 1);
+    if ('problem' in normalized || (home !== path && (!symbol.trim() || symbol.includes('#')))) {
+      problems.push(
+        `${field}: ${'problem' in normalized ? normalized.problem : 'give one nonblank symbol after #'}. Give path or path#symbol`,
+      );
+    } else if (!touches.some((touch) => isWithin(path, touch))) {
+      problems.push(
+        `${field}: ${leaf.number} names the documentation home ${home}, which is no path it touches. Include its path in touches`,
+      );
+    }
+  });
+  return problems;
+}
 
 export function pathsOverlap(left: string, right: string): boolean {
   const [one, other] = [normalPath(left), normalPath(right)];
@@ -231,14 +250,8 @@ export function scheduleLeaves(
         one.number.localeCompare(other.number, 'en', { numeric: true }),
     );
   for (const leaf of leaves) {
-    leaf.touches.forEach(normalPath);
-    const docs = leaf.docs === undefined || 'none' in leaf.docs ? [] : leaf.docs;
-    const outside = docs.find(
-      (home) => !leaf.touches.some((touch) => isWithin(homePath(home), touch)),
-    );
-    if (outside !== undefined) {
-      refuse(`${leaf.number} names the documentation home ${outside}, which is no path it touches`);
-    }
+    const [problem] = leafPathProblems(leaf);
+    if (problem !== undefined) refuse(problem);
   }
   const holding = (number: string) =>
     running.has(number) || pending.has(number) || unknownEnds.has(number);

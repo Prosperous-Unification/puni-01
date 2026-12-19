@@ -35,7 +35,15 @@ export type {
   PuniTestRun,
   PuniUnplannedDecision,
 } from './leaf-builds.port';
+export {
+  isTestFile,
+  repositoryPathOf,
+  testExpectationProblem,
+  testReferenceOf,
+  testSelectorOf,
+} from './test-runs.port';
 export type {
+  PuniTestReference,
   PuniAcceptedTestFile,
   PuniFailedTestCase,
   PuniNewTestFiles,
