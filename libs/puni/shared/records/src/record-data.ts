@@ -1,7 +1,7 @@
 import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
-import { buildReportSchema, buildReportV3Schema } from './build-report';
+import { buildHandoffSchema, buildReportSchema, buildReportV3Schema } from './build-report';
 import { convergenceReceiptSchema } from './convergence-receipt';
 import { ideaDataSchema, ideaDataV1Schema } from './idea-data';
 import {
@@ -25,13 +25,18 @@ export type PuniRecordDataSchemas = Readonly<
 >;
 
 /**
- * Data schemas of known records, including plans through version 9. Plan rules govern block presence; build reports and
- * convergence receipts hold assessment data; ideas, from `records.idea-due`'s rules version.
+ * Filed assessment schemas retain historical build reports and convergence receipts. Version 6
+ * records source delivery handoffs. Plan rules govern block presence through plan version 9.
  */
 export const recordDataSchemas: PuniRecordDataSchemas = {
   assessment: {
     presence: 'optional',
-    versions: { 3: buildReportV3Schema, 4: buildReportSchema, 5: convergenceReceiptSchema },
+    versions: {
+      3: buildReportV3Schema,
+      4: buildReportSchema,
+      5: convergenceReceiptSchema,
+      6: buildHandoffSchema,
+    },
   },
   plan: {
     presence: 'optional',

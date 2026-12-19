@@ -31,7 +31,12 @@ export {
 } from './document-parts';
 export { runLinkOf } from './run-link';
 export { finalReviewCitedAs, finalReviewKind } from './final-review-file';
-export { buildReportInPercent, type PuniBuildReport, isBuildReport } from './build-report';
+export {
+  type PuniCheckedPullRequest,
+  buildReportInPercent,
+  type PuniBuildReport,
+  isBuildReport,
+} from './build-report';
 export { convergenceReceiptSchemaName, type PuniConvergenceReceipt } from './convergence-receipt';
 export {
   draftOfReply,
@@ -141,3 +146,6 @@ export type {
 export { isMockupFilePath } from './run-candidate';
 export { formatRecordPoints, readRecordPoints } from './record-points';
 export { statusFieldsOf } from './status-fields';
+
+export { handoffReferences, landedReceipts, ownerHandoff, reviewFollowUp } from './build-handoff';
+export { handoffJournal } from './build-handoff-journal';
