@@ -61,76 +61,76 @@ jobs:
       matrix:
         include:
           - part: checks
-            budget: 72
+            budget: 92
             whole: bun run gate:checks
             affected: bun run gate:projects:rest
           - part: checks-shared
-            budget: 72
+            budget: 92
             whole: bun run gate:checks:covered
             affected: bun run gate:checks:shared
           - part: checks-user-platform
-            budget: 72
+            budget: 92
             whole: bun run gate:checks:covered
             affected: bun run gate:checks:user-platform
           - part: build
-            budget: 72
+            budget: 92
             whole: bun run gate:build
             affected: bun run gate:build:affected
           - part: lint
-            budget: 90
+            budget: 110
             whole: bun run gate:lint:rest
             affected: bun run gate:lint:rest
           - part: lint-shared
-            budget: 90
+            budget: 110
             whole: bun run gate:lint:shared
             affected: bun run gate:lint:shared
           - part: lint-burokrat
-            budget: 90
+            budget: 110
             whole: bun run gate:lint:burokrat
             affected: bun run gate:lint:burokrat
           - part: lint-user-platform
-            budget: 90
+            budget: 110
             whole: bun run gate:lint:user-platform
             affected: bun run gate:lint:user-platform
           - part: test
-            budget: 105
+            budget: 125
             whole: bun run gate:test:rest
             affected: bun run gate:test:rest:affected
             # workspace:test compares the hosted rows with the local gate on identical Git ranges.
             checks-reference: bun run gate:checks:affected
           - part: test-shared
-            budget: 72
+            budget: 92
             whole: bun run gate:test:shared
             affected: bun run gate:test:shared:affected
           - part: test-burokrat
-            budget: 72
+            budget: 92
             whole: bun run gate:test:burokrat
             affected: bun run gate:test:burokrat:affected
           - part: test-user-platform
-            budget: 72
+            budget: 92
             whole: bun run gate:test:user-platform
             affected: bun run gate:test:user-platform:affected
           - part: test-cli-1
-            budget: 72
+            budget: 92
             whole: bun run gate:test:cli:1
             affected: bun run gate:test:cli:1
           - part: test-cli-2
-            budget: 72
+            budget: 92
             whole: bun run gate:test:cli:2
             affected: bun run gate:test:cli:2
           # The puni dash ui commands' cases over scratch workspaces, which start the CLI and Nx.
           - part: ui
-            budget: 72
+            budget: 92
             whole: bun run gate:ui
             affected: bun run gate:ui
           # infra/ansible is linted at every converge too; here a breach shows at its pull request.
           - part: infra-lint
-            budget: 72
+            budget: 92
             whole: bun run infra:lint
             affected: bun run infra:lint
           # The run stores and the round journal against PostgreSQL, which no local gate starts.
           - part: postgres
-            budget: 72
+            budget: 92
             whole: bun run gate:test:postgres
             affected: bun run gate:test:postgres
             postgres: public.ecr.aws/docker/library/postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0

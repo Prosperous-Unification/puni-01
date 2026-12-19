@@ -18,8 +18,11 @@ describe('[p20] assessParser', () => {
       { rateCard: undefined, claudeProjects: [], codexSessions: [], json: false },
     ],
     [
-      `outcomes ${period} --rate-card c.json --claude-projects a --claude-projects b --codex-sessions c --json`,
-      { rateCard: 'c.json', claudeProjects: ['a', 'b'], codexSessions: ['c'], json: true },
+      `outcomes ${period} --rate-card c.json --claude-projects a --claude-projects b --codex-sessions c --run-store s --json`,
+      {
+        ...{ rateCard: 'c.json', claudeProjects: ['a', 'b'], codexSessions: ['c'] },
+        ...{ runStores: ['s'], json: true },
+      },
     ],
   ] as const)('%s parses', (line, rest) => {
     expect(parse(assessParser, line.split(' '))).toEqual({

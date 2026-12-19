@@ -267,7 +267,7 @@ export function createCandidateServices({
     const completed = isKept ? completeIdeas(files, request, author) : [];
     const mockup = isKept ? writeFiles(files.root, request) : [];
     const paths = [path, ...places, ...completed, ...mockup];
-    const commit = candidateGit.commit(files.root, paths, `file ${path}`);
+    const commit = candidateGit.commit(files.root, paths, `file ${path}`, { run });
     return {
       outcome: isConflict || document.outcome === 'conflict' ? 'conflict' : 'filed',
       conflicts,

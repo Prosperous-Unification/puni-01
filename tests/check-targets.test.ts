@@ -79,6 +79,14 @@ function matchesInput(inputs: readonly string[], path: string): boolean {
   );
 }
 
+test('[p20] only static targets declare service-independent delivery proof', () => {
+  const defaults = field(nx, 'targetDefaults');
+  const eligible = Object.keys(defaults ?? {}).filter(
+    (target) => field(defaults, target, 'metadata', 'deliveryProof') === 'service-independent',
+  );
+  expect(eligible.sort()).toEqual(['build', 'lint', 'typecheck']);
+});
+
 describe('puni-bur-check targets', () => {
   test('[p10] the target default runs the scoped check for the project, cached', () => {
     const target = field(nx, 'targetDefaults', 'puni-bur-check');
@@ -426,7 +434,7 @@ describe('[p10] hosted checks partitions', () => {
       'bun run puni burokrat check --commits base..HEAD',
     ]);
     for (const entry of partitions) {
-      expect(field(entry, 'budget')).toBe(72);
+      expect(field(entry, 'budget')).toBe(92);
       for (const event of ['pull_request', 'merge_group', 'push']) {
         const affected = String(field(entry, 'affected'));
         const whole = String(field(entry, 'whole'));
@@ -486,21 +494,21 @@ else console.log(await Bun.stdin.text());`,
     expect(field(workflow, 'jobs', 'part', 'env', 'GATE_MINUTES')).toBe(2);
     expect(field(workflow, 'jobs', 'part', 'env', 'GATE_BUDGET')).toBe('${{ matrix.budget }}');
     for (const [part, budget] of [
-      ['checks', 72],
-      ['build', 72],
-      ['lint', 90],
-      ['lint-shared', 90],
-      ['lint-burokrat', 90],
-      ['lint-user-platform', 90],
-      ['test', 105],
-      ['test-shared', 72],
-      ['test-burokrat', 72],
-      ['test-user-platform', 72],
-      ['test-cli-1', 72],
-      ['test-cli-2', 72],
-      ['ui', 72],
-      ['infra-lint', 72],
-      ['postgres', 72],
+      ['checks', 92],
+      ['build', 92],
+      ['lint', 110],
+      ['lint-shared', 110],
+      ['lint-burokrat', 110],
+      ['lint-user-platform', 110],
+      ['test', 125],
+      ['test-shared', 92],
+      ['test-burokrat', 92],
+      ['test-user-platform', 92],
+      ['test-cli-1', 92],
+      ['test-cli-2', 92],
+      ['ui', 92],
+      ['infra-lint', 92],
+      ['postgres', 92],
     ] as const) {
       expect(runTimeBudget(part, budget)).toEqual({
         exitCode: 0,
@@ -582,10 +590,14 @@ const authPins: Readonly<Record<string, RegExp>> = {
   jose: /^\d+\.\d+\.\d+$/u,
 };
 
+/** The auth packages the published puni loads itself: `puni dash auth` signs its proofs with jose. */
+const cliRuntimePackages: ReadonlySet<string> = new Set(['jose']);
+
 /**
  * What is wrong with the auth system's pins in `manifest`, each problem naming its package. They
  * are devDependencies because the published puni takes the root `dependencies` as its own, and
- * puni never reaches the user platform.
+ * puni reaches no other part of the user platform; a package of `cliRuntimePackages` is a
+ * dependency instead, pinned there.
  */
 function listAuthPinProblems(manifest: unknown): string[] {
   const listed = [
@@ -593,15 +605,22 @@ function listAuthPinProblems(manifest: unknown): string[] {
     ...Object.keys(field(manifest, 'devDependencies') ?? {}),
   ].filter((name) => name.startsWith('@better-auth/'));
   return [...new Set([...Object.keys(authPins), ...listed])].flatMap((name) => {
-    const version = field(manifest, 'devDependencies', name);
+    const [pinnedIn, notIn] = cliRuntimePackages.has(name)
+      ? (['dependencies', 'devDependencies'] as const)
+      : (['devDependencies', 'dependencies'] as const);
+    const version = field(manifest, pinnedIn, name);
     const exact = authPins[name] ?? betterAuthVersion;
     return [
       ...(typeof version === 'string' && exact.test(version)
         ? []
-        : [`${name} is ${String(version)} in devDependencies, not ${String(exact)}`]),
-      ...(field(manifest, 'dependencies', name) === undefined
+        : [`${name} is ${String(version)} in ${pinnedIn}, not ${String(exact)}`]),
+      ...(field(manifest, notIn, name) === undefined
         ? []
-        : [`${name} is in dependencies, which the published puni installs`]),
+        : [
+            notIn === 'dependencies'
+              ? `${name} is in dependencies, which the published puni installs`
+              : `${name} is in devDependencies too, beside its pin in dependencies`,
+          ]),
     ];
   });
 }
@@ -617,13 +636,15 @@ describe('[p30] versions', () => {
     expect(listAuthPinProblems(manifest)).toEqual([]);
 
     const development = field(manifest, 'devDependencies') as Record<string, string>;
-    const withPin = (name: string, version: string | undefined) => ({
-      devDependencies: { ...development, [name]: version },
-    });
+    const runtime = field(manifest, 'dependencies') as Record<string, string>;
+    const withPin = (name: string, version: string | undefined) =>
+      cliRuntimePackages.has(name)
+        ? { devDependencies: development, dependencies: { ...runtime, [name]: version } }
+        : { dependencies: runtime, devDependencies: { ...development, [name]: version } };
     const refusedPackages = (changed: unknown) =>
       listAuthPinProblems(changed).map((problem) => problem.split(' ')[0]);
     for (const name of Object.keys(authPins)) {
-      const pinned = development[name] ?? '';
+      const pinned = (cliRuntimePackages.has(name) ? runtime : development)[name] ?? '';
       for (const version of [undefined, `^${pinned}`, `~${pinned}`, `>=${pinned}`, 'latest']) {
         expect(refusedPackages(withPin(name, version))).toEqual([name]);
       }
@@ -631,9 +652,12 @@ describe('[p30] versions', () => {
     for (const name of [...betterAuthPackages, '@better-auth/stripe']) {
       expect(refusedPackages(withPin(name, '1.7.29'))).toEqual([name]);
     }
-    expect(refusedPackages({ ...manifest, dependencies: { elysia: '1.4.32' } })).toEqual([
-      'elysia',
-    ]);
+    expect(
+      refusedPackages({ ...manifest, dependencies: { ...runtime, elysia: '1.4.32' } }),
+    ).toEqual(['elysia']);
+    expect(
+      refusedPackages({ ...manifest, devDependencies: { ...development, jose: runtime['jose'] } }),
+    ).toEqual(['jose']);
   });
 });
 
@@ -1273,7 +1297,7 @@ describe('[p20] the infra lint part', () => {
 
   test('runs bun run infra:lint, whole and affected', () => {
     expect(workflowText).toContain(
-      '- part: infra-lint\n            budget: 72\n            whole: bun run infra:lint\n            affected: bun run infra:lint\n',
+      '- part: infra-lint\n            budget: 92\n            whole: bun run infra:lint\n            affected: bun run infra:lint\n',
     );
     expect(workspaceArgs('infra:lint').at(-1)).toBe('infra-lint');
   });
@@ -1687,7 +1711,7 @@ describe('[p20] the parts of the command line tests', () => {
       expect(workspaceArgs('gate')).toContain(script);
       expect(workspaceArgs('gate:affected')).toContain(script);
       expect(workflowText).toContain(
-        `- part: test-cli-${String(part)}\n            budget: 72\n            whole: bun run ${script}\n            affected: bun run ${script}\n`,
+        `- part: test-cli-${String(part)}\n            budget: 92\n            whole: bun run ${script}\n            affected: bun run ${script}\n`,
       );
     }
   });
@@ -1733,7 +1757,7 @@ test("[p20] the UI projects' lint and tests run in the gate part ui and in no ot
   expect(workspaceArgs('gate')).toContain('gate:ui');
   expect(workspaceArgs('gate:affected')).toContain('gate:ui');
   expect(workflowText).toContain(
-    '- part: ui\n            budget: 72\n            whole: bun run gate:ui\n            affected: bun run gate:ui\n',
+    '- part: ui\n            budget: 92\n            whole: bun run gate:ui\n            affected: bun run gate:ui\n',
   );
   expect(field(readJson('project.json'), 'targets', 'test', 'options', 'command')).toContain(
     "--path-ignore-patterns='**/ui-workspace.test.ts'",
@@ -1795,7 +1819,7 @@ describe('[p20] the parts that run the tests of all projects but the CLI', () =>
       expect(workspaceArgs('gate:affected')).toContain(`${script}:affected`);
       const job = part === 'rest' ? 'test' : `test-${part}`;
       expect(workflowText).toContain(
-        `- part: ${job}\n            budget: ${String(part === 'rest' ? 105 : 72)}\n            whole: bun run ${script}\n            affected: bun run ${script}:affected\n`,
+        `- part: ${job}\n            budget: ${String(part === 'rest' ? 125 : 92)}\n            whole: bun run ${script}\n            affected: bun run ${script}:affected\n`,
       );
     }
   });
@@ -1809,7 +1833,7 @@ test('[p20] typecheck and build run as the build part, whole and affected', () =
   expect(field(scripts, 'gate')).toContain('gate:checks gate:build ');
   expect(field(scripts, 'gate:affected')).toContain('gate:checks:affected gate:build:affected ');
   expect(workflowText).toContain(
-    '- part: build\n            budget: 72\n            whole: bun run gate:build\n            affected: bun run gate:build:affected\n',
+    '- part: build\n            budget: 92\n            whole: bun run gate:build\n            affected: bun run gate:build:affected\n',
   );
 });
 

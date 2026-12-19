@@ -7,9 +7,15 @@ export const resourcesCreateParser = map(
     name: option('--name', string({ metavar: 'NAME' }), {
       description: message`The resource's name: lower-case letters and digits joined by single hyphens.`,
     }),
-    from: withDefault(option('--from', string({ metavar: 'REF' })), 'HEAD', {
-      message: message`HEAD`,
-    }),
+    from: withDefault(
+      option('--from', string({ metavar: 'REF' }), {
+        description: message`The commit, branch or tag the resource's worktree starts from.`,
+      }),
+      'HEAD',
+      {
+        message: message`HEAD`,
+      },
+    ),
   }),
   ({ name, from }): PuniResourcesCreateRequest => ({ kind: 'dash resources create', name, from }),
 );

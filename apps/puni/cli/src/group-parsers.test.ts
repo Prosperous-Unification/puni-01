@@ -394,6 +394,7 @@ describe('[p20] dashParser', () => {
         'admission',
         'authority',
         'mcp',
+        'auth',
         'pool',
         'ui',
       ] as const

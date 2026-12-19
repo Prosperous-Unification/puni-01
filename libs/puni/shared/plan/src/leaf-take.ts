@@ -1,5 +1,7 @@
+import { type } from 'arktype';
 import { percentText, type PuniPercent } from '@puni-monorepo/shared-points';
-import type { PuniLeafCandidate, PuniTestRun } from './contract';
+import { testReferenceOf, testSelectorOf } from './contract';
+import type { PuniLeafCandidate, PuniTestReference, PuniTestRun } from './contract';
 import { homePath, isWithin, normalPath, type PuniPlannedLeaf } from './leaf-schedule';
 
 interface PuniLeafScore {
@@ -7,14 +9,100 @@ interface PuniLeafScore {
   readonly reason: string;
 }
 
+const revision = /^[a-f0-9]{40}$/u;
+const observedTasks = type({
+  base: revision,
+  head: revision,
+  selectedHead: revision,
+  tree: revision,
+  nxBase: revision,
+  nxHead: revision,
+  kind: "'nx'",
+  rangeMatches: 'true',
+  code: '0',
+  selection: 'string',
+  tasks: type({ task: 'string', status: "'success'" }).array().atLeastLength(1),
+});
+const completedTasks = type({
+  run: { command: 'string' },
+  tasks: type({
+    taskId: 'string',
+    hash: 'string > 0',
+    projectName: 'string',
+    target: 'string',
+    status: '0',
+    cacheStatus: "'cache-miss'",
+  }).array(),
+});
+const projectGraph = type({
+  nodes: {
+    '[string]': {
+      ['data']: {
+        targets: {
+          '[string]': {
+            'cache?': 'boolean',
+            'metadata?': { 'deliveryProof?': 'string' },
+          },
+        },
+      },
+    },
+  },
+});
+
+/** A successful profile must account for every hashed task in the same Nx invocation.
+ * Each resolved target, including dependencies, must opt into service-independent proof. */
+function acceptsTaskProof(
+  candidate: PuniLeafCandidate,
+  observation: unknown,
+  run: unknown,
+  graph: unknown,
+) {
+  if (
+    !observedTasks.allows(observation) ||
+    !completedTasks.allows(run) ||
+    !projectGraph.allows(graph)
+  )
+    return false;
+  if (
+    observation.base !== candidate.base ||
+    observation.nxBase !== candidate.base ||
+    observation.head !== candidate.commit ||
+    observation.nxHead !== candidate.commit ||
+    observation.selectedHead !== candidate.commit
+  )
+    return false;
+  if (run.run.command !== observation.selection || observation.tasks.length !== run.tasks.length)
+    return false;
+  const selected = new Set(observation.tasks.map(({ task }) => task));
+  return (
+    run.tasks.every(({ taskId, projectName, target }) => {
+      const policy = graph.nodes[projectName]?.data.targets[target];
+      return (
+        taskId === `${projectName}:${target}` &&
+        selected.delete(taskId) &&
+        policy?.cache === true &&
+        policy.metadata?.deliveryProof === 'service-independent'
+      );
+    }) && selected.size === 0
+  );
+}
+
+/** Run each selector on its declared side. The candidate gate receives the proven selectors and the policy for crediting a completed Nx run. */
 export interface PuniLeafChecks {
   /** `without`: only the change's test files are put on its base. */
   runTest(
     candidate: PuniLeafCandidate,
-    name: string,
+    test: string | PuniTestReference,
     side: 'with' | 'without',
   ): Promise<PuniTestRun>;
-  gate(candidate: PuniLeafCandidate): Promise<string | undefined>;
+  gate(
+    candidate: PuniLeafCandidate,
+    context?: {
+      readonly stage: 'candidate';
+      readonly acceptsTaskProof: (row: unknown, run: unknown, graph: unknown) => boolean;
+      readonly selectors: readonly PuniTestReference[];
+    },
+  ): Promise<string | undefined>;
   score(
     leaf: PuniPlannedLeaf,
     candidate: PuniLeafCandidate,
@@ -39,7 +127,7 @@ export type PuniLeafVerdict =
 
 export const leastTakenScore: PuniPercent = 80;
 
-/** A score never clears a failed check; under {@link leastTakenScore} one fresh review, then the owner. */
+/** Check path bounds and changed documentation before starting proof. Only the intended base failure and a passing candidate reach the affected gate and scored review. Only successful, service-independent Nx tasks with matching invocation evidence can earn cache credit. Under {@link leastTakenScore} one fresh review precedes owner review. */
 export async function takeLeaf(
   leaf: PuniPlannedLeaf,
   candidate: PuniLeafCandidate,
@@ -62,9 +150,29 @@ export async function takeLeaf(
   if (leaf.tests === undefined || leaf.docs === undefined) {
     return { refused: `${leaf.number} names no tests or no documentation` };
   }
-  const tests = 'none' in leaf.tests ? [] : leaf.tests.map(({ name }) => name);
-  for (const name of tests) {
-    const without = await checks.runTest(candidate, name, 'without');
+  const docs = 'none' in leaf.docs ? [] : [...leaf.docs];
+  const unchanged = docs.filter((home) => !candidate.paths.includes(normalPath(homePath(home))));
+  if (unchanged.length > 0) {
+    return { refused: `the change leaves its documentation as it was: ${unchanged.join(', ')}` };
+  }
+  const selectors: PuniTestReference[] = [];
+  for (const declaration of 'none' in leaf.tests ? [] : leaf.tests) {
+    const reference = testReferenceOf(declaration);
+    if ('problem' in reference) return { refused: reference.problem };
+    const selector = testSelectorOf(reference);
+    if ('problem' in selector) return { refused: selector.problem };
+    selectors.push(reference);
+  }
+  const run = (reference: PuniTestReference, side: 'with' | 'without') => {
+    const test =
+      reference.expect === undefined && reference.expectedCase === undefined
+        ? reference.name
+        : reference;
+    return checks.runTest(candidate, test, side);
+  };
+  for (const reference of selectors) {
+    const { name } = reference;
+    const without = await run(reference, 'without');
     if (without.kind === 'passed') {
       return { refused: `the test ${name} passes without the change` };
     }
@@ -73,16 +181,17 @@ export async function takeLeaf(
         refused: `the test ${name} did not run without the change, so it proves nothing: ${without.why}`,
       };
     }
-    if ((await checks.runTest(candidate, name, 'with')).kind !== 'passed') {
-      return { refused: `the test ${name} fails with the change` };
+  }
+  for (const reference of selectors) {
+    if ((await run(reference, 'with')).kind !== 'passed') {
+      return { refused: `the test ${reference.name} fails with the change` };
     }
   }
-  const docs = 'none' in leaf.docs ? [] : [...leaf.docs];
-  const unchanged = docs.filter((home) => !candidate.paths.includes(normalPath(homePath(home))));
-  if (unchanged.length > 0) {
-    return { refused: `the change leaves its documentation as it was: ${unchanged.join(', ')}` };
-  }
-  const failure = await checks.gate(candidate);
+  const failure = await checks.gate(candidate, {
+    stage: 'candidate',
+    selectors,
+    acceptsTaskProof: acceptsTaskProof.bind(undefined, candidate),
+  });
   if (failure !== undefined) return { refused: `the affected gate fails: ${failure}` };
   const scores = [await checks.score(leaf, candidate, 'first')];
   if ((scores[0]?.confidence ?? 0) < leastTakenScore) {
@@ -98,7 +207,7 @@ export async function takeLeaf(
     taken: {
       number: leaf.number,
       commits: candidate.commits,
-      tests,
+      tests: selectors.map(({ name }) => name),
       docs,
       scores: scores.map(({ confidence }) => confidence),
       docsNone: candidate.docsNone,

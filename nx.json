@@ -37,6 +37,7 @@
   },
   "targetDefaults": {
     "build": {
+      "metadata": { "deliveryProof": "service-independent" },
       "cache": true,
       "dependsOn": ["^build"],
       "inputs": ["production", "^production"]
@@ -80,6 +81,7 @@
       }
     },
     "lint": {
+      "metadata": { "deliveryProof": "service-independent" },
       "cache": true,
       "executor": "nx:run-commands",
       "inputs": ["default", "^production"],
@@ -88,6 +90,7 @@
       }
     },
     "typecheck": {
+      "metadata": { "deliveryProof": "service-independent" },
       "cache": true,
       "executor": "nx:run-commands",
       "inputs": ["default", "^production"],
