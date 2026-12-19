@@ -44,6 +44,9 @@ const repositoryFailureText: Readonly<Record<string, 'scrubs' | { readonly none:
   },
   'libs/puni/shared/adapters/src/bun-attached-sessions.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git-publishing.repository.ts': 'scrubs',
+  'libs/puni/shared/adapters/src/bun-shim.repository.ts': {
+    none: 'writes the bun shim, whose only failure text names the real bun path it was written with; its refusals are thrown',
+  },
   'libs/puni/shared/adapters/src/bun-git-run.repository.ts': 'scrubs',
   'libs/puni/shared/adapters/src/bun-git.repository.ts': {
     none: 'reads git; writes go through bun-git-run',
