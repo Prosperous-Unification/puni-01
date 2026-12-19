@@ -358,21 +358,24 @@ cases:
   - id: common.ci-host.disk-direct-io
     leaf: 'delivery:040.8'
     claim: CI's disk writes its image with direct I/O, and its unit turns that on at boot, exactly where the label ci is.
+    # Read from sysfs and the unit's link: verify's sandbox has no devices and no systemd bus.
     probe:
       kind: command
       argv:
         - bash
         - -c
         - >-
-          dio=; for dev in $(losetup -nO NAME -j "$1"); do dio+=$(<"/sys/block/${dev#/dev/}/loop/dio"); done;
-          unit=$(systemctl is-enabled "$2" 2>/dev/null); echo "direct-io ${dio:-none} ${unit:-absent}"
+          dio=; for back in /sys/block/loop*/loop/backing_file; do
+          if [[ -r $back && $(<"$back") == "$1" ]]; then dio+=$(<"${back%backing_file}dio"); fi; done;
+          unit=absent; if [[ -L /etc/systemd/system/multi-user.target.wants/$2 ]]; then unit=enabled; fi;
+          echo "direct-io ${dio:-none} $unit"
         - direct-io
         - '{{ ci_host_disk_image }}'
         - '{{ ci_host_disk_unit }}'
     expect:
       exit: 0
       stdout:
-        - "^direct-io {{ '1 enabled' if ci_host_labelled | bool else 'none (absent|not-found)' }}$"
+        - "^direct-io {{ '1 enabled' if ci_host_labelled | bool else 'none absent' }}$"
     break: losetup --direct-io=off "$(losetup -nO NAME -j /var/lib/puni/ci-disk.img)"
 
 inventory:
@@ -391,6 +394,8 @@ inventory:
     # The provider's cloud-init installs and runs its QEMU guest agent on every real node, for the
     # provider to manage the VM; the owner keeps it. A test VM has none.
     - qemu-guest-agent.service
+    # The oneshot that turns direct I/O on for CI's disk, where the label ci is.
+    - '{{ [ci_host_disk_unit] if ci_host_labelled | bool else [] }}'
   # The test VMs' own login user, which puni dash ops vm up makes, on a test machine alone.
   users: ["{{ ['ops'] if puni_test_machine else [] }}"]
   authorized_keys:
