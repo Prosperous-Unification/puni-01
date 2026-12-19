@@ -79,6 +79,14 @@ function matchesInput(inputs: readonly string[], path: string): boolean {
   );
 }
 
+test('[p20] only static targets declare service-independent delivery proof', () => {
+  const defaults = field(nx, 'targetDefaults');
+  const eligible = Object.keys(defaults ?? {}).filter(
+    (target) => field(defaults, target, 'metadata', 'deliveryProof') === 'service-independent',
+  );
+  expect(eligible.sort()).toEqual(['build', 'lint', 'typecheck']);
+});
+
 describe('puni-bur-check targets', () => {
   test('[p10] the target default runs the scoped check for the project, cached', () => {
     const target = field(nx, 'targetDefaults', 'puni-bur-check');

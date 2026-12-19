@@ -1,3 +1,6 @@
+import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons';
+import { createBuildHost, type PuniBuildHostRequirements } from '@puni-monorepo/workflow-builtins';
+import { testEnv } from '@puni-monorepo/shared-testing';
 import { rejects } from 'node:assert/strict';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
@@ -492,7 +495,7 @@ describe('a build over git, on a test remote', () => {
     }
   }, 30_000);
 
-  test('[p20] candidate and moved-base check counts reconcile with actual task executions', async () => {
+  function affectedWorkspace() {
     const work = repository();
     const root = new URL('../../../../', import.meta.url).pathname;
     const ran = join(scratch, 'ran');
@@ -502,24 +505,207 @@ describe('a build over git, on a test remote', () => {
       JSON.stringify({
         name,
         targets: {
-          lint: { command: `echo ${name} >> ${ran}` },
+          lint: {
+            cache: true,
+            metadata: { deliveryProof: 'service-independent' },
+            command: `echo ${name} >> ${ran}`,
+          },
         },
       });
     commitFiles(
       { directory: work, environment: {} },
       {
         'nx.json': '{}',
-        'package.json': JSON.stringify({ private: true, scripts: { lint: 'nx affected -t lint' } }),
-        'bun.lock': JSON.stringify({ lockfileVersion: 1, workspaces: { '': {} }, packages: {} }),
+        'package.json': JSON.stringify({
+          name: 'fixture',
+          workspaces: ['dep'],
+          private: true,
+          scripts: {
+            lint: 'nx affected -t lint',
+            'gate:affected': command.join(' '),
+            gate: 'git rev-parse HEAD > ' + join(scratch, 'final-head'),
+          },
+        }),
+        'dep/package.json': JSON.stringify({ name: 'dep' }),
+        'bun.lock': JSON.stringify({
+          lockfileVersion: 2,
+          configVersion: 1,
+          workspaces: { '': { name: 'fixture' }, dep: { name: 'dep' } },
+          packages: { dep: ['dep@workspace:dep'] },
+        }),
         '.gitignore': 'node_modules\n.nx\n',
         'a/project.json': project('a'),
         'b/project.json': project('b'),
       },
       'workspace',
     );
-    symlinkSync(join(root, 'node_modules'), join(work, 'node_modules'));
+    const modules = join(work, 'node_modules');
+    mkdirSync(join(modules, '.bin'), { recursive: true });
+    symlinkSync(join(root, 'node_modules/nx'), join(modules, 'nx'));
+    symlinkSync(join(root, 'node_modules/.bin/nx'), join(modules, '.bin/nx'));
     git(work, ['push', '-q', 'origin', 'HEAD:main']);
     const stale = git(work, ['rev-parse', 'HEAD']).out;
+    return { work, stale, ran, command };
+  }
+
+  test('[p20] matching task proof preserves moved-base and required delivery gates', async () => {
+    const { work, stale, ran } = affectedWorkspace();
+    const moveBase = (path: string) => {
+      commitFiles({ directory: work, environment: {} }, { [path]: path }, 'advance main');
+      expect(git(work, ['push', '-q', 'origin', 'HEAD:main']).code).toBe(0);
+      expect(git(work, ['update-ref', 'refs/remotes/origin/main', stale]).code).toBe(0);
+      return git(work, ['rev-parse', 'HEAD']).out;
+    };
+    const base = moveBase('b/first');
+    const checked: string[] = [];
+    const leafBuilds = ({ gateCommand }: { gateCommand: readonly string[] }) =>
+      builds(
+        work,
+        (_leaf, _attempt, workspace) => {
+          commitFiles(
+            workspace,
+            {
+              'a/change': 'a',
+              'a/a.test.ts':
+                "import {test} from 'bun:test'; import {existsSync} from 'node:fs'; test('target', () => { if (!existsSync('a/change')) throw new Error('missing value') });",
+            },
+            'candidate',
+          );
+          return Promise.resolve({ points: [] });
+        },
+        {
+          testRuns: createGitTestRuns(),
+          gateCommand: [
+            'sh',
+            '-c',
+            `if test -e "${scratch}/service"; then export PUNI_TEST_LEASE_SCOPE=command; fi
+          exec env BUN_INSTALL_CACHE_DIR="${scratch}/packages" NX_ISOLATE_PLUGINS=false NX_DAEMON=false "$@"`,
+            'gate',
+            ...gateCommand,
+          ],
+          pullRequestChecks: (_dir, _branch, commit) => {
+            checked.push(commit);
+            return Promise.resolve({ passed: true });
+          },
+        },
+      );
+    const host = createBuildHost({
+      leafBuilds,
+      git: {
+        baseBranch: () => Promise.resolve('main'),
+        fetchTip: (root: string, branch: string) => {
+          expect(git(root, ['fetch', 'origin', branch]).code).toBe(0);
+          return Promise.resolve(git(root, ['rev-parse', 'FETCH_HEAD']).out);
+        },
+        runAt: (root: string, revision: string, args: string[]) => {
+          const directory = join(scratch, 'final');
+          expect(git(root, ['worktree', 'add', '--detach', directory, revision]).code).toBe(0);
+          const run = Bun.spawnSync(args, {
+            cwd: directory,
+            env: { ...process.env, BUN_INSTALL_CACHE_DIR: join(scratch, 'packages') },
+          });
+          return Promise.resolve({ passed: run.exitCode === 0, output: run.stderr.toString() });
+        },
+      },
+    } as unknown as PuniBuildHostRequirements);
+    const env = testEnv(work, {
+      run: { runId: 'run', workflow: 'build', startedAt: '2031-01-01T00:00:00Z' },
+    });
+    const config = {
+      configurable: { puniExecution: { holder: 'worker', dispatch: () => Promise.resolve() } },
+      executionInfo: { checkpointId: 'checkpoint' },
+    };
+    const ports = await AsyncLocalStorageProviderSingleton.runWithConfig(config, () =>
+      host.leaves(
+        { plan: { mayMerge: true } } as Parameters<typeof host.leaves>[0],
+        'digest',
+        'journal',
+        env,
+        {} as Parameters<typeof host.leaves>[4],
+      ),
+    );
+    const candidate = await ports.work.perform(leaf('010'), 1);
+    if ('failure' in candidate) throw new Error(candidate.failure);
+    expect(candidate.base).toBe(base);
+    const prove = (diagnostic: string) =>
+      takeLeaf(
+        {
+          ...leaf('010'),
+          touches: ['a'],
+          docs: { none: 'fixture' },
+          tests: [
+            {
+              name:
+                'expect> ' + JSON.stringify({ name: 'a/a.test.ts > target', expect: diagnostic }),
+              proves: 'target passes with change',
+            },
+          ],
+        },
+        candidate,
+        { ...ports.checks, score: () => Promise.resolve({ confidence: 90, reason: 'fixture' }) },
+      );
+    const executions = () => readFileSync(ran, 'utf8').trim().split('\n');
+    expect(await prove('missing value')).toHaveProperty('taken');
+    expect(executions()).toEqual(['a']);
+    expect(await prove('missing value')).toHaveProperty('taken');
+    expect(executions()).toEqual(['a']);
+    expect(await prove('missing')).toHaveProperty('taken');
+    expect(executions()).toEqual(['a', 'a']);
+    writeFileSync(join(scratch, 'service'), '');
+    expect(await prove('missing value')).toHaveProperty('taken');
+    expect(executions()).toEqual(['a', 'a', 'a']);
+    rmSync(join(scratch, 'service'));
+    const tip = moveBase('b/second');
+    let integrated = '';
+    const delivered = await ports.deliveries.deliver(leaf('010'), candidate, (moved) => {
+      integrated = moved.commit;
+      return ports.checks.gate(moved, {
+        stage: 'moved-base',
+        candidateBase: candidate.base,
+        candidateHead: candidate.commit,
+      });
+    });
+    if (!('delivered' in delivered)) throw new Error(JSON.stringify(delivered));
+    expect(checked).toEqual([integrated]);
+    expect(executions()).toEqual(['a', 'a', 'a', 'a']);
+    const logs = join(scratch, 'state', 'delivery-observations');
+    const rows = readdirSync(logs)
+      .filter((file) => file.endsWith('.jsonl'))
+      .flatMap((file) =>
+        readFileSync(join(logs, file), 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line) as { kind: string; head?: string }),
+      );
+    for (const [nxBase, nxHead] of [
+      [base, candidate.commit],
+      [tip, integrated],
+    ] as const) {
+      const selections = rows.filter((row) => row.kind === 'nx' && row.head === nxHead);
+      expect(selections.length).toBe(nxHead === integrated ? 1 : 4);
+      for (const row of selections)
+        expect(row).toMatchObject({
+          nxBase,
+          nxHead,
+          base: nxBase,
+          selectedHead: nxHead,
+          rangeMatches: true,
+          tasks: [{ task: 'a:lint' }],
+          tree: git(work, ['rev-parse', nxHead + '^{tree}']).out,
+        });
+    }
+    expect(rows.find((row) => row.kind === 'requested' && row.head === integrated)).toMatchObject({
+      stage: 'moved-base',
+      candidateBase: base,
+      candidateHead: candidate.commit,
+      base: tip,
+    });
+    expect(await host.gate(testEnv(work))).toEqual({ revision: delivered.delivered });
+    expect(readFileSync(join(scratch, 'final-head'), 'utf8').trim()).toBe(delivered.delivered);
+  }, 60_000);
+
+  test('[p20] candidate and moved-base check counts reconcile with actual task executions', async () => {
+    const { work, stale, ran, command } = affectedWorkspace();
     let polls = 0;
     const ports = builds(
       work,
@@ -555,7 +741,11 @@ describe('a build over git, on a test remote', () => {
     let merge = '';
     const delivery = await ports.deliveries.deliver(leaf('010'), candidate, (moved) => {
       merge = moved.commit;
-      return ports.checks.gate(moved, { stage: 'moved-base' });
+      return ports.checks.gate(moved, {
+        stage: 'moved-base',
+        candidateBase: candidate.base,
+        candidateHead: candidate.commit,
+      });
     });
     expect(delivery).toHaveProperty('delivered');
     const dir = join(scratch, 'state', 'delivery-observations');
