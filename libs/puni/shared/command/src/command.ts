@@ -1,7 +1,10 @@
+import type { PuniHelpDisplay } from './help-view';
 import type { PuniCommandSignature } from '@puni-monorepo/shared-service';
 import { puniExitCodes } from './exit-codes';
 export interface PuniCommandIo {
   readonly cwd: string;
+  /** Where help goes, which picks its view; absent, help is printed as to a pipe. */
+  readonly helpDisplay?: PuniHelpDisplay;
   stdout(text: string): void;
   stderr(text: string): void;
 }

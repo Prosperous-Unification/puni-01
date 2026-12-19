@@ -61,10 +61,14 @@ argocd_resources:
     limits: { cpu: 300m, memory: 384Mi }
 # The data each ConfigMap holds beside the makers'. Admin is off; one account, viewer, logs in and
 # reads, and may do nothing else: changes go by git and by the puni commands, never by the
-# dashboard. An ApplicationSet may say itself that it never deletes an Application.
+# dashboard. An ApplicationSet may say itself that it never deletes an Application. Argo CD makes
+# an Application's objects as the account its project names for the destination, never as itself:
+# an app's as delivery in its namespace, which may make only what a release of an app may, and a
+# platform unit's as argocd_platform_account.
 argocd_settings:
   argocd-cm:
     admin.enabled: 'false'
+    application.sync.impersonation.enabled: 'true'
     accounts.viewer: login
     users.anonymous.enabled: 'false'
   argocd-rbac-cm:
@@ -77,6 +81,10 @@ argocd_settings:
 argocd_viewer:
   account: viewer
   kept_in: puni-argocd-viewer
+# The account in argocd_namespace that the project platform names, which Argo CD makes the platform
+# units' objects as: bound to cluster-admin, as a platform unit makes namespaces, roles, admission
+# policies and Argo CD's own projects.
+argocd_platform_account: platform
 # Where the platform's release files and units are in the repository (infra/cluster).
 argocd_releases: infra/cluster/releases/platform
 argocd_units: infra/cluster/platform

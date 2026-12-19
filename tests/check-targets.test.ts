@@ -426,7 +426,7 @@ describe('[p10] hosted checks partitions', () => {
       'bun run puni burokrat check --commits base..HEAD',
     ]);
     for (const entry of partitions) {
-      expect(field(entry, 'budget')).toBe(72);
+      expect(field(entry, 'budget')).toBe(92);
       for (const event of ['pull_request', 'merge_group', 'push']) {
         const affected = String(field(entry, 'affected'));
         const whole = String(field(entry, 'whole'));
@@ -486,21 +486,21 @@ else console.log(await Bun.stdin.text());`,
     expect(field(workflow, 'jobs', 'part', 'env', 'GATE_MINUTES')).toBe(2);
     expect(field(workflow, 'jobs', 'part', 'env', 'GATE_BUDGET')).toBe('${{ matrix.budget }}');
     for (const [part, budget] of [
-      ['checks', 72],
-      ['build', 72],
-      ['lint', 90],
-      ['lint-shared', 90],
-      ['lint-burokrat', 90],
-      ['lint-user-platform', 90],
-      ['test', 105],
-      ['test-shared', 72],
-      ['test-burokrat', 72],
-      ['test-user-platform', 72],
-      ['test-cli-1', 72],
-      ['test-cli-2', 72],
-      ['ui', 72],
-      ['infra-lint', 72],
-      ['postgres', 72],
+      ['checks', 92],
+      ['build', 92],
+      ['lint', 110],
+      ['lint-shared', 110],
+      ['lint-burokrat', 110],
+      ['lint-user-platform', 110],
+      ['test', 125],
+      ['test-shared', 92],
+      ['test-burokrat', 92],
+      ['test-user-platform', 92],
+      ['test-cli-1', 92],
+      ['test-cli-2', 92],
+      ['ui', 92],
+      ['infra-lint', 92],
+      ['postgres', 92],
     ] as const) {
       expect(runTimeBudget(part, budget)).toEqual({
         exitCode: 0,
@@ -1289,7 +1289,7 @@ describe('[p20] the infra lint part', () => {
 
   test('runs bun run infra:lint, whole and affected', () => {
     expect(workflowText).toContain(
-      '- part: infra-lint\n            budget: 72\n            whole: bun run infra:lint\n            affected: bun run infra:lint\n',
+      '- part: infra-lint\n            budget: 92\n            whole: bun run infra:lint\n            affected: bun run infra:lint\n',
     );
     expect(workspaceArgs('infra:lint').at(-1)).toBe('infra-lint');
   });
@@ -1703,7 +1703,7 @@ describe('[p20] the parts of the command line tests', () => {
       expect(workspaceArgs('gate')).toContain(script);
       expect(workspaceArgs('gate:affected')).toContain(script);
       expect(workflowText).toContain(
-        `- part: test-cli-${String(part)}\n            budget: 72\n            whole: bun run ${script}\n            affected: bun run ${script}\n`,
+        `- part: test-cli-${String(part)}\n            budget: 92\n            whole: bun run ${script}\n            affected: bun run ${script}\n`,
       );
     }
   });
@@ -1749,7 +1749,7 @@ test("[p20] the UI projects' lint and tests run in the gate part ui and in no ot
   expect(workspaceArgs('gate')).toContain('gate:ui');
   expect(workspaceArgs('gate:affected')).toContain('gate:ui');
   expect(workflowText).toContain(
-    '- part: ui\n            budget: 72\n            whole: bun run gate:ui\n            affected: bun run gate:ui\n',
+    '- part: ui\n            budget: 92\n            whole: bun run gate:ui\n            affected: bun run gate:ui\n',
   );
   expect(field(readJson('project.json'), 'targets', 'test', 'options', 'command')).toContain(
     "--path-ignore-patterns='**/ui-workspace.test.ts'",
@@ -1811,7 +1811,7 @@ describe('[p20] the parts that run the tests of all projects but the CLI', () =>
       expect(workspaceArgs('gate:affected')).toContain(`${script}:affected`);
       const job = part === 'rest' ? 'test' : `test-${part}`;
       expect(workflowText).toContain(
-        `- part: ${job}\n            budget: ${String(part === 'rest' ? 105 : 72)}\n            whole: bun run ${script}\n            affected: bun run ${script}:affected\n`,
+        `- part: ${job}\n            budget: ${String(part === 'rest' ? 125 : 92)}\n            whole: bun run ${script}\n            affected: bun run ${script}:affected\n`,
       );
     }
   });
@@ -1825,7 +1825,7 @@ test('[p20] typecheck and build run as the build part, whole and affected', () =
   expect(field(scripts, 'gate')).toContain('gate:checks gate:build ');
   expect(field(scripts, 'gate:affected')).toContain('gate:checks:affected gate:build:affected ');
   expect(workflowText).toContain(
-    '- part: build\n            budget: 72\n            whole: bun run gate:build\n            affected: bun run gate:build:affected\n',
+    '- part: build\n            budget: 92\n            whole: bun run gate:build\n            affected: bun run gate:build:affected\n',
   );
 });
 

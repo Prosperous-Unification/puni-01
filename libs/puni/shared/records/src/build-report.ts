@@ -55,16 +55,66 @@ export const buildReportV3Schema = type({
   ...reportOf(type('0 <= number <= 1')),
 });
 
-/** A build report of either version; {@link buildReportInPercent} gives its scores as percentages. */
+const fullCommit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+
+/** Capture the checked head and its required check results before merge or owner handoff.
+ * The candidate earned the independent scores. The base bounds the checked change, which
+ * publication compares with the first-parent change introduced by the forge merge. */
+export const checkedPullRequestSchema = type({
+  '+': 'reject',
+  number: /^\d+(?:\.\d+)*$/u,
+  pull: /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/u,
+  branch: textSchemaText,
+  base: fullCommit,
+  checkedHead: fullCommit,
+  candidate: fullCommit,
+  checks: type({
+    '+': 'reject',
+    name: textSchemaText,
+    outcome: "'pass'",
+    'link?': textSchemaText,
+    'state?': textSchemaText,
+    'workflow?': textSchemaText,
+  })
+    .array()
+    .atLeastLength(1),
+});
+
+/** Version 6 build handoffs carry one receipt per PR and
+ * cite the final review's subject separately from each independently scored candidate. */
+export const buildHandoffSchema = type({
+  '+': 'reject',
+  schema: "'puni.assessment/6'",
+  ...reportOf(percentSchema),
+  gate: { '+': 'reject', revision: fullCommit, passed: 'true' },
+  review: { '+': 'reject', record: textSchemaText, revision: fullCommit, findings: texts },
+  deliveries: checkedPullRequestSchema.merge({ merged: fullCommit }).array(),
+  target: { '+': 'reject', repository: textSchemaText, branch: textSchemaText },
+  authority: textSchemaText,
+  decisions: texts,
+  followUp: texts,
+});
+
+/** The exact-head evidence saved before an authorized merge or a checked owner handoff. */
+export type PuniCheckedPullRequest = PuniDeepReadonly<typeof checkedPullRequestSchema.infer>;
+
+/** Build assessment versions 3, 4 and 6. Historical reports retain only the evidence they filed. */
 export type PuniBuildReport = PuniDeepReadonly<
-  typeof buildReportSchema.infer | typeof buildReportV3Schema.infer
+  | typeof buildHandoffSchema.infer
+  | typeof buildReportSchema.infer
+  | typeof buildReportV3Schema.infer
 >;
 
+/** Recognizes historical assessments and version 6 build handoffs. */
 export function isBuildReport(document: unknown): document is PuniBuildReport {
-  return buildReportSchema.allows(document) || buildReportV3Schema.allows(document);
+  return (
+    buildHandoffSchema.allows(document) ||
+    buildReportSchema.allows(document) ||
+    buildReportV3Schema.allows(document)
+  );
 }
 
-/** `report` with its scores as percentages: a `puni.assessment/3` share keeps its precision. */
+/** `report` with its scores as percentages: only historical shares need conversion, and handoff receipts pass through intact. */
 export function buildReportInPercent(report: PuniBuildReport): PuniBuildReport {
   if (report.schema !== 'puni.assessment/3') return report;
   return {

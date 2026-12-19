@@ -24,7 +24,8 @@ description:
   - Makes the viewer's password once, keeping it in a Secret only root on the server reads and
     its bcrypt hash where Argo CD reads it.
   - Then locks the project default, applies the project and the ApplicationSet platform, which
-    reads the release files of the platform units and never deletes an Application.
+    reads the release files of the platform units and never deletes an Application, and the
+    account the project names, which Argo CD makes the platform units' objects as.
   - In a preview it reads, and says what it would change, but changes nothing.
 options:
   k3s: {description: The k3s binary, whose kubectl it runs., type: path, required: true}
@@ -37,7 +38,7 @@ options:
   settings: {description: The data each named ConfigMap holds beside the makers'., type: dict, required: true}
   dropped: {description: The prefix of the objects left out (Dex's)., type: str, required: true}
   viewer: {description: "account, and kept_in, the Secret its password is kept in.", type: dict, required: true}
-  platform: {description: "repository, revision, destination, releases and units.", type: dict, required: true}
+  platform: {description: "repository, revision, destination, releases, units and account.", type: dict, required: true}
   timeout: {description: Seconds to wait for the workloads., type: int, default: 600}
 """
 
@@ -158,9 +159,11 @@ def refusals(rendered, locked, placement, dropped):
 
 
 def platform_objects(namespace, platform):
-    """The project default, which reads nothing and delivers nowhere; the project platform, held to
-    the one repository and cluster; and the ApplicationSet platform."""
+    """The project default, which reads nothing and delivers nowhere; the account of the platform
+    units, bound to cluster-admin; the project platform, held to the one repository and cluster and
+    naming that account; and the ApplicationSet platform."""
     unit = '{{ trimSuffix ".json" .path.filename }}'
+    account = platform["account"]
     return [
         # Argo CD makes default with every repository, cluster and kind allowed, and only where it is
         # missing: this takes them all away, so an Application reads puni-01 through platform alone.
@@ -175,6 +178,20 @@ def platform_objects(namespace, platform):
                 "clusterResourceWhitelist": [],
             },
         },
+        # Argo CD impersonates it, so it needs no token.
+        {
+            "apiVersion": "v1",
+            "kind": "ServiceAccount",
+            "metadata": {"name": account, "namespace": namespace},
+            "automountServiceAccountToken": False,
+        },
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "ClusterRoleBinding",
+            "metadata": {"name": "argocd-" + account},
+            "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"},
+            "subjects": [{"kind": "ServiceAccount", "name": account, "namespace": namespace}],
+        },
         {
             "apiVersion": "argoproj.io/v1alpha1",
             "kind": "AppProject",
@@ -184,6 +201,14 @@ def platform_objects(namespace, platform):
                 "sourceRepos": [platform["repository"]],
                 "destinations": [{"server": platform["destination"], "namespace": "*"}],
                 "clusterResourceWhitelist": [{"group": "*", "kind": "*"}],
+                # A platform unit's Application names no namespace: its objects name their own.
+                "destinationServiceAccounts": [
+                    {
+                        "server": platform["destination"],
+                        "namespace": "*",
+                        "defaultServiceAccount": "%s:%s" % (namespace, account),
+                    }
+                ],
             },
         },
         {

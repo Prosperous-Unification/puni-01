@@ -8,6 +8,8 @@ import tseslint from 'typescript-eslint';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join } from 'node:path';
+import { findClassBreaches, puniDesignPatterns } from './libs/puni/ui/kit/src/design-patterns.ts';
+import { puniDesignRules, readDesignFix } from './libs/puni/ui/kit/src/design-rules.ts';
 
 /**
  * File kinds and the one direction between them (command → feature → rule → resource → port),
@@ -25,6 +27,7 @@ const tests = ['**/*.test.{ts,tsx}', '**/*.test-host.{ts,tsx}'];
 const userPlatform = 'libs/puni/user-platform';
 const userPlatformApps = 'apps/puni/user-platform';
 const ui = 'libs/puni/ui';
+const uiApps = 'apps/puni/ui';
 const exempt = [
   ...tests,
   'libs/puni/shared/testing/**',
@@ -1185,6 +1188,86 @@ export const kitIconsRule = refuseSpecifiers(
   "only libs/puni/ui/kit imports lucide-react; import the icon's Puni name from @puni-monorepo/ui-kit",
 );
 
+/** The calls whose string arguments, at any depth, are class lists. */
+const classFunctions = new Set(['cn', 'cva', 'clsx', 'cx', 'twMerge', 'tv', 'joinClasses']);
+
+/** Nodes a class list passes through on its way to a class position. */
+const classCarriers = new Set([
+  ...['TemplateLiteral', 'ConditionalExpression', 'LogicalExpression', 'ArrayExpression'],
+  ...['ObjectExpression', 'SpreadElement', 'JSXExpressionContainer', 'TSAsExpression'],
+  'TSSatisfiesExpression',
+]);
+
+/**
+ * Whether the string `node` is a class list: the value of a className or class attribute, an
+ * argument of cn, cva and their kin, or the value of a variable named for classes or variants,
+ * through conditionals, arrays and object values.
+ */
+function standsAsClasses(node) {
+  let child = node;
+  for (let parent = node.parent; parent; child = parent, parent = parent.parent) {
+    if (parent.type === 'JSXAttribute') return ['className', 'class'].includes(parent.name.name);
+    if (parent.type === 'CallExpression') {
+      return parent.callee !== child && classFunctions.has(calleeName(parent.callee).name);
+    }
+    if (parent.type === 'VariableDeclarator') {
+      return (
+        parent.id.type === 'Identifier' && /(?:class(?:es|name)?|variants?)$/iu.test(parent.id.name)
+      );
+    }
+    if (parent.type === 'Property' && parent.value !== child) return false;
+    if (parent.type !== 'Property' && !classCarriers.has(parent.type)) return false;
+  }
+  return false;
+}
+
+/** The rules `puni/design-rules` decides: those whose enforcement names eslint. */
+export const designRulesDecided = puniDesignRules
+  .filter(({ enforcement }) => enforcement.checks?.includes('eslint'))
+  .map(({ id }) => id);
+
+/**
+ * The kit's design rules in the code of the UI projects: no typed symbol in any string or JSX
+ * text; no gradient, glow, blur or pulse, no arbitrary length off the spacing, radius and text
+ * scales, no face the theme does not give and no colour outside it in a class list; no inline
+ * `<svg>`. The patterns are the kit's, in design-patterns.ts; each message names the rule's id
+ * and says what to use instead.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const designRulesRule = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const report = (node, rule, found) =>
+      context.report({
+        node,
+        message: `design rule ${rule}: ${found} breaks it; ${readDesignFix(rule)}`,
+      });
+    const judge = (node, text, asClasses) => {
+      const symbol = puniDesignPatterns.typedSymbol.exec(text)?.[0];
+      if (symbol !== undefined) report(node, 'no-typed-symbols', symbol);
+      if (!asClasses) return;
+      for (const { rule, found } of findClassBreaches(text)) report(node, rule, found);
+    };
+    return {
+      Literal(node) {
+        if (typeof node.value === 'string') judge(node, node.value, standsAsClasses(node));
+      },
+      TemplateElement(node) {
+        judge(node, node.value.cooked ?? '', standsAsClasses(node.parent));
+      },
+      JSXText(node) {
+        judge(node, node.value, false);
+      },
+      JSXOpeningElement(node) {
+        if (node.name.type === 'JSXIdentifier' && node.name.name === 'svg') {
+          report(node, 'kit-icons', '<svg>');
+        }
+      },
+    };
+  },
+};
+
 /** The numeric literals `node` returns as it is, or as a branch of `?:`, `&&` or `||`. */
 function returnedNumbers(node) {
   if (node === null || node === undefined) return [];
@@ -1443,6 +1526,7 @@ const puniPlugin = {
     'failure-library-imports': failureLibraryImportsRule,
     'kit-internal-alias': kitInternalAliasRule,
     'kit-icons': kitIconsRule,
+    'design-rules': designRulesRule,
     'exit-code-from-table': exitCodeFromTableRule,
     'scrubbed-writes': scrubbedWritesRule,
   },
@@ -1633,6 +1717,12 @@ export default tseslint.config(
     ignores: [`${ui}/kit/**`],
     plugins: { puni: puniPlugin },
     rules: { 'puni/kit-internal-alias': 'error', 'puni/kit-icons': 'error' },
+  },
+  {
+    files: [`${ui}/**/*.{ts,tsx}`, `${uiApps}/**/*.{ts,tsx}`],
+    ignores: tests,
+    plugins: { puni: puniPlugin },
+    rules: { 'puni/design-rules': 'error' },
   },
   {
     files: ['**/*.test.{ts,tsx}'],

@@ -128,7 +128,7 @@ function probeArtboard(source: PuniSystemSource, lines: readonly string[]): stri
     '<body>',
     '<x-dc>',
     ...(['light', 'dark'] as const).flatMap((theme) => [
-      `<div data-theme="${theme}" style="padding: 8px; background: var(--color-background);">`,
+      `<div data-theme="${theme}" style="padding: calc(var(--spacing) * 2); background: var(--color-background);">`,
       ...(theme === 'light'
         ? [`<p>React {{reactVersion}}, ${source.namespace} {{commit}}</p>`]
         : []),

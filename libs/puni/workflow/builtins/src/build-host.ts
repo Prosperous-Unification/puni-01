@@ -1,13 +1,7 @@
 import { getConfig } from '@langchain/langgraph';
 import { dispatchContextKey } from './plan-run';
 import { join, resolve } from 'node:path';
-import {
-  type PuniRepositoryPairsRequirements,
-  type PuniCheckoutFilesResource,
-  isRecord,
-  recordPlaceOf,
-  type PuniRepositoryRegistryResource,
-} from '@puni-monorepo/shared-checkout';
+import * as checkouts from '@puni-monorepo/shared-checkout';
 import {
   buildDigest,
   mergeAuthorityOf,
@@ -17,12 +11,7 @@ import {
   type PuniLeafDeliveries,
   type PuniLeafWorkers,
 } from '@puni-monorepo/shared-plan';
-import {
-  authorOf,
-  judgePlanForm2,
-  type PuniRecordsCatalog,
-  type PuniRemoteRecords,
-} from '@puni-monorepo/shared-records';
+import * as records from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { canonicalJson, sha256, isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
@@ -39,19 +28,40 @@ import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from '
  * even when the host resolves a new default branch. A fresh journal reads its build preset from
  * the records commit at claim time. First acquisition and same-owner replay share a journal lock.
  * Version 9 passes the accepted endpoint through to the delivery worktree.
- * Only an explicit transfer can admit a different store after terminal and receipt verification. Completion checks publication on the records remote.
+ * Only an explicit transfer can admit a different store after terminal and receipt verification. Completion checks each captured PR against the forge and proving revision before publishing the handoff.
  */
 export interface PuniBuildHostRequirements {
-  readonly checkoutRegistry: PuniRepositoryRegistryResource;
-  readonly checkoutFiles: PuniCheckoutFilesResource;
-  readonly recordsCatalog: PuniRecordsCatalog;
-  readonly recordsGit: publication.PuniBuildRecordsGit & PuniRepositoryPairsRequirements['git'];
-  readonly remoteRecords: PuniRemoteRecords;
+  readonly checkoutRegistry: checkouts.PuniRepositoryRegistryResource;
+  readonly checkoutFiles: checkouts.PuniCheckoutFilesResource;
+  readonly recordsCatalog: records.PuniRecordsCatalog;
+  readonly recordsGit: publication.PuniBuildRecordsGit &
+    checkouts.PuniRepositoryPairsRequirements['git'];
+  readonly remoteRecords: records.PuniRemoteRecords;
   readonly judgeBuildable: (document: PuniBuildPlanRecord['document']) => readonly string[];
-  readonly git: Pick<
-    PuniLeafBuildOptions,
-    'pullRequestEnd' | 'verifiedPullRequestMerge' | 'pullRequestChecks' | 'mergePullRequest'
-  > & {
+  readonly git: Pick<PuniLeafBuildOptions, 'verifiedPullRequestMerge' | 'mergePullRequest'> & {
+    pullRequestChecks(
+      directory: string,
+      head: string,
+      commit: string,
+      options?: { evidence: 'required' },
+    ): Promise<
+      | { passed: true; checks?: records.PuniCheckedPullRequest['checks'] }
+      | { failure: string }
+      | undefined
+    >;
+    pullRequestEnd(
+      directory: string,
+      head: string,
+      expected?: Pick<records.PuniCheckedPullRequest, 'pull' | 'checkedHead'> & {
+        baseBranch: string;
+      },
+    ): ReturnType<PuniLeafBuildOptions['pullRequestEnd']>;
+    checkLandedRevision(
+      root: string,
+      receipt: records.PuniCheckedPullRequest & { merged: string },
+      proving: string,
+      tip: string,
+    ): Promise<void>;
     /** Reads the commit that added the completed plan, even after later edits or commits. */
     readRecordAddition<T>(
       root: string,
@@ -77,7 +87,8 @@ export interface PuniBuildHostRequirements {
   readonly leafBuilds: (
     options: PuniLeafBuildOptions &
       Pick<ReturnType<typeof createLeafJournal>, 'execution' | 'bindWorktree'> & {
-        readonly acceptedSource?: ReturnType<typeof acceptedSourceOf>;
+        readonly acceptedSource?: ReturnType<typeof acceptedSourceOf> &
+          Pick<ReturnType<typeof records.handoffJournal>, 'checkedReceipt' | 'saveChecked'>;
       },
   ) => {
     readonly work: Pick<PuniLeafWorkers, 'perform' | 'release'>;
@@ -122,7 +133,7 @@ const refuseDelivery = (reason: string): never => {
 
 /** Both Git and the forge must identify the source endpoint accepted at intake. */
 function acceptedSourceOf(
-  git: Pick<PuniRepositoryPairsRequirements['git'], 'readRemoteDestinations'>,
+  git: Pick<checkouts.PuniRepositoryPairsRequirements['git'], 'readRemoteDestinations'>,
   target: { repository: string; branch: string },
 ) {
   const { repository } = target;
@@ -146,7 +157,7 @@ function acceptedSourceOf(
       const pr: unknown = JSON.parse(observed);
       if (
         url.exec(pull)?.[1] !== target.repository ||
-        !isRecord(pr) ||
+        !checkouts.isRecord(pr) ||
         pr['url'] !== pull ||
         pr['state'] !== 'OPEN' ||
         pr['baseRefName'] !== target.branch ||
@@ -160,31 +171,51 @@ function acceptedSourceOf(
 }
 
 /** Verifies committed source grants when reading plans, binds delivery to the accepted repository, branch and PR leaf paths, and checks
- * the completed plan and its assessment together on the records default branch. */
+ * the completed plan and its source handoff together on the records default branch, replaying a pending publication from its saved evidence. */
 export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
-  const { publishedReport, publishSavedReport, reviewIsPublished, forwardRecords } =
-    publication.buildReportPublication(needs);
+  const reports = publication.buildReportPublication(needs);
   const recordsOf = (env: PuniServiceCallEnv) => {
     const found = checkoutRegistry.locate(env.workspace.root);
-    const records = checkoutRegistry.resolve(found, 'system-records');
+    const checkout = checkoutRegistry.resolve(found, 'system-records');
     return {
-      root: records.root,
-      files: checkoutFiles.open(records.root, records.type),
+      root: checkout.root,
+      files: checkoutFiles.open(checkout.root, checkout.type),
       rules: found.registry.rulesVersion,
     };
   };
 
+  const complete = (
+    path: string,
+    report: records.PuniBuildReport,
+    env: PuniServiceCallEnv,
+    journal?: string,
+    evidence?: { origin: 'completion-commit' },
+  ) =>
+    reports.complete(
+      path,
+      report,
+      env,
+      journal,
+      recordsOf(env),
+      (target) => {
+        const accepted = acceptedSourceOf(needs.recordsGit, target);
+        accepted.checkRemote(env.workspace.root, 'origin', target.branch);
+      },
+      evidence,
+    );
   return {
     readPlan(path, env) {
       const { root, files } = recordsOf(env);
       const file = recordsCatalog.locate(files, path);
       if (file?.kind !== 'plan')
         throw new PuniPlanUnbuildable({ details: { reason: `${path} is no plan record` } });
-      const status = recordPlaceOf(file.path)?.status;
+      const status = checkouts.recordPlaceOf(file.path)?.status;
       if (status === undefined)
         throw new PuniPlanUnbuildable({ details: { reason: `${file.path} has no status` } });
-      const judged = judgePlanForm2(publication.buildRecordDataOf(files, file.path, 'plan'));
+      const judged = records.judgePlanForm2(
+        publication.buildRecordDataOf(files, file.path, 'plan'),
+      );
       if ('problem' in judged)
         throw new PuniPlanUnbuildable({
           details: { reason: `${file.path} holds no plan of form 2: ${judged.problem}` },
@@ -220,19 +251,21 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const moved = recordsCatalog.changeStatus(files, {
         record: path,
         status,
-        author: authorOf(env),
+        author: records.authorOf(env),
       });
       await git.commit(root, [moved.from, moved.path], `Move ${moved.path} to ${status}`);
       await git.push(root);
       return moved.path;
     },
-    async publishSavedReport(path, digest, env) {
-      const { root } = recordsOf(env);
-      const published = publishedReport(root, path, digest);
-      if (published !== undefined) return published.path;
-      return recordPlaceOf(path)?.status === '040-completed'
-        ? publishSavedReport(root, path, digest)
-        : undefined;
+    publishSavedReport(path, digest, env, journal) {
+      return reports.resumePublication(
+        recordsOf(env).root,
+        path,
+        digest,
+        env,
+        journal,
+        (report, evidence) => complete(path, report, env, journal, evidence),
+      );
     },
     async leaves(plan, digest, journal, env, rounds) {
       const root = env.workspace.root;
@@ -243,6 +276,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const leafJournal = createLeafJournal(git, join(directory, 'leaves.json'), execution);
       const authority = mergeAuthorityOf(plan);
       if ('problem' in authority) return refuseDelivery(authority.problem);
+      const receipts = records.handoffJournal(git, directory, digest);
       const builds = needs.leafBuilds({
         execution,
         bindWorktree: leafJournal.bindWorktree,
@@ -253,13 +287,16 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         key,
         mayMerge: authority.mayMerge,
         ...(plan.schema === 'puni.plan/9' && {
-          acceptedSource: acceptedSourceOf(needs.recordsGit, plan.deliveryTarget),
+          acceptedSource: {
+            ...acceptedSourceOf(needs.recordsGit, plan.deliveryTarget),
+            ...receipts,
+          },
         }),
         openPullRequest: (at, head, title) =>
           git.openPullRequest(at, { base: branch, head, title }),
-        pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
+        pullRequestEnd: (...args) => git.pullRequestEnd(...args),
         verifiedPullRequestMerge: (at, proof) => git.verifiedPullRequestMerge(at, proof),
-        pullRequestChecks: (at, head, commit) => git.pullRequestChecks(at, head, commit),
+        pullRequestChecks: (...args) => git.pullRequestChecks(...args),
         mergePullRequest: (at, head, commit) => git.mergePullRequest(at, head, commit),
         agent: async (leaf, attempt, workspace, earlier) => {
           await execution.dispatch();
@@ -318,6 +355,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           score: scoreLeaf,
         },
         deliveries: builds.deliveries,
+        checkedReceipt: (number) => receipts.checkedReceipt(number),
         journal: leafJournal,
         taken: takenLeavesAt(git, takenFile, execution),
       };
@@ -356,12 +394,18 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         instruction: `Review what the build of ${plan.plan.record.title} delivered. Build request ${identity}.`,
         maxRuns: settings.strictnessSettings.finalReview.maxDiscoveryRounds,
       };
-      return judgeProvingFinalReview(
+      const review = judgeProvingFinalReview(
         plan,
         revision,
         { template, files, root, remoteRecords: needs.remoteRecords, recordsCatalog },
         request,
       );
+      if (plan.schema !== 'puni.plan/9' || !('record' in review) || review.problem) return review;
+      const text =
+        needs.remoteRecords.read(root, (remote) =>
+          recordsCatalog.locate(remote, review.record) ? remote.readText(review.record) : undefined,
+        ) ?? files.readText(review.record);
+      return { ...review, findings: records.reviewFollowUp(records.readFiledReview(text)) };
     },
     async gate(env) {
       const root = env.workspace.root;
@@ -369,52 +413,6 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const run = await git.runAt(root, revision, gateCommand());
       return run.passed ? { revision } : { failure: run.output };
     },
-    async complete(path, report, env) {
-      const { root, rules } = recordsOf(env);
-      let { files } = recordsOf(env);
-      const published = publishedReport(root, path, report.plan.digest);
-      if (published !== undefined) return published.path;
-      if (recordPlaceOf(path)?.status === '040-completed') {
-        return publishSavedReport(root, path, report.plan.digest, report);
-      }
-      const reviewPublished = reviewIsPublished(root, report.review.record);
-      if (reviewPublished) {
-        const originalPlan = files.readText(path);
-        forwardRecords(root, files.readHeadCommit());
-        files = checkoutFiles.open(root, 'system-records');
-        const reused = publishedReport(root, path, report.plan.digest);
-        if (reused !== undefined) return reused.path;
-        if (files.readText(path) !== originalPlan)
-          throw new PuniBuildStepFailed({
-            details: { reason: `the plan at ${path} changed while updating the records checkout` },
-          });
-      }
-      const title = `Build of ${recordPlaceOf(path)?.name.split('/').at(-1)?.replace(/\.md$/u, '') ?? path}`;
-      // A report whose name another record holds is named by its plan's digest, the same in every
-      // attempt; a repeated completion found its own report by digest above, so it never gets here.
-      const record = recordsCatalog.file(files, {
-        kind: 'assessment',
-        title,
-        suffix: { digest: report.plan.digest },
-        topics: 'build',
-        summary: 'What the build of the plan delivered, and the evidence that it passed.',
-        commit: report.gate.revision,
-        rules,
-        body: `# ${title}\n\nThe build of ${report.plan.path}.\n\n\`\`\`json puni-data\n${JSON.stringify(report, null, 2)}\n\`\`\`\n`,
-        author: authorOf(env),
-      });
-      const moved = recordsCatalog.changeStatus(files, {
-        record: path,
-        status: '040-completed',
-        author: authorOf(env),
-      });
-      // The final review a review run filed is committed with the report that names it, if it is not yet.
-      await git.commit(
-        root,
-        [record, moved.from, moved.path, ...(reviewPublished ? [] : [report.review.record])],
-        `File ${record}, and complete ${moved.path}`,
-      );
-      return publishSavedReport(root, moved.path, report.plan.digest);
-    },
+    complete,
   };
 }

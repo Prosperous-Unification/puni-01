@@ -36,7 +36,7 @@ The gate refuses an app whose overlay or release file names an environment the u
 
 There the cluster refuses what the gate refuses, as dev0 runs unjudged branches: see the unit's
 `admission.yaml`. A pod names its environment's priority class or none. A cluster-wide kind, another
-namespace and a claim are refused only as `delivery`, which Argo CD does not yet act as.
+namespace and a claim are refused only as `delivery`, which Argo CD makes an app's objects as.
 
 ## What judges it
 

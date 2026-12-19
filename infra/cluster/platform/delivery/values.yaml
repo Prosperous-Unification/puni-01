@@ -1,0 +1,24 @@
+# The named values of the delivery unit, each on one line, which kustomization.yaml puts wherever
+# a project or ApplicationSet needs it. Kept out of the cluster: kustomize drops local config.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: delivery-values
+  annotations:
+    config.kubernetes.io/local-config: 'true'
+data:
+  # The repository of the units and of prod's release files on main, which every Application
+  # takes its manifests from. puni-01 is public: Argo CD reads it without a login.
+  units: https://github.com/Prosperous-Unification/puni-01.git
+  # The repository whose branches deploy/stag and deploy/dev0 hold the release files of stag and
+  # dev0. Another than units if CI's App is to stay out of puni-01 (050.6).
+  deployBranches: https://github.com/Prosperous-Unification/puni-01.git
+  # The cluster every project and ApplicationSet delivers to, by the name Argo CD knows it by: its
+  # own is in-cluster. A cluster of its own for the apps is registered in Argo CD under a name and
+  # named here.
+  cluster: in-cluster
+  # Where the apps' images are pushed, as REGISTRY/ORGANIZATION: an app's image is APP there, and
+  # APP-dev0 for dev0, at the digest its release file gives. The organization is a placeholder until
+  # the owner names the Docker Hub organization the images are pushed to (050.1); this line alone
+  # changes then.
+  images: docker.io/prosperousunification
