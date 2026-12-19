@@ -2,15 +2,7 @@ import { getConfig } from '@langchain/langgraph';
 import { dispatchContextKey } from './plan-run';
 import { join, resolve } from 'node:path';
 import * as checkouts from '@puni-monorepo/shared-checkout';
-import {
-  buildDigest,
-  mergeAuthorityOf,
-  judgeForm2Acceptance,
-  judgeProvingFinalReview,
-  type PuniLeafChecks,
-  type PuniLeafDeliveries,
-  type PuniLeafWorkers,
-} from '@puni-monorepo/shared-plan';
+import * as plans from '@puni-monorepo/shared-plan';
 import * as records from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { canonicalJson, sha256, isProfileHint } from '@puni-monorepo/shared-workflow';
@@ -20,6 +12,7 @@ import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies
 import type { PuniLeafBuildOptions } from './leaf-build-options';
 import { createJournalClaim } from './build-files';
 import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
+import { publicationValue, recordsRepository } from './record-publication';
 import * as publication from './build-report-publication';
 import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from './leaf-journal';
 
@@ -27,7 +20,8 @@ import { createLeafJournal, leafEntriesAt, leafExecution, takenLeavesAt } from '
  * Leaf builds bind worktrees to journaled attempts. Recovery passes their recorded PR identity to Git
  * even when the host resolves a new default branch. A fresh journal reads its build preset from
  * the records commit at claim time. First acquisition and same-owner replay share a journal lock.
- * Version 9 passes the accepted endpoint through to the delivery worktree.
+ * Version 9 passes the accepted endpoint to delivery. Claims require the records default
+ * branch at the selected revision, its upstream, and clean paths for the status move.
  * Only an explicit transfer can admit a different store after terminal and receipt verification. Completion checks each captured PR against the forge and proving revision before publishing the handoff.
  */
 export interface PuniBuildHostRequirements {
@@ -91,9 +85,9 @@ export interface PuniBuildHostRequirements {
           Pick<ReturnType<typeof records.handoffJournal>, 'checkedReceipt' | 'saveChecked'>;
       },
   ) => {
-    readonly work: Pick<PuniLeafWorkers, 'perform' | 'release'>;
-    readonly checks: Omit<PuniLeafChecks, 'score'>;
-    readonly deliveries: PuniLeafDeliveries;
+    readonly work: Pick<plans.PuniLeafWorkers, 'perform' | 'release'>;
+    readonly checks: Omit<plans.PuniLeafChecks, 'score'>;
+    readonly deliveries: plans.PuniLeafDeliveries;
   };
 }
 
@@ -171,18 +165,14 @@ function acceptedSourceOf(
 }
 
 /** Verifies committed source grants when reading plans, binds delivery to the accepted repository, branch and PR leaf paths, and checks
- * the completed plan and its source handoff together on the records default branch, replaying a pending publication from its saved evidence. */
+ * claims with a leased push and the completed plan and its source handoff together on the records default branch, replaying a pending publication from its saved evidence. */
 export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
-  const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
+  const { checkoutRegistry, checkoutFiles, recordsCatalog, git, recordsGit, remoteRecords } = needs;
   const reports = publication.buildReportPublication(needs);
   const recordsOf = (env: PuniServiceCallEnv) => {
     const found = checkoutRegistry.locate(env.workspace.root);
-    const checkout = checkoutRegistry.resolve(found, 'system-records');
-    return {
-      root: checkout.root,
-      files: checkoutFiles.open(checkout.root, checkout.type),
-      rules: found.registry.rulesVersion,
-    };
+    const { root, type } = checkoutRegistry.resolve(found, 'system-records');
+    return { root, files: checkoutFiles.open(root, type), rules: found.registry.rulesVersion };
   };
 
   const complete = (
@@ -191,81 +181,113 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     env: PuniServiceCallEnv,
     journal?: string,
     evidence?: { origin: 'completion-commit' },
-  ) =>
-    reports.complete(
-      path,
-      report,
-      env,
-      journal,
-      recordsOf(env),
-      (target) => {
-        const accepted = acceptedSourceOf(needs.recordsGit, target);
-        accepted.checkRemote(env.workspace.root, 'origin', target.branch);
-      },
-      evidence,
-    );
+  ) => {
+    const check = (target: Parameters<typeof acceptedSourceOf>[1]) => {
+      const accepted = acceptedSourceOf(recordsGit, target);
+      accepted.checkRemote(env.workspace.root, 'origin', target.branch);
+    };
+    return reports.complete(path, report, env, journal, recordsOf(env), check, evidence);
+  };
+  type ConfirmedPlan = { path: string; text: string; base: string };
+  const confirmedPlans = new WeakMap<PuniServiceCallEnv, ConfirmedPlan>();
   return {
     readPlan(path, env) {
       const { root, files } = recordsOf(env);
       const file = recordsCatalog.locate(files, path);
-      if (file?.kind !== 'plan')
-        throw new PuniPlanUnbuildable({ details: { reason: `${path} is no plan record` } });
+      if (file?.kind !== 'plan') return refuseDelivery(path + ' is no plan record');
       const status = checkouts.recordPlaceOf(file.path)?.status;
-      if (status === undefined)
-        throw new PuniPlanUnbuildable({ details: { reason: `${file.path} has no status` } });
-      const judged = records.judgePlanForm2(
-        publication.buildRecordDataOf(files, file.path, 'plan'),
-      );
+      if (!status) return refuseDelivery(file.path + ' has no status');
+      const text = files.readText(file.path);
+      const front = checkouts.parseFrontMatter(text);
+      if ('fields' in front && front.fields.some(({ key }) => key === 'superseded-by'))
+        return refuseDelivery(file.path + ' has been superseded');
+      // Decode the same bytes checked for supersession and compared when moving the plan.
+      const snapshot = { ...files, readText: () => text };
+      const payload = publication.buildRecordDataOf(snapshot, file.path, 'plan');
+      const judged = records.judgePlanForm2(payload);
       if ('problem' in judged)
-        throw new PuniPlanUnbuildable({
-          details: { reason: `${file.path} holds no plan of form 2: ${judged.problem}` },
-        });
+        return refuseDelivery(`${file.path} holds no plan of form 2: ${judged.problem}`);
       const { document } = judged;
-      if (document.plan === undefined || document.outcome !== 'accepted') {
-        throw new PuniPlanUnbuildable({
-          details: { reason: `${file.path} holds no accepted plan` },
-        });
-      }
+      if (document.outcome !== 'accepted')
+        return refuseDelivery(file.path + ' holds no accepted plan');
       if (document.schema === 'puni.plan/9') {
-        const problem = judgeForm2Acceptance(document, (commit, path) => {
+        const problem = plans.judgeForm2Acceptance(document, (commit, path) => {
           const read = needs.recordsGit.readCommittedText(root, commit, path);
           return 'text' in read ? read.text : undefined;
         });
         if (problem !== undefined) return refuseDelivery(problem);
       }
-      return Promise.resolve<PuniBuildPlanRecord>({
-        path: file.path,
-        status,
-        document,
-        unbuildable: needs.judgeBuildable(document),
-      });
+      if (status === '020-confirmed') {
+        const base = publicationValue(recordsGit.readFullHead(root)).text;
+        confirmedPlans.set(env, { path: file.path, text, base });
+      }
+      const unbuildable = needs.judgeBuildable(document);
+      return Promise.resolve({ path: file.path, status, document, unbuildable });
     },
     claim: createJournalClaim({
       git,
-      recordsGit: needs.recordsGit,
+      recordsGit,
       recordsRoot: (env) => recordsOf(env).root,
       readLeaves: (path) => leafEntriesAt(git, path),
     }),
-    async moveTo(path, status, env) {
-      const { root, files } = recordsOf(env);
-      const moved = recordsCatalog.changeStatus(files, {
-        record: path,
-        status,
-        author: records.authorOf(env),
+    moveTo(path, status, env) {
+      const { root, files: local } = recordsOf(env);
+      const selection = confirmedPlans.get(env);
+      if (!selection || selection.path !== path || status !== '030-in-progress')
+        return refuseDelivery('a claim must move the confirmed plan it just read');
+      const repository = recordsRepository({ git: recordsGit }, root);
+      const moved = remoteRecords.read(root, (files) => {
+        const base = publicationValue(recordsGit.readFullHead(files.root)).text;
+        if (base !== selection.base || files.readText(path) !== selection.text)
+          return refuseDelivery(path + ' changed before the build claimed it');
+        const upstream = recordsGit.containsCommit(root, base, '@{upstream}');
+        if ('failure' in upstream)
+          return refuseDelivery(`${root} has no upstream to push to: ${upstream.failure}`);
+        if (!upstream.holds)
+          return refuseDelivery('the records upstream diverged from the selected revision');
+        const { worktrees } = publicationValue(recordsGit.listWorktrees(root));
+        if (!worktrees.some((tree) => tree.path === root && tree.branch === repository.branch))
+          return refuseDelivery('the records default branch must be checked out to claim');
+        const author = records.authorOf(env);
+        const change = recordsCatalog.changeStatus(files, { record: path, status, author });
+        const paths = [change.from, change.path];
+        const { commit } = publicationValue(
+          recordsGit.commitPaths(files.root, paths, 'Claim ' + change.path),
+        );
+        if (publicationValue(recordsGit.readFullHead(root)).text !== base)
+          return refuseDelivery('the local records branch moved before the claim');
+        const changed = publicationValue(recordsGit.listChangedFiles(root)).files;
+        if (
+          local.describe(change.path) !== 'absent' ||
+          paths.some((path) => changed.includes(path))
+        )
+          return refuseDelivery('local changes prevent fast-forwarding the claim for ' + path);
+        const pushed = publicationValue(
+          recordsGit.pushCommit(files.root, { ...repository, base, commit }),
+        );
+        if ('moved' in pushed) return refuseDelivery('the records revision moved during the claim');
+        return { ...change, commit };
       });
-      await git.commit(root, [moved.from, moved.path], `Move ${moved.path} to ${status}`);
-      await git.push(root);
-      return moved.path;
+      publicationValue(recordsGit.fastForward(root, repository.branch, moved.commit));
+      return Promise.resolve(moved.path);
     },
-    publishSavedReport(path, digest, env, journal) {
-      return reports.resumePublication(
-        recordsOf(env).root,
+    async publishSavedReport(path, digest, env, journal) {
+      const { root, files } = recordsOf(env);
+      const published = await reports.resumePublication(
+        root,
         path,
         digest,
         env,
         journal,
         (report, evidence) => complete(path, report, env, journal, evidence),
       );
+      if (published !== undefined || checkouts.recordPlaceOf(path)?.status !== '030-in-progress')
+        return published;
+      const matches = (remote: checkouts.PuniCheckoutFiles) =>
+        remote.exists(path) && remote.readText(path) === files.readText(path);
+      if (!remoteRecords.read(root, matches))
+        return refuseDelivery(path + ' has no matching published claim');
+      return undefined;
     },
     async leaves(plan, digest, journal, env, rounds) {
       const root = env.workspace.root;
@@ -274,7 +296,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const key = digest.slice(0, 12);
       const execution = leafExecution(env.run?.runId);
       const leafJournal = createLeafJournal(git, join(directory, 'leaves.json'), execution);
-      const authority = mergeAuthorityOf(plan);
+      const authority = plans.mergeAuthorityOf(plan);
       if ('problem' in authority) return refuseDelivery(authority.problem);
       const receipts = records.handoffJournal(git, directory, digest);
       const builds = needs.leafBuilds({
@@ -320,7 +342,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         },
         gateCommand: gateCommand(`origin/${branch}`),
       });
-      const scoreLeaf: PuniLeafChecks['score'] = async (leaf, candidate, review) => {
+      const scoreLeaf: plans.PuniLeafChecks['score'] = async (leaf, candidate, review) => {
         const round = await rounds.perform({
           task: 'score-leaf',
           key: `${leaf.number}@${candidate.commit}${review === 'fresh' ? '/fresh' : ''}`,
@@ -343,17 +365,11 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           handOut: (leaf) => {
             const path = join(directory, 'cited', `${leaf.number}.txt`);
             const cited = git.readText(path)?.trim();
-            return Promise.resolve(
-              cited === undefined || cited === ''
-                ? { pending: `do it, then write its result, ${leaf.result ?? ''}, in ${path}` }
-                : { cited },
-            );
+            const pending = `do it, then write its result, ${leaf.result ?? ''}, in ${path}`;
+            return Promise.resolve(cited === undefined || cited === '' ? { pending } : { cited });
           },
         },
-        checks: {
-          ...builds.checks,
-          score: scoreLeaf,
-        },
+        checks: { ...builds.checks, score: scoreLeaf },
         deliveries: builds.deliveries,
         checkedReceipt: (number) => receipts.checkedReceipt(number),
         journal: leafJournal,
@@ -362,10 +378,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     },
     async review(plan, env, settings) {
       const template = plan.plan.finalReview;
-      if (template === undefined)
-        throw new PuniPlanUnbuildable({
-          details: { reason: 'the plan names no template for its final review' },
-        });
+      if (!template) return refuseDelivery('the plan names no template for its final review');
       const workspace = env.workspace.root;
       const revision = await git.fetchTip(workspace, await git.baseBranch(workspace));
       const { root, files } = recordsOf(env);
@@ -379,30 +392,20 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
               profile: context.choice.profile,
               prove: context.choice.byHint.prove ?? context.profiles.hints.prove,
             };
-      const identity = sha256(
-        canonicalJson([
-          'acceptedDigest' in plan ? plan.acceptedDigest : buildDigest(plan),
-          settings ?? null,
-          profiles ?? null,
-          template,
-          revision,
-        ]),
-      );
+      const digest = 'acceptedDigest' in plan ? plan.acceptedDigest : plans.buildDigest(plan);
+      const inputs = [digest, settings ?? null, profiles ?? null, template, revision];
+      const identity = sha256(canonicalJson(inputs));
       const request = settings && {
         identity,
         profiles,
         instruction: `Review what the build of ${plan.plan.record.title} delivered. Build request ${identity}.`,
         maxRuns: settings.strictnessSettings.finalReview.maxDiscoveryRounds,
       };
-      const review = judgeProvingFinalReview(
-        plan,
-        revision,
-        { template, files, root, remoteRecords: needs.remoteRecords, recordsCatalog },
-        request,
-      );
+      const sources = { template, files, root, remoteRecords, recordsCatalog };
+      const review = plans.judgeProvingFinalReview(plan, revision, sources, request);
       if (plan.schema !== 'puni.plan/9' || !('record' in review) || review.problem) return review;
       const text =
-        needs.remoteRecords.read(root, (remote) =>
+        remoteRecords.read(root, (remote) =>
           recordsCatalog.locate(remote, review.record) ? remote.readText(review.record) : undefined,
         ) ?? files.readText(review.record);
       return { ...review, findings: records.reviewFollowUp(records.readFiledReview(text)) };

@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { rejects } from 'node:assert/strict';
+import { ok, rejects } from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ideaRulesVersion, type PuniRegisteredRepository } from '@puni-monorepo/shared-checkout';
+import {
+  checkoutModule,
+  formatRegistry,
+  ideaRulesVersion,
+  type PuniRegisteredRepository,
+} from '@puni-monorepo/shared-checkout';
 import { acceptedForm2Digest, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
+import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import {
   planningModule,
   type PuniPlanSettings,
@@ -13,11 +19,13 @@ import {
 import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import {
   judgePlanForm2,
+  recordsModule,
   type PuniPlanForm2,
   type PuniRunFiling,
 } from '@puni-monorepo/shared-records';
 import {
   fixtureGitEnv,
+  fixtureRemotes,
   runGit,
   writeRepositoryFile,
   closeAfterEach,
@@ -32,11 +40,14 @@ import {
 } from '@puni-monorepo/shared-testing';
 import {
   type PuniGraphWorkflow,
+  sha256,
   type PuniWorkflowAnswer,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
+import { createBuildHost, type PuniBuildHostRequirements } from './build-host';
 import { planWorkflow, type PuniPlanSdk } from './plan';
+import { refuseCall } from '@puni-monorepo/shared-service';
 import type { PuniPlanDueIdea } from './plan-ideas';
 import * as owner from './plan-owner';
 
@@ -219,13 +230,9 @@ function handedOut(answer: PuniWorkflowAnswer, task: string): Record<string, unk
   return (out?.input ?? {}) as Record<string, unknown>;
 }
 
-/** The engine and a workspace, and a run of `definition` over a fake host driven through `explore` to `score`. */
-async function begun(
-  definition: PuniGraphWorkflow<PuniPlanSdk>,
+function planningHost(
   values?: PuniPlanSettings,
-  exploration: unknown = explored,
   dueIdeas: readonly PuniPlanDueIdea[] = [],
-  inputs: Readonly<Record<string, string>> = {},
   committedPreset?: object,
   now: () => Date = () => new Date(at),
 ) {
@@ -291,6 +298,20 @@ async function begun(
         }),
     };
   }
+  return { engine, env, puni, filed };
+}
+
+/** The engine and a workspace, and a run of `definition` over a fake host driven through `explore` to `score`. */
+async function begun(
+  definition: PuniGraphWorkflow<PuniPlanSdk>,
+  values?: PuniPlanSettings,
+  exploration: unknown = explored,
+  dueIdeas: readonly PuniPlanDueIdea[] = [],
+  inputs: Readonly<Record<string, string>> = {},
+  committedPreset?: object,
+  now: () => Date = () => new Date(at),
+) {
+  const { engine, env, puni, filed } = planningHost(values, dueIdeas, committedPreset, now);
   const state = 'run.sqlite';
   const reply = (task: string, given: unknown) =>
     engine.submit(definition, puni, env, { state, task, reply: given });
@@ -1759,6 +1780,422 @@ describe('[p10] source delivery reservations', () => {
       checkLocalDelivery(filed, cases);
     }
   }, 90_000);
+
+  test('A routine plan with omitted selectors can be claimed and read in progress', async () => {
+    const run = await runWith();
+    handedOut(await run.reply('score', scores), 'draft');
+    expect(await run.reply('draft', drafted)).toMatchObject({ status: 'done' });
+    const [filing] = run.filed;
+    ok(filing);
+    const document = filing.document;
+    ok(document.schema === 'puni.plan/9' && document.outcome === 'accepted');
+    expect(document).toMatchObject({
+      replaces: [],
+      acceptance: { kind: 'waived' },
+      plan: { mayMerge: true },
+    });
+    const root = '/w/demo-records';
+    const path = 'nav/plans/020-confirmed/2031-01-01-tea.md';
+    const committed = {
+      [path]:
+        '---\npuni-doc-type: record\nkind: plan\nstatus: 020-confirmed\n---\n' +
+        filing.body +
+        '\n```json puni-data\n' +
+        JSON.stringify(document) +
+        '\n```\n',
+    };
+    const memory = createMemoryHost(
+      { '/w/demo/puni.json': formatRegistry('system-state', fixtureRemotes, 11) },
+      {
+        repositories: {
+          [root]: { committed, remotes: { origin: ['/origin'] } },
+          '/origin': { committed, bare: true },
+          '/preset': { committed: { 'nav/settings/plan/default.json': JSON.stringify(preset) } },
+        },
+      },
+    );
+    const services = track(
+      DiBag.createBuilder()
+        .withInstalledModules([checkoutModule, recordsModule])
+        .withServices(memory.services)
+        .buildContainer(),
+    );
+    const recordsGit = services.resolve('git');
+    const checkoutFiles = services.resolve('checkoutFiles');
+    const beforeClaim = recordsGit.readFullHead(root);
+    ok('text' in beforeClaim);
+    let usesPreClaimSnapshot = false;
+    let hasMovedLocally = false;
+    let checkedOutBranch = 'other';
+    let upstream: 'present' | 'missing' | 'diverged' = 'present';
+    const ports = {
+      recordsGit: {
+        ...recordsGit,
+        readFullHead: (directory) =>
+          directory === root && hasMovedLocally
+            ? { text: 'a'.repeat(40) }
+            : recordsGit.readFullHead(directory),
+        containsCommit(directory, tip, ancestor) {
+          if (ancestor === '@{upstream}') {
+            if (upstream === 'missing') return { failure: 'No upstream configured' };
+            if (upstream === 'diverged') return { holds: false };
+          }
+          const revision = ancestor === '@{upstream}' ? beforeClaim.text : ancestor;
+          return recordsGit.containsCommit(directory, tip, revision);
+        },
+        listWorktrees: () => ({ worktrees: [{ path: root, branch: checkedOutBranch }] }),
+      },
+      checkoutFiles,
+      checkoutRegistry: services.resolve('checkoutRegistry'),
+      recordsCatalog: services.resolve('recordsCatalog'),
+      judgeBuildable: () => [],
+      remoteRecords: {
+        read: (directory, work) => {
+          const tip = recordsGit.fetchDefaultBranch(directory, 'origin');
+          ok('commit' in tip);
+          const revision = usesPreClaimSnapshot ? beforeClaim.text : tip.commit;
+          expect(recordsGit.addDetachedWorktree(directory, '/read', revision)).toEqual({
+            changed: true,
+          });
+          try {
+            return work(checkoutFiles.open('/read', 'system-records'));
+          } finally {
+            recordsGit.removeWorktree(directory, '/read', { force: true });
+          }
+        },
+      },
+    } satisfies Omit<PuniBuildHostRequirements, 'git' | 'leafBuilds'>;
+    const build = createBuildHost(ports as unknown as PuniBuildHostRequirements);
+    const first = testEnv('/w/demo');
+    const competing = testEnv('/w/demo');
+    await build.readPlan(path, first);
+    await build.readPlan(path, competing);
+    await rejects(
+      async () => build.moveTo(path, '030-in-progress', first),
+      /default branch must be checked out/u,
+    );
+    expect(recordsGit.fetchDefaultBranch(root, 'origin')).toMatchObject({
+      commit: beforeClaim.text,
+    });
+    checkedOutBranch = 'main';
+    for (const problem of ['missing', 'diverged'] as const) {
+      upstream = problem;
+      await rejects(
+        async () => build.moveTo(path, '030-in-progress', first),
+        problem === 'missing' ? /has no upstream/u : /upstream diverged/u,
+      );
+      expect(recordsGit.fetchDefaultBranch(root, 'origin')).toMatchObject({
+        commit: beforeClaim.text,
+      });
+      expect(recordsGit.readFullHead(root)).toEqual(beforeClaim);
+    }
+    upstream = 'present';
+    hasMovedLocally = true;
+    await rejects(
+      async () => build.moveTo(path, '030-in-progress', first),
+      /local records branch moved/u,
+    );
+    hasMovedLocally = false;
+    const destination = path.replace('020-confirmed', '030-in-progress');
+    memory.nodes.set(root + '/' + destination, 'Local work');
+    await rejects(
+      async () => build.moveTo(path, '030-in-progress', first),
+      /local changes prevent fast-forwarding/u,
+    );
+    expect(recordsGit.fetchDefaultBranch(root, 'origin')).toMatchObject({
+      commit: beforeClaim.text,
+    });
+    expect(memory.nodes.get(root + '/' + destination)).toBe('Local work');
+    memory.nodes.delete(root + '/' + destination);
+    const moved = await build.moveTo(path, '030-in-progress', first);
+    expect(moved).toBe(destination);
+    await rejects(
+      async () => build.moveTo(path, '030-in-progress', competing),
+      /changed before the build claimed it/u,
+    );
+    expect(await build.readPlan(moved, first)).toMatchObject({
+      status: '030-in-progress',
+      document,
+    });
+    expect(await build.publishSavedReport(moved, document.acceptedDigest, first)).toBeUndefined();
+    usesPreClaimSnapshot = true;
+    await rejects(
+      build.publishSavedReport(moved, document.acceptedDigest, first),
+      /no matching published claim/u,
+    );
+  });
+
+  test('Proven fallback and reserved predecessor', async () => {
+    const original = await begun(
+      planWorkflow,
+      undefined,
+      {
+        facts: [],
+        points: exploration.points.map((point) => ({
+          ...point,
+          options: point.options.map((option) => ({ ...option, effect: 'change' })),
+        })),
+      },
+      [],
+      {},
+      {
+        ...preset,
+        owner: {
+          decidePointsWhenAbsent: true,
+          finalAcceptance: 'required',
+          mergeReservation: 'owner',
+        },
+      },
+    );
+    handedOut(await original.reply('score', scores), 'draft');
+    const anchor = { point: 'f-1', at: 'workItem:010' };
+    const firstCheck = handedOut(
+      await original.reply('draft', { ...drafted, applied: [anchor] }),
+      'verify',
+    );
+    const check = {
+      checks: [{ point: 'f-1', holds: true, evidence: 'Item 010 brews tea.' }],
+      noticed: [],
+    };
+    const review = handedOut(
+      await original.reply('verify', { ...check, anchors: [anchor], digest: firstCheck['digest'] }),
+      'review',
+    );
+    await original.reply('review', { verdict: 'accept', digest: review['digest'] });
+    const accepted = fileOf(original.filed).document;
+    if (
+      accepted?.schema !== 'puni.plan/9' ||
+      accepted.outcome !== 'accepted' ||
+      accepted.acceptance.kind !== 'owner'
+    )
+      throw new Error('missing accepted fixture');
+    const { deliveryTarget, acceptedDigest, ...old } = accepted;
+    expect(deliveryTarget.branch).toBe('main');
+    expect(acceptedDigest).toHaveLength(64);
+    for (const reservation of ['fallback', 'explicit', 'ambiguous', 'pinned']) {
+      const by = accepted.acceptance.by;
+      const mergeDecision =
+        reservation === 'explicit'
+          ? {
+              by: 'person' as const,
+              words: 'I will merge.',
+              round: old.rounds.at(-1)?.id ?? 'missing',
+            }
+          : undefined;
+      const proposal = { ...old.plan, mayMerge: false };
+      const evidence = {
+        ...old,
+        schema: 'puni.plan/8' as const,
+        settings: {},
+        plan: proposal,
+        proofs: reservation === 'ambiguous' ? undefined : old.proofs,
+        ...(mergeDecision && { mergeDecision }),
+      };
+      const digest = acceptedForm2Digest(evidence);
+      const approval = {
+        acceptance: { kind: 'owner' as const, digest, by },
+        reviews: [{ verdict: 'accept' as const, digest, by, at }],
+      };
+      const predecessor =
+        reservation === 'ambiguous'
+          ? {
+              ...old,
+              schema: 'puni.plan/7',
+              plan: proposal,
+              settings: {},
+              ...approval,
+              stops: undefined,
+              proofs: undefined,
+              agentAttempts: undefined,
+              discoveryAttempts: undefined,
+            }
+          : { ...evidence, ...approval, acceptedDigest: digest };
+      const selectedPlan = reservation === 'pinned' ? accepted : predecessor;
+      const body = '\n```json puni-data\n' + JSON.stringify(selectedPlan) + '\n```\n';
+      const selected = 'nav/plans/020-confirmed/2031-01-01-tea.md';
+      const ref = { path: 'nav/plans/2031-01-01-tea.md', digest: sha256(body) };
+      const host = planningHost(undefined, [], {
+        ...preset,
+        owner: { ...preset.owner, requireInterviewApproval: reservation === 'pinned' },
+      });
+      const pin = await host.puni.navigator.planning.pin.plan({ input: {}, env: host.env });
+      const state = 'adopt.sqlite';
+      const selectedBase = pin.output.settings.commit;
+      ok(selectedBase);
+      let filingRevision = { base: selectedBase, commit: 'f'.repeat(40) };
+      let publications = 0;
+      const sdk: PuniPlanSdk = {
+        ...host.puni,
+        burokrat: {
+          record: {
+            ...host.puni.burokrat.record,
+            current: () => Promise.resolve({ output: [{ path: selected, ref }] }),
+            publish: (call) => {
+              publications += 1;
+              return host.puni.burokrat.record.publish(call);
+            },
+            file: async (call) => {
+              const { output } = await host.puni.burokrat.record.file(call);
+              return {
+                output: {
+                  ...output,
+                  ...filingRevision,
+                  predecessors: [ref.path],
+                },
+              };
+            },
+          },
+        },
+      };
+      const inputs = { goal: proposal.goal, supersedes: selected, 'adopt-digest': ref.digest };
+      const start = await host.engine
+        .start(planWorkflow, sdk, { inputs, state, env: host.env })
+        .catch((cause: unknown) => String(cause));
+      expect(start).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'read-adoption' }] });
+      const submit = (task: string, reply: unknown) =>
+        host.engine.submit(planWorkflow, sdk, host.env, { state, task, reply });
+      handedOut(await submit('read-adoption', { body: body + ' ' }), 'read-adoption');
+      let end = await submit('read-adoption', { body });
+      if (reservation !== 'fallback') {
+        const ask = handedOut(end, 'ask');
+        expect(ask['mergeAuthority']).toMatchObject({ scope: proposal.scope });
+        const resumed = await host.engine.next(planWorkflow, sdk, host.env, state);
+        expect(handedOut(resumed, 'ask')).toEqual(ask);
+        expect(ask['predecessor']).toEqual(ref);
+        const merges = { by: 'puni', words: 'Release merge for this tea plan.' };
+        if (reservation === 'pinned') {
+          await rejects(
+            host.engine.submit(
+              planWorkflow,
+              sdk,
+              { ...host.env, actor: { kind: 'agent', id: 'worker' } },
+              {
+                state,
+                task: 'ask',
+                reply: { digest: ref.digest, merges },
+              },
+            ),
+            /person's to answer/u,
+          );
+        }
+        handedOut(await submit('ask', { digest: 'other', merges }), 'ask');
+        end = await submit('ask', { digest: ref.digest, merges });
+      }
+      if (reservation === 'pinned') {
+        handedOut(end, 'follow');
+        const summary = handedOut(await submit('follow', understood()), 'feel');
+        end = await submit('feel', { verdict: 'good', said: 'words', digest: summary['digest'] });
+      }
+      if (reservation === 'ambiguous') {
+        const verify = handedOut(end, 'verify');
+        end = await submit('verify', { ...check, digest: verify['digest'] });
+      }
+      expect(end).toMatchObject({ status: 'done' });
+      const successor = fileOf(host.filed).document;
+      if (successor?.schema !== 'puni.plan/9' || successor.outcome !== 'accepted')
+        throw new Error('missing successor');
+      expect(successor.plan.record.title).toBe('Adopt ' + proposal.record.title);
+      expect(successor.plan.workItems).toEqual(proposal.workItems);
+      const choices = (points: readonly PuniWorkflowPoint[]) =>
+        points.map((point) => ({ ...point, verification: undefined }));
+      expect(choices(successor.points)).toEqual(choices(accepted.points));
+      expect(successor.points[0]?.verification?.holds).toBe(true);
+      if (reservation !== 'ambiguous') {
+        expect(successor.proofs?.['f-1']?.round).toBe(accepted.proofs?.['f-1']?.round);
+        expect(successor.proofs?.['f-1']?.anchor).toBe(anchor.at);
+      }
+      expect(successor.rounds.slice(0, old.rounds.length)).toEqual([...old.rounds]);
+      expect(successor.replaces).toEqual([ref]);
+      expect(successor.plan.mayMerge).toBe(true);
+      expect(successor.plan.dispositions).toContainEqual({
+        from: { ref, workItem: '010' },
+        items: ['010'],
+        outcome: 'became',
+        reason: 'Carry the accepted work into the successor.',
+      });
+      if (reservation === 'fallback') expect(successor.mergeDecision).toBeUndefined();
+      else {
+        expect(successor.mergeDecision?.words).toBe('Release merge for this tea plan.');
+        expect(successor.rounds.find((r) => r.id === successor.mergeDecision?.round)).toMatchObject(
+          { actor: by, node: 'ask', made: { kind: 'handedOut' } },
+        );
+      }
+      expect(judgeForm2Acceptance(successor)).toBeUndefined();
+      if (reservation === 'fallback') {
+        const path = 'nav/plans/020-confirmed/2031-01-01-adopt-tea.md';
+        const title = successor.plan.record.title;
+        const homonym = path.replace('2031-01-01', '2031-01-02');
+        const { strictnessSettings, values } = pin.output.settings;
+        const request = digestOfDraft({
+          goal: inputs.goal,
+          deliveryTarget: successor.deliveryTarget,
+          settings: { strictnessSettings, values },
+        });
+        const selector = selected + '#' + ref.digest + '@' + request;
+        const listedPaths = [homonym, path];
+        const linked = {
+          ...sdk,
+          navigator: {
+            ...sdk.navigator,
+            plan: {
+              ...sdk.navigator.plan,
+              export: ({ input }: { input: { path: string } }) => {
+                if (input.path === selector + '@' + homonym) refuseCall('different linked record');
+                expect([selector, selector + '@' + path]).toContain(input.path);
+                return Promise.resolve({ output: { settings: { name: title } } });
+              },
+            },
+          },
+          burokrat: {
+            record: {
+              ...sdk.burokrat.record,
+              current: () =>
+                Promise.resolve({
+                  output: listedPaths.map((path) => ({
+                    path,
+                    ref: { path, digest: sha256(title) },
+                    title,
+                  })),
+                }),
+            },
+          },
+        };
+        const retry = await host.engine.start(planWorkflow, linked, {
+          inputs,
+          state: 'retry.sqlite',
+          env: host.env,
+        });
+        expect(retry).toMatchObject({ status: 'done', outputs: { published: { path } } });
+        listedPaths.pop();
+        const unrelated = await host.engine.start(planWorkflow, linked, {
+          inputs,
+          state: 'unrelated.sqlite',
+          env: host.env,
+        });
+        expect(unrelated).toMatchObject({ status: 'failed', task: 'context' });
+        const otherBase = '0'.repeat(40);
+        for (const [name, revision] of Object.entries({
+          moved: { ...filingRevision, base: otherBase },
+          staleNoOp: { base: otherBase, commit: otherBase },
+          currentNoOp: { base: selectedBase, commit: selectedBase },
+        })) {
+          const racing = 'race-' + name + '.sqlite';
+          handedOut(
+            await host.engine.start(planWorkflow, sdk, { inputs, state: racing, env: host.env }),
+            'read-adoption',
+          );
+          filingRevision = revision;
+          const lost = await host.engine.submit(planWorkflow, sdk, host.env, {
+            state: racing,
+            task: 'read-adoption',
+            reply: { body },
+          });
+          expect(lost).toMatchObject({ status: 'failed', task: 'publish' });
+          expect(publications).toBe(1);
+        }
+      }
+    }
+  }, 20000);
 
   test('Changed scope and independent approval stops', async () => {
     const legacyExpansion = async () => {
