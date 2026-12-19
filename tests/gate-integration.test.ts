@@ -24,7 +24,7 @@ test(${JSON.stringify(name)}, () => {
  * command names it, and a Git repository, whose files the command lists.
  */
 function createWorkspace(files: (log: string) => Readonly<Record<string, string>>) {
-  const directory = scratchDirectories.createDirectory('puni-gate-integration-');
+  const directory = scratchDirectories.createDirectory('gate-');
   const log = join(directory, 'ran');
   for (const shared of ['nx.json', 'package.json', 'puni.json']) {
     copyFileSync(join(root, shared), join(directory, shared));
@@ -329,3 +329,85 @@ process.exit(child.signalCode ? 1 : child.exitCode);
     }
   }, 60_000);
 });
+
+test('[p20] required CI counts distinguish shard executions from polls and cache hits', async () => {
+  const workspace = createWorkspace((log) => ({
+    'shard.ts': `import {appendFileSync, readFileSync} from 'node:fs';
+      const path = ${JSON.stringify(log)};
+      appendFileSync(path, Bun.argv.at(-1) + '\\n');
+      const deadline = Date.now() + 10000;
+      while (readFileSync(path, 'utf8').trim().split('\\n').length < 2) {
+        if (Date.now() > deadline) throw new Error('shards did not overlap');
+        await Bun.sleep(10);
+      }`,
+    [join(authDirectory, 'project.json')]: JSON.stringify({
+      name: authProject,
+      targets: {
+        'test-integration': {
+          cache: true,
+          inputs: ['{projectRoot}/project.json'],
+          options: { command: 'bun ./shard.ts', cwd: '.' },
+        },
+      },
+    }),
+  }));
+  const observe = async (attempt: string, partition: string) => {
+    const coordinate = ['sqlite', partition];
+    const child = Bun.spawn([process.execPath, ...hostedCommand, ...coordinate], {
+      cwd: workspace.directory,
+      env: {
+        ...Object.fromEntries(
+          Object.entries(Bun.env).filter(([name]) => !/^(NX_|PUNI_GATE_|GITHUB_)/u.test(name)),
+        ),
+        NX_DAEMON: 'false',
+        NX_NO_CLOUD: 'true',
+        GITHUB_RUN_ID: '42',
+        GITHUB_JOB: 'integration',
+        GITHUB_WORKSPACE: workspace.directory,
+        GITHUB_RUN_ATTEMPT: attempt,
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(code, stdout + stderr).toBe(0);
+    const lines = stdout.split('\n').filter((line) => line.startsWith('puni observation '));
+    expect(lines).toHaveLength(1);
+    const row = JSON.parse((lines[0] ?? '').slice('puni observation '.length)) as {
+      tasks: [{ task: string; startMs: number; durationMs: number; status: string }];
+      started: number;
+      ended: number;
+      executions: number;
+    };
+    expect(row).toMatchObject({
+      coordinate: coordinate.join('/'),
+      run: '42',
+      attempt,
+      job: 'integration',
+    });
+    expect(row.tasks).toHaveLength(1);
+    expect(row.tasks[0].task).toBe(authProject + ':test-integration');
+    expect(row.tasks[0].startMs).toBeGreaterThanOrEqual(row.started);
+    expect(row.tasks[0].startMs + row.tasks[0].durationMs).toBeLessThanOrEqual(row.ended);
+    if (attempt === '2') expect(row.tasks[0].status).toContain('cache');
+    return row;
+  };
+  const [left, right] = await Promise.all(
+    authPartitions.map((partition) => observe('1', partition)),
+  );
+  if (!left || !right) throw new Error('missing shard observation');
+  const [a, b] = [left.tasks[0], right.tasks[0]];
+  expect(Math.max(a.startMs, b.startMs)).toBeLessThan(
+    Math.min(a.startMs + a.durationMs, b.startMs + b.durationMs),
+  );
+  const retry = await observe('2', 'auth-1');
+  expect([left.executions, right.executions, retry.executions]).toEqual([1, 1, 0]);
+  expect(readFileSync(workspace.log, 'utf8').trim().split('\n').sort()).toEqual([
+    '--shard=1/2',
+    '--shard=2/2',
+  ]);
+}, 60_000);

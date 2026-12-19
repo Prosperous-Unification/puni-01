@@ -27,6 +27,75 @@ function run(args: string[], options: { stdin?: Buffer; quiet?: boolean } = {}):
   return child.stdout ?? Buffer.alloc(0);
 }
 
+/** Private local evidence survives a successful gate. Hosted evidence stays with its job log. */
+export function recordObservation(event: Record<string, unknown>) {
+  const entry = JSON.stringify(event);
+  const log = Bun.env['PUNI_GATE_OBSERVATIONS'];
+  if (log) appendFileSync(log, entry + '\n', { mode: 0o600 });
+  if (Bun.env['GITHUB_RUN_ID']) console.log('puni observation ' + entry);
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/** A package script is the selection passed by Bun, including its Nx flags. */
+export function selectionOf(part: string) {
+  const manifest: unknown =
+    existsSync('package.json') && JSON.parse(readFileSync('package.json', 'utf8'));
+  const scripts = isObject(manifest) && manifest['scripts'];
+  const command = isObject(scripts) && scripts[part];
+  return typeof command === 'string' ? command : part;
+}
+
+/** Read completed tasks and the revision pair in Nx's Git diff from this invocation's private traces. */
+export function nxEvidence(profile: string, trace: string, head: string | undefined) {
+  const ranges = new Map<string, string[]>();
+  if (existsSync(trace)) {
+    for (const line of readFileSync(trace, 'utf8').trim().split('\n')) {
+      const entry: unknown = JSON.parse(line);
+      if (!isObject(entry)) continue;
+      const { event, argv } = entry;
+      if (
+        event === 'start' &&
+        Array.isArray(argv) &&
+        argv.slice(1, 6).join(' ') === 'diff --name-only --no-renames --relative -z' &&
+        argv.length === 8 &&
+        argv[7] !== '.'
+      ) {
+        const pair = argv.slice(6).filter((value): value is string => typeof value === 'string');
+        ranges.set(JSON.stringify(pair), pair);
+      }
+    }
+  }
+  const [baseRef, headRef] = ranges.size === 1 ? ([...ranges.values()][0] ?? []) : [];
+  const base = typeof baseRef === 'string' && /^[a-f0-9]{40}$/u.test(baseRef) ? baseRef : undefined;
+  const selectedHead =
+    headRef === 'HEAD'
+      ? head
+      : typeof headRef === 'string' && /^[a-f0-9]{40}$/u.test(headRef)
+        ? headRef
+        : undefined;
+  const events: unknown = existsSync(profile)
+    ? JSON.parse(readFileSync(profile, 'utf8'))
+    : undefined;
+  const tasks = Array.isArray(events)
+    ? events.flatMap((entry: unknown) => {
+        if (!isObject(entry) || entry['ph'] !== 'X') return [];
+        const { name, args, ts, dur } = entry;
+        if (
+          typeof name !== 'string' ||
+          !isObject(args) ||
+          typeof args['status'] !== 'string' ||
+          typeof ts !== 'number' ||
+          typeof dur !== 'number'
+        )
+          throw new Error('invalid Nx task profile event');
+        return [{ task: name, status: args['status'], startMs: ts / 1000, durationMs: dur / 1000 }];
+      })
+    : undefined;
+  return { base, selectedHead, ranges: [...ranges.values()], tasks };
+}
+
 const emptySha = '0000000000000000000000000000000000000000';
 const now = () => Math.floor(Date.now() / 1000);
 const save = (assignment: string) => {
@@ -143,7 +212,10 @@ function needsIntegration(): boolean {
  * Rest runs serially against shared services and attempts every browser target even when an
  * integration target fails, so one run reports failures from both groups.
  */
-function runIntegrationPartition(coordinate: readonly string[]): number {
+function runIntegrationPartition(
+  coordinate: readonly string[],
+  runObserved: typeof import('./workspace').runObserved,
+): number {
   const [dialect, partition] = coordinate;
   if (
     coordinate.length !== 2 ||
@@ -156,12 +228,11 @@ function runIntegrationPartition(coordinate: readonly string[]): number {
   }
   const auth = 'puni-user-platform-auth';
   const runNx = (args: readonly string[]) => {
-    const child = Bun.spawnSync(['bunx', '--no-install', 'nx', ...args, '--output-style=static'], {
-      env: { ...Bun.env, PUNI_TEST_DIALECT: dialect },
-      stdout: 'inherit',
-      stderr: 'inherit',
+    const command = ['bunx', '--no-install', 'nx', ...args, '--output-style=static'];
+    return runObserved(command, command.join(' '), {
+      PUNI_TEST_DIALECT: dialect,
+      PUNI_GATE_COORDINATE: coordinate.join('/'),
     });
-    return child.signalCode ? 1 : child.exitCode;
   };
   if (partition !== 'rest') {
     const shard = partition === 'auth-1' ? '1/2' : '2/2';
@@ -172,6 +243,11 @@ function runIntegrationPartition(coordinate: readonly string[]): number {
   const browser = runNx([...serial, 'test-browser']);
   return integration || browser;
 }
+
+// The aggregate result job runs ci.ts alone, without a checkout of the workspace script.
+const observationCommands = () =>
+  // eslint-disable-next-line no-restricted-syntax -- only jobs executing workspace commands have this file
+  import('./workspace');
 
 async function dispatch() {
   const task = Bun.argv[2] ?? '(missing)';
@@ -255,7 +331,7 @@ async function dispatch() {
       const command = required(affected ? 'GATE_AFFECTED' : 'GATE_WHOLE');
       const script = /^bun run ([\w:-]+)$/u.exec(command)?.[1];
       if (script === undefined) throw new Error(`invalid gate command ${command}`);
-      run(['bun', 'run', script]);
+      process.exitCode = (await observationCommands()).runGatePart(script);
       break;
     }
     // The adapters' tests start a real bwrap, and one nested in it; a runner whose AppArmor refuses
@@ -281,7 +357,10 @@ async function dispatch() {
       required('PUNI_TEST_KEYCLOAK_URL');
       break;
     case 'integration-partition':
-      process.exitCode = runIntegrationPartition(Bun.argv.slice(3));
+      process.exitCode = runIntegrationPartition(
+        Bun.argv.slice(3),
+        (await observationCommands()).runObserved,
+      );
       break;
     case 'integration-needed': {
       const needed = String(needsIntegration());
@@ -339,13 +418,11 @@ async function dispatch() {
 }
 
 if (import.meta.main) {
-  try {
-    await dispatch();
-  } catch (error) {
+  void dispatch().catch((error: unknown) => {
     if (error instanceof Error && typeof error.cause === 'number') process.exitCode = error.cause;
     else {
       console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
       process.exitCode = 1;
     }
-  }
+  });
 }
