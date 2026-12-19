@@ -6,10 +6,13 @@ import type {
   PuniDeliveriesResource,
   PuniDeliveringRepository,
   PuniHarnessLogsResource,
+  PuniLeafJournalsResource,
   PuniOutcomeCostAssessor,
   PuniRateCardResource,
+  PuniStoredRunsResource,
 } from './contract';
 import { buildBreakdown } from './breakdown';
+import { trackDeliveries } from './delivery-tracking';
 import {
   PuniHarnessLogInvalid,
   PuniHarnessLogUnreadable,
@@ -18,6 +21,8 @@ import {
   PuniDeliveringClonePartial,
   PuniDeliveringCloneShallow,
   PuniFetchedMainMissing,
+  PuniLeafJournalUnreadable,
+  PuniRunStoreUnreadable,
   PuniUsagePeriodRefused,
   PuniRateCardInvalid,
   PuniRateCardUnreadable,
@@ -33,22 +38,29 @@ function repositoryOf(
   return { kind, root, repository: new URL(url).pathname.slice(1) };
 }
 
-/** The rate card is read first, then the outcomes and deliveries, then the logs, the costliest. */
+/**
+ * The rate card is read first, then the outcomes and deliveries, then the run stores given, then
+ * the logs, the costliest.
+ */
 export function createOutcomeAssessment({
   checkoutRegistry,
   rateCards,
   acceptedOutcomes,
   deliveries,
   harnessLogs,
+  storedRuns,
+  leafJournals,
 }: {
   checkoutRegistry: PuniRepositoryRegistryResource;
   rateCards: PuniRateCardResource;
   acceptedOutcomes: PuniAcceptedOutcomesResource;
   deliveries: PuniDeliveriesResource;
   harnessLogs: PuniHarnessLogsResource;
+  storedRuns: PuniStoredRunsResource;
+  leafJournals: PuniLeafJournalsResource;
 }): PuniOutcomeCostAssessor {
   return {
-    assess(cwd, request) {
+    async assess(cwd, request) {
       const resolve = (path: string) => posix.resolve(cwd, path);
       const given = (paths: readonly string[], fallback: readonly string[]) =>
         paths.length === 0 ? fallback : paths.map(resolve);
@@ -69,6 +81,8 @@ export function createOutcomeAssessment({
           repositoryOf('records', records.root, repos['system-records'].remote.url),
           period,
         );
+        const stores = request.runStores.map(resolve);
+        const stored = await storedRuns.read(stores);
         const defaults = harnessLogs.defaultSources;
         const usage = harnessLogs.read(
           {
@@ -82,7 +96,11 @@ export function createOutcomeAssessment({
           kind: 'assessed',
           breakdown: buildBreakdown({
             ...{ usage, outcomes, rateCard, period, repository },
-            deliveries: delivered,
+            deliveries: trackDeliveries({
+              ...{ reading: delivered, stored, stores, period },
+              hookFirings: usage.hookFirings,
+              readJournal: (path) => leafJournals.read(path),
+            }),
           }),
         };
       } catch (caught) {
@@ -96,6 +114,8 @@ export function createOutcomeAssessment({
           caught instanceof PuniDeliveringCloneShallow ||
           caught instanceof PuniDeliveringClonePartial ||
           caught instanceof PuniFetchedMainMissing ||
+          caught instanceof PuniRunStoreUnreadable ||
+          caught instanceof PuniLeafJournalUnreadable ||
           caught instanceof PuniHarnessLogUnreadable ||
           caught instanceof PuniHarnessLogInvalid
         ) {

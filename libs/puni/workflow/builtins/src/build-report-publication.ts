@@ -204,6 +204,7 @@ export function buildReportPublication(host: PublicationHost) {
             ...(reviewIsPublished(root, pending.review) ? [] : [pending.review]),
           ],
           `File ${pending.path}, and complete ${plan}`,
+          { run: retry.run.id },
         );
         saved = await savedReport(root, plan, digest);
       }
@@ -316,6 +317,7 @@ export function buildReportPublication(host: PublicationHost) {
       root,
       [record, moved.from, moved.path, ...(reviewPublished ? [] : [report.review.record])],
       `File ${record}, and complete ${moved.path}`,
+      { run: report.run.id },
     );
     return publishSavedReport(root, moved.path, report.plan.digest, report);
   }

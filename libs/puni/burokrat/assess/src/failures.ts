@@ -73,3 +73,15 @@ export const PuniBreakdownInconsistent = defineException({
   tag: 'puni/burokrat-assess/BreakdownInconsistent',
   message: ({ reason }: { reason: string }) => reason,
 });
+
+export const PuniRunStoreUnreadable = defineException({
+  tag: 'puni/burokrat-assess/RunStoreUnreadable',
+  message: ({ path, reason }: { path: string; reason: string }) =>
+    `the run store ${path} cannot be read: ${reason}`,
+});
+
+export const PuniLeafJournalUnreadable = defineException({
+  tag: 'puni/burokrat-assess/LeafJournalUnreadable',
+  message: ({ path, reason }: { path: string; reason: string }) =>
+    `the leaf journal ${path} cannot be read: ${reason}`,
+});

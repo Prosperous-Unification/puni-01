@@ -85,6 +85,14 @@ type PuniGitRemoteDestinations = PuniOrFailure<{
 
 export type PuniGitNewCommit = PuniOrFailure<{ readonly commit: string }>;
 
+/**
+ * The workflow run a records commit publishes for: its message ends with a `Puni-Run: <run>`
+ * trailer, as `withRunTrailer` writes it.
+ */
+export interface PuniRunPublication {
+  readonly run: string;
+}
+
 type PuniGitPushResult = PuniOrFailure<{ readonly pushed: true } | { readonly moved: true }>;
 
 type PuniGitUrls = PuniOrFailure<{ readonly urls: readonly string[] }>;
@@ -147,11 +155,21 @@ export interface PuniGit {
   removeWorktree(root: string, path: string, options?: PuniGitForce): PuniGitChangeResult;
   deleteBranch(root: string, branch: string, options?: PuniGitForce): PuniGitChangeResult;
   readCommittedText(root: string, commit: string, path: string): PuniGitCommittedText;
+  /** The runs `commit`'s `Puni-Run` trailers name, read as run-trailer.ts's `readRunTrailers`. */
+  listCommitRuns(root: string, commit: string): PuniOrFailure<{ readonly runs: readonly string[] }>;
   fetchDefaultBranch(root: string, remote: string): PuniGitRemoteTip;
   readRemoteDestinations(root: string, remote: string): PuniGitRemoteDestinations;
   listAltered(root: string, paths: readonly string[]): PuniGitListing;
-  /** Hooks run; a commit a hook or filter makes differ from the files is a failure, `HEAD` left at it. */
-  commitPaths(root: string, paths: readonly string[], message: string): PuniGitNewCommit;
+  /**
+   * Hooks run; a commit a hook or filter makes differ from the files is a failure, `HEAD` left at it.
+   * A run's `publication` is named in the message's trailer.
+   */
+  commitPaths(
+    root: string,
+    paths: readonly string[],
+    message: string,
+    publication?: PuniRunPublication,
+  ): PuniGitNewCommit;
   /** Only in place of exactly `base`; pushes no other ref, never asks for a credential, runs hooks. */
   pushCommit(
     root: string,
