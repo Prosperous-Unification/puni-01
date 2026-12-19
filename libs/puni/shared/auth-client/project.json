@@ -11,7 +11,7 @@
   "targets": {
     "test": {
       "options": {
-        "command": "bun test src --timeout=20000 --pass-with-no-tests"
+        "command": "bun scripts/workspace.ts test-target {projectRoot} bun test src --timeout=20000 --pass-with-no-tests"
       }
     },
     "lint": {},

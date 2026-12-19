@@ -12,11 +12,11 @@
     "test": {
       "dependsOn": ["build", "package"],
       "options": {
-        "command": "bun test src --timeout=20000 --parallel=2"
+        "command": "bun scripts/workspace.ts test-target {projectRoot} bun test src --timeout=20000 --parallel=2"
       },
       "configurations": {
         "smoke": {
-          "command": "bun test src --timeout=20000"
+          "command": "bun scripts/workspace.ts test-target {projectRoot} bun test src --timeout=20000"
         }
       }
     },
@@ -24,10 +24,14 @@
       "cache": true,
       "dependsOn": ["build", "package"],
       "executor": "nx:run-commands",
-      "inputs": ["default", "^production"],
+      "inputs": [
+        "default",
+        "^production",
+        { "env": "PUNI_TEST_SERVICES_FINGERPRINT" },
+        { "env": "PUNI_TEST_SERVICES_TARGET" }
+      ],
       "options": {
-        "command": "bun test src --timeout=20000 --parallel=2 --shard=1/2",
-        "cwd": "{projectRoot}",
+        "command": "bun scripts/workspace.ts test-target {projectRoot} bun test src --timeout=20000 --parallel=2 --shard=1/2",
         "env": {
           "CLAUDECODE": "0",
           "AGENT": "0"
@@ -38,10 +42,14 @@
       "cache": true,
       "dependsOn": ["build", "package"],
       "executor": "nx:run-commands",
-      "inputs": ["default", "^production"],
+      "inputs": [
+        "default",
+        "^production",
+        { "env": "PUNI_TEST_SERVICES_FINGERPRINT" },
+        { "env": "PUNI_TEST_SERVICES_TARGET" }
+      ],
       "options": {
-        "command": "bun test src --timeout=20000 --parallel=2 --shard=2/2",
-        "cwd": "{projectRoot}",
+        "command": "bun scripts/workspace.ts test-target {projectRoot} bun test src --timeout=20000 --parallel=2 --shard=2/2",
         "env": {
           "CLAUDECODE": "0",
           "AGENT": "0"

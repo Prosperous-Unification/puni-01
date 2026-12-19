@@ -83,6 +83,9 @@ const unusedTestServiceHost = {
     throw new Error('these cases start no shared service, so they register no exit helper');
   },
   ask: () => Promise.reject(new Error('these cases start no shared service, so they ask none')),
+  digest: () => {
+    throw new Error('these cases start no shared service, so they fingerprint none');
+  },
 };
 
 function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> = {}) {

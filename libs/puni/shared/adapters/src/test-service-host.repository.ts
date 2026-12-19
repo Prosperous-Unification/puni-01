@@ -47,5 +47,6 @@ export function createTestServiceHost(): PuniTestServiceHost {
       }).unref();
     },
     ask: (service, url) => (service === 'postgres' ? askPostgres(url) : askKeycloak(url)),
+    digest: (text) => new Bun.CryptoHasher('sha256').update(text).digest('hex'),
   };
 }

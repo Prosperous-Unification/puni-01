@@ -235,6 +235,7 @@ const unsetServiceVariables = {
   PUNI_TEST_KEYCLOAK_URL: undefined,
   PUNI_TEST_SERVICES_TARGET: undefined,
   PUNI_TEST_LEASE_SCOPE: undefined,
+  PUNI_TEST_SERVICES_FINGERPRINT: undefined,
 };
 
 const variablesOf = (scratch: PuniScratch) => ({
@@ -244,11 +245,12 @@ const variablesOf = (scratch: PuniScratch) => ({
 
 /**
  * The state of the target local, as up writes it, calling up `services` at their ports: the
- * fakes' unless given.
+ * fakes' unless given, each started from its CI pin unless `startedFrom` names another.
  */
 function writeLocalState(
   scratch: PuniScratch,
   services: Partial<Record<'postgres' | 'keycloak', number>>,
+  startedFrom: Partial<Record<'postgres' | 'keycloak', string>> = {},
 ): void {
   const directory = join(scratch.state, 'puni-services');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -261,7 +263,12 @@ function writeLocalState(
     services: Object.fromEntries(
       Object.entries(services).map(([service, port]) => [
         service,
-        { pin: pins[service === 'postgres' ? 'postgres' : 'keycloak'], port },
+        {
+          pin:
+            startedFrom[service === 'postgres' ? 'postgres' : 'keycloak'] ??
+            pins[service === 'postgres' ? 'postgres' : 'keycloak'],
+          port,
+        },
       ]),
     ),
   };
@@ -270,16 +277,22 @@ function writeLocalState(
 
 /**
  * `services run` of a command that writes the PUNI_TEST_* variables it sees, one per line, to a
- * file and exits with `code`: answers the run and those lines.
+ * file and exits with `exitCode`, from an environment holding only the PUNI_TEST_* variables of
+ * `inherited`: answers the run and those lines, undefined when the command did not start.
  */
-async function runRecording(scratch: PuniScratch, code = 0) {
+async function runRecording(
+  scratch: PuniScratch,
+  {
+    exitCode = 0,
+    inherited = {},
+  }: { exitCode?: number; inherited?: Readonly<Record<string, string>> } = {},
+) {
   const seen = join(scratch.root, `seen-${crypto.randomUUID()}`);
   const script = 'env | grep "^PUNI_TEST_" | sort > "$0"; exit "$1"';
-  const ran = await runPuni(
-    scratch,
-    ['run', '--', 'sh', '-c', script, seen, String(code)],
-    variablesOf(scratch),
-  );
+  const ran = await runPuni(scratch, ['run', '--', 'sh', '-c', script, seen, String(exitCode)], {
+    ...variablesOf(scratch),
+    ...inherited,
+  });
   const lines = existsSync(seen)
     ? readFileSync(seen, 'utf8')
         .split('\n')
@@ -287,6 +300,51 @@ async function runRecording(scratch: PuniScratch, code = 0) {
     : undefined;
   return { ...ran, seen: lines };
 }
+
+/** The PUNI_TEST_* lines a command recorded, by variable. */
+const variablesSeen = (lines: readonly string[] | undefined): Record<string, string> =>
+  Object.fromEntries(
+    (lines ?? []).map((line) => [
+      line.slice(0, line.indexOf('=')),
+      line.slice(line.indexOf('=') + 1),
+    ]),
+  );
+
+/**
+ * The fingerprint services run gives the target local with `up` answering from their CI pins: a
+ * SHA-256 of the target and each pin, so it is pinned here without the library computing it.
+ */
+const fingerprintOfLocal = (up: readonly ('postgres' | 'keycloak')[]): string =>
+  new Bun.CryptoHasher('sha256')
+    .update(
+      JSON.stringify({
+        target: 'local',
+        services: (['postgres', 'keycloak'] as const)
+          .filter((service) => up.includes(service))
+          .map((service) => [service, pins[service]]),
+      }),
+    )
+    .digest('hex');
+
+/** A scratch with `up` running on the stub and called up by the state of the target local. */
+function makeScratchWithUp(up: readonly ('postgres' | 'keycloak')[]): PuniScratch {
+  const scratch = makeScratch({
+    containers: Object.fromEntries(
+      up.map((service) => [`puni-services-local-${service}`, runningService(service)]),
+    ),
+    leases: [],
+  });
+  if (up.length > 0) {
+    writeLocalState(scratch, Object.fromEntries(up.map((service) => [service, fakes[service]])));
+  }
+  return scratch;
+}
+
+/** URLs of services outside the requested target, as an outer shell would export them. */
+const handExported = {
+  PUNI_TEST_POSTGRES_URL: 'postgres://127.0.0.1:1/puni_outer',
+  PUNI_TEST_KEYCLOAK_URL: 'http://127.0.0.1:2/',
+};
 
 /** The lease databases the stub's Postgres was asked to create. */
 const createdLeases = (scratch: PuniScratch): string[] =>
@@ -819,14 +877,22 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
   );
 
   test(
-    '[p20] with no services up run runs the command unchanged',
+    '[p20] with no services up run gives the command only the fingerprint of no services',
     async () => {
       const scratch = makeScratch({ containers: {}, leases: [] });
       for (const code of [0, 7]) {
-        const ran = await runRecording(scratch, code);
+        const stale = 'f'.repeat(64);
+        const ran = await runRecording(scratch, {
+          exitCode: code,
+          inherited: { PUNI_TEST_SERVICES_FINGERPRINT: stale, ...handExported },
+        });
         expect(ran.stderr).toBe('');
         expect(ran.code).toBe(code);
-        expect(ran.seen).toEqual([]);
+        // A gate under PUNI_TEST_SERVICES_TARGET finds the fingerprint set and runs its parts
+        // instead of starting services run again; the command uses no service outside the empty
+        // set its fingerprint names, so an inherited one is replaced and the URLs are removed.
+        expect(fingerprintOfLocal([])).not.toBe(stale);
+        expect(ran.seen).toEqual([`PUNI_TEST_SERVICES_FINGERPRINT=${fingerprintOfLocal([])}`]);
       }
       expect(dockerCalls(scratch)).toEqual([]);
       const env = await runPuni(scratch, ['env'], variablesOf(scratch));
@@ -894,7 +960,11 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
             line.slice(line.indexOf('=') + 1),
           ]),
         );
-        const expected: Record<string, string> = {};
+        // The fingerprint is set whatever is up, none included.
+        const expected: Record<string, string> = {
+          PUNI_TEST_SERVICES_FINGERPRINT: seen['PUNI_TEST_SERVICES_FINGERPRINT'] ?? '',
+        };
+        expect(seen['PUNI_TEST_SERVICES_FINGERPRINT']).toMatch(/^[\da-f]{64}$/u);
         if (up.length > 0) {
           expected['PUNI_TEST_SERVICES_TARGET'] = 'local';
           expected['PUNI_TEST_LEASE_SCOPE'] = 'command';
@@ -928,6 +998,183 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
   );
 
   test(
+    '[p20] the fingerprint changes with the service set and pins and holds no secret',
+    async () => {
+      /** The fingerprint services run hands its command with `services` up, started from `startedFrom`. */
+      const fingerprintOf = async (
+        services: readonly ('postgres' | 'keycloak')[],
+        startedFrom: Partial<Record<'postgres' | 'keycloak', string>> = {},
+      ) => {
+        const scratch = makeScratch({
+          containers: Object.fromEntries(
+            services.map((service) => [`puni-services-local-${service}`, runningService(service)]),
+          ),
+          leases: [],
+        });
+        writeLocalState(
+          scratch,
+          Object.fromEntries(services.map((service) => [service, fakes[service]])),
+          startedFrom,
+        );
+        const ran = await runRecording(scratch);
+        expect([ran.code, ran.stderr]).toEqual([0, '']);
+        const line = (ran.seen ?? []).find((seen) =>
+          seen.startsWith('PUNI_TEST_SERVICES_FINGERPRINT='),
+        );
+        return line?.slice('PUNI_TEST_SERVICES_FINGERPRINT='.length) ?? '';
+      };
+      const otherPin = `postgres:16-alpine@sha256:${'0'.repeat(64)}`;
+      const none = await fingerprintOf([]);
+      const keycloakOnly = await fingerprintOf(['keycloak']);
+      const both = await fingerprintOf(['postgres', 'keycloak']);
+      const bothAgain = await fingerprintOf(['postgres', 'keycloak']);
+      const changedPin = await fingerprintOf(['postgres', 'keycloak'], { postgres: otherPin });
+      expect(both).toBe(bothAgain);
+      expect(new Set([none, keycloakOnly, both, changedPin]).size).toBe(4);
+      for (const fingerprint of [none, keycloakOnly, both, changedPin]) {
+        expect(fingerprint).toMatch(/^[\da-f]{64}$/u);
+        for (const secret of [
+          passwords.postgres,
+          passwords.keycloak,
+          `:${String(fakes.postgres)}`,
+          `:${String(fakes.keycloak)}`,
+          '127.0.0.1',
+          'local',
+        ]) {
+          expect(fingerprint).not.toContain(secret);
+        }
+      }
+    },
+    cliCaseMs * 2,
+  );
+
+  test(
+    '[p20] a nested run whose services changed after Nx keyed it fails before it takes a lease',
+    async () => {
+      // The outer gate keyed its targets with no service up; Postgres came up since.
+      const scratch = makeScratchWithUp(['postgres']);
+      const inherited = fingerprintOfLocal([]);
+      const fresh = fingerprintOfLocal(['postgres']);
+      const ran = await runRecording(scratch, {
+        inherited: {
+          PUNI_TEST_SERVICES_TARGET: 'local',
+          PUNI_TEST_SERVICES_FINGERPRINT: inherited,
+        },
+      });
+      expect(ran.code).toBe(refusedExit);
+      expect(ran.seen).toBeUndefined();
+      expect(createdLeases(scratch)).toEqual([]);
+      for (const named of [
+        `PUNI_TEST_SERVICES_FINGERPRINT is ${inherited}`,
+        `the service target local now give ${fresh}`,
+        'they changed after Nx keyed this run',
+        'with PUNI_TEST_SERVICES_TARGET kept and PUNI_TEST_SERVICES_FINGERPRINT unset',
+        'env -u PUNI_TEST_SERVICES_FINGERPRINT bun run gate',
+        'a plain retry in the same marked session hands Nx the stale fingerprint again',
+      ]) {
+        expect(ran.stderr).toContain(named);
+      }
+    },
+    cliCaseMs,
+  );
+
+  test(
+    "[p20] a run of a target with no service up under another target's marker refuses",
+    async () => {
+      const scratch = makeScratchWithUp([]);
+      const ran = await runRecording(scratch, {
+        inherited: {
+          PUNI_TEST_SERVICES_TARGET: 'other',
+          PUNI_TEST_SERVICES_FINGERPRINT: 'e'.repeat(64),
+        },
+      });
+      expect(ran.code).toBe(refusedExit);
+      expect(ran.seen).toBeUndefined();
+      expect(ran.stderr).toContain(
+        'PUNI_TEST_SERVICES_TARGET names the service target other, but services run was asked for local, which has no service up',
+      );
+    },
+    cliCaseMs,
+  );
+
+  test(
+    '[p20] the command gets only the URLs of the services its target has up, whatever it inherits',
+    async () => {
+      const keycloakUrl = `http://admin:${passwords.keycloak}@127.0.0.1:${String(fakes.keycloak)}/`;
+      const keycloakOnly = {
+        PUNI_TEST_SERVICES_TARGET: 'local',
+        PUNI_TEST_LEASE_SCOPE: 'command',
+        PUNI_TEST_SERVICES_FINGERPRINT: fingerprintOfLocal(['keycloak']),
+        PUNI_TEST_KEYCLOAK_URL: keycloakUrl,
+      };
+      // A switch from a Postgres-backed target to the Keycloak-only local.
+      const switched = await runRecording(makeScratchWithUp(['keycloak']), {
+        inherited: {
+          PUNI_TEST_SERVICES_TARGET: 'other',
+          PUNI_TEST_SERVICES_FINGERPRINT: 'e'.repeat(64),
+          PUNI_TEST_POSTGRES_URL: handExported.PUNI_TEST_POSTGRES_URL,
+        },
+      });
+      expect([switched.code, switched.stderr]).toEqual([0, '']);
+      expect(variablesSeen(switched.seen)).toEqual(keycloakOnly);
+      // A hand-exported database with no marker.
+      const unmarked = await runRecording(makeScratchWithUp(['keycloak']), {
+        inherited: { PUNI_TEST_POSTGRES_URL: handExported.PUNI_TEST_POSTGRES_URL },
+      });
+      expect([unmarked.code, unmarked.stderr]).toEqual([0, '']);
+      expect(variablesSeen(unmarked.seen)).toEqual(keycloakOnly);
+      // A retry of the same target after Keycloak went down: its marker kept, no fingerprint.
+      const retried = makeScratchWithUp(['postgres']);
+      const retry = await runRecording(retried, {
+        inherited: { PUNI_TEST_SERVICES_TARGET: 'local', ...handExported },
+      });
+      expect([retry.code, retry.stderr]).toEqual([0, '']);
+      const [lease] = createdLeases(retried);
+      expect(variablesSeen(retry.seen)).toEqual({
+        PUNI_TEST_SERVICES_TARGET: 'local',
+        PUNI_TEST_LEASE_SCOPE: 'command',
+        PUNI_TEST_SERVICES_FINGERPRINT: fingerprintOfLocal(['postgres']),
+        PUNI_TEST_POSTGRES_URL: `postgres://postgres:${passwords.postgres}@127.0.0.1:${String(fakes.postgres)}/${lease ?? 'no lease'}`,
+      });
+    },
+    cliCaseMs * 3,
+  );
+
+  test(
+    '[p20] a nested run under the session scope a marked gate sets takes a database of its own',
+    async () => {
+      const scratch = makeScratchWithUp(['postgres']);
+      const seen = join(scratch.root, 'seen');
+      // The outer command records its database, then runs a nested services run as a gate part
+      // would, under the scope session a marked gate gives its parts.
+      const nested = [process.execPath, entrypoint, 'dash', 'ops', 'services', 'run', '--'];
+      const script = [
+        'echo "outer $PUNI_TEST_POSTGRES_URL" >> "$0"',
+        'export PUNI_TEST_LEASE_SCOPE=session',
+        'exec "$@" sh -c \'echo "inner $PUNI_TEST_POSTGRES_URL" >> "$0"\' "$0"',
+      ].join('; ');
+      const ran = await runPuni(
+        scratch,
+        ['run', '--', 'sh', '-c', script, seen, ...nested],
+        variablesOf(scratch),
+      );
+      expect([ran.code, ran.stderr]).toEqual([0, '']);
+      const databases = readFileSync(seen, 'utf8')
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => [line.split(' ')[0], line.slice(line.lastIndexOf('/') + 1)]);
+      const created = createdLeases(scratch);
+      expect(created).toHaveLength(2);
+      expect(databases).toEqual([
+        ['outer', created[0]],
+        ['inner', created[1]],
+      ]);
+      expect(worldAt(scratch.world).leases).toEqual([]);
+    },
+    cliCaseMs * 2,
+  );
+
+  test(
     "[p20] run returns the command's failure, and fails on a cleanup failure after success",
     async () => {
       const scratch = makeScratch({ containers: bothRunning(), leases: [], failDrops: true });
@@ -936,7 +1183,7 @@ describe('puni dash ops services, spawned with a stub docker on PATH', () => {
         [3, 3],
         [0, 1],
       ] as const) {
-        const ran = await runRecording(scratch, code);
+        const ran = await runRecording(scratch, { exitCode: code });
         expect(ran.code).toBe(exit);
         const database = /puni_lease_[\da-f]{32}/u.exec(ran.stderr)?.[0] ?? 'no lease database';
         expect(createdLeases(scratch)).toContain(database);
