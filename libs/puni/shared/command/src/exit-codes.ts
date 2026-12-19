@@ -1,31 +1,44 @@
-import { lineBreak, type Message, text } from '@optique/core';
-
 /**
- * Every exit code puni answers with, in one home; `puni --help` lists them. Scripts and agents
+ * Every exit code puni answers with, in one home; the help topic exit-codes lists them, and every help page sums them up by `short`. Scripts and agents
  * branch on 10 up; none passes 125: the shell owns 126 up. Pass-throughs answer their child's.
  */
 export const puniExitCodes = {
-  done: { code: 0, means: 'done' },
-  failed: { code: 1, means: 'a failed judgement or a defect, said with its fix on one error line' },
-  refused: { code: 2, means: 'a misused command line or refused input' },
-  crashed: { code: 3, means: 'an unexpected failure; its report names what happened' },
+  done: { code: 0, short: 'done', means: 'done' },
+  failed: {
+    code: 1,
+    short: 'failed',
+    means: 'a failed judgement or a defect, said with its fix on one error line',
+  },
+  refused: { code: 2, short: 'refused', means: 'a misused command line or refused input' },
+  crashed: {
+    code: 3,
+    short: 'unexpected',
+    means: 'an unexpected failure; its report names what happened',
+  },
   notARepository: {
     code: 10,
+    short: 'no puni.json',
     means: 'no puni.json at or above the working directory: run puni from a repository it governs',
   },
   checkoutMissing: {
     code: 11,
+    short: 'not checked out',
     means: 'a repository puni.json names, such as the records, is not checked out: clone it, rerun',
   },
   toolUnusable: {
     code: 12,
+    short: 'tool missing',
     means: 'a tool puni runs, such as ssh or a command in a worktree, could not start: install it',
   },
   remoteFailed: {
     code: 13,
+    short: 'WBS failed',
     means: 'the WBS failed or refused a request: retry, or read the reason',
   },
-} as const satisfies Record<string, { readonly code: number; readonly means: string }>;
+} as const satisfies Record<
+  string,
+  { readonly code: number; readonly short: string; readonly means: string }
+>;
 
 type PuniExitCodeName = keyof typeof puniExitCodes;
 
@@ -42,15 +55,4 @@ export function exitCodeOf(caught: unknown, codes: PuniFailureExitCodes): number
     at = 'cause' in at ? at.cause : undefined;
   }
   return puniExitCodes.failed.code;
-}
-
-/** The exit codes as a help section, generated from {@link puniExitCodes}. */
-export function exitCodesHelp(): Message {
-  return [
-    text('Exit codes:'),
-    ...Object.values(puniExitCodes).flatMap(({ code, means }) => [
-      lineBreak(),
-      text(`  ${String(code).padStart(3)}  ${means}`),
-    ]),
-  ];
 }

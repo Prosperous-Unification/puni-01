@@ -35,7 +35,7 @@ describe('[p10] [smoke] readInvocation', () => {
     expect(collect((stdout) => readInvocation(program, ['--version'], stdout))).toBe('1.2.3');
     const help = collect((stdout) => readInvocation(program, [], stdout));
     expect(help).toBe(collect((stdout) => readInvocation(program, ['--help'], stdout)));
-    expect(help).toContain('Usage: demo');
+    expect(help).toStartWith('usage: demo COMMAND [options]\n');
   });
 
   test('a refused line is UsageRefused with a one-line reason and prints nothing', () => {
