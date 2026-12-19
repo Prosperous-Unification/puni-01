@@ -12,4 +12,10 @@ export type {
   PuniOAuthRefusal,
   PuniResourceAnswer,
 } from './contract';
+export {
+  PuniCredentialFileUnreadable,
+  PuniKeyFileExposed,
+  PuniKeyFileMissing,
+  PuniKeyFileUnreadable,
+} from './failures';
 export { authClientModule } from './module';

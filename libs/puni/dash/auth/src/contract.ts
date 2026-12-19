@@ -16,7 +16,10 @@ export interface PuniAuthLoginInput {
   readonly targets: readonly string[];
   readonly lifetimeSeconds?: number | undefined;
   readonly hostName?: string | undefined;
-  /** Where the key and the credential are kept; the credential files' default where unnamed. */
+  /**
+   * Where the key and the credential are kept, taken from the working directory where relative;
+   * the credential files' default where unnamed.
+   */
   readonly directory?: string | undefined;
 }
 
@@ -27,13 +30,15 @@ export interface PuniAuthLoginRequest extends PuniAuthLoginInput {
 export interface PuniAuthLogin {
   readonly resource: string;
   readonly credentialPath: string;
-  readonly expiresInSeconds: number;
+  /** Undefined where auth named no lifetime for the token. */
+  readonly expiresInSeconds?: number | undefined;
 }
 
 export interface PuniAuthCallInput {
   readonly tool: string;
   /** A JSON object, as the tool takes its arguments. */
   readonly arguments?: string | undefined;
+  /** As {@link PuniAuthLoginInput.directory}. */
   readonly directory?: string | undefined;
 }
 

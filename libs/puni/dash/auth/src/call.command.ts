@@ -14,7 +14,7 @@ export const authCallParser = map(
     ),
     directory: optional(
       option('--directory', string({ metavar: 'DIRECTORY' }), {
-        description: message`Where puni dash auth login kept the key and the credential.`,
+        description: message`Where puni dash auth login kept the key and the credential, from the working directory where relative.`,
       }),
     ),
   }),

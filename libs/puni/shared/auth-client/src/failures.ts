@@ -6,6 +6,11 @@ export const PuniKeyFileUnreadable = defineException({
     `the key file ${path} holds no private P-256 JWK: ${problem}; move it away and sign in again for a new key`,
 });
 
+export const PuniKeyFileMissing = defineException({
+  tag: 'puni/shared-auth-client/KeyFileMissing',
+  message: ({ path }: { readonly path: string }) => `there is no key file at ${path}`,
+});
+
 export const PuniKeyFileExposed = defineException({
   tag: 'puni/shared-auth-client/KeyFileExposed',
   message: ({ path, mode }: { readonly path: string; readonly mode: string }) =>
