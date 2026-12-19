@@ -76,5 +76,5 @@ export const PuniUiBrowserTestsAbsent = defineException({
 export const PuniUiDesignAppAbsent = defineException({
   tag: 'puni/dash-ui/DesignAppAbsent',
   message: ({ path }: { path: string }) =>
-    `${path} is absent; puni dash ui design-system works only in a repository that holds the design app`,
+    `${path} is absent; puni dash ui design-system and design-check work only in a repository that holds the design app`,
 });

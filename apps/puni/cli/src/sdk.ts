@@ -86,6 +86,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
         add: bind('dash ui add'),
         'test-browser': bind('dash ui test-browser'),
         'design-system': bind('dash ui design-system'),
+        'design-check': bind('dash ui design-check'),
       },
     },
     burokrat: {

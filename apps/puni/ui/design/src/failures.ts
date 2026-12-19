@@ -108,3 +108,15 @@ export const PuniUiDesignFileOverCap = defineException({
   message: ({ file, bytes, cap }: { file: string; bytes: number; cap: string }) =>
     `${file} would be ${String(bytes)} bytes as written, over Claude Design's cap of ${cap} for it, so no file of the tree was written`,
 });
+
+export const PuniUiDesignCheckPathUnread = defineException({
+  tag: 'puni/ui-design/CheckPathUnread',
+  message: ({ path, reason }: { path: string; reason: string }) =>
+    `puni dash ui design-check cannot read ${path}: ${reason}`,
+});
+
+export const PuniUiDesignCheckNoCanvas = defineException({
+  tag: 'puni/ui-design/CheckNoCanvas',
+  message: ({ path }: { path: string }) =>
+    `${path} holds no canvas file to check: give .html, .dc.html or .css files, or a directory holding them`,
+});

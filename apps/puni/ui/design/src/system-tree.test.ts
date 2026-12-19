@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
-import { readPuniTokens } from '@puni-monorepo/ui-kit';
+import { puniDesignChecks, puniDesignRules, readPuniTokens } from '@puni-monorepo/ui-kit';
 
 const root = new URL('../../../../../', import.meta.url).pathname;
 const scratchDirectories: string[] = [];
@@ -847,3 +847,37 @@ test('[p20] a rebuild over an index that is not JSON builds and leaves that tree
     standing: [retiredCard, builtCard, 'project/design-system.json'],
   });
 }, 120_000);
+
+test('[p20] the README lists every design rule of the kit with how it is checked', () => {
+  const readme = readOut('project/README.md');
+  const lines = readme.split('\n');
+  const unexplained = puniDesignRules.filter(({ rule, enforcement }) => {
+    const line = lines.find((candidate) => candidate.startsWith(`- ${rule} `)) ?? '';
+    return 'judged' in enforcement
+      ? !line.endsWith(`Judged in review: ${enforcement.judged}`)
+      : !enforcement.checks.every((check) => line.includes(puniDesignChecks[check]));
+  });
+  expect({
+    heading: readme.includes('\n## Design rules\n'),
+    unexplained: unexplained.map(({ id }) => id),
+    check: readme.includes('`puni dash ui design-check`'),
+  }).toEqual({ heading: true, unexplained: [], check: true });
+}, 60_000);
+
+test('[p20] puni dash ui design-check finds the trial canvas and every card of the tree clean', () => {
+  const project = join(readDesignSystem(), 'project');
+  const cards = readdirSync(join(project, 'components'), { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('preview.html'))
+    .map((name) => join(project, 'components', name));
+  expect(cards).not.toEqual([]);
+  const command = ['bun', 'apps/puni/cli/src/entrypoint.ts', 'dash', 'ui', 'design-check'];
+  const ran = Bun.spawnSync([...command, join(project, 'canvas'), ...cards], {
+    cwd: root,
+    env: { ...process.env, CLAUDECODE: '0', AGENT: '0' },
+  });
+  expect([ran.exitCode, ran.stdout.toString(), ran.stderr.toString()]).toEqual([
+    0,
+    `design-check: ${String(cards.length + 2)} canvas files keep every checked design rule\n`,
+    '',
+  ]);
+}, 60_000);
