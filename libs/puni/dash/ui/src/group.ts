@@ -39,8 +39,15 @@ export const uiParser = map(
           },
         ],
       }),
-      command('design-check', uiDesignCheckParser, {
+      describedCommand('design-check', uiDesignCheckParser, {
         brief: message`Check a canvas's artboards against the kit's design rules.`,
+        description: message`Reads each canvas file the paths name, or the .html and .css files under a directory, leaving out a canvas's ds/ folder. It prints each finding and exits 1, or a summary and exits 0 when every checked design rule holds.`,
+        examples: [
+          {
+            line: 'puni dash ui design-check project',
+            says: 'Check every artboard of the canvas under project.',
+          },
+        ],
       }),
     ),
   ),
