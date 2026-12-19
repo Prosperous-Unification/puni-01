@@ -271,8 +271,20 @@ export const opsParser = map(
       command('certs', certsParser, {
         brief: message`Make the certificates servers send their telemetry with.`,
       }),
-      command('dashboard', opsDashboardParser, {
+      describedCommand('dashboard', opsDashboardParser, {
         brief: message`Open Argo CD's or Argo Workflows' dashboard on this machine, read-only, until Ctrl-C.`,
+        description: message`An SSH forward from 127.0.0.1 on this machine reaches the dashboard's service on the node with the k3s-server role, and prints the address and how to log in. Neither dashboard can change anything. Ctrl-C closes the forward.`,
+        examples: [
+          { line: 'puni dash ops dashboard argocd', says: "Open Argo CD's dashboard." },
+          {
+            line: 'puni dash ops dashboard workflows --port 18092',
+            says: "Open Argo Workflows' dashboard at port 18092.",
+          },
+          {
+            line: 'puni dash ops dashboard argocd --test-vm t1plat1',
+            says: "Open a test VM's Argo CD dashboard.",
+          },
+        ],
       }),
     ),
   ),
