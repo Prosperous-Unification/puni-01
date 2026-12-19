@@ -1,4 +1,13 @@
 #!/usr/bin/env bun
+import {
+  argoPodPatch,
+  claimOf,
+  claimsGoWithTheWorkflow,
+  placeCiDisk,
+  proveClaimRefusals,
+  proveDiskTakenAway,
+  proveFullDisk,
+} from '../../roles/ci_host/tests/disk';
 import { testVmRoot } from '../vm-root';
 import {
   classifiedAddresses,
@@ -36,8 +45,12 @@ import {
  * outside ci, and its other addresses the node; the API refuses every call, and the code finds no
  * token, not even the executor's beside it. The cluster refuses a pod or a workflow outside the
  * fence, a workflow beyond the quota waits and one past its deadline ends, and the dashboard's
- * account reads and is refused a change. Last, with the label ci taken off as an inventory would,
- * CI's pods wait while Argo CD and a workload of prod go on.
+ * account reads and is refused a change. The scenario "full CI disk" follows: a workflow that
+ * writes without end on a claim fails for want of space on CI's own disk, while a stand-in of
+ * prod's app goes on answering and writing to its own file and the server's free space stays as it
+ * was; the cluster refuses a claim of another class, a volume without a size and a container
+ * without a limit on its own files. Last, with the label ci taken off as an inventory would, CI's
+ * pods wait while Argo CD and a workload of prod go on, and CI's disk and what is on it are gone.
  */
 
 type Check = (claim: string, held: boolean, detail?: string) => void;
@@ -52,6 +65,10 @@ const busybox =
 
 /** A CI workflow of one step, within the fence: the cluster refuses one outside it. */
 function workflow(name: string, placement: Placement, spec: Spec, container: Spec): unknown {
+  const fieldsOf = (value: unknown) =>
+    typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value)) : {};
+  const resources = fieldsOf(container['resources']);
+  const limits = { 'ephemeral-storage': '256Mi', ...fieldsOf(resources['limits']) };
   return {
     apiVersion: 'argoproj.io/v1alpha1',
     kind: 'Workflow',
@@ -65,8 +82,15 @@ function workflow(name: string, placement: Placement, spec: Spec, container: Spe
       podPriorityClassName: 'ci',
       nodeSelector: { [`${placement.prefix}ci`]: placement.value },
       tolerations: [{ key: placement.joinedTaint, operator: 'Exists' }],
+      podSpecPatch: argoPodPatch,
+      volumeClaimGC: claimsGoWithTheWorkflow,
       ...spec,
-      templates: [{ name: 'main', container: { image: busybox, ...container } }],
+      templates: [
+        {
+          name: 'main',
+          container: { image: busybox, ...container, resources: { ...resources, limits } },
+        },
+      ],
     },
   };
 }
@@ -78,7 +102,12 @@ function ciPod(placement: Placement, change: (spec: Spec) => void): unknown {
     priorityClassName: 'ci',
     nodeSelector: { [`${placement.prefix}ci`]: placement.value },
     restartPolicy: 'Never',
-    containers: [{ name: 'main', image: busybox, command: ['true'] }],
+    containers: [
+      {
+        ...{ name: 'main', image: busybox, command: ['true'] },
+        resources: { limits: { 'ephemeral-storage': '64Mi' } },
+      },
+    ],
   };
   change(spec);
   return { apiVersion: 'v1', kind: 'Pod', metadata: { name: 'outside', namespace: ci }, spec };
@@ -216,6 +245,8 @@ function proveRefusals(vm: string, placement: Placement, check: Check): void {
   const token = { name: 't', secret: { secretName: 'executor.service-account-token' } };
   const mounted = { name: 'main', image: busybox, volumeMounts: [{ name: 't', mountPath: '/t' }] };
   const projected = { name: 't', projected: { sources: [{ serviceAccountToken: { path: 't' } }] } };
+  const main = { name: 'main', image: busybox, command: ['true'] };
+  const beyond = { 'ephemeral-storage': '2Gi' };
   const faults: Readonly<Record<string, (spec: Spec) => void>> = {
     'mounts its own token': (spec) => Object.assign(spec, { automountServiceAccountToken: true }),
     "holds the executor's token": (spec) =>
@@ -225,6 +256,13 @@ function proveRefusals(vm: string, placement: Placement, check: Check): void {
       Object.assign(spec, { shareProcessNamespace: true }),
     'comes before CI': (spec) => Object.assign(spec, { priorityClassName: undefined }),
     'does not select the label ci': (spec) => Object.assign(spec, { nodeSelector: undefined }),
+    'claims a volume of another storage class': (spec) =>
+      Object.assign(spec, { volumes: [{ name: 'c', ephemeral: claimOf('local-path') }] }),
+    'has a volume without a size': (spec) =>
+      Object.assign(spec, { volumes: [{ name: 'e', emptyDir: {} }] }),
+    'names no limit on its own files': (spec) => Object.assign(spec, { containers: [main] }),
+    'limits its own files beyond 1 GiB': (spec) =>
+      Object.assign(spec, { containers: [{ ...main, resources: { limits: beyond } }] }),
   };
   const taken = refusalOf(
     vm,
@@ -235,6 +273,7 @@ function proveRefusals(vm: string, placement: Placement, check: Check): void {
     const said = refusalOf(vm, ciPod(placement, change));
     check(`the cluster refuses a CI pod that ${fault}`, said.includes("'ci-pods'"), said);
   }
+  proveClaimRefusals(vm, check);
   for (const [fault, deadline] of [
     ['without a deadline', undefined],
     ['with a deadline beyond two hours', 7201],
@@ -284,9 +323,10 @@ function proveViewer(vm: string, check: Check): void {
     'k() { /usr/local/bin/k3s kubectl --namespace argo-workflows "$@"; }',
     'url="https://$(k get service argo-server -o \'jsonpath={.spec.clusterIP}\'):2746/api/v1/workflows/ci"',
     'token=$(k create token dashboard-viewer --duration 10m) || exit 3',
-    'call() { curl -sk --max-time 10 -o /dev/null -w "%{http_code}" "$@"; }',
+    'body=$(mktemp); call() { curl -sk --max-time 10 -o "$body" -w "%{http_code}" "$@"; }',
     'echo "reads=$(call -H "Authorization: Bearer $token" "$url")"',
-    'echo "stops=$(call -X PUT -H "Authorization: Bearer $token" "$url/beyond/stop")"',
+    // With what the server said to the stop, for a failed check.
+    'echo "stops=$(call -X PUT -H "Authorization: Bearer $token" "$url/beyond/stop")"; echo "stopsSaid=$(head -c 300 "$body" | tr -d "\\n&=")"',
     'echo "deletes=$(call -X DELETE -H "Authorization: Bearer $token" "$url/beyond")"',
     'echo "anonymous=$(call "$url")"',
   ].join('\n');
@@ -302,12 +342,15 @@ function proveViewer(vm: string, check: Check): void {
     check(
       `the dashboard answers ${call} with ${status}`,
       said.get(call) === status,
-      said.get(call) ?? '',
+      [said.get(call), call === 'stops' ? said.get('stopsSaid') : undefined].join(' '),
     );
   }
 }
 
-/** With the label ci off, CI's pods wait and the rest go on; the label is back after it. */
+/**
+ * With the label ci off, CI's pods wait and the rest go on, and CI's disk and what is on it are
+ * gone; the label and the disk are back after it.
+ */
 async function proveLabelOff(
   vm: string,
   image: string,
@@ -326,6 +369,7 @@ async function proveLabelOff(
       placement,
       placement.labels.filter((label) => label !== 'ci'),
     );
+    proveDiskTakenAway(vm, image, placement, check);
     const waiting = await until(180, () => {
       const pods = podsOf(vm, 'argo-workflows').filter((pod) => pod.endsWith('|'));
       return pods.length > 0 && pods.every((pod) => pod.endsWith('|Pending|'));
@@ -339,6 +383,7 @@ async function proveLabelOff(
     check('prod goes on, by the pod it had', ofProd().join() === prod.join() && allRunning(prod));
   } finally {
     placeLabels(vm, image, placement, placement.labels);
+    placeCiDisk(vm, image, placement, 'labelled');
   }
   const back = await until(240, () => allRunning(podsOf(vm, 'argo-workflows')));
   check("with the label ci back, CI's pods run again", back);
@@ -366,7 +411,17 @@ async function prove(vm: string, image: string): Promise<number> {
     await proveFence(vm, placement, check);
     proveRefusals(vm, placement, check);
     await proveLimits(vm, placement, check);
+    const workflows = {
+      start: (name: string, spec: Spec, container: object) => {
+        applyOnVm(vm, workflow(name, placement, spec, { ...container }));
+      },
+      phaseOf: (name: string) => phaseOf(vm, name),
+    };
+    // Before the full disk: the stop it asks for is of the workflow beyond, which proveLimits
+    // leaves waiting and its deadline of 600 seconds ends; Argo's server refuses to stop an ended
+    // workflow with 500, before it asks the cluster whether the caller may.
     proveViewer(vm, check);
+    await proveFullDisk(vm, scenario, { workflows, check });
     await proveLabelOff(vm, image, placement, check);
   } finally {
     const onVmKubectl = ['/usr/local/bin/k3s', 'kubectl'];

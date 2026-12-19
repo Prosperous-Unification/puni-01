@@ -18,5 +18,7 @@
   "agent_host_tunnel_up": false,
   "agent_host_gateway_address": "192.0.2.53",
   "agent_host_bastion_address": "${puni:ssh_source}",
-  "verify_root_keys": ["${puni:vm_key}"]
+  "verify_root_keys": ["${puni:vm_key}"],
+  "ci_host_test_labels": ["ci"],
+  "ci_host_disk_gib": 1
 }

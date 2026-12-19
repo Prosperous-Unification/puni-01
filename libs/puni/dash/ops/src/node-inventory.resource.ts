@@ -16,6 +16,8 @@ import {
   PuniTestInventoryMissing,
 } from './failures';
 import {
+  ciHostRole,
+  ciLabel,
   nodeInventoryPath,
   testInventoryFile,
   nodeNamePattern,
@@ -25,6 +27,7 @@ import {
   sshDestinationPattern,
   typeInName,
 } from './nodes';
+import { playbookRoles } from './verify-inputs';
 
 type Refuse = (problem: string, cause?: unknown) => never;
 
@@ -200,6 +203,47 @@ export function refuserOf(file: string, path: string): Refuse {
       ? new PuniNodeInventoryInvalid({ details })
       : new PuniNodeInventoryInvalid({ details, cause });
   };
+}
+
+/** Where a type's playbook is, from the root of puni-01. */
+const playbookPathOf = (type: string) => `infra/ansible/playbooks/${type}.yml`;
+
+/**
+ * Why the inventory may not give the label ci to a server of its `nodes`, checked before a
+ * preview: its type's playbook, whose roles `rolesOfPlaybook` gives (none when it has no
+ * playbook), runs no ci_host, so nothing would make CI's disk there. `undefined` when none is.
+ */
+export function ciHostRefusal(
+  nodes: readonly PuniOpsNode[],
+  rolesOfPlaybook: (type: string) => readonly string[] | undefined,
+): string | undefined {
+  for (const node of nodes.filter(({ roles }) => roles.includes(ciLabel))) {
+    const type = node.type ?? typeInName(node.name);
+    if (type === undefined) {
+      return `gives ${node.name} the label ${ciLabel}, but no type, so no playbook would make CI's disk there with the role ${ciHostRole}; give it its type`;
+    }
+    if (!(rolesOfPlaybook(type) ?? []).includes(ciHostRole)) {
+      return `gives ${node.name} the label ${ciLabel}, but ${playbookPathOf(type)} runs no role ${ciHostRole}, which makes CI's disk there; add the role to that playbook, or give the label to a server of another type`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * {@link ciHostRefusal} at `commit`, whose files `git` reads. None at a commit from before
+ * ci_host, whose playbooks make no disk for CI.
+ */
+export function ciHostRefusalAt(
+  nodes: readonly PuniOpsNode[],
+  git: (...args: string[]) => string,
+  commit: string,
+): string | undefined {
+  const isAt = (path: string) => git('ls-tree', '--name-only', commit, '--', path).trim() !== '';
+  if (!isAt(`infra/ansible/roles/${ciHostRole}`)) return undefined;
+  return ciHostRefusal(nodes, (type) => {
+    const playbook = playbookPathOf(type);
+    return isAt(playbook) ? playbookRoles(git('show', `${commit}:${playbook}`)) : undefined;
+  });
 }
 
 function named(nodes: readonly PuniOpsNode[], name: string): PuniOpsNode {

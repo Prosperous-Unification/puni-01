@@ -1,0 +1,23 @@
+---
+# The role's constants: a vars file that sets one is refused.
+#
+# The placement label that puts CI on a server.
+ci_host_label: ci
+# Where CI's disk is mounted, and the file that holds it, which the role allocates in full. CI's
+# storage class (infra/cluster/platform/ci/storage.yaml) makes each claim a directory there, and
+# tests/infra-ci-host.test.ts holds the two to the same path.
+ci_host_disk_path: /var/lib/puni/ci-disk
+ci_host_disk_image: /var/lib/puni/ci-disk.img
+# A file the role writes on CI's disk once it is mounted. CI's storage class makes a claim only
+# where it finds it, so a claim never lies on the server's disk under a mount point left empty.
+ci_host_disk_marker: .puni-ci-disk
+# The unit that turns direct I/O on for the loop device of CI's disk, after its mount and at boot:
+# mount has no option for it.
+ci_host_disk_unit: puni-ci-disk-direct-io.service
+# What the unit runs, from files/ci-disk-direct-io.ts.
+ci_host_disk_direct_io: /usr/local/lib/puni-ci-disk-direct-io.ts
+# Whether the inventory gives this server the label ci: a test VM's labels come from the test vars
+# of its type, a real node's from its line in the inventory, which converge hands as puni_placement.
+ci_host_labelled: >-
+  {{ ci_host_label in (ci_host_test_labels if puni_test_machine | default(false)
+  else (puni_placement.nodes[inventory_hostname] | default([]))) }}

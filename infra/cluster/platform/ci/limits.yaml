@@ -10,12 +10,15 @@ spec:
   hard:
     limits.cpu: '3'
     limits.memory: 9Gi
-    # What CI's containers write outside a volume lies on the server's own disk, which prod uses.
+    # What CI's containers write outside a volume lies on the server's own disk, which prod uses;
+    # what they write on a claim lies on CI's disk, whose size is the limit (storage.yaml).
     limits.ephemeral-storage: 10Gi
     pods: '20'
 ---
-# A container that names no limit gets these, so the controller's own containers in each pod,
-# init and wait, count too; none may write more than 1 GiB outside a volume.
+# A container that names no limit of processors or memory gets these, so the controller's own
+# containers in each pod, init and wait, count too. None gets a limit on what it writes outside a
+# volume: Kubernetes makes a maximum of a LimitRange its default too, so a container that names
+# none would pass CI's admission rules, which refuse it and one of more than 1 GiB (admission.yaml).
 apiVersion: v1
 kind: LimitRange
 metadata:
@@ -27,10 +30,6 @@ spec:
       default:
         cpu: 500m
         memory: 512Mi
-        ephemeral-storage: 256Mi
       defaultRequest:
         cpu: 50m
         memory: 64Mi
-        ephemeral-storage: 64Mi
-      max:
-        ephemeral-storage: 1Gi

@@ -4,6 +4,13 @@ export const nodeInventoryPath = 'dash/ops/nodes.json';
 
 export const k3sServerRole = 'k3s-server';
 
+/**
+ * The placement label that puts CI on a server, and the Ansible role that makes CI's disk where a
+ * server holds it: a server of a type whose playbook lacks the role may not hold the label.
+ */
+export const ciLabel = 'ci';
+export const ciHostRole = 'ci_host';
+
 /** Server roles beside the labels `infra/cluster/placement.json` lists (clusterPlacementOf). */
 export const serverRoles = [k3sServerRole, 'bastion'] as const;
 

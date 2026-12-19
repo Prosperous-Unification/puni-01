@@ -28,6 +28,9 @@
       when: puni_only_roles is not defined or 'otel_collector' in puni_only_roles
     - role: agent_host
       when: puni_only_roles is not defined or 'agent_host' in puni_only_roles
+    # CI's disk where the inventory gives the label ci, so CI can move to a server of any type.
+    - role: ci_host
+      when: puni_only_roles is not defined or 'ci_host' in puni_only_roles
   # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
   post_tasks:
     - name: Change SSH and the firewall under a revert

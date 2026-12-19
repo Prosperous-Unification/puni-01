@@ -1,0 +1,34 @@
+---
+# Only what present.yml made, and all that is on it. A disk CI still uses refuses to unmount, and
+# k3s_server, which runs first, refuses to take the label ci off a server that holds a claim of it.
+# The unmount comes first, so a disk that refuses keeps all that starts it at boot.
+- name: Unmount CI's disk and take it out of the mounts made at boot
+  ansible.posix.mount:
+    path: '{{ ci_host_disk_path }}'
+    state: absent
+
+# The unmount stopped it, as it requires the mount; systemd forgets it at its next reload.
+- name: Delete the unit that turns direct I/O on for CI's disk
+  ansible.builtin.file:
+    path: /etc/systemd/system/{{ ci_host_disk_unit }}
+    state: absent
+
+- name: Delete its link that starts it at boot
+  ansible.builtin.file:
+    path: /etc/systemd/system/multi-user.target.wants/{{ ci_host_disk_unit }}
+    state: absent
+
+- name: Delete what it ran
+  ansible.builtin.file:
+    path: '{{ ci_host_disk_direct_io }}'
+    state: absent
+
+- name: Delete the mount point of CI's disk
+  ansible.builtin.file:
+    path: '{{ ci_host_disk_path }}'
+    state: absent
+
+- name: Delete the image of CI's disk, and all that was on it
+  ansible.builtin.file:
+    path: '{{ ci_host_disk_image }}'
+    state: absent

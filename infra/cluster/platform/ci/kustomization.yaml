@@ -1,7 +1,8 @@
 # CI: the namespace ci, where every gate part, build and push runs, each kind under a service
 # account of its own, and all that holds it in. It is a unit apart from Argo Workflows, so CI is
 # released, moved or left out alone; it is released after Argo Workflows, whose roles it binds.
-# The admission rules of a build and of CI's disk come with what they guard.
+# Its claims lie on CI's disk, of a fixed size, through the storage class of storage.yaml; the
+# admission rules of a build come with what they guard.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -10,3 +11,4 @@ resources:
   - network-policy.yaml
   - accounts.yaml
   - admission.yaml
+  - storage.yaml
