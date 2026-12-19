@@ -23,6 +23,7 @@ const track = closeAfterEach();
 
 const kit = 'libs/puni/ui/kit';
 const designProgram = 'apps/puni/ui/design/src/main.ts';
+const checkProgram = 'apps/puni/ui/design/src/design-check.ts';
 
 /** Answers a command puni runs, or `undefined` to run it for real. */
 type Answer = (argv: readonly string[], cwd: string) => PuniProcessOutcome | undefined;
@@ -98,16 +99,24 @@ describe('[p20] uiParser', () => {
       ['design-system', '--title=-PUNI UI-', '--out', 'tree'],
       { kind: 'dash ui design-system', title: '-PUNI UI-', out: 'tree' },
     ],
+    [
+      ['design-check', 'canvas', '-x.css'],
+      { kind: 'dash ui design-check', paths: ['canvas', '-x.css'] },
+    ],
   ])('%j parses', (line, value) => {
     expect(parse(uiParser, line)).toEqual({ success: true, value } as never);
   });
 
-  test.each(['add', 'add button label', 'test-browser', 'design-system tree', 'stray'])(
-    '%j is refused',
-    (line) => {
-      expect(parse(uiParser, line.split(' ')).success).toBe(false);
-    },
-  );
+  test.each([
+    'add',
+    'add button label',
+    'test-browser',
+    'design-system tree',
+    'design-check',
+    'stray',
+  ])('%j is refused', (line) => {
+    expect(parse(uiParser, line.split(' ')).success).toBe(false);
+  });
 });
 
 describe('[p20] dash ui add', () => {
@@ -324,5 +333,30 @@ describe('[p20] dash ui design-system', () => {
       stdout: '',
       stderr: 'error: bun could not start: no such file\n',
     });
+  });
+});
+
+describe('[p20] dash ui design-check', () => {
+  test("the paths reach the design app's check program as they are, in the working directory", async () => {
+    const root = makeRepository({ [checkProgram]: '' });
+    const below = join(root, 'canvas');
+    mkdirSync(below);
+    const { run, started } = open(() => ({ ...done, exitCode: 1 }));
+    const request = { kind: 'dash ui design-check', paths: ['-a.css', 'Probe.dc.html'] } as const;
+    expect((await run(request, below)).code).toBe(1);
+    expect(started).toEqual([
+      { argv: ['bun', join(root, checkProgram), '--', '-a.css', 'Probe.dc.html'], cwd: below },
+    ]);
+  });
+
+  test('a repository without the check program is refused, exit 2, and nothing starts', async () => {
+    const { run, started } = open(() => done);
+    const request = { kind: 'dash ui design-check', paths: ['canvas'] } as const;
+    expect(await run(request, makeRepository())).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: `error: ${checkProgram} is absent; puni dash ui design-system and design-check work only in a repository that holds the design app\n`,
+    });
+    expect(started).toEqual([]);
   });
 });

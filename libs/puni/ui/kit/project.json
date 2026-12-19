@@ -4,7 +4,7 @@
   "projectType": "library",
   "tags": ["scope:ui", "type:lib"],
   "metadata": {
-    "readWhen": "changing the React components PUNI's apps share, their props and examples, or how shadcn adds one",
+    "readWhen": "changing the React components PUNI's apps share, their props and examples, how shadcn adds one, or the design rules",
     "readFirst": "src/components/button.tsx"
   },
   "sourceRoot": "libs/puni/ui/kit/src",

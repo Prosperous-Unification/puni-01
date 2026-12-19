@@ -175,7 +175,7 @@ describe('readInvocation', () => {
     ['d ops', ['node', 'k3s', 'k9s', 'vm', 'services', 'certs', 'dashboard']],
     ['d ops node', ['list', 'ssh', 'converge', 'verify']],
     ['d ops vm', ['up', 'down', 'test']],
-    ['d ui', ['add', 'test-browser', 'design-system']],
+    ['d ui', ['add', 'test-browser', 'design-system', 'design-check']],
     ['n plan', ['add', 'export', 'impact']],
     ['n research', ['add']],
     ['n idea', ['add', 'due']],
@@ -482,6 +482,10 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni dash ui design-system',
         brief: 'Write the Design System tree Claude Design reads.',
+      },
+      {
+        path: 'puni dash ui design-check',
+        brief: "Check a canvas's artboards against the kit's design rules.",
       },
       { path: 'puni burokrat', brief: 'Judge: decide whether it was done right.' },
       { path: 'puni burokrat check', brief: 'Judge the repository against its rules.' },

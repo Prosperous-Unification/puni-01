@@ -613,7 +613,12 @@ describe('[p20] file kinds by layer', () => {
   // The configuration reads a library's layer from its tags, so it judges these from a scratch root.
   beforeAll(async () => {
     const directory = scratchDirectories.createDirectory('file-kinds-');
-    for (const path of ['eslint.config.js', 'libs/puni/shared/failures/src/scrubbed-fields.ts']) {
+    for (const path of [
+      'eslint.config.js',
+      'libs/puni/shared/failures/src/scrubbed-fields.ts',
+      'libs/puni/ui/kit/src/design-patterns.ts',
+      'libs/puni/ui/kit/src/design-rules.ts',
+    ]) {
       mkdirSync(dirname(join(directory, path)), { recursive: true });
       cpSync(join(root, path), join(directory, path));
     }
