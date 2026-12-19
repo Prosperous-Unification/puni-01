@@ -6,7 +6,7 @@ import * as worktrees from './run-sandboxes.repository';
 import * as stores from './run-stores.repository';
 import * as failures from '@puni-monorepo/shared-failures';
 import * as ports from '@puni-monorepo/shared-ports';
-import { createGitTestRuns, testRunOf } from './git-test-runs.repository';
+import * as proofs from './git-test-runs.repository';
 import { checkedEnvironment } from './agent-processes.repository';
 import { ambientEnvironment, commandTimeLimit, runGate } from './leaf-commands.repository';
 import { pollUntilAnswered } from './poll-until-answered.repository';
@@ -66,7 +66,7 @@ export interface PuniGitLeafBuildOptions extends Pick<
   readonly gateCommand: readonly string[];
   /** In milliseconds, for both a leaf's test and the gate; {@link commandTimeLimit} by default. */
   readonly commandTimeLimit?: number;
-  /** {@link createGitTestRuns} under `commandTimeLimit`, in the fetches' queue, by default. */
+  /** {@link proofs.createGitTestRuns} under `commandTimeLimit`, in the fetches' queue, by default. */
   readonly testRuns?: Pick<ports.PuniTestRuns, 'run'>;
 }
 
@@ -107,7 +107,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     });
   const mark = (leaf: PuniGitLeaf) => `Puni-Leaf: ${key} ${leaf.number}`;
   const leafBranch = (leaf: PuniGitLeaf) => `puni/leaves/${key}/${leaf.number}`;
-  const testRuns = options.testRuns ?? createGitTestRuns({ timeLimit, inTurn });
+  const testRuns = options.testRuns ?? proofs.createGitTestRuns({ timeLimit, inTurn });
 
   let delivery: ports.PuniRunSandbox | undefined;
   const deliverySandbox = async (): Promise<ports.PuniRunSandbox> => {
@@ -119,6 +119,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
   const attemptRun = (leaf: PuniGitLeaf, attempt: number) =>
     `${runId}-${leaf.number}-${String(attempt)}`;
   const { dispatch, start } = stores.leafDispatch(options.execution);
+  const attemptDirs = new Map<string, string>();
   const work = {
     async perform(
       leaf: PuniGitLeaf,
@@ -157,10 +158,11 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       const { commit } = candidate;
       if (commit === base) return { failure: 'the agent made no commit' };
       const ancestor = await git(directory, ['merge-base', '--is-ancestor', base, commit]);
-      if (ancestor.code !== 0)
-        return {
-          failure: `the agent's commit ${commit} does not reach ${base}, which it was given`,
-        };
+      if (ancestor.code !== 0) {
+        const failure = `the agent's commit ${commit} does not reach ${base}, which it was given`;
+        return { failure };
+      }
+      attemptDirs.set(commit, await gitText(directory, ['rev-parse', '--absolute-git-dir']));
       const revisions = await gitText(directory, ['rev-list', '--reverse', `${base}..${commit}`]);
       return {
         ...candidate,
@@ -183,6 +185,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     const line = JSON.stringify(failures.scrubbedFields({ runId, at: Date.now(), ...event }));
     appendFileSync(path, line + '\n', { mode: 0o600 });
   };
+  const prepareTaskProof = proofs.createTaskProofCache();
   const checks = {
     async runTest(
       candidate: ports.PuniLeafCandidate,
@@ -190,10 +193,6 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       side: 'with' | 'without',
     ): Promise<ports.PuniTestRun> {
       await dispatch();
-      const reference = ports.testReferenceOf(typeof test === 'string' ? { name: test } : test);
-      if ('problem' in reference) return { kind: 'broken', why: reference.problem };
-      const selector = ports.testSelectorOf(reference);
-      if ('problem' in selector) return { kind: 'broken', why: selector.problem };
       const files: { path: string; content: string }[] = [];
       if (side === 'without') {
         for (const path of candidate.paths.filter(ports.isTestFile)) {
@@ -203,22 +202,16 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
         }
       }
       const commit = side === 'with' ? candidate.commit : candidate.base;
-      const { expect, expectedCase } = reference;
-      const outcome = await testRuns.run({
-        source: { root, commit },
-        selector,
-        files,
-        ...(expect === undefined ? {} : { expect }),
-        ...(expectedCase === undefined ? {} : { expectedCase }),
-      });
-      return testRunOf(outcome, selector, reference, side);
+      return proofs.runSelectorProof(testRuns, { root, commit }, files, test, side);
     },
-    async gate(candidate: ports.PuniLeafCandidate, context?: { stage: 'moved-base' }) {
+    async gate(candidate: ports.PuniLeafCandidate, context?: proofs.PuniGateContext) {
       const stage = context?.stage ?? 'candidate';
       await dispatch();
       const { base, commit: head } = candidate;
       const log = logPath();
-      record(log, { kind: 'requested', stage, base, head });
+      const original = { candidateBase: base, candidateHead: head };
+      const pinned = context?.stage === 'moved-base' ? context : original;
+      record(log, { kind: 'requested', base, head, stage, ...pinned });
       const queue = <T>(step: () => Promise<T>) =>
         inTurn(() => {
           record(log, { kind: 'dequeued' });
@@ -226,14 +219,21 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
         });
       return worktrees.inCheckWorktree(root, queue, head, async (directory) => {
         record(log, { kind: 'executing' });
+        const checked = checkedEnvironment(ambientEnvironment());
         const environment = {
-          ...checkedEnvironment(ambientEnvironment()),
+          ...checked,
+          NX_BASE: base,
+          NX_HEAD: head,
+          PUNI_GATE_STAGE: stage,
           PUNI_GATE_OBSERVATIONS: log,
           PUNI_GATE_BASE: base,
           PUNI_GATE_HEAD: head,
           PUNI_GATE_ROOT: directory,
         };
+        const attempt = attemptDirs.get(head);
+        const proof = prepareTaskProof(directory, log, attempt, [base, head, checked], context);
         const run = await start(() => runGate(directory, gateCommand, { timeLimit, environment }));
+        if (run.passed) proof?.save();
         record(log, { kind: 'gate', head, stage, passed: run.passed });
         return run.passed ? undefined : run.output;
       });

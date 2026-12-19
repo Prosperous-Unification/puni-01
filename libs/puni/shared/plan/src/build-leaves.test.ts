@@ -102,6 +102,104 @@ describe('[p30] takeLeaf compares paths as the scheduler does', () => {
   });
 });
 
+test('[p20] inexpensive candidate refusals precede focused proof and the affected gate', async () => {
+  const events: string[] = [];
+  let baseOutcome: PuniTestRun = { kind: 'broken', why: 'wrong assertion' };
+  const checks: PuniLeafChecks = {
+    runTest: (_candidate, _test, side) => {
+      events.push(side);
+      return Promise.resolve(side === 'without' ? baseOutcome : { kind: 'passed' });
+    },
+    gate: () => {
+      events.push('gate');
+      return Promise.resolve(undefined);
+    },
+    score: () => {
+      events.push('score');
+      return Promise.resolve({ confidence: 90, reason: 'verified' });
+    },
+  };
+  const planned = leaf('010', {
+    tests: [
+      { name: 'libs/010/a.test.ts > first', proves: 'first case' },
+      { name: 'libs/010/a.test.ts > second', proves: 'second case' },
+    ],
+  });
+  for (const paths of [['elsewhere'], ['libs/010/a.ts']]) {
+    expect(await takeLeaf(planned, candidateOf('010', { paths }), checks)).toHaveProperty(
+      'refused',
+    );
+    expect(events).toEqual([]);
+  }
+  expect(await takeLeaf(planned, candidateOf('010'), checks)).toHaveProperty('refused');
+  expect(events.splice(0)).toEqual(['without']);
+  baseOutcome = { kind: 'failed' };
+  expect(await takeLeaf(planned, candidateOf('010'), checks)).toHaveProperty('taken');
+  expect(events).toEqual(['without', 'without', 'with', 'with', 'gate', 'score']);
+});
+
+test('[p20] incomplete task evidence and unverified cache policies miss', async () => {
+  const base = 'b'.repeat(40),
+    head = 'c'.repeat(40);
+  const candidate = candidateOf('010', { base, commit: head });
+  await takeLeaf(leaf('010'), candidate, {
+    ...checksOf(),
+    gate: (_candidate, context) => {
+      if (!context) throw new Error('missing candidate proof policy');
+      const selection = 'nx affected -t lint';
+      const observed = {
+        kind: 'nx',
+        code: 0,
+        rangeMatches: true,
+        selection,
+        base,
+        head,
+        nxBase: base,
+        nxHead: head,
+        selectedHead: head,
+        tree: 'e'.repeat(40),
+        tasks: [{ task: 'lib:lint', status: 'success' }],
+      };
+      const task = {
+        taskId: 'lib:lint',
+        target: 'lint',
+        projectName: 'lib',
+        hash: '123',
+        status: 0,
+        cacheStatus: 'cache-miss',
+      };
+      const run = { run: { command: selection }, tasks: [task] };
+      const graph = (policy: unknown) => ({
+        nodes: { lib: { ['data']: { targets: { lint: policy } } } },
+      });
+      const policy = { cache: true, metadata: { deliveryProof: 'service-independent' } };
+      const accepts = context.acceptsTaskProof;
+      expect(accepts(observed, run, graph(policy))).toBe(true);
+      for (const patch of [
+        { tree: undefined },
+        { code: 1 },
+        { base: head },
+        { nxHead: base },
+        { rangeMatches: false },
+        { tasks: [] },
+      ]) {
+        expect(accepts({ ...observed, ...patch }, run, graph(policy))).toBe(false);
+      }
+      for (const tasks of [
+        [{ ...task, hash: '' }],
+        [{ ...task, projectName: 'other' }],
+        [{ ...task, status: 1 }],
+        [task, { ...task, taskId: 'other:lint' }],
+      ]) {
+        expect(accepts(observed, { ...run, tasks }, graph(policy))).toBe(false);
+      }
+      for (const unknown of [{ cache: true }, { ...policy, cache: false }])
+        expect(accepts(observed, run, graph(unknown))).toBe(false);
+      return Promise.resolve(undefined);
+    },
+  });
+});
+
 describe('[p20] takeLeaf refuses', () => {
   test('a round that pushed', async () => {
     const verdict = await takeLeaf(

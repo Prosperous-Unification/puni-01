@@ -1,25 +1,13 @@
+import { type } from 'arktype';
 import { corj, settled } from '@puni-monorepo/shared-failures';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, posix } from 'node:path';
-import { isTestFile, testExpectationProblem } from '@puni-monorepo/shared-ports';
-import type {
-  PuniAcceptedTestFile,
-  PuniFailedTestCase,
-  PuniNewTestFiles,
-  PuniScratch,
-  PuniTestOutcome,
-  PuniTestRequest,
-  PuniTestRun,
-  PuniTestRuns,
-  PuniTestSelector,
-  PuniTestSource,
-  PuniWorkingTreeDigest,
-} from '@puni-monorepo/shared-ports';
+import { basename, dirname, join, posix } from 'node:path';
+import * as ports from '@puni-monorepo/shared-ports';
 import { checkedEnvironment } from './agent-processes.repository';
-import { runGitAwaited } from './bun-git-run.repository';
+import { gitTimeLimit, runGitAwaited } from './bun-git-run.repository';
 import { createBunProcessRunner, type PuniProcessExit } from './bun-process-runner.repository';
-import { PuniToolFailed } from './failures';
+import { gitText as worktreeText } from './run-sandboxes.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 import { treeDifferencesOf } from './git-tree-differences.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
@@ -27,21 +15,34 @@ import { prepareDependencies } from './worktree-dependencies.repository';
 
 type PuniSerialiser = <Value>(step: () => Promise<Value>) => Promise<Value>;
 
-/** `timeLimit` in ms, {@link commandTimeLimit} by default; `runCommand` {@link runCommand}. */
+/** Selector proofs use {@link runCommand} with a per-run limit in milliseconds, defaulting to {@link commandTimeLimit}. */
 export interface PuniGitTestRunOptions {
   readonly timeLimit?: number;
   /** Queues worktree adds; a caller that fetches passes its queue, as a fetch reads every HEAD. */
   readonly inTurn?: PuniSerialiser;
   readonly runCommand?: typeof runCommand;
-  readonly workingTreeDigest?: PuniWorkingTreeDigest;
+  readonly workingTreeDigest?: ports.PuniWorkingTreeDigest;
 }
 
-export function testRunOf(
-  outcome: PuniTestOutcome,
-  selector: PuniTestSelector,
-  reference: Pick<PuniTestRequest, 'expect'>,
+export async function runSelectorProof(
+  runs: Pick<ports.PuniTestRuns, 'run'>,
+  source: ports.PuniTestSource,
+  files: ports.PuniTestRequest['files'],
+  test: string | ports.PuniTestReference,
   side: 'with' | 'without',
-): PuniTestRun {
+): Promise<ports.PuniTestRun> {
+  const reference = ports.testReferenceOf(typeof test === 'string' ? { name: test } : test);
+  if ('problem' in reference) return brokenBecause(reference.problem);
+  const selector = ports.testSelectorOf(reference);
+  if ('problem' in selector) return brokenBecause(selector.problem);
+  const { expect, expectedCase } = reference;
+  const outcome = await runs.run({
+    source,
+    selector,
+    files,
+    ...(expect === undefined ? {} : { expect }),
+    ...(expectedCase === undefined ? {} : { expectedCase }),
+  });
   if (outcome.kind !== 'failed') return outcome;
   if (side === 'with') return { kind: 'failed' };
   if (reference.expect !== undefined) {
@@ -53,27 +54,70 @@ export function testRunOf(
   return failedItself ? { kind: 'failed' } : { kind: 'passed' };
 }
 
+export type PuniGateContext =
+  | {
+      stage: 'candidate';
+      selectors: readonly ports.PuniTestReference[];
+      acceptsTaskProof: (row: unknown, run: unknown, graph: unknown) => boolean;
+    }
+  | { stage: 'moved-base'; candidateBase: string; candidateHead: string };
+
+const jsonValue = type('string.json.parse');
+const proofRow = jsonValue.to({ proofKey: /^[a-f0-9]{64}$/u });
+const optionalJson = (path: string) =>
+  fs.existsSync(path) ? jsonValue(fs.readFileSync(path, 'utf8')) : undefined;
+
+/** Copy only verified task results from a successful gate into a new disposable worktree. */
+export function createTaskProofCache() {
+  const verified = new Map<string, string>();
+  return (
+    directory: string,
+    log: string,
+    attempt: string | undefined,
+    inputs: readonly unknown[],
+    context?: PuniGateContext,
+  ) => {
+    if (!attempt || context?.stage !== 'candidate' || !Bun.which('node')) return undefined;
+    const manifest = join(directory, 'node_modules/nx/package.json');
+    if (!fs.existsSync(manifest) || !fs.existsSync(join(directory, 'bun.lock'))) return undefined;
+    const nx = Bun.SHA256.hash(fs.readFileSync(manifest), 'hex');
+    const runtime = Bun.spawnSync(['node', '--version'], { cwd: directory });
+    if (runtime.exitCode !== 0) return undefined;
+    const versions = [Bun.revision, nx, runtime.stdout.toString()];
+    const key = JSON.stringify([attempt, inputs, context.selectors, versions]);
+    const local = join(directory, '.nx', 'delivery');
+    const saved = verified.get(key);
+    if (saved && fs.existsSync(saved)) fs.cpSync(saved, local, { recursive: true });
+    return {
+      save() {
+        const receipt = join(attempt, 'delivery-task-cache', basename(log));
+        for (const line of fs.readFileSync(log, 'utf8').trim().split('\n')) {
+          const row = proofRow(line);
+          if (row instanceof type.errors) continue;
+          const { proofKey } = row;
+          const cache = join(local, proofKey);
+          const run = optionalJson(join(cache, 'cache', 'run.json'));
+          const graph = optionalJson(join(cache, 'data', 'project-graph.json'));
+          if (context.acceptsTaskProof(row, run, graph))
+            fs.cpSync(cache, join(receipt, proofKey), { recursive: true });
+        }
+        if (fs.existsSync(receipt)) verified.set(key, receipt);
+      },
+    };
+  };
+}
+
 type PuniCommandRun = Awaited<ReturnType<typeof runCommand>>;
 
 const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });
 
-async function gitText(directory: string, args: readonly string[]): Promise<string> {
-  const run = await git(directory, args);
-  if (run.code !== 0) {
-    throw new PuniToolFailed({
-      details: {
-        tool: 'git',
-        reason: `git ${args.join(' ')} failed in ${directory}: ${run.stderr}`,
-      },
-    });
-  }
-  return run.stdout;
-}
+const gitText = (directory: string, args: readonly string[]) =>
+  worktreeText(directory, args, gitTimeLimit);
 
 const literalPattern = (title: string): string => title.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
-function testCommand(selector: PuniTestSelector, report: string): readonly string[] {
+function testCommand(selector: ports.PuniTestSelector, report: string): readonly string[] {
   return [
     'bun',
     'test',
@@ -122,7 +166,7 @@ function reportedCases(xml: string): readonly PuniReportedCase[] {
   );
 }
 
-type PuniBrokenTestRun = Extract<PuniTestOutcome, { readonly kind: 'broken' }>;
+type PuniBrokenTestRun = Extract<ports.PuniTestOutcome, { readonly kind: 'broken' }>;
 
 const brokenBecause = (why: string): PuniBrokenTestRun => ({
   kind: 'broken',
@@ -137,7 +181,7 @@ interface PuniCaseRequest {
 function failedCaseOf(
   { name, failure }: PuniReportedCase,
   { title, expect }: PuniCaseRequest,
-): PuniFailedTestCase {
+): ports.PuniFailedTestCase {
   const diagnostic = failure ?? '';
   const message = corj.scrubText(diagnostic);
   const returned = {
@@ -155,7 +199,7 @@ function failedCaseOf(
 function failingCasesOf(
   failed: readonly PuniReportedCase[],
   request: PuniCaseRequest,
-): PuniTestOutcome | undefined {
+): ports.PuniTestOutcome | undefined {
   const returned = failed.map((reported) => failedCaseOf(reported, request));
   const [first, ...rest] = [
     ...returned.filter(({ named }) => named === true),
@@ -165,11 +209,11 @@ function failingCasesOf(
 }
 
 function testOutcomeOf(
-  selector: PuniTestSelector,
+  selector: ports.PuniTestSelector,
   { title, expect }: PuniCaseRequest,
   xml: string | undefined,
   run: PuniCommandRun,
-): PuniTestOutcome {
+): ports.PuniTestOutcome {
   if (xml === undefined) return brokenBecause(`it wrote no test report: ${run.output}`);
   const cases = reportedCases(xml);
   const unhandled = cases.find(({ name }) => name === '(unhandled error)');
@@ -182,20 +226,18 @@ function testOutcomeOf(
     if (cases.every(({ skipped }) => skipped)) {
       return brokenBecause(`no case in ${selector.file} ran`);
     }
-    const failing = failingCasesOf(failed, { title: undefined, expect });
-    if (failing !== undefined) return failing;
-    return run.passed ? { kind: 'passed' } : unexplained;
-  }
-  const { file } = selector;
-  const named = cases.filter(({ name }) => name === title);
-  if (named.length === 0) return brokenBecause(`no case named "${title}" is in ${file}`);
-  if (named.length > 1) {
-    return brokenBecause(
-      `${String(named.length)} cases in ${file} carry the title "${title}", so it names no single case`,
-    );
-  }
-  if (named.every(({ skipped }) => skipped)) {
-    return brokenBecause(`the case "${title}" was skipped, so it did not run`);
+  } else {
+    const { file } = selector;
+    const named = cases.filter(({ name }) => name === title);
+    if (named.length === 0) return brokenBecause(`no case named "${title}" is in ${file}`);
+    if (named.length > 1) {
+      return brokenBecause(
+        `${String(named.length)} cases in ${file} carry the title "${title}", so it names no single case`,
+      );
+    }
+    if (named.every(({ skipped }) => skipped)) {
+      return brokenBecause(`the case "${title}" was skipped, so it did not run`);
+    }
   }
   // Every failing case the title filter selected, siblings included; only the exact one is named.
   const failing = failingCasesOf(failed, { title, expect });
@@ -265,9 +307,10 @@ function ownSerialiser(): PuniSerialiser {
  * `bun test` at a commit under {@link checkedEnvironment}, as the host user, unisolated (replays
  * reach what that user can); broken past `timeLimit`. The case is the one with the selector's
  * unredacted JUnit title, listed first; a describe, partial or shared title is broken. Output
- * passes corj.scrubText; paths, modes, ids, added contents are Git's ({@link treeDifferencesOf}).
+ * passes corj.scrubText. The result retains the named case and its diagnostic match for base-side proof.
+ * Paths, modes, ids and added contents come from Git ({@link treeDifferencesOf}).
  */
-export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTestRuns {
+export function createGitTestRuns(options: PuniGitTestRunOptions = {}): ports.PuniTestRuns {
   const timeLimit = options.timeLimit ?? commandTimeLimit;
   const inTurn = options.inTurn ?? ownSerialiser();
   const runTestCommand = options.runCommand ?? runCommand;
@@ -278,24 +321,24 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
   const closeScratch = async ({
     source,
     directory,
-  }: Pick<PuniScratch, 'source' | 'directory'>): Promise<void> => {
+  }: Pick<ports.PuniScratch, 'source' | 'directory'>): Promise<void> => {
     try {
       await inTurn(() =>
         gitText(source.root, ['worktree', 'remove', '--force', '--force', directory]),
       );
     } finally {
-      rmSync(dirname(directory), { recursive: true, force: true });
+      fs.rmSync(dirname(directory), { recursive: true, force: true });
     }
   };
 
-  const openScratch = async (source: PuniTestSource): Promise<PuniScratch> => {
-    const directory = join(mkdtempSync(join(tmpdir(), 'puni-test-run-')), 'checkout');
+  const openScratch = async (source: ports.PuniTestSource): Promise<ports.PuniScratch> => {
+    const directory = join(fs.mkdtempSync(join(tmpdir(), 'puni-test-run-')), 'checkout');
     try {
       await inTurn(() =>
         gitText(source.root, ['worktree', 'add', '--quiet', '--detach', directory, source.commit]),
       );
     } catch (cause) {
-      rmSync(dirname(directory), { recursive: true, force: true });
+      fs.rmSync(dirname(directory), { recursive: true, force: true });
       throw cause;
     }
     try {
@@ -318,7 +361,7 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
   };
 
   const inWorktree = async <Value>(
-    source: PuniTestSource,
+    source: ports.PuniTestSource,
     work: (directory: string) => Promise<Value>,
   ): Promise<Value> => {
     const scratch = await openScratch(source);
@@ -334,7 +377,7 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
     differences: treeDifferencesOf,
     closeScratch,
 
-    async run(request: PuniTestRequest): Promise<PuniTestOutcome> {
+    async run(request: ports.PuniTestRequest): Promise<ports.PuniTestOutcome> {
       const { source, selector, files, expect, expectedCase } = request;
       const selected = normalizedPath(selector.file);
       if (selected.kind === 'outside') return brokenBecause(selected.problem);
@@ -342,14 +385,14 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
       const overlaid = overlay.filter((placed) => placed.kind === 'inside');
       const misplaced = overlay.find((placed) => placed.kind === 'outside');
       if (misplaced !== undefined) return brokenBecause(misplaced.problem);
-      const problem = testExpectationProblem(selector, request);
+      const problem = ports.testExpectationProblem(selector, request);
       if (problem !== undefined) return brokenBecause(problem);
       const title = selector.kind === 'case' ? selector.title : expectedCase;
-      const normalized: PuniTestSelector = { ...selector, file: selected.path };
+      const normalized: ports.PuniTestSelector = { ...selector, file: selected.path };
       return inWorktree(source, async (directory) => {
         for (const { path, placed } of overlaid) {
-          mkdirSync(dirname(join(directory, path)), { recursive: true });
-          writeFileSync(join(directory, path), placed.content);
+          fs.mkdirSync(dirname(join(directory, path)), { recursive: true });
+          fs.writeFileSync(join(directory, path), placed.content);
         }
         const report = join(directory, '..', 'test-report.xml');
         const started = performance.now();
@@ -362,18 +405,18 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
         if (performance.now() - started >= timeLimit) {
           return brokenBecause(`it was killed at the time limit of ${String(timeLimit / 1000)} s`);
         }
-        const xml = existsSync(report) ? readFileSync(report, 'utf8') : undefined;
+        const xml = fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : undefined;
         return testOutcomeOf(normalized, { title, expect }, xml, run);
       });
     },
 
     async newTestFiles(
-      source: PuniTestSource,
+      source: ports.PuniTestSource,
       paths: readonly string[],
-    ): Promise<PuniNewTestFiles> {
+    ): Promise<ports.PuniNewTestFiles> {
       await gitText(source.root, ['cat-file', '-e', `${source.commit}^{commit}`]);
       const problems: string[] = [];
-      const accepted: PuniAcceptedTestFile[] = [];
+      const accepted: ports.PuniAcceptedTestFile[] = [];
       for (const placed of placedPaths(paths, (path) => path)) {
         if (placed.kind === 'outside') {
           problems.push(placed.problem);
@@ -381,7 +424,7 @@ export function createGitTestRuns(options: PuniGitTestRunOptions = {}): PuniTest
         }
         const { sent, path } = placed;
         const named = spelled(sent, path);
-        if (!isTestFile(path)) problems.push(`${named} is not a test file`);
+        if (!ports.isTestFile(path)) problems.push(`${named} is not a test file`);
         else if (
           (await git(source.root, ['cat-file', '-e', `${source.commit}:${path}`])).code === 0
         ) {
