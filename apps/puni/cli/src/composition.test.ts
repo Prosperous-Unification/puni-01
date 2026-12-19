@@ -16,6 +16,7 @@ const exportedKeys = [
   'authDeviceClient',
   'authKeyFiles',
   'authPrompt',
+  'bunShims',
   'burokratAdrServices',
   'burokratAssessServices',
   'burokratCandidateServices',
