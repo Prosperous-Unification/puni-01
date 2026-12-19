@@ -4,8 +4,8 @@
   "projectType": "library",
   "tags": ["scope:shared", "type:shared"],
   "metadata": {
-    "readWhen": "changing how a client of auth holds and uses its key",
-    "readFirst": "src/key-handle.ts"
+    "readWhen": "changing how a client of auth holds its key, asks for a device code or proves its key by DPoP",
+    "readFirst": "src/contract.ts"
   },
   "sourceRoot": "libs/puni/shared/auth-client/src",
   "targets": {

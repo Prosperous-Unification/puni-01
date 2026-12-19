@@ -1765,10 +1765,12 @@ export default tseslint.config(
   compilerImports,
   ...libraryBlocks(everyLibrary),
   {
-    // Repositories live in the adapters library, and in a plugin library the one that loads its
-    // tool, so their module.ts files are the ones that register them.
+    // Repositories live in the adapters library, in a plugin library the one that loads its tool,
+    // and in auth-client, whose key file and device client reach files and the network, so their
+    // module.ts files are the ones that register them.
     files: [
       'libs/puni/shared/adapters/src/module.{ts,tsx}',
+      'libs/puni/shared/auth-client/src/module.{ts,tsx}',
       ...toolLoadingPlugins.map((library) => `${library}/src/module.{ts,tsx}`),
     ],
     rules: {

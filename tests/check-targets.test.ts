@@ -582,10 +582,14 @@ const authPins: Readonly<Record<string, RegExp>> = {
   jose: /^\d+\.\d+\.\d+$/u,
 };
 
+/** The auth packages the published puni loads itself: `puni dash auth` signs its proofs with jose. */
+const cliRuntimePackages: ReadonlySet<string> = new Set(['jose']);
+
 /**
  * What is wrong with the auth system's pins in `manifest`, each problem naming its package. They
  * are devDependencies because the published puni takes the root `dependencies` as its own, and
- * puni never reaches the user platform.
+ * puni reaches no other part of the user platform; a package of `cliRuntimePackages` is a
+ * dependency instead, pinned there.
  */
 function listAuthPinProblems(manifest: unknown): string[] {
   const listed = [
@@ -593,15 +597,22 @@ function listAuthPinProblems(manifest: unknown): string[] {
     ...Object.keys(field(manifest, 'devDependencies') ?? {}),
   ].filter((name) => name.startsWith('@better-auth/'));
   return [...new Set([...Object.keys(authPins), ...listed])].flatMap((name) => {
-    const version = field(manifest, 'devDependencies', name);
+    const [pinnedIn, notIn] = cliRuntimePackages.has(name)
+      ? (['dependencies', 'devDependencies'] as const)
+      : (['devDependencies', 'dependencies'] as const);
+    const version = field(manifest, pinnedIn, name);
     const exact = authPins[name] ?? betterAuthVersion;
     return [
       ...(typeof version === 'string' && exact.test(version)
         ? []
-        : [`${name} is ${String(version)} in devDependencies, not ${String(exact)}`]),
-      ...(field(manifest, 'dependencies', name) === undefined
+        : [`${name} is ${String(version)} in ${pinnedIn}, not ${String(exact)}`]),
+      ...(field(manifest, notIn, name) === undefined
         ? []
-        : [`${name} is in dependencies, which the published puni installs`]),
+        : [
+            notIn === 'dependencies'
+              ? `${name} is in dependencies, which the published puni installs`
+              : `${name} is in devDependencies too, beside its pin in dependencies`,
+          ]),
     ];
   });
 }
@@ -617,13 +628,15 @@ describe('[p30] versions', () => {
     expect(listAuthPinProblems(manifest)).toEqual([]);
 
     const development = field(manifest, 'devDependencies') as Record<string, string>;
-    const withPin = (name: string, version: string | undefined) => ({
-      devDependencies: { ...development, [name]: version },
-    });
+    const runtime = field(manifest, 'dependencies') as Record<string, string>;
+    const withPin = (name: string, version: string | undefined) =>
+      cliRuntimePackages.has(name)
+        ? { devDependencies: development, dependencies: { ...runtime, [name]: version } }
+        : { dependencies: runtime, devDependencies: { ...development, [name]: version } };
     const refusedPackages = (changed: unknown) =>
       listAuthPinProblems(changed).map((problem) => problem.split(' ')[0]);
     for (const name of Object.keys(authPins)) {
-      const pinned = development[name] ?? '';
+      const pinned = (cliRuntimePackages.has(name) ? runtime : development)[name] ?? '';
       for (const version of [undefined, `^${pinned}`, `~${pinned}`, `>=${pinned}`, 'latest']) {
         expect(refusedPackages(withPin(name, version))).toEqual([name]);
       }
@@ -631,9 +644,12 @@ describe('[p30] versions', () => {
     for (const name of [...betterAuthPackages, '@better-auth/stripe']) {
       expect(refusedPackages(withPin(name, '1.7.29'))).toEqual([name]);
     }
-    expect(refusedPackages({ ...manifest, dependencies: { elysia: '1.4.32' } })).toEqual([
-      'elysia',
-    ]);
+    expect(
+      refusedPackages({ ...manifest, dependencies: { ...runtime, elysia: '1.4.32' } }),
+    ).toEqual(['elysia']);
+    expect(
+      refusedPackages({ ...manifest, devDependencies: { ...development, jose: runtime['jose'] } }),
+    ).toEqual(['jose']);
   });
 });
 

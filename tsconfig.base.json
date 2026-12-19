@@ -65,6 +65,7 @@
       "@puni-monorepo/dash-release": ["./libs/puni/dash/release/src/index.ts"],
       "@puni-monorepo/dash-admission": ["./libs/puni/dash/admission/src/index.ts"],
       "@puni-monorepo/dash-authority": ["./libs/puni/dash/authority/src/index.ts"],
+      "@puni-monorepo/dash-auth": ["./libs/puni/dash/auth/src/index.ts"],
       "@puni-monorepo/dash-mcp": ["./libs/puni/dash/mcp/src/index.ts"],
       "@puni-monorepo/dash-pool": ["./libs/puni/dash/pool/src/index.ts"],
       "@puni-monorepo/dash-ci": ["./libs/puni/dash/ci/src/index.ts"],
