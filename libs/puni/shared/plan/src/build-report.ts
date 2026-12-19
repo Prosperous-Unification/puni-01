@@ -2,6 +2,7 @@ import type { PuniFrontMatter } from '@puni-monorepo/shared-checkout';
 import { percentText } from '@puni-monorepo/shared-points';
 import {
   buildReportInPercent,
+  handoffReferences,
   type PuniBuildReport,
   isBuildReport,
   isPlanForm2Schema,
@@ -12,7 +13,12 @@ import {
   type PuniRecordStatus,
 } from '@puni-monorepo/shared-records';
 import { posix } from 'node:path';
-import { acceptedForm2Digest, form2Digest, judgeForm2Acceptance } from './acceptance';
+import {
+  acceptedForm2Digest,
+  form2Digest,
+  judgeForm2Acceptance,
+  mergeAuthorityOf,
+} from './acceptance';
 import { leastTakenScore } from './leaf-take';
 
 export type PuniBuildClaim = 'start' | 'resume' | 'answer';
@@ -45,7 +51,7 @@ export function buildDigest(document: Extract<PuniPlanForm2, { plan: unknown }>)
     : form2Digest(document.plan, document.points);
 }
 
-/** A `puni.assessment/3` report's scores are read as percentages. */
+/** Checks the cited work against the accepted plan. Versioned handoffs require matching authority, a PR receipt per code leaf and a review of the gated revision. Historical reports use their original evidence. */
 export function judgeBuildReport(
   document: Extract<PuniPlanForm2, { plan: unknown }>,
   path: string,
@@ -57,6 +63,46 @@ export function judgeBuildReport(
   }
   if (posix.basename(report.plan.path) !== posix.basename(path)) {
     return `it names the plan ${report.plan.path}, not ${path}`;
+  }
+  if (report.schema === 'puni.assessment/6') {
+    if (document.schema !== 'puni.plan/9') return 'the handoff needs a version 9 plan';
+    if (
+      report.target.branch !== document.deliveryTarget.branch ||
+      report.target.repository !== document.deliveryTarget.repository
+    )
+      return 'the handoff contradicts the accepted delivery target';
+    const acceptanceProblem = judgeForm2Acceptance(document);
+    if (acceptanceProblem) return acceptanceProblem;
+    const authority = mergeAuthorityOf(document);
+    if ('problem' in authority || authority.source !== report.authority)
+      return 'the report contradicts the accepted merge authority';
+    const refs = handoffReferences(document);
+    if (
+      JSON.stringify(refs.decisions) !== JSON.stringify(report.decisions) ||
+      JSON.stringify(refs.followUp) !== JSON.stringify(report.followUp)
+    )
+      return 'the report contradicts the accepted decisions or follow-up';
+    if (report.gate.revision !== report.review.revision)
+      return 'the proving review and gate differ';
+    const leaves = leavesOf(document.plan.workItems);
+    if (leaves.length !== report.leaves.length)
+      return 'the handoff must identify exactly the accepted leaves';
+    const planned = leaves.filter(({ delivery }) => delivery === 'pr');
+    if (
+      planned.length !== report.deliveries.length ||
+      new Set(report.deliveries.map(({ pull }) => pull)).size !== planned.length
+    )
+      return 'the handoff must identify each delivered PR once';
+    for (const { number } of planned) {
+      const receipt = report.deliveries.find((one) => one.number === number);
+      const leaf = report.leaves.find((one) => one.number === number);
+      if (
+        !receipt ||
+        leaf?.commits?.at(-1) !== receipt.merged ||
+        !receipt.pull.startsWith(`https://github.com/${document.deliveryTarget.repository}/pull/`)
+      )
+        return `the PR receipt differs from the accepted target or landed revision for leaf ${number}`;
+    }
   }
   const cited = new Map(report.leaves.map((leaf) => [leaf.number, leaf]));
   if (cited.size !== report.leaves.length) {

@@ -8,16 +8,16 @@ import {
   buildDigest,
   buildLeaves,
   claimOf,
-  judgeBuildReport,
   type PuniTakenLeaf,
   waitingText,
 } from '@puni-monorepo/shared-plan';
 import {
   type PuniBuildReport,
   leavesOf,
+  landedReceipts,
+  type PuniCheckedPullRequest,
   type PuniPlanForm2,
   type PuniRecordStatus,
-  runLinkOf,
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
@@ -30,6 +30,7 @@ import {
   createRoundsTask,
   createTask,
 } from '@puni-monorepo/shared-workflow';
+import { buildReportOf } from './build-report-publication';
 import { lastValueChannel } from './closing';
 import {
   PuniWorkflowInputInvalid,
@@ -47,22 +48,28 @@ export interface PuniBuildPlanRecord {
   readonly unbuildable: readonly string[];
 }
 
+/** A proving review records outstanding findings for the owner handoff at its subject revision. */
 export type PuniFinalReview =
   | {
       readonly revision: string;
       readonly record: string;
+      readonly findings?: readonly string[];
       readonly problem?: string | undefined;
     }
   | { readonly revision: string; readonly missing: string };
 
 type PuniBuildSettings = ReturnType<PuniPlanningSettingsResolver['resolveBuild']>;
 
+type Published = string | { readonly filed: string; readonly handoff: string };
+const publicationOf = (answer: Published) =>
+  typeof answer === 'string' ? { filed: answer } : answer;
+
 export interface PuniBuildSdk {
   readonly build: PuniBuildHost;
 }
 
 /** A claim pins settings for leaf work and final review. A transfer names the expected owner.
- * A completed plan answers
+ * Version 9 retains the checked PRs in its journal and supplies them to publication. A completed plan answers
  * a new or resumed build once its original report is verified on the records remote. */
 export interface PuniBuildHost {
   readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniBuildPlanRecord>;
@@ -80,21 +87,29 @@ export interface PuniBuildHost {
     path: string,
     digest: string,
     env: PuniServiceCallEnv,
-  ): Promise<string | undefined>;
+    journal?: string,
+  ): Promise<Published | undefined>;
   leaves(
     plan: BuiltPlan,
     digest: string,
     journal: string,
     env: PuniServiceCallEnv,
     rounds: PuniTaskRounds,
-  ): Promise<PuniLeafBuildPorts>;
+  ): Promise<
+    PuniLeafBuildPorts & { checkedReceipt?: (number: string) => PuniCheckedPullRequest | undefined }
+  >;
   review(
     plan: BuiltPlan,
     env: PuniServiceCallEnv,
     settings?: PuniBuildSettings,
   ): Promise<PuniFinalReview>;
   gate(env: PuniServiceCallEnv): Promise<PuniOrFailure<{ readonly revision: string }>>;
-  complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
+  complete(
+    path: string,
+    report: PuniBuildReport,
+    env: PuniServiceCallEnv,
+    journal?: string,
+  ): Promise<Published>;
 }
 
 const BuildState = Annotation.Root({
@@ -105,9 +120,16 @@ const BuildState = Annotation.Root({
     readonly settings?: PuniBuildSettings;
     readonly acceptedDigest?: string;
   }>(),
+  deliveries:
+    lastValueChannel<Extract<PuniBuildReport, { schema: 'puni.assessment/6' }>['deliveries']>(),
   taken: lastValueChannel<readonly PuniTakenLeaf[]>(),
-  reviewed: lastValueChannel<{ readonly record: string; readonly revision: string }>(),
+  reviewed: lastValueChannel<{
+    readonly record: string;
+    readonly revision: string;
+    readonly findings?: readonly string[];
+  }>(),
   revision: lastValueChannel<string>(),
+  handoff: lastValueChannel<string>(),
   filed: lastValueChannel<string>(),
 });
 type Shape = typeof BuildState.State;
@@ -153,22 +175,6 @@ function claimedPlan(state: Shape): NonNullable<Shape['plan']> {
   if (state.plan === undefined)
     throw new PuniRunStateMissing({ details: { reason: 'the plan was never claimed' } });
   return state.plan;
-}
-
-function reachedRevision(state: Shape): string {
-  if (state.revision === undefined)
-    throw new PuniRunStateMissing({
-      details: { reason: 'the final gate left no revision to report' },
-    });
-  return state.revision;
-}
-
-function reviewedRecord(state: Shape): string {
-  if (state.reviewed === undefined)
-    throw new PuniRunStateMissing({
-      details: { reason: 'the final review left no record to report' },
-    });
-  return state.reviewed.record;
 }
 
 async function planOf(
@@ -241,7 +247,7 @@ function withBuildScorer([id, action, options]: PuniGraphTask<Shape, Update>): P
   ];
 }
 
-/** Claims the accepted plan and rechecks its versioned authority evidence when resuming delivery. */
+/** Claims the accepted plan and rechecks its versioned authority evidence when resuming delivery. Reports preserve checked, landed and proving revisions across publication retries. */
 export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
   name: 'build',
   description:
@@ -278,8 +284,14 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
               });
             }
             const digest = buildDigest(read.document);
-            const report = await puni.build.publishSavedReport(read.path, digest, env);
-            if (report !== undefined) return { plan: { path: read.path, digest }, filed: report };
+            const report = await puni.build.publishSavedReport(
+              read.path,
+              digest,
+              env,
+              read.document.schema === 'puni.plan/9' ? inputOf(puniInputs, 'journal') : undefined,
+            );
+            if (report !== undefined)
+              return { plan: { path: read.path, digest }, ...publicationOf(report) };
             if (claimed.claim === 'answer') {
               throw new PuniPlanUnbuildable({
                 details: {
@@ -341,6 +353,9 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
               if (open.length > 0) blockTask(`not every leaf is delivered: ${open.join(', ')}`);
               const leaves = leavesOf(document.plan.workItems);
               return {
+                ...(document.schema === 'puni.plan/9' && {
+                  deliveries: landedReceipts(leaves, taken, ports.checkedReceipt),
+                }),
                 taken: leaves.flatMap(({ number }) => {
                   const one = taken.get(number);
                   return one === undefined ? [] : [one];
@@ -362,7 +377,13 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
             if (review.problem !== undefined) {
               blockTask(`the final review ${review.record} does not pass: ${review.problem}`);
             }
-            return { reviewed: { record: review.record, revision: review.revision } };
+            return {
+              reviewed: {
+                record: review.record,
+                revision: review.revision,
+                ...(review.findings && { findings: review.findings }),
+              },
+            };
           },
         }),
       )
@@ -380,31 +401,11 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
         ...createTask<Shape, Update>('report', {
           run: async (state, env) => {
             const { path, document } = await planOf(puni, state, env);
-            const report: PuniBuildReport = {
-              schema: 'puni.assessment/4',
-              run: runLinkOf(env),
-              plan: { path, digest: claimedPlan(state).digest },
-              gate: { revision: reachedRevision(state), passed: true },
-              review: {
-                record: reviewedRecord(state),
-              },
-              leaves: (state.taken ?? []).map((leaf) => ({
-                number: leaf.number,
-                ...(leaf.commits === undefined ? {} : { commits: leaf.commits }),
-                ...(leaf.cited === undefined ? {} : { cited: leaf.cited }),
-                tests: leaf.tests,
-                docs: leaf.docs,
-                scores: leaf.scores,
-                points: leaf.points,
-                docsNone: leaf.docsNone,
-              })),
-            };
-            const problem = judgeBuildReport(document, path, report);
-            if (problem !== undefined)
-              throw new PuniBuildStepFailed({
-                details: { reason: `the build report is incomplete: ${problem}` },
-              });
-            return { filed: await puni.build.complete(path, report, env) };
+            // A publication retry can find the plan under its completed path. The report keeps the original claim.
+            const report = buildReportOf(document, claimedPlan(state).path, env, state);
+            return publicationOf(
+              await puni.build.complete(path, report, env, inputOf(state.puniInputs, 'journal')),
+            );
           },
         }),
       )
