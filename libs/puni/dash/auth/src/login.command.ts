@@ -53,7 +53,7 @@ export const authLoginParser = map(
     ),
     directory: optional(
       option('--directory', string({ metavar: 'DIRECTORY' }), {
-        description: message`Where the key and the credential are kept; ~/.config/puni/auth by default.`,
+        description: message`Where the key and the credential are kept; puni/auth under XDG_CONFIG_HOME, or ~/.config/puni/auth, by default.`,
       }),
     ),
   }),

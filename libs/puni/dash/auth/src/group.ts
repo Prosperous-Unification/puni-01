@@ -12,17 +12,17 @@ export const authParser = map(
     or(
       describedCommand('login', authLoginParser, {
         brief: message`Ask auth, by the device flow, for an agent token bound to this machine's key, and store it.`,
-        description: message`Asks auth for a device code naming the agent, prints the address and code to confirm in the browser, and polls until the owner approves or refuses. On approval it stores only the agent token and the reference to this machine's key; a refusal or an expired code stores nothing and exits 1, naming it.`,
+        description: message`Asks auth for a device code naming the agent, prints the address and code to confirm in the browser, and polls until the owner approves or refuses. It makes this machine's key file the first time and keeps it. On approval it stores only the agent token and the reference to that key; a denial, an expired code or another refusal stores no credential and exits 2, naming it, and an auth that does not answer exits 3.`,
         examples: [
           {
-            line: 'puni dash auth login --auth https://auth.example.test --client cli --resource https://mcp.example.test --scope "mcp:tools" --new-agent build-bot --targets org:example/mcp:tools',
+            line: 'puni dash auth login --auth https://auth.example.test --client cli --resource https://mcp.example.test --scope mcp:read --new-agent build-bot --targets org:example/mcp:tools',
             says: 'Asks for a token for a new agent named build-bot and stores it once approved.',
           },
         ],
       }),
       describedCommand('call', authCallParser, {
         brief: message`Call a tool of the resource the stored agent token is for, with a DPoP proof.`,
-        description: message`Reads the agent token and key that puni dash auth login stored, calls the tool at the token's resource with a proof bound to that token, and prints the tool's answer. A refusal and a resource that does not answer exit 1, each named.`,
+        description: message`Reads the agent token and key that puni dash auth login stored, calls the tool at the token's resource with a proof bound to that token, and prints the tool's answer. A refusal exits 2 and a resource that does not answer exits 3, each named.`,
         examples: [
           {
             line: 'puni dash auth call whoami',
